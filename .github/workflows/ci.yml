@@ -1,0 +1,91 @@
+name: CI
+
+# Pull requests only: the merge result is what gets tested, and Actions minutes
+# are shared, so everything runs in one job.
+on:
+  pull_request:
+    paths-ignore: ['**/*.md', 'docs/**', 'mkdocs.yml', 'catalog-info.yaml']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint · PHPStan · PHPCS · PHPUnit
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: lumos-ci
+          MYSQL_DATABASE: lumos_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -plumos-ci"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      LUMOS_TEST_DB_HOST: 127.0.0.1
+      LUMOS_TEST_DB_PORT: '3306'
+      LUMOS_TEST_DB_NAME: lumos_test
+      LUMOS_TEST_DB_USER: root
+      LUMOS_TEST_DB_PASSWORD: lumos-ci
+      LUMOS_TEST_DB_REQUIRED: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962  # 2.40.0
+        with:
+          php-version: '8.2'
+          extensions: ctype, curl, dom, fileinfo, json, mbstring, openssl, pdo_mysql, sodium
+          coverage: none
+          tools: composer:v2
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Install development tools
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Lint
+        run: find public tests -name '*.php' -print0 | xargs -0 -n1 -P4 php -l
+
+      - name: PHPStan
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
+      - name: PHP_CodeSniffer
+        run: vendor/bin/phpcs
+
+      - name: PHPUnit
+        run: vendor/bin/phpunit
+
+      - name: No host files committed
+        # The config holds the database password and the keys; storage and
+        # uploads are written by the running site.
+        run: |
+          leaked=$(git ls-files public/config public/storage public/uploads \
+            | grep -v -E '(^|/)\.htaccess$|^public/config/lumos-config\.sample\.php$' || true)
+          if [ -n "$leaked" ]; then
+            echo "::error::These files belong on the host only:"
+            echo "$leaked"
+            exit 1
+          fi
+
+      - name: Merged migrations are never edited
+        # A site that applied a migration records it by name, so an edit
+        # never reaches it. Add a new migration instead.
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          changed=$(git diff --diff-filter=MDR --name-only "origin/$BASE_REF" HEAD -- ':(glob)public/**/migrations/**' || true)
+          if [ -n "$changed" ]; then
+            echo "::error::Merged migrations were changed, renamed or deleted:"
+            echo "$changed"
+            exit 1
+          fi
+        env:
+          BASE_REF: ${{ github.base_ref }}

@@ -1,0 +1,67 @@
+# Local development
+
+## What you need
+
+- PHP 8.2 or newer with the extensions listed in [Deployment](deployment.md),
+  and Composer for the development tools.
+- For the database tests, MySQL or MariaDB with an empty database you can
+  throw away. The tests drop every table in it.
+
+## Run it
+
+```bash
+composer install
+php -S 127.0.0.1:8000 -t public
+```
+
+Open <http://127.0.0.1:8000>. Until Lumos is installed, every page explains
+that it is not set up yet. The built-in server ignores `.htaccess`, so it
+serves files a real host denies: use it on your own machine only.
+
+## Test it
+
+The same commands CI runs:
+
+```bash
+find public tests -name '*.php' -print0 | xargs -0 -n1 php -l
+vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+vendor/bin/phpcs
+vendor/bin/phpunit
+```
+
+The database tests read their connection from the environment:
+
+```bash
+LUMOS_TEST_DB_HOST=127.0.0.1 LUMOS_TEST_DB_PORT=3306 LUMOS_TEST_DB_NAME=lumos_test \
+LUMOS_TEST_DB_USER=lumos LUMOS_TEST_DB_PASSWORD=secret vendor/bin/phpunit
+```
+
+Without a reachable database they are skipped. CI sets
+`LUMOS_TEST_DB_REQUIRED=1`, which turns a missing database into a failure.
+
+## How the code is laid out
+
+| Folder in `public/` | Holds | Web |
+|---|---|---|
+| `index.php` | The front controller | runs |
+| `assets/` | The admin's stylesheet, icons and fonts | served |
+| `src/` | The code, namespace `Dotify\Lumos\` | denied |
+| `views/` | Plain PHP templates | denied |
+| `lang/` | Translations, one file per language | denied |
+| `database/migrations/` | Schema changes, applied in name order | denied |
+| `config/` | `lumos-config.php`, written on the host | denied |
+| `storage/` | Logs and sessions, written on the host | denied |
+| `modules/`, `themes/` | Each one's code, and its `assets/` | `assets/` only |
+| `uploads/` | Media, written on the host | served, never run |
+
+## Conventions
+
+- **Strings.** Write every interface string in English inside `t('…')` or
+  `plural('…', '…', $n)` and add its translation to `public/lang/pl.php`.
+  `TranslationsTest` lists any string that is missing. A new language is a
+  copy of `pl.php` with its values translated.
+- **Migrations.** A new file in `public/database/migrations/` named
+  `YYYYMMDDHHMMSS_what_it_does.sql`. Never edit one that has been merged.
+- **Errors.** Throw `HttpException` with an English message for anything the
+  visitor should see; Lumos translates it. Everything else is logged with a
+  reference the visitor can quote.

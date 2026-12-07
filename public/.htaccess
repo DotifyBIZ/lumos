@@ -1,0 +1,45 @@
+# Lumos: the front controller and the hardening of the web root.
+# Only index.php runs. Only assets/, uploads/ and the assets/ folder of each
+# module and theme are served as files. Every private folder is denied here by
+# path and again by its own .htaccess, so losing either one leaves it closed.
+# On nginx, use the rules in docs/deployment.md instead.
+
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # The front controller itself.
+    RewriteRule ^index\.php$ - [L]
+
+    # Certificate checks (AutoSSL, Let's Encrypt) use .well-known.
+    RewriteRule ^\.well-known/ - [L]
+
+    # Dotfiles (.git, .env, .htaccess) are never served.
+    RewriteRule (^|/)\. - [F,L]
+
+    # No other PHP file is ever run directly.
+    RewriteRule \.(php[0-9]?|phtml|phar|pht)$ - [F,L]
+
+    # Private folders.
+    RewriteRule ^(config|src|views|lang|database|storage|scripts|vendor)(/|$) - [F,L]
+
+    # Modules and themes publish their assets/ folder and nothing else.
+    RewriteRule ^(modules|themes)/[^/]+/assets/ - [L]
+    RewriteRule ^(modules|themes)(/|$) - [F,L]
+
+    # Real files (assets, uploads) are served as they are.
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # Everything else is a page or a route of Lumos.
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# Stray files that must never be downloaded, wherever they end up.
+<FilesMatch "\.(sql|log|bak|dist|sample|neon|lock|ini)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</FilesMatch>

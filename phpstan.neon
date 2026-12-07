@@ -1,0 +1,12 @@
+# Level 8, as the PHP standard asks. Templates in views/ are plain PHP and HTML
+# and are covered by the view tests instead.
+parameters:
+    level: 8
+    paths:
+        - public/index.php
+        - public/src
+        - public/lang
+        - tests
+    bootstrapFiles:
+        - tests/bootstrap.php
+    tmpDir: build/phpstan
