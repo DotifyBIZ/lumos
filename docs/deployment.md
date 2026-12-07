@@ -56,24 +56,24 @@ location ^~ /.well-known/ { try_files $uri =404; }
 location ~ (^|/)\. { return 403; }
 location ~ ^/(config|src|views|lang|database|storage|scripts|vendor)(/|$) { return 403; }
 location ~ ^/(modules|themes)/[^/]+/assets/ {
-    location ~ \.(php[0-9]?|phtml|phar|pht)$ { return 403; }
+    location ~* \.(php[0-9]?|phtml|phar|pht)(\.|$) { return 403; }
     try_files $uri =404;
 }
 location ~ ^/(modules|themes)(/|$) { return 403; }
 location ^~ /uploads/ {
     add_header X-Content-Type-Options nosniff always;
-    location ~ \.(php[0-9]?|phtml|phar|pht|cgi|pl|py|sh|asp|aspx|jsp)$ { return 403; }
-    location ~ \.(svgz?|html?|xml)$ {
+    location ~* \.(php[0-9]?|phtml|phar|pht|cgi|pl|py|sh|asp|aspx|jsp)(\.|$) { return 403; }
+    location ~* \.(svgz?|[sx]?html?|xht|xml|xslt?)$ {
         add_header X-Content-Type-Options nosniff always;
         add_header Content-Security-Policy "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox" always;
     }
 }
-location ~ \.(sql|log|bak|dist|sample|neon|lock|ini)$ { return 403; }
+location ~* \.(sql|log|bak|dist|sample|neon|lock|ini)$ { return 403; }
 location = /index.php {
     include fastcgi_params;
     fastcgi_param SCRIPT_FILENAME $document_root/index.php;
     fastcgi_pass unix:/run/php/php8.2-fpm.sock;
 }
-location ~ \.(php[0-9]?|phtml|phar|pht)$ { return 403; }
+location ~* \.(php[0-9]?|phtml|phar|pht)(\.|$) { return 403; }
 location / { try_files $uri /index.php$is_args$args; }
 ```

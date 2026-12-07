@@ -23,6 +23,18 @@ final class MigratorTest extends TestCase
         ], Migrator::splitStatements($sql));
     }
 
+    public function testDropsLineCommentsAndKeepsBlockComments(): void
+    {
+        $sql = "# it's a comment; with a semicolon\n"
+            . "CREATE TABLE b (id INT) /* it's; fine */ ENGINE=InnoDB;\n"
+            . "/*!40101 SET NAMES utf8mb4 */;\n";
+
+        self::assertSame([
+            "CREATE TABLE b (id INT) /* it's; fine */ ENGINE=InnoDB",
+            '/*!40101 SET NAMES utf8mb4 */',
+        ], Migrator::splitStatements($sql));
+    }
+
     public function testCoreMigrationsAreNamedByTimestamp(): void
     {
         $files = Migrator::files(LUMOS_ROOT . '/database/migrations');

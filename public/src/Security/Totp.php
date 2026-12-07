@@ -28,8 +28,9 @@ final class Totp
     }
 
     /**
-     * The time step the code matches (this one or a neighbour), or null. A step at or before $lastUsedStep is refused,
-     * so a code works once.
+     * The latest time step the code matches (this one or a neighbour), or null. A step at or before $lastUsedStep is
+     * refused, so a code works once: the latest, because a code that also matches an earlier step would otherwise
+     * claim that one and work again on the later one.
      */
     public static function verify(string $secret, string $code, int $timestamp, ?int $lastUsedStep = null): ?int
     {
@@ -44,7 +45,7 @@ final class Totp
             if ($step < 0 || ($lastUsedStep !== null && $step <= $lastUsedStep)) {
                 continue;
             }
-            if (hash_equals(self::hotp($key, $step), $code) && $matched === null) {
+            if (hash_equals(self::hotp($key, $step), $code)) {
                 $matched = $step;
             }
         }

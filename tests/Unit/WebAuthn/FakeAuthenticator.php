@@ -128,7 +128,7 @@ distinguished_name = dn
     /**
      * The JSON a browser would post after navigator.credentials.get().
      *
-     * @param array<string, mixed> $o overrides: rpId, origin, clientType, flags, signer
+     * @param array<string, mixed> $o overrides: rpId, origin, crossOrigin, clientType, flags, signer
      * @return array<string, mixed>
      */
     public function assertion(string $challenge, int $signCount, array $o = []): array
@@ -154,7 +154,10 @@ distinguished_name = dn
     private static function clientData(string $type, string $challenge, array $o): string
     {
         return json_encode(
-            ['type' => $type, 'challenge' => $challenge, 'origin' => $o['origin'] ?? self::ORIGIN, 'crossOrigin' => false],
+            [
+                'type' => $type, 'challenge' => $challenge, 'origin' => $o['origin'] ?? self::ORIGIN,
+                'crossOrigin' => $o['crossOrigin'] ?? false,
+            ],
             JSON_THROW_ON_ERROR,
         );
     }

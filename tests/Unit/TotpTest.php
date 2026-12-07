@@ -65,6 +65,16 @@ final class TotpTest extends TestCase
         self::assertSame($step + 1, Totp::verify(self::SECRET, Totp::code(self::SECRET, $now + 30), $now, $step));
     }
 
+    public function testACodeOfTwoStepsWorksOnce(): void
+    {
+        // With the RFC secret, 769717 is the code of both the step before and the step after this one.
+        $now = 56295194 * 30;
+        $first = Totp::verify(self::SECRET, '769717', $now);
+
+        self::assertSame(56295195, $first);
+        self::assertNull(Totp::verify(self::SECRET, '769717', $now, $first));
+    }
+
     public function testVerifyStripsSpacesAndRejectsBadInput(): void
     {
         $now = 1111111109;

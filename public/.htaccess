@@ -19,8 +19,9 @@ DirectoryIndex index.php
     # Dotfiles (.git, .env, .htaccess) are never served.
     RewriteRule (^|/)\. - [F,L]
 
-    # No other PHP file is ever run directly.
-    RewriteRule \.(php[0-9]?|phtml|phar|pht)$ - [F,L]
+    # No other PHP file is ever run directly, not even with a second extension
+    # ("x.php.jpg") or in capitals, which hosts that map PHP with AddHandler run.
+    RewriteRule \.(php[0-9]?|phtml|phar|pht)(\.|$) - [F,L,NC]
 
     # Private folders.
     RewriteRule ^(config|src|views|lang|database|storage|scripts|vendor)(/|$) - [F,L]
@@ -38,7 +39,7 @@ DirectoryIndex index.php
 </IfModule>
 
 # Stray files that must never be downloaded, wherever they end up.
-<FilesMatch "\.(sql|log|bak|dist|sample|neon|lock|ini)$">
+<FilesMatch "(?i)\.(sql|log|bak|dist|sample|neon|lock|ini)$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

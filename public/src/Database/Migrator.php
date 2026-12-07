@@ -79,8 +79,9 @@ final class Migrator
     }
 
     /**
-     * Splits a file into statements on semicolons outside quoted strings.
-     * Line comments starting with "-- " are dropped.
+     * Splits a file into statements on semicolons outside quoted strings and
+     * comments. Line comments ("-- " and "#") are dropped; block comments are
+     * kept as they are, so MySQL still sees its "/*!" version hints.
      *
      * @return list<string>
      */
@@ -108,10 +109,20 @@ final class Migrator
                 continue;
             }
 
-            if ($char === '-' && ($sql[$i + 1] ?? '') === '-' && in_array($sql[$i + 2] ?? "\n", [' ', "\t", "\n", "\r"], true)) {
+            $lineComment = $char === '#'
+                || ($char === '-' && ($sql[$i + 1] ?? '') === '-' && in_array($sql[$i + 2] ?? "\n", [' ', "\t", "\n", "\r"], true));
+            if ($lineComment) {
                 $end = strpos($sql, "\n", $i);
                 $i = $end === false ? $length : $end;
                 $buffer .= "\n";
+                continue;
+            }
+
+            if ($char === '/' && ($sql[$i + 1] ?? '') === '*') {
+                $end = strpos($sql, '*/', $i + 2);
+                $end = $end === false ? $length : $end + 2;
+                $buffer .= substr($sql, $i, $end - $i);
+                $i = $end - 1;
                 continue;
             }
 

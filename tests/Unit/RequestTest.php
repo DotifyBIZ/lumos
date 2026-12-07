@@ -68,6 +68,17 @@ final class RequestTest extends TestCase
         self::assertSame('/about', $nested->path);
     }
 
+    #[BackupGlobals(true)]
+    public function testTheWholeRequestTargetIsThePath(): void
+    {
+        // parse_url() would read "//x" as a host and "/a:1" as a port.
+        $_SERVER = ['REQUEST_METHOD' => 'GET', 'SCRIPT_NAME' => '/index.php', 'REQUEST_URI' => '//x/admin/pages?y=1'];
+        self::assertSame('/x/admin/pages', Request::fromGlobals()->path);
+
+        $_SERVER = ['REQUEST_METHOD' => 'GET', 'SCRIPT_NAME' => '/index.php', 'REQUEST_URI' => '/a:1'];
+        self::assertSame('/a:1', Request::fromGlobals()->path);
+    }
+
     /** @param array<string, string> $headers */
     private function request(string $peer, array $headers): Request
     {
