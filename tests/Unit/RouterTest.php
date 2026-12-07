@@ -52,6 +52,21 @@ final class RouterTest extends TestCase
         self::assertSame('page', $router->match('GET', '/about')->route?->option('name'));
     }
 
+    public function testParametersAreReadByNameAndLiteralsMatchOnlyThemselves(): void
+    {
+        $router = new Router();
+        $router->get('/sitemap.xml', static fn () => null);
+        $router->get('/admin', static fn () => null);
+        $router->get('/{lang:(pl|en)}/{slug}', static fn () => null);
+
+        // A group inside a custom pattern does not shift the parameters after it.
+        self::assertSame(['lang' => 'pl', 'slug' => 'o-nas'], $router->match('GET', '/pl/o-nas')->params);
+        // The dot is a dot, and a trailing newline is not ignored.
+        self::assertNull($router->match('GET', '/sitemapXxml')->route);
+        self::assertNull($router->match('GET', "/sitemap.xml\n")->route);
+        self::assertNull($router->match('GET', "/admin\n")->route);
+    }
+
     public function testGetRoutesAnswerHead(): void
     {
         $router = new Router();

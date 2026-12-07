@@ -166,9 +166,15 @@ final class View
         return $this->e($this->assetVersion === '' ? $url : $url . '?v=' . rawurlencode($this->assetVersion));
     }
 
-    /** @param array<string, string|int> $query */
+    /**
+     * A path inside this site. Control characters go and backslashes count as
+     * slashes, as browsers read them, so "\evil.com" cannot leave the site.
+     *
+     * @param array<string, string|int> $query
+     */
     public static function path(string $basePath, string $path, array $query = []): string
     {
+        $path = str_replace('\\', '/', (string) preg_replace('/[\x00-\x1F\x7F]/', '', $path));
         $url = $basePath . '/' . ltrim($path, '/');
         if ($url !== '/' && str_ends_with($url, '/') && $path !== '/') {
             $url = rtrim($url, '/');

@@ -39,21 +39,31 @@ final class Router
      */
     public function add(array $methods, string $pattern, callable|array $handler, array $options = []): void
     {
-        $names = [];
-        $regex = preg_replace_callback(
+        // Literal text is quoted, and each placeholder becomes a named group, so a
+        // group inside a custom regex cannot shift the parameters.
+        preg_match_all(
             '/\{([a-z][a-zA-Z0-9_]*)(?::((?:[^{}]|\{[^{}]*\})+))?\}/',
-            static function (array $match) use (&$names): string {
-                $names[] = $match[1];
-
-                return '(' . ($match[2] ?? '[^/]+') . ')';
-            },
             $pattern,
+            $placeholders,
+            PREG_SET_ORDER | PREG_OFFSET_CAPTURE,
         );
+        $names = [];
+        $regex = '';
+        $offset = 0;
+        foreach ($placeholders as $placeholder) {
+            [$whole, $position] = $placeholder[0];
+            $name = $placeholder[1][0];
+            $custom = isset($placeholder[2]) && $placeholder[2][1] !== -1 ? $placeholder[2][0] : '[^/]+';
+            $regex .= preg_quote(substr($pattern, $offset, $position - $offset), '#') . '(?P<' . $name . '>' . $custom . ')';
+            $names[] = $name;
+            $offset = $position + strlen($whole);
+        }
+        $regex .= preg_quote(substr($pattern, $offset), '#');
 
         $this->routes[] = new Route(
             methods: $methods,
             pattern: $pattern,
-            regex: '#^' . $regex . '$#u',
+            regex: '#^' . $regex . '$#uD',
             params: $names,
             handler: $handler,
             options: $options,
@@ -76,8 +86,8 @@ final class Router
                 continue;
             }
             $params = [];
-            foreach ($route->params as $index => $name) {
-                $params[$name] = $matches[$index + 1];
+            foreach ($route->params as $name) {
+                $params[$name] = $matches[$name];
             }
 
             return new RouteMatch($route, $params, []);

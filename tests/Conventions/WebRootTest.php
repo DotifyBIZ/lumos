@@ -60,9 +60,19 @@ final class WebRootTest extends TestCase
     public function testUploadsNeverRunCode(): void
     {
         $rules = (string) file_get_contents(LUMOS_ROOT . '/uploads/.htaccess');
+        preg_match('/<FilesMatch "([^"]+)">\s*<IfModule mod_authz_core\.c>\s*Require all denied/', $rules, $deny);
+        $pattern = '#' . ($deny[1] ?? '^$') . '#';
 
-        self::assertMatchesRegularExpression('/FilesMatch "[^"]*php[^"]*"/', $rules);
-        self::assertStringContainsString('sandbox', $rules);
+        // Apache matches FilesMatch with PCRE, as preg_match does.
+        foreach (['shell.php', 'photo.php.jpg', 'photo.PHP', 'x.php7', 'x.phtml', 'x.phar', '.htaccess'] as $name) {
+            self::assertSame(1, preg_match($pattern, $name), "public/uploads/ would serve $name.");
+        }
+        self::assertSame(0, preg_match($pattern, 'photo.jpg'));
+
+        preg_match('/<FilesMatch "([^"]+)">\s*Header set Content-Security-Policy "[^"]*sandbox"/', $rules, $sandbox);
+        foreach (['logo.svg', 'page.HTML', 'page.xhtml', 'feed.xml'] as $name) {
+            self::assertSame(1, preg_match('#' . ($sandbox[1] ?? '^$') . '#', $name), "public/uploads/$name would open unsandboxed.");
+        }
     }
 
     public function testIndexIsTheOnlyPhpFileInTheWebRoot(): void

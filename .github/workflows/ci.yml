@@ -37,6 +37,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 2   # the merge commit and its base, for the migrations check
 
       - name: Set up PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962  # 2.40.0
@@ -78,14 +80,13 @@ jobs:
 
       - name: Merged migrations are never edited
         # A site that applied a migration records it by name, so an edit
-        # never reaches it. Add a new migration instead.
+        # never reaches it. Add a new migration instead. HEAD is the merge
+        # commit GitHub made for this run; its first parent is the base it
+        # was made against, so a re-run compares the same two trees.
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_REF"
-          changed=$(git diff --diff-filter=MDR --name-only "origin/$BASE_REF" HEAD -- ':(glob)public/**/migrations/**' || true)
+          changed=$(git diff --diff-filter=MDR --name-only HEAD^1 HEAD -- ':(glob)public/**/migrations/**')
           if [ -n "$changed" ]; then
             echo "::error::Merged migrations were changed, renamed or deleted:"
             echo "$changed"
             exit 1
           fi
-        env:
-          BASE_REF: ${{ github.base_ref }}

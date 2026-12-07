@@ -59,7 +59,9 @@ final class Request
 
         // dirname() answers "\" for "/index.php" on Windows.
         $basePath = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/index.php'))), '/.');
-        $uriPath = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+        // Not parse_url(): it reads "//host/admin" as a host and "/a:1" as no path at all,
+        // while the web server sees the paths "/host/admin" and "/a:1".
+        $uriPath = explode('?', (string) ($_SERVER['REQUEST_URI'] ?? '/'), 2)[0];
         $path = self::normalisePath(rawurldecode($uriPath));
         if ($basePath !== '' && ($path === $basePath || str_starts_with($path, $basePath . '/'))) {
             $path = substr($path, strlen($basePath));
