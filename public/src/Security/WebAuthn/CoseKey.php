@@ -36,8 +36,9 @@ final class CoseKey
             }
             $n = ltrim($n, "\0");
             $e = ltrim($e, "\0");
-            if (strlen($n) < 256 || strlen($n) > 1024 || $e === '' || strlen($e) > 8) {
-                throw new WebAuthnException('RSA key size not accepted');
+            // Only exponent 65537: with e = 1 a "signature" is just the padded digest, which anyone can make.
+            if (strlen($n) < 256 || strlen($n) > 1024 || $e !== "\x01\x00\x01") {
+                throw new WebAuthnException('RSA key not accepted');
             }
             $rsaKey = self::der(0x30, self::integer($n) . self::integer($e));
             $der = self::der(0x30, hex2bin('300d06092a864886f70d0101010500') . self::der(0x03, "\0" . $rsaKey));

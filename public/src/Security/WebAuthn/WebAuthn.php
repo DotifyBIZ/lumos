@@ -10,6 +10,14 @@ use JsonException;
 /**
  * Passkey registration and sign-in for one relying party. Challenges and credential ids travel as base64url strings.
  * Callers keep the challenge server-side (single use, short lived) and the RegisteredCredential in the database.
+ *
+ * What the checks here cannot do, so the caller must:
+ * - As a second factor, look the credential up among the passkeys of the user who gave the password, never all of
+ *   them: otherwise someone with the password passes with a passkey of their own.
+ * - Keep credential ids unique across all users (a unique index). With attestation "none" anyone can register any id,
+ *   a victim's included, and ids are public through allowCredentials.
+ * - Without a username, take the user from the credential's row, and refuse a userHandle that names someone else.
+ * - Treat the aaguid as unverified: it says which authenticator model claims to be, nothing more.
  */
 final class WebAuthn
 {
@@ -54,9 +62,11 @@ final class WebAuthn
 
     /**
      * @param list<string> $allowCredentialIds base64url ids
+     * @param 'required'|'preferred' $userVerification "required" where the server will require it, so the browser asks
+     *     for the PIN or the fingerprint instead of failing afterwards
      * @return array<string, mixed>
      */
-    public function authenticationOptions(string $challenge, array $allowCredentialIds): array
+    public function authenticationOptions(string $challenge, array $allowCredentialIds, string $userVerification = 'preferred'): array
     {
         $allow = [];
         foreach ($allowCredentialIds as $id) {
@@ -67,7 +77,7 @@ final class WebAuthn
             'rpId' => $this->rpId,
             'challenge' => $challenge,
             'allowCredentials' => $allow,
-            'userVerification' => 'preferred',
+            'userVerification' => $userVerification,
             'timeout' => 120000,
         ];
     }
@@ -152,7 +162,8 @@ final class WebAuthn
         if (!$key->verify($authData . hash('sha256', $clientData, true), $this->bytes($response, 'signature'))) {
             throw new WebAuthnException('Signature does not verify');
         }
-        if ($data->signCount !== 0 && $storedSignCount !== 0 && $data->signCount <= $storedSignCount) {
+        // Spec 7.2: once either count is non-zero the new one must be higher, so a clone that reports 0 is caught too.
+        if (($data->signCount !== 0 || $storedSignCount !== 0) && $data->signCount <= $storedSignCount) {
             throw new WebAuthnException('Sign count did not increase: possible cloned authenticator');
         }
 
@@ -221,6 +232,9 @@ final class WebAuthn
         }
         if ($requireUserVerification && !$data->userVerified()) {
             throw new WebAuthnException('User verification missing');
+        }
+        if ($data->backedUp() && !$data->backupEligible()) {
+            throw new WebAuthnException('Backed up but not backup eligible');
         }
     }
 }

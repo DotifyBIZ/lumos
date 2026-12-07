@@ -98,6 +98,7 @@ final class WebAuthnTest extends TestCase
         self::assertSame('example.com', $auth['rpId']);
         self::assertSame([['type' => 'public-key', 'id' => 'AAAA']], $auth['allowCredentials']);
         self::assertSame('preferred', $auth['userVerification']);
+        self::assertSame('required', $this->webAuthn->authenticationOptions(self::CHALLENGE, [], 'required')['userVerification']);
     }
 
     /** @return array<string, array{array<string, mixed>}> */
@@ -108,6 +109,7 @@ final class WebAuthnTest extends TestCase
             'origin with port' => [['origin' => 'https://example.com:8443']],
             'wrong rp id hash' => [['rpId' => 'evil.example']],
             'user presence missing' => [['flags' => 0x40 | 0x04]],
+            'backed up but not eligible' => [['flags' => 0x40 | 0x10 | 0x05]],
         ];
     }
 
@@ -123,7 +125,8 @@ final class WebAuthnTest extends TestCase
     public function testAuthenticationRefusesBadCeremony(array $override): void
     {
         $fake = new Fake('es256');
-        $override['flags'] ??= 0x05;
+        // The same flags without AT: an assertion carries no attested credential, and with AT it would fail on that.
+        $override['flags'] = (int) ($override['flags'] ?? 0x05) & ~0x40;
 
         $this->assertAuthenticationFails($fake, $fake->assertion(self::CHALLENGE, 1, $override));
     }
@@ -134,7 +137,9 @@ final class WebAuthnTest extends TestCase
 
         $this->assertRegistrationFails($fake->registration('b3RoZXI'));
         $this->assertAuthenticationFails($fake, $fake->assertion('b3RoZXI', 1));
-        $this->assertAuthenticationFails($fake, $fake->assertion(self::CHALLENGE, 1), '');
+        // A lost session leaves an empty challenge, which must not match an empty one.
+        $this->assertRegistrationFails($fake->registration(''), true, '');
+        $this->assertAuthenticationFails($fake, $fake->assertion('', 1), '');
     }
 
     public function testRefusesWrongClientDataType(): void
@@ -148,13 +153,9 @@ final class WebAuthnTest extends TestCase
     public function testRefusesCrossOrigin(): void
     {
         $fake = new Fake('es256');
-        $assertion = $fake->assertion(self::CHALLENGE, 1);
-        $clientData = json_encode([
-            'type' => 'webauthn.get', 'challenge' => self::CHALLENGE, 'origin' => Fake::ORIGIN, 'crossOrigin' => true,
-        ], JSON_THROW_ON_ERROR);
-        $assertion['response']['clientDataJSON'] = Base64Url::encode($clientData);
 
-        $this->assertAuthenticationFails($fake, $assertion);
+        $this->assertRegistrationFails($fake->registration(self::CHALLENGE, ['crossOrigin' => true]));
+        $this->assertAuthenticationFails($fake, $fake->assertion(self::CHALLENGE, 1, ['crossOrigin' => true]));
     }
 
     public function testUserVerificationRequiredButMissing(): void
@@ -204,9 +205,10 @@ final class WebAuthnTest extends TestCase
 
         $this->assertAuthenticationFails($fake, $fake->assertion(self::CHALLENGE, 5), self::CHALLENGE, true, 5);
         $this->assertAuthenticationFails($fake, $fake->assertion(self::CHALLENGE, 4), self::CHALLENGE, true, 5);
+        // A count that drops back to zero is a clone too: storing 0 would switch the check off for good.
+        $this->assertAuthenticationFails($fake, $fake->assertion(self::CHALLENGE, 0), self::CHALLENGE, true, 9);
         // Authenticators that never count stay at zero and are accepted.
         self::assertSame(0, $this->verify($fake, $fake->assertion(self::CHALLENGE, 0), 0, true));
-        self::assertSame(0, $this->verify($fake, $fake->assertion(self::CHALLENGE, 0), 9, true));
         self::assertSame(3, $this->verify($fake, $fake->assertion(self::CHALLENGE, 3), 0, true));
     }
 
@@ -297,7 +299,10 @@ final class WebAuthnTest extends TestCase
     {
         foreach (
             [[], [1 => 2, 3 => -7, -1 => 1, -2 => 'short', -3 => 'short'], [1 => 1, 3 => -8, -1 => 6, -2 => 'short'],
-            [1 => 3, 3 => -257, -1 => 'tiny', -2 => "\x01\x00\x01"]] as $cose
+            [1 => 3, 3 => -257, -1 => 'tiny', -2 => "\x01\x00\x01"],
+            // Exponents other than 65537: e = 1 would make any padded digest a valid signature.
+            [1 => 3, 3 => -257, -1 => str_repeat("\xC5", 256), -2 => "\x01"],
+            [1 => 3, 3 => -257, -1 => str_repeat("\xC5", 256), -2 => "\x01\x00\x00"]] as $cose
         ) {
             try {
                 CoseKey::fromCbor($cose);
@@ -322,10 +327,10 @@ final class WebAuthnTest extends TestCase
     }
 
     /** @param array<array-key, mixed> $credential */
-    private function assertRegistrationFails(array $credential, bool $requireUv = true): void
+    private function assertRegistrationFails(array $credential, bool $requireUv = true, string $challenge = self::CHALLENGE): void
     {
         try {
-            $this->webAuthn->verifyRegistration($credential, self::CHALLENGE, $requireUv);
+            $this->webAuthn->verifyRegistration($credential, $challenge, $requireUv);
             self::fail('Registration should have failed');
         } catch (WebAuthnException) {
             $this->addToAssertionCount(1);
