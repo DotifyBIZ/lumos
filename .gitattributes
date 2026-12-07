@@ -1,0 +1,14 @@
+# One line ending everywhere, so a Windows checkout does not rewrite every file.
+* text=auto eol=lf
+
+*.php   text eol=lf
+*.sh    text eol=lf
+
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.webp  binary
+*.ico   binary
+*.woff2 binary
+*.zip   binary

@@ -1,0 +1,24 @@
+# Development tools (PHPUnit, PHPStan, PHP_CodeSniffer). Never deployed.
+/vendor/
+
+# Written on each host by the installer. Never committed.
+/public/config/lumos-config.php
+/public/config/setup-code.php
+
+# Runtime data: media and private files written by the running site.
+/public/uploads/*
+!/public/uploads/.htaccess
+/public/storage/*
+!/public/storage/.htaccess
+
+# Tooling
+.phpunit.cache/
+/coverage/
+/build/
+
+# Editor and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
