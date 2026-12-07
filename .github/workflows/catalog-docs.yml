@@ -1,0 +1,12 @@
+name: Catalog and docs
+
+on:
+  pull_request:
+    paths: ['catalog-info.yaml', 'mkdocs.yml', 'docs/**', '.github/workflows/catalog-docs.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  catalog-docs:
+    uses: DotifyBIZ/one-engineering-system/.github/workflows/catalog-docs.yml@main

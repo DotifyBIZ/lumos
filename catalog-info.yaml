@@ -1,0 +1,21 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: lumos
+  title: Lumos
+  description: >-
+    Modular content management system in plain PHP and MySQL for shared
+    hosting, built to move Dotify's and its clients' websites off WordPress.
+  annotations:
+    github.com/project-slug: DotifyBIZ/lumos
+    backstage.io/techdocs-ref: dir:.
+    backstage.io/source-location: url:https://github.com/DotifyBIZ/lumos
+    backstage.io/adr-location: docs/adr
+  tags:
+    - php
+    - mysql
+    - cms
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/1c2b973e-7b63-4f3b-bca4-17c950dfb1b6

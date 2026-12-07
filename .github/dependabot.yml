@@ -1,0 +1,21 @@
+version: 2
+# Monthly, one grouped pull request per ecosystem, into staging. Security
+# updates still arrive when they are published.
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: monthly
+    groups:
+      all:
+        patterns: ["*"]
+
+  - package-ecosystem: composer
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: monthly
+    groups:
+      all:
+        patterns: ["*"]
