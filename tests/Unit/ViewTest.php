@@ -52,6 +52,15 @@ final class ViewTest extends TestCase
         self::assertSame('/', View::path('', '/'));
     }
 
+    public function testPathsStayOnTheSite(): void
+    {
+        // Browsers read a backslash as a slash and drop tabs and newlines.
+        self::assertSame('/evil.example', View::path('', '//evil.example'));
+        self::assertSame('/evil.example', View::path('', '\\evil.example'));
+        self::assertSame('/evil.example', View::path('', '/\\evil.example'));
+        self::assertSame('/evil.example', View::path('', "/\t/evil.example"));
+    }
+
     public function testRefusesTemplateNamesThatLeaveTheFolder(): void
     {
         $view = new View([$this->directory], new Translator('en', []));

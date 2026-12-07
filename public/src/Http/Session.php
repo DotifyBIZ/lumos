@@ -8,13 +8,12 @@ namespace Dotify\Lumos\Http;
  * The PHP session, started only for the admin, the API sign-in flows and the
  * installer: visitors of the public site get no cookie. Session files live in
  * storage/sessions, which nobody else on a shared host can read. The cookie is
- * HttpOnly, SameSite=Lax and Secure on HTTPS; the id changes at sign-in and
- * every five minutes.
+ * HttpOnly, SameSite=Lax and Secure on HTTPS. The id changes when the user's
+ * rights change (signing in and out), not on a timer: a timed change empties
+ * the session for any request still in flight with the old id.
  */
 final class Session
 {
-    private const ROTATE_AFTER = 300;
-
     private bool $started = false;
 
     public function __construct(
@@ -63,11 +62,6 @@ final class Session
             session_regenerate_id(true);
         }
         $_SESSION['_seen'] = $now;
-
-        $rotated = $_SESSION['_rotated'] ?? 0;
-        if (!is_int($rotated) || $now - $rotated > self::ROTATE_AFTER) {
-            $this->regenerate();
-        }
     }
 
     public function isStarted(): bool
@@ -102,12 +96,11 @@ final class Session
         return $value;
     }
 
-    /** A new id for the same session: at sign-in, at step-up and every few minutes. */
+    /** A new id for the same session, whenever the user's rights change. */
     public function regenerate(): void
     {
         $this->start();
         session_regenerate_id(true);
-        $_SESSION['_rotated'] = time();
     }
 
     public function id(): string

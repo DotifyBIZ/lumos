@@ -60,8 +60,20 @@ final class App
 
     public function run(): void
     {
-        $request = Request::fromGlobals();
-        $this->handle($request)->send();
+        try {
+            $this->handle(Request::fromGlobals())->send();
+        } catch (\Throwable $exception) {
+            // handle() answers every error itself; this only catches a failure while doing so.
+            error_log('Lumos: ' . $exception::class . ': ' . $exception->getMessage());
+            if (!headers_sent()) {
+                http_response_code(500);
+                header('Content-Type: text/plain; charset=utf-8');
+                header("Content-Security-Policy: default-src 'none'");
+                header('X-Content-Type-Options: nosniff');
+                header('Cache-Control: no-store');
+            }
+            echo 'Something went wrong.';
+        }
     }
 
     /** Handles one request and always returns a response, errors included. */
@@ -249,13 +261,44 @@ final class App
 
     private function finish(Response $response, string $area): Response
     {
-        $request = $this->request();
-        $hsts = $this->isInstalled() && $this->settings !== null ? $this->settings->bool('security.hsts', true) : true;
-        $extra = $area === 'site' ? $this->events->filter('csp.site', []) : [];
-        SecurityHeaders::apply($response, $area, $request->isSecure(), is_array($extra) ? $extra : [], $hsts);
+        $extra = [];
+        if ($area === 'site') {
+            try {
+                $extra = $this->events->filter('csp.site', []);
+            } catch (\Throwable $exception) {
+                $this->log->error('The csp.site filter failed', ['type' => $exception::class, 'message' => $exception->getMessage()]);
+            }
+        }
+        SecurityHeaders::apply($response, $area, $this->request()->isSecure(), is_array($extra) ? $extra : [], $this->hstsEnabled());
         $response->withHeader('X-Request-Id', $this->log->requestId());
 
         return $response;
+    }
+
+    /**
+     * HSTS only when the settings were read and allow it: a site that turned it
+     * off must never send it, not even on a 404 that never read the settings.
+     */
+    private function hstsEnabled(): bool
+    {
+        try {
+            return $this->settings?->bool('security.hsts', true) ?? false;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** The error page, or plain HTML when even that cannot be rendered. */
+    private function errorPage(int $status, string $title, string $message): string
+    {
+        try {
+            return $this->view()->render('errors/message', ['status' => $status, 'title' => $title, 'message' => $message]);
+        } catch (\Throwable $exception) {
+            $this->log->error('The error page failed', ['type' => $exception::class, 'message' => $exception->getMessage()]);
+
+            return '<!doctype html><meta charset="utf-8"><title>' . htmlspecialchars($title) . '</title><h1>'
+                . htmlspecialchars($title) . '</h1><p>' . htmlspecialchars($message) . '</p>';
+        }
     }
 
     private function notInstalled(Request $request): Response
@@ -287,11 +330,11 @@ final class App
             };
             $response = Response::jsonError($exception->status, $code, $this->translator()->t($exception->getMessage()));
         } else {
-            $response = Response::html($this->view()->render('errors/message', [
-                'status' => $exception->status,
-                'title' => $this->translator()->t($exception->status === 404 ? 'Page not found' : 'This did not work'),
-                'message' => $this->translator()->t($exception->getMessage()),
-            ]), $exception->status);
+            $response = Response::html($this->errorPage(
+                $exception->status,
+                $this->translator()->t($exception->status === 404 ? 'Page not found' : 'This did not work'),
+                $this->translator()->t($exception->getMessage()),
+            ), $exception->status);
         }
         foreach ($exception->headers as $name => $value) {
             $response->withHeader($name, $value);

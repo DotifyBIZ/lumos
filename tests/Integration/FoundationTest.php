@@ -48,11 +48,13 @@ final class FoundationTest extends DatabaseTestCase
     public function testHealthAnswersWithoutTouchingSettings(): void
     {
         $app = new App(LUMOS_ROOT, self::config());
-        $response = $app->handle(new Request('GET', '/api/v1/health', ''));
+        $response = $app->handle(new Request('GET', '/api/v1/health', '', secure: true));
 
         self::assertSame(200, $response->status);
         self::assertSame('{"status":"ok"}', $response->body);
         self::assertSame("default-src 'none'; frame-ancestors 'none'", $response->header('Content-Security-Policy'));
+        // HSTS follows the setting, so it is left out when the settings were never read.
+        self::assertNull($response->header('Strict-Transport-Security'));
     }
 
     public function testUnknownPathsAnswer404AndErrorsCarryARequestId(): void
