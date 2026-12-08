@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos;
 
+use Dotify\Lumos\Auth\Auth;
+use Dotify\Lumos\Auth\Users;
+use Dotify\Lumos\Controllers\Admin;
 use Dotify\Lumos\Controllers\HealthController;
+use Dotify\Lumos\Controllers\InstallController;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Http\Request;
@@ -15,6 +19,7 @@ use Dotify\Lumos\Http\Session;
 use Dotify\Lumos\Security\Crypto;
 use Dotify\Lumos\Security\Csrf;
 use Dotify\Lumos\Security\SecurityHeaders;
+use Dotify\Lumos\Security\WebAuthn\WebAuthn;
 
 /**
  * The application: reads the configuration, connects the services, matches the
@@ -45,6 +50,12 @@ final class App
     private ?Csrf $csrf = null;
 
     private ?Translator $translator = null;
+
+    private ?Users $users = null;
+
+    private ?Auth $auth = null;
+
+    private ?Audit $audit = null;
 
     private string $locale = 'en';
 
@@ -82,12 +93,13 @@ final class App
         $this->request = $request;
         $area = 'site';
         try {
-            if (!$this->isInstalled()) {
-                return $this->finish($this->notInstalled($request), 'install');
-            }
-            $this->registerRoutes();
+            $installed = $this->isInstalled();
+            $installed ? $this->registerRoutes() : $this->registerInstallRoutes();
 
             $match = $this->router->match($request->method, $request->path);
+            if ($match->route === null && !$installed) {
+                return $this->finish($this->notInstalled($request), 'install');
+            }
             if ($match->route === null) {
                 if ($match->allowedMethods !== []) {
                     throw new HttpException(405, 'Method not allowed', ['Allow' => implode(', ', $match->allowedMethods)]);
@@ -155,6 +167,41 @@ final class App
         return $this->session;
     }
 
+    public function users(): Users
+    {
+        return $this->users ??= new Users($this->db(), $this->crypto());
+    }
+
+    public function audit(): Audit
+    {
+        return $this->audit ??= new Audit($this->db());
+    }
+
+    /** Who is signed in to the admin. Starts the session. */
+    public function auth(): Auth
+    {
+        if ($this->auth === null) {
+            $this->session()->start();
+            $this->auth = new Auth($this->session(), $this->users(), $this->db(), $this->audit(), $this->request());
+        }
+
+        return $this->auth;
+    }
+
+    /** Passkeys are bound to the site address recorded at installation. */
+    public function webAuthn(): WebAuthn
+    {
+        $url = $this->settings()->string('site.url');
+        $parts = parse_url($url);
+        $host = is_array($parts) ? (string) ($parts['host'] ?? '') : '';
+        if ($host === '') {
+            throw new \LogicException('The site address is not set, so passkeys cannot be used.');
+        }
+        $origin = ($parts['scheme'] ?? 'https') . '://' . $host . (isset($parts['port']) ? ':' . $parts['port'] : '');
+
+        return new WebAuthn($host, $this->settings()->string('site.name', 'Lumos'), $origin);
+    }
+
     public function csrf(): Csrf
     {
         return $this->csrf ??= new Csrf($this->session());
@@ -198,7 +245,11 @@ final class App
             [...$extraPaths, $this->root . '/views'],
             $this->translator(),
             $request->basePath,
-            ['app' => $this, 'request' => $request],
+            [
+                'app' => $this,
+                'request' => $request,
+                'timezone' => $this->isInstalled() && $this->settings !== null ? $this->settings->string('site.timezone', 'UTC') : 'UTC',
+            ],
             self::VERSION,
         );
     }
@@ -228,8 +279,102 @@ final class App
 
     private function registerRoutes(): void
     {
-        $this->router->get('/api/v1/health', [HealthController::class, 'show'], ['area' => 'api', 'boot' => false]);
-        $this->events->dispatch('routes.register', ['router' => $this->router]);
+        $r = $this->router;
+        $r->get('/api/v1/health', [HealthController::class, 'show'], ['area' => 'api', 'boot' => false]);
+
+        // Signing in. These are the only admin routes open to visitors.
+        $open = ['area' => 'admin', 'auth' => false];
+        $r->get('/admin/login', [Admin\LoginController::class, 'form'], $open);
+        $r->post('/admin/login', [Admin\LoginController::class, 'password'], $open);
+        $r->get('/admin/login/verify', [Admin\LoginController::class, 'secondStep'], $open);
+        $r->post('/admin/login/verify', [Admin\LoginController::class, 'verifyCode'], $open);
+        $r->post('/admin/login/passkey/options', [Admin\LoginController::class, 'passkeyOptions'], $open);
+        $r->post('/admin/login/passkey', [Admin\LoginController::class, 'passkey'], $open);
+        $r->get('/admin/password/{token}', [Admin\LoginController::class, 'setPasswordForm'], $open);
+        $r->post('/admin/password/{token}', [Admin\LoginController::class, 'setPassword'], $open);
+
+        $admin = ['area' => 'admin'];
+        $r->post('/admin/logout', [Admin\LoginController::class, 'logout'], $admin);
+        $r->get('/admin/confirm', [Admin\ConfirmController::class, 'form'], $admin);
+        $r->post('/admin/confirm', [Admin\ConfirmController::class, 'confirm'], $admin);
+        $r->post('/admin/confirm/passkey/options', [Admin\ConfirmController::class, 'passkeyOptions'], $admin);
+        $r->post('/admin/confirm/passkey', [Admin\ConfirmController::class, 'passkey'], $admin);
+        $r->get('/admin', [Admin\DashboardController::class, 'show'], $admin);
+
+        $confirm = $admin + ['confirm' => true];
+        $r->get('/admin/account', [Admin\AccountController::class, 'show'], $admin);
+        $r->post('/admin/account', [Admin\AccountController::class, 'saveProfile'], $confirm);
+        $r->post('/admin/account/password', [Admin\AccountController::class, 'changePassword'], $admin);
+        $r->get('/admin/account/two-factor', [Admin\AccountController::class, 'totpSetup'], $admin);
+        $r->post('/admin/account/two-factor', [Admin\AccountController::class, 'enableTotp'], $confirm);
+        $r->post('/admin/account/two-factor/disable', [Admin\AccountController::class, 'disableTotp'], $confirm);
+        $r->post('/admin/account/recovery-codes', [Admin\AccountController::class, 'recoveryCodes'], $confirm);
+        $r->post('/admin/account/passkeys/options', [Admin\AccountController::class, 'passkeyOptions'], $confirm);
+        $r->post('/admin/account/passkeys', [Admin\AccountController::class, 'addPasskey'], $confirm);
+        $r->post('/admin/account/passkeys/{id:\d+}/delete', [Admin\AccountController::class, 'deletePasskey'], $confirm);
+        $r->post('/admin/account/sessions/{id:[0-9a-f]{64}}/revoke', [Admin\AccountController::class, 'revokeSession'], $admin);
+
+        $users = $admin + ['permission' => 'users.manage'];
+        $r->get('/admin/users', [Admin\UsersController::class, 'index'], $users);
+        $r->get('/admin/users/new', [Admin\UsersController::class, 'create'], $users);
+        $r->post('/admin/users', [Admin\UsersController::class, 'store'], $users + ['confirm' => true]);
+        $r->get('/admin/users/{id:\d+}', [Admin\UsersController::class, 'edit'], $users);
+        $r->post('/admin/users/{id:\d+}', [Admin\UsersController::class, 'update'], $users + ['confirm' => true]);
+        $r->post('/admin/users/{id:\d+}/invite', [Admin\UsersController::class, 'invite'], $users + ['confirm' => true]);
+        $r->post('/admin/users/{id:\d+}/reset-two-factor', [Admin\UsersController::class, 'resetTwoFactor'], $users + ['confirm' => true]);
+        $r->post('/admin/users/{id:\d+}/delete', [Admin\UsersController::class, 'delete'], $users + ['confirm' => true]);
+
+        $roles = $admin + ['permission' => 'roles.manage'];
+        $r->get('/admin/roles', [Admin\RolesController::class, 'index'], $roles);
+        $r->post('/admin/roles', [Admin\RolesController::class, 'save'], $roles + ['confirm' => true]);
+        $r->post('/admin/roles/new', [Admin\RolesController::class, 'store'], $roles + ['confirm' => true]);
+        $r->post('/admin/roles/{id:\d+}/delete', [Admin\RolesController::class, 'delete'], $roles + ['confirm' => true]);
+
+        $r->get('/admin/activity', [Admin\ActivityController::class, 'index'], $admin + ['permission' => 'audit.view']);
+
+        $this->events->dispatch('routes.register', ['router' => $r]);
+    }
+
+    /** Before installation only the installer answers; every other path leads to it. */
+    private function registerInstallRoutes(): void
+    {
+        $this->router->get('/install', [InstallController::class, 'show'], ['area' => 'install', 'boot' => false]);
+        $this->router->post('/install', [InstallController::class, 'submit'], ['area' => 'install', 'boot' => false]);
+    }
+
+    /** Null when the request may go on, or the response that sends the visitor elsewhere first. */
+    private function guardAdmin(Request $request, Route $route): ?Response
+    {
+        $user = $this->auth()->user();
+        if ($user === null) {
+            if ($request->wantsJson()) {
+                throw new HttpException(401, 'Sign in to continue.');
+            }
+            if ($request->method === 'GET') {
+                $this->session()->set('auth.intended', $request->path);
+            }
+
+            return $this->redirect('/admin/login');
+        }
+        if ($user->locale !== null) {
+            $this->setLocale($user->locale);
+        }
+        $permission = $route->option('permission');
+        if (is_string($permission) && !$user->can($permission)) {
+            throw HttpException::forbidden('You do not have permission to do this.');
+        }
+        if ($route->option('confirm') === true && $request->changesState() && !$this->auth()->confirmedRecently()) {
+            if ($request->wantsJson()) {
+                throw HttpException::forbidden('Confirm it is you, then try again.');
+            }
+            $body = $request->body;
+            unset($body[Csrf::FIELD]);
+            $this->session()->set('confirm.pending', ['path' => $request->path, 'body' => $body]);
+
+            return $this->redirect('/admin/confirm');
+        }
+
+        return null;
     }
 
     /** @param array<string, string> $params */
@@ -240,6 +385,12 @@ final class App
             $this->session()->start();
             if ($request->changesState() && $route->option('csrf', true) !== false && !$this->csrf()->isValid($request)) {
                 throw new HttpException(419, 'The form has expired. Go back, reload the page and try again.');
+            }
+        }
+        if ($area === 'admin' && $route->option('auth', true) !== false) {
+            $redirect = $this->guardAdmin($request, $route);
+            if ($redirect !== null) {
+                return $redirect;
             }
         }
 
@@ -307,13 +458,7 @@ final class App
             return Response::json(['status' => 'not-installed'], 503);
         }
 
-        return Response::html($this->view()->render('errors/message', [
-            'status' => 503,
-            'title' => $this->translator()->t('Lumos is not set up yet'),
-            'message' => $this->translator()->t(
-                'Upload is complete. Open the installer to connect the database and create the first account.'
-            ),
-        ]), 503);
+        return $this->redirect('/install');
     }
 
     private function httpError(Request $request, HttpException $exception, string $area): Response

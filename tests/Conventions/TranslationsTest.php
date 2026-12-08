@@ -4,21 +4,40 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Tests\Conventions;
 
+use Dotify\Lumos\Auth\Permissions;
+use Dotify\Lumos\Auth\Roles;
 use PHPUnit\Framework\TestCase;
 
 /**
  * Every interface string has a Polish translation. Strings are found where
- * they are written: t('…'), plural('…', …) and the messages of HttpException,
- * which the error page translates.
+ * they are written: t('…'), plural('…', …), the messages of HttpException and
+ * ValidationException, which are translated where they are shown, and the
+ * names of the built-in permissions and roles.
  */
 final class TranslationsTest extends TestCase
 {
+    private const STRING = '\'((?:[^\'\\\\]|\\\\.)*)\'';
     private const PATTERNS = [
-        '/\bt\(\s*\'((?:[^\'\\\\]|\\\\.)*)\'/',
-        '/\bplural\(\s*\'((?:[^\'\\\\]|\\\\.)*)\'/',
-        '/new HttpException\(\s*\d+\s*,\s*\'((?:[^\'\\\\]|\\\\.)*)\'/',
-        '/HttpException::forbidden\(\s*\'((?:[^\'\\\\]|\\\\.)*)\'/',
+        '/\bt\(\s*' . self::STRING . '/',
+        '/\bplural\(\s*' . self::STRING . '/',
+        '/new HttpException\(\s*\d+\s*,\s*' . self::STRING . '/',
+        '/HttpException::forbidden\(\s*' . self::STRING . '/',
+        '/new ValidationException\(\[\s*' . self::STRING . '\s*=>\s*' . self::STRING . '/',
     ];
+
+    public function testPermissionsAndBuiltInRolesHaveAPolishTranslation(): void
+    {
+        $strings = [];
+        foreach (Permissions::CORE as $group => $permissions) {
+            $strings = [...$strings, $group, ...array_values($permissions)];
+        }
+        foreach ([Roles::OWNER_ROLE, ...array_values(Permissions::DEFAULT_ROLES)] as $role) {
+            $strings = [...$strings, $role['name'], $role['description']];
+        }
+
+        $missing = array_diff($strings, array_keys($this->translations(LUMOS_ROOT . '/lang/pl.php')));
+        self::assertSame([], array_values($missing), 'Add these to public/lang/pl.php.');
+    }
 
     public function testEveryStringHasAPolishTranslation(): void
     {
@@ -46,10 +65,12 @@ final class TranslationsTest extends TestCase
                     continue;
                 }
                 self::assertTrue(is_string($value) || is_array($value), basename($file) . ": $key");
-                if (is_string($value)) {
+                // A plural has one string per form, and each keeps the placeholders.
+                foreach (is_array($value) ? $value : [$value] as $form) {
+                    self::assertIsString($form, basename($file) . ": $key");
                     self::assertSame(
                         substr_count($key, '%'),
-                        substr_count($value, '%'),
+                        substr_count($form, '%'),
                         basename($file) . ": placeholders differ for \"$key\"",
                     );
                 }
@@ -63,7 +84,8 @@ final class TranslationsTest extends TestCase
         $found = [];
         foreach (self::PATTERNS as $pattern) {
             preg_match_all($pattern, $source, $matches);
-            foreach ($matches[1] as $match) {
+            // The message is the last group: ValidationException has the field before it.
+            foreach (end($matches) as $match) {
                 $found[] = stripcslashes($match);
             }
         }

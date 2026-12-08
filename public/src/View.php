@@ -166,6 +166,29 @@ final class View
         return $this->e($this->assetVersion === '' ? $url : $url . '?v=' . rawurlencode($this->assetVersion));
     }
 
+    /** An icon from the sprite in assets/icons.svg, hidden from screen readers. */
+    public function icon(string $name, string $class = 'icon'): string
+    {
+        return '<svg class="' . $this->e($class) . '" aria-hidden="true"><use href="'
+            . $this->asset('assets/icons.svg') . '#' . $this->e($name) . '"/></svg>';
+    }
+
+    /** A UTC database time shown in the site's time zone, shared as "timezone". */
+    public function date(?string $utc, string $format = 'Y-m-d H:i'): string
+    {
+        if ($utc === null || $utc === '') {
+            return '';
+        }
+        $zone = $this->get('timezone', 'UTC');
+        try {
+            $time = new \DateTimeImmutable($utc, new \DateTimeZone('UTC'));
+
+            return $this->e($time->setTimezone(new \DateTimeZone(is_string($zone) ? $zone : 'UTC'))->format($format));
+        } catch (\Exception) {
+            return $this->e($utc);
+        }
+    }
+
     /**
      * A path inside this site. Control characters go and backslashes count as
      * slashes, as browsers read them, so "\evil.com" cannot leave the site.
