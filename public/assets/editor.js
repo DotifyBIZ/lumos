@@ -266,6 +266,30 @@
     changed(true);
   };
 
+  // Where a dragged part may go: before or after a part that sits in the same kind of place, or inside
+  // a part that holds its kind. The list it lands in, or null. A section keeps at least one column and at
+  // most ten, and a section inside a section holds no other section.
+  const dropList = (id, targetId, where) => {
+    const from = find(id);
+    const to = find(targetId);
+    if (!from || !to || id === targetId || trail(targetId).some((node) => node.id === id)) return null;
+    const holder = where === 'inside' ? to.node : to.parent;
+    if ((holder?.type ?? 'root') !== (from.parent?.type ?? 'root')) return null;
+    if (from.node.type === 'section' && holder && isInner(find(holder.id).parent)) return null;
+    if (from.node.type === 'column' && holder !== from.parent && (from.list.length === 1 || holder.children.length >= 10)) return null;
+    return holder ? holder.children : body.sections;
+  };
+  const dropNode = (id, targetId, where) => {
+    const list = dropList(id, targetId, where);
+    if (!list) return;
+    remember();
+    const from = find(id);
+    const [node] = from.list.splice(from.index, 1);
+    list.splice(where === 'inside' ? list.length : find(targetId).index + (where === 'after' ? 1 : 0), 0, node);
+    selected = id;
+    changed(true);
+  };
+
   // ---- Styles -------------------------------------------------------------------------------
 
   const styleOf = (node, at, key) => node.style?.[at]?.[key] ?? '';
@@ -688,10 +712,43 @@
   // ---- The structure ------------------------------------------------------------------------
 
   const tree = $('[data-ed-tree]');
+  let dragging = null;
+  // The top or bottom quarter of a part puts the dragged part before or after it; the middle, inside it, if it can.
+  const dropWhere = (event, node) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const at = (event.clientY - box.top) / box.height;
+    const side = at < 0.5 ? 'before' : 'after';
+    if (dropList(dragging, node.id, 'inside') && (at > 0.25 && at < 0.75 || !dropList(dragging, node.id, side))) return 'inside';
+    return dropList(dragging, node.id, side) ? side : null;
+  };
+  const clearHint = () => tree.querySelectorAll('[data-drop]').forEach((item) => item.removeAttribute('data-drop'));
   const renderTree = () => {
     const items = (nodes) => nodes.map((node) => h('li', {},
       h('button', {
         type: 'button', class: 'ed__node', 'aria-current': node.id === selected ? 'true' : null, onclick: () => { select(node.id); reveal(); },
+        draggable: 'true',
+        ondragstart: (event) => {
+          dragging = node.id;
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', node.id);
+        },
+        ondragend: () => { dragging = null; clearHint(); },
+        ondragover: (event) => {
+          const where = dragging ? dropWhere(event, node) : null;
+          if (event.currentTarget.dataset.drop !== where) clearHint();
+          if (!where) return;
+          event.preventDefault();
+          event.currentTarget.dataset.drop = where;
+        },
+        ondragleave: (event) => event.currentTarget.removeAttribute('data-drop'),
+        ondrop: (event) => {
+          event.preventDefault();
+          const where = dragging ? dropWhere(event, node) : null;
+          const id = dragging;
+          dragging = null;
+          clearHint();
+          if (where) dropNode(id, node.id, where);
+        },
       }, h('span', {}, label(node)), h('span', { class: 'ed__snippet' }, (snippet(node) || '').slice(0, 40))),
       node.children?.length ? h('ul', {}, items(node.children)) : null));
     tree.replaceChildren(...(body.sections.length ? items(body.sections) : [h('li', { class: 'field__hint' }, S.treeEmpty)]));
