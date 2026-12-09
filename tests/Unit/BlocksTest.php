@@ -33,7 +33,8 @@ final class BlocksTest extends TestCase
 
     public function testRefusesWhatItCannotRead(): void
     {
-        foreach (['not a list', ['a' => ['type' => 'paragraph']], [['type' => 'script']], [['html' => 'x']], ['x']] as $input) {
+        $badText = [['type' => 'html', 'html' => "<p>\xff</p>"]];
+        foreach (['not a list', ['a' => ['type' => 'paragraph']], [['type' => 'script']], [['html' => 'x']], ['x'], $badText] as $input) {
             try {
                 Blocks::clean($input, null);
                 self::fail('Accepted ' . json_encode($input));

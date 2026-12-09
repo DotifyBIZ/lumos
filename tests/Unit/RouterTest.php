@@ -42,6 +42,18 @@ final class RouterTest extends TestCase
         self::assertSame(['POST'], $match->allowedMethods);
     }
 
+    public function testAFallbackGivesWayToA405(): void
+    {
+        $router = new Router();
+        $router->post('/kontakt/wyslij', static fn () => null);
+        $router->get('/{path:.+}', static fn () => null, ['fallback' => true]);
+
+        $match = $router->match('GET', '/kontakt/wyslij');
+        self::assertNull($match->route);
+        self::assertSame(['POST'], $match->allowedMethods);
+        self::assertNotNull($router->match('GET', '/o-nas')->route, 'Any other path still reaches the fallback.');
+    }
+
     public function testFirstRegisteredRouteWins(): void
     {
         $router = new Router();

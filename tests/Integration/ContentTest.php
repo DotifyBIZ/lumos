@@ -57,6 +57,53 @@ final class ContentTest extends DatabaseTestCase
         $this->assertRefused('parent_id', fn () => $this->entries()->update($about, ['parent_id' => $about->id]));
     }
 
+    public function testAStaleCopyCannotBreakTheTree(): void
+    {
+        $a = $this->page('A');
+        $x = $this->page('X', ['parent_id' => $a->id]);
+        $c = $this->page('C', ['parent_id' => $x->id]);
+        $this->entries()->update($a, ['slug' => 'b']);
+        $this->assertRefused('parent_id', fn () => $this->entries()->update($x, ['parent_id' => $c->id]), 'The copy of X still says /a/x.');
+
+        $p = $this->page('P');
+        $q = $this->page('Q', ['parent_id' => $p->id]);
+        $r = $this->page('R', ['parent_id' => $q->id]);
+        $this->entries()->update($p, ['parent_id' => $this->page('T')->id]);
+        $this->entries()->update($q, ['parent_id' => $this->page('U')->id]);
+        self::assertSame('/u/q/r', $this->reload($r)->path, 'Moving a stale copy of Q still takes its children along.');
+    }
+
+    public function testASaveWaitsWhileTheParentIsBeingChanged(): void
+    {
+        $about = $this->page('O firmie');
+        $team = $this->page('Zespół', ['parent_id' => $about->id]);
+        $this->app->db()->run('SET SESSION innodb_lock_wait_timeout = 1');
+        self::$db->pdo()->beginTransaction();
+        self::$db->run('SELECT id FROM content WHERE id = :id FOR UPDATE', ['id' => $about->id]);
+        try {
+            // A rename keeps parent_id, so no foreign key check waits for the parent: only the locking read does.
+            $this->entries()->update($team, ['title' => 'Nasz zespół']);
+            self::fail('The save read its parent without waiting, so it could build on an address that is about to change.');
+        } catch (\PDOException $exception) {
+            self::assertSame(1205, $exception->errorInfo[1] ?? null, 'Lock wait timeout exceeded.');
+        } finally {
+            self::$db->pdo()->rollBack();
+        }
+    }
+
+    public function testAMoveCannotPushAddressesPastTheLimit(): void
+    {
+        $top = $this->page(str_repeat('a', 80));
+        $deepest = $top;
+        for ($level = 1; $level < 8; $level++) {
+            $deepest = $this->page(str_repeat('b', 79) . $level, ['parent_id' => $deepest->id]);
+        }
+        self::assertSame(648, strlen($deepest->path));
+
+        $this->assertRefused('slug', fn () => $this->entries()->update($top, ['parent_id' => $this->page(str_repeat('c', 80))->id]));
+        self::assertSame(648, strlen($this->reload($deepest)->path), 'Nothing moved.');
+    }
+
     public function testAddressesStayFreeAndUnique(): void
     {
         $this->page('Kontakt');
@@ -89,11 +136,12 @@ final class ContentTest extends DatabaseTestCase
         self::assertStringContainsString('<html lang="pl">', $page->body);
         self::assertStringNotContainsString('alert(1)', $page->body);
 
-        foreach (['/kariera', '/wkrotce', '/nie-ma'] as $path) {
+        foreach (['/kariera', '/wkrotce', '/nie-ma', '/zażółć', '/café'] as $path) {
             $missing = $this->get($path);
             self::assertSame(404, $missing->status, $path);
             self::assertStringContainsString('Nie znaleziono strony', $missing->body, $path);
         }
+        self::assertSame(404, $this->get('/en/zażółć')->status);
     }
 
     public function testTheFrontPageLivesAtTheRoot(): void
@@ -107,6 +155,11 @@ final class ContentTest extends DatabaseTestCase
         $own = $this->get('/strona-glowna');
         self::assertSame(301, $own->status);
         self::assertSame('/', $own->header('Location'));
+        self::assertSame('max-age=3600', $own->header('Cache-Control'), 'Browsers must not keep it for good: the front page can change.');
+
+        $draft = $this->page('Nowa główna');
+        $this->app->settings()->set('site.front_page', $draft->id);
+        self::assertSame(404, $this->get('/nowa-glowna')->status, 'A draft front page is hidden like any draft.');
     }
 
     public function testOtherLanguagesLiveBelowTheirCode(): void
@@ -137,6 +190,30 @@ final class ContentTest extends DatabaseTestCase
         $old = $this->get('/o-nas/', ['utm_source' => 'x']);
         self::assertSame(301, $old->status);
         self::assertSame('/o-nas?utm_source=x', $old->header('Location'));
+
+        // Decoded from /%2561dmin/users/ and /cennik%3Fpromo=1/: redirecting them would decode them a second time.
+        foreach (['/%61dmin/users/', '/cennik?promo=1/'] as $path) {
+            self::assertSame(404, $this->get($path)->status, $path);
+        }
+    }
+
+    public function testModulePostRoutesKeepTheir405(): void
+    {
+        $this->app->events->on('routes.register', static function (array $payload): void {
+            $payload['router']->post('/kontakt/wyslij', static fn (): Response => Response::html('Wysłano'));
+        });
+
+        $page = $this->get('/kontakt/wyslij');
+        self::assertSame(405, $page->status);
+        self::assertSame('POST', $page->header('Allow'));
+    }
+
+    public function testOnlyARealThemeFolderIsUsed(): void
+    {
+        foreach (['../config', 'nie-ma'] as $theme) {
+            $this->app->settings()->set('site.theme', $theme);
+            self::assertSame('default', $this->app->theme(), $theme);
+        }
     }
 
     public function testTheAdminKeepsItsOwnNotFoundPage(): void
@@ -151,6 +228,7 @@ final class ContentTest extends DatabaseTestCase
     {
         $this->page('Kariera');
         self::assertSame(404, $this->get('/kariera', ['preview' => '1'])->status, 'Visitors cannot preview.');
+        self::assertNotSame(PHP_SESSION_ACTIVE, session_status(), 'A visitor gets no cookie, which would tell a draft from nothing.');
 
         $roles = new Roles(self::$db);
         $this->get('/admin/login');
@@ -187,10 +265,17 @@ final class ContentTest extends DatabaseTestCase
         return $this->app->entries();
     }
 
-    /** @param array<string, string> $query */
+    /**
+     * Sends the session cookie once there is a session, as a browser would.
+     *
+     * @param array<string, string> $query
+     */
     private function get(string $path, array $query = []): Response
     {
-        return $this->app->handle(new Request('GET', $path, '', query: $query));
+        $session = session_status() === PHP_SESSION_ACTIVE ? $this->app->session() : null;
+        $cookies = $session === null ? [] : [$session->cookieName() => $session->id()];
+
+        return $this->app->handle(new Request('GET', $path, '', query: $query, cookies: $cookies));
     }
 
     private function assertRefused(string $field, callable $change, string $message = ''): void

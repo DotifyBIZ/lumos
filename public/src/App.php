@@ -366,8 +366,8 @@ final class App
 
         // Last, after the modules' routes: any other address is looked up as content,
         // except below the admin, API and installer, which keep their own 404.
-        $r->get('/', [SiteController::class, 'show']);
-        $r->get('/{path:(?!(?:admin|api|install)(?:/|$)).+}', [SiteController::class, 'show']);
+        $r->get('/', [SiteController::class, 'show'], ['fallback' => true]);
+        $r->get('/{path:(?!(?:admin|api|install)(?:/|$)).+}', [SiteController::class, 'show'], ['fallback' => true]);
     }
 
     /** Before installation only the installer answers; every other path leads to it. */

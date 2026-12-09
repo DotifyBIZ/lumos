@@ -7,7 +7,8 @@ namespace Dotify\Lumos\Http;
 /**
  * Maps a method and a path to a handler. Patterns use "{name}" for one path
  * segment, "{name:regex}" for a custom match and "{name:.*}" for the rest of
- * the path. Routes match in the order they were added.
+ * the path. Routes match in the order they were added; a route with the
+ * option "fallback" gives way to a 405 when an earlier route has the path.
  */
 final class Router
 {
@@ -84,6 +85,10 @@ final class Router
             if (!in_array($method, $route->methods, true)) {
                 array_push($allowed, ...$route->methods);
                 continue;
+            }
+            if ($allowed !== [] && $route->option('fallback') === true) {
+                // A catch-all does not hide that the path answers other methods.
+                break;
             }
             $params = [];
             foreach ($route->params as $name) {

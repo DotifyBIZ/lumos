@@ -27,8 +27,9 @@ final class SiteController
     public function show(Request $request, array $params): Response
     {
         $path = '/' . ($params['path'] ?? '');
-        if ($path !== '/' && str_ends_with($path, '/')) {
+        if (preg_match('#^(/[A-Za-z0-9-]+)+/$#D', $path) === 1) {
             // Addresses from WordPress end in a slash: one address per page is better for search engines.
+            // Only plain addresses move, so nothing decoded from the request can change where the redirect leads.
             $query = http_build_query($request->query);
 
             return Response::redirect($this->app->url(rtrim($path, '/')) . ($query === '' ? '' : '?' . $query), 301);
@@ -43,6 +44,12 @@ final class SiteController
         }
         $this->app->setLocale($locale);
         $home = $locale === $locales[0] ? '/' : '/' . $locale;
+        // Decided before the entry is looked up, and only for someone with a session already: a visitor's
+        // request starts no session, so the answer cannot tell a draft from an address that does not exist.
+        $preview = $request->queryString('preview') === '1'
+            && isset($request->cookies[$this->app->session()->cookieName()])
+            && $this->app->auth()->user()?->can('content.view') === true;
+        $now = Database::now();
 
         $front = $this->frontPage($locale);
         if ($path === '/') {
@@ -52,18 +59,19 @@ final class SiteController
             }
         } else {
             $entry = $this->app->entries()->findByPath($locale, $path);
-            if ($entry !== null && $entry->id === $front?->id) {
-                return Response::redirect($this->app->url($home), 301);
+            if ($entry !== null && $entry->id === $front?->id && $entry->isLive($now)) {
+                // Kept for an hour only: the front page can change, and browsers keep a 301 without one.
+                return Response::redirect($this->app->url($home), 301)->withHeader('Cache-Control', 'max-age=3600');
             }
         }
 
         if ($entry === null) {
             return $this->notFound($request, $locale, $home);
         }
-        if ($entry->isLive(Database::now())) {
+        if ($entry->isLive($now)) {
             return $this->render('page', ['entry' => $entry], $locale, $home);
         }
-        if ($request->queryString('preview') === '1' && $this->app->auth()->user()?->can('content.view') === true) {
+        if ($preview) {
             return $this->render('page', ['entry' => $entry], $locale, $home)
                 ->withHeader('Cache-Control', 'no-store')
                 ->withHeader('X-Robots-Tag', 'noindex');

@@ -114,6 +114,9 @@ final class Blocks
                 return ['label' => $label, 'url' => $safe];
             default:
                 $html = trim(self::raw($block['html'] ?? ''));
+                if (!mb_check_encoding($html, 'UTF-8')) {
+                    throw new ValidationException(['blocks' => 'The content could not be read. Reload the page and try again.']);
+                }
                 if ($html !== '' && $keptHtml !== null && !in_array($html, $keptHtml, true)) {
                     throw new ValidationException(['blocks' => 'Only people allowed to add raw HTML can add or change HTML blocks.']);
                 }

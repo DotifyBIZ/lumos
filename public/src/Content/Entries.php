@@ -25,6 +25,7 @@ final class Entries
     /** First path segments that belong to Lumos itself, so no top-level entry can take them. */
     public const RESERVED = [
         'admin', 'api', 'install', 'assets', 'uploads', 'modules', 'themes', 'config', 'storage', 'src', 'views', 'lang', 'database',
+        'scripts', 'vendor',
     ];
 
     private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
@@ -45,6 +46,10 @@ final class Entries
 
     public function findByPath(string $locale, string $path): ?Entry
     {
+        // Paths hold only what Slug::make() gives, so anything else, such as non-ASCII text, is no entry.
+        if (preg_match('#^(/[a-z0-9-]+)+$#D', $path) !== 1) {
+            return null;
+        }
         $row = $this->db->one('SELECT * FROM content WHERE locale = :locale AND path = :path', ['locale' => $locale, 'path' => $path]);
 
         return $row === null ? null : Entry::fromRow($row);
@@ -76,16 +81,18 @@ final class Entries
         if (!in_array($locale, $this->locales, true)) {
             throw new ValidationException(['locale' => 'Choose one of the site languages.']);
         }
-        $now = Database::now();
-        $id = $this->db->insert('content', $this->values($type, $locale, $input, null) + [
-            'type' => $type,
-            'locale' => $locale,
-            'author_id' => $authorId,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        return $this->db->transaction(function (Database $db) use ($type, $locale, $input, $authorId): Entry {
+            $now = Database::now();
+            $id = $db->insert('content', $this->values($type, $locale, $input, null) + [
+                'type' => $type,
+                'locale' => $locale,
+                'author_id' => $authorId,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
 
-        return $this->find($id) ?? throw new \LogicException('The new entry could not be read back.');
+            return $this->find($id) ?? throw new \LogicException('The new entry could not be read back.');
+        });
     }
 
     /**
@@ -96,20 +103,41 @@ final class Entries
     public function update(Entry $entry, array $input): Entry
     {
         return $this->db->transaction(function (Database $db) use ($entry, $input): Entry {
-            $values = $this->values($entry->type, $entry->locale, $input, $entry);
-            $db->update('content', $values + ['updated_at' => Database::now()], ['id' => $entry->id]);
-            if ($values['path'] !== $entry->path) {
-                // Paths hold only a-z, 0-9, hyphens and slashes, so LIKE needs no escaping.
+            // The caller's copy may be stale: work from the stored row.
+            $current = $this->lock($entry->id) ?? throw new \LogicException('The entry is gone: ' . $entry->id);
+            $values = $this->values($current->type, $current->locale, $input, $current);
+            $db->update('content', $values + ['updated_at' => Database::now()], ['id' => $current->id]);
+            if ($values['path'] !== $current->path) {
                 $db->run('UPDATE content SET path = CONCAT(:path, SUBSTRING(path, :rest)) WHERE locale = :locale AND path LIKE :below', [
                     'path' => $values['path'],
-                    'rest' => strlen($entry->path) + 1,
-                    'locale' => $entry->locale,
-                    'below' => $entry->path . '/%',
+                    'rest' => strlen($current->path) + 1,
+                    'locale' => $current->locale,
+                    'below' => self::below($current),
                 ]);
             }
 
-            return $this->find($entry->id) ?? throw new \LogicException('The entry could not be read back.');
+            return $this->find($current->id) ?? throw new \LogicException('The entry could not be read back.');
         });
+    }
+
+    /**
+     * The stored entry, locked until the transaction ends, so two saves that
+     * touch the same entries take turns and each sees the other's result.
+     *
+     * ponytail: two moves that cross at the same moment can deadlock, and the
+     * database then fails one of them; retry the save if editors ever hit it.
+     */
+    private function lock(int $id): ?Entry
+    {
+        $row = $this->db->one('SELECT * FROM content WHERE id = :id FOR UPDATE', ['id' => $id]);
+
+        return $row === null ? null : Entry::fromRow($row);
+    }
+
+    /** A LIKE pattern for everything below an entry. Paths hold only a-z, 0-9, hyphens and slashes, so it needs no escaping. */
+    private static function below(Entry $entry): string
+    {
+        return $entry->path . '/%';
     }
 
     /**
@@ -135,7 +163,7 @@ final class Entries
         $parent = null;
         $parentId = array_key_exists('parent_id', $input) ? $input['parent_id'] : $current?->parentId;
         if ($parentId !== null) {
-            $parent = $this->find($parentId);
+            $parent = $this->lock($parentId);
             if ($parent === null || $parent->type !== $type || $parent->locale !== $locale) {
                 throw new ValidationException(['parent_id' => 'Choose a parent of the same kind and language.']);
             }
@@ -147,7 +175,16 @@ final class Entries
         }
 
         $path = ($parent === null ? '' : $parent->path) . '/' . $slug;
-        if (strlen($path) > 700) {
+        $longest = strlen($path);
+        if ($current !== null && $path !== $current->path) {
+            // Everything below moves too, and must still fit.
+            $deepest = $this->db->value(
+                'SELECT MAX(LENGTH(path)) FROM content WHERE locale = :locale AND path LIKE :below',
+                ['locale' => $locale, 'below' => self::below($current)],
+            );
+            $longest += $deepest === null ? 0 : (int) $deepest - strlen($current->path);
+        }
+        if ($longest > 700) {
             throw new ValidationException(['slug' => 'The address is too long. Shorten it or move the entry higher.']);
         }
         $taken = $this->db->value('SELECT id FROM content WHERE locale = :locale AND path = :path', ['locale' => $locale, 'path' => $path]);
