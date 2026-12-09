@@ -144,10 +144,11 @@ final class Users
         $this->db->update('users', ['last_login_at' => Database::now()], ['id' => $id]);
     }
 
+    /** Inside a transaction the owners' rows stay locked, so two owners demoting each other at once cannot both pass. */
     public function countActiveOwners(): int
     {
         return (int) $this->db->value(
-            "SELECT COUNT(*) FROM users u JOIN roles r ON r.id = u.role_id WHERE r.slug = 'owner' AND u.status = 'active'",
+            "SELECT COUNT(*) FROM users u JOIN roles r ON r.id = u.role_id WHERE r.slug = 'owner' AND u.status = 'active' FOR UPDATE",
         );
     }
 
@@ -172,11 +173,17 @@ final class Users
     }
 
     /** A hash to compare against when the account does not exist, so both paths take as long. */
+    /**
+     * What a password is checked against when there is no account or no
+     * password yet, so that takes as long as a wrong password. A fixed hash
+     * with the default cost: making one per request would take twice as long
+     * (AuthTest keeps the cost in step with password_hash()).
+     */
     public static function dummyHash(): string
     {
-        static $hash = null;
-
-        return $hash ??= self::hash(bin2hex(random_bytes(16)));
+        return defined('PASSWORD_ARGON2ID')
+            ? '$argon2id$v=19$m=65536,t=4,p=1$QTVCRmpYS3pmdFVnNDY1cQ$Xfzjoxrh5LxI/zJQ6X2echy5YFnYQOaEHsks2mDE3NE'
+            : '$2y$10$L0YSLG2PUXS5RxveKzwhxOU8UhuXxfv.z4.ovhNE2GO4PGQ.Xi1JK';
     }
 
     private static function hash(string $password): string

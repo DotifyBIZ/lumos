@@ -66,7 +66,10 @@ final class Auth
     public function login(User $user, string $method): void
     {
         $this->session->regenerate();
-        $this->session->remove('auth.pending');
+        // A change someone else left waiting in this browser is never offered to this user.
+        foreach (['auth.pending', 'confirm.pending', 'confirm.return'] as $key) {
+            $this->session->remove($key);
+        }
         $token = Crypto::randomToken(32);
         $this->db->insert('user_sessions', [
             'id' => hash('sha256', $token),
@@ -188,7 +191,8 @@ final class Auth
 
     private function forget(): void
     {
-        foreach (['auth.user_id', 'auth.registry', 'auth.confirmed_at', 'auth.pending'] as $key) {
+        $keys = ['auth.user_id', 'auth.registry', 'auth.confirmed_at', 'auth.pending', 'auth.intended', 'confirm.pending', 'confirm.return'];
+        foreach ($keys as $key) {
             $this->session->remove($key);
         }
         $this->user = null;

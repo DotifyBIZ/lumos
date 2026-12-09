@@ -37,18 +37,20 @@ final class LoginController extends Controller
         $email = trim($request->input('email'));
         $password = $request->input('password');
         $ip = $request->ip();
+        $user = $email === '' ? null : $this->app->users()->findByEmail($email);
+        // Attempts count against the stored address: the database also matches variants of it, such as accents or invisible characters.
+        $key = $user->email ?? $email;
         $throttle = $this->throttle();
-        if ($throttle->isBlocked($email, $ip)) {
+        if ($throttle->isBlocked($key, $ip)) {
             return $this->page('auth/login', [
                 'email' => $email,
                 'error' => $this->t('Too many attempts. Wait 15 minutes and try again.'),
             ], 429);
         }
 
-        $user = $email === '' ? null : $this->app->users()->findByEmail($email);
         $valid = password_verify($password, $user->passwordHash ?? Users::dummyHash());
         if (!$valid || $user === null || !$user->isActive()) {
-            $throttle->record($email, $ip, false);
+            $throttle->record($key, $ip, false);
 
             return $this->page('auth/login', [
                 'email' => $email,
@@ -62,7 +64,7 @@ final class LoginController extends Controller
 
             return $this->app->redirect('/admin/login/verify');
         }
-        $throttle->record($email, $ip, true);
+        $throttle->record($key, $ip, true);
 
         return $this->signIn($user, 'password');
     }
@@ -84,8 +86,14 @@ final class LoginController extends Controller
         if ($user === null) {
             return $this->redirectWith('/admin/login', 'warning', $this->t('Your sign-in took too long. Enter your password again.'));
         }
+        // Wrong codes count for the account, not only for this browser, so opening more sign-ins gives no more guesses.
+        if ($this->throttle()->isBlocked($user->email, $request->ip())) {
+            $this->app->session()->remove('auth.pending');
 
-        $code = (string) preg_replace('/[\s-]+/', '', $request->input('code'));
+            return $this->redirectWith('/admin/login', 'danger', $this->t('Too many attempts. Wait 15 minutes and try again.'));
+        }
+
+        $code =(string) preg_replace('/[\s-]+/', '', $request->input('code'));
         $twoFactor = $this->twoFactor();
         $isTotp = preg_match('/^\d{6}$/', $code) === 1;
         $valid = $isTotp ? $twoFactor->verifyTotp($user, $code) : $twoFactor->useRecoveryCode($user, $code);
@@ -203,20 +211,30 @@ final class LoginController extends Controller
         return $this->redirectWith('/admin/login', 'success', $this->t('Your password is set. Sign in with it now.'));
     }
 
-    /** A link that lets a user set their password until they do, or for seven days. */
-    public static function passwordLink(Crypto $crypto, User $user): string
+    /**
+     * A link that lets a user set their password until they do, for seven
+     * days, and only while whoever made it could still manage them.
+     */
+    public static function passwordLink(Crypto $crypto, User $user, User $issuer): string
     {
         return '/admin/password/' . $crypto->sign('set-password', [
             'u' => $user->id,
             'c' => $user->passwordChangedAt ?? '',
+            'by' => $issuer->id,
         ], self::LINK_SECONDS);
     }
 
     private function userForLink(string $token): ?User
     {
         $payload = $this->app->crypto()->verify('set-password', $token);
-        $user = is_int($payload['u'] ?? null) ? $this->app->users()->find($payload['u']) : null;
+        $users = $this->app->users();
+        $user = is_int($payload['u'] ?? null) ? $users->find($payload['u']) : null;
+        $issuer = is_int($payload['by'] ?? null) ? $users->find($payload['by']) : null;
         if ($user === null || !$user->isActive() || ($payload['c'] ?? null) !== ($user->passwordChangedAt ?? '')) {
+            return null;
+        }
+        // Promoted since, or the issuer turned off: the link would now hand out more than its issuer may.
+        if ($issuer === null || !$issuer->isActive() || !$issuer->mayManage($user)) {
             return null;
         }
 

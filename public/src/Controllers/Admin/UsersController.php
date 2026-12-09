@@ -73,19 +73,28 @@ final class UsersController extends Controller
             $errors['role_id'] = $this->t('You cannot change your own role or turn off your own account.');
         } elseif ($roleId !== $target->roleId && !$this->mayAssign($roleId)) {
             $errors['role_id'] = $this->t('Choose a role you are allowed to give.');
-        } elseif ($target->isOwner() && ($this->roleSlug($roleId) !== Roles::OWNER || !$active) && $this->isLastOwner($target)) {
-            $errors['role_id'] = $this->t('The site needs at least one active owner.');
         }
         if ($errors !== []) {
             return $this->form($target, $errors, $request->body, 422);
         }
 
+        $demotesOwner = $target->isOwner() && ($this->roleSlug($roleId) !== Roles::OWNER || !$active);
         try {
-            $this->app->users()->updateProfile($target->id, $request->input('name'), $request->input('email'), $target->locale);
+            $saved = $this->app->db()->transaction(function () use ($request, $target, $roleId, $active, $demotesOwner): bool {
+                if ($demotesOwner && $this->isLastOwner($target)) {
+                    return false;
+                }
+                $this->app->users()->updateProfile($target->id, $request->input('name'), $request->input('email'), $target->locale);
+                $this->app->users()->setRoleAndStatus($target->id, $roleId, $active);
+
+                return true;
+            });
         } catch (ValidationException $exception) {
             return $this->form($target, $this->translateErrors($exception->errors), $request->body, 422);
         }
-        $this->app->users()->setRoleAndStatus($target->id, $roleId, $active);
+        if (!$saved) {
+            return $this->form($target, ['role_id' => $this->t('The site needs at least one active owner.')], $request->body, 422);
+        }
         if (!$active) {
             $this->app->auth()->revokeAll($target->id);
         }
@@ -128,10 +137,17 @@ final class UsersController extends Controller
         if ($target->id === $this->user()->id) {
             return $this->redirectWith('/admin/users/' . $target->id, 'danger', $this->t('You cannot delete your own account.'));
         }
-        if ($target->isOwner() && $this->isLastOwner($target)) {
+        $deleted = $this->app->db()->transaction(function () use ($target): bool {
+            if ($target->isOwner() && $this->isLastOwner($target)) {
+                return false;
+            }
+            $this->app->users()->delete($target->id);
+
+            return true;
+        });
+        if (!$deleted) {
             return $this->redirectWith('/admin/users/' . $target->id, 'danger', $this->t('The site needs at least one active owner.'));
         }
-        $this->app->users()->delete($target->id);
         $this->audit('user.deleted', 'user:' . $target->id, ['email' => $target->email]);
 
         return $this->redirectWith('/admin/users', 'success', $this->t('%s is deleted.', $target->name));
@@ -160,6 +176,7 @@ final class UsersController extends Controller
         return (new Roles($this->app->db()))->find($roleId)['slug'] ?? null;
     }
 
+    /** Call it inside a transaction: the count locks the owners until the change is written. */
     private function isLastOwner(User $target): bool
     {
         return $target->isActive() && $this->app->users()->countActiveOwners() <= 1;
@@ -167,7 +184,7 @@ final class UsersController extends Controller
 
     private function invitePage(User $user, bool $new): Response
     {
-        $path = LoginController::passwordLink($this->app->crypto(), $user);
+        $path = LoginController::passwordLink($this->app->crypto(), $user, $this->user());
         $base = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/');
 
         return $this->page('admin/users/invite', ['target' => $user, 'link' => $base . $path, 'new' => $new]);

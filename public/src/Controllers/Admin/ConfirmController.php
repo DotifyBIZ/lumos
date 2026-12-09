@@ -38,15 +38,7 @@ final class ConfirmController extends Controller
         $valid = ($password !== '' && $user->passwordHash !== null && password_verify($password, $user->passwordHash))
             || (preg_match('/^\d{6}$/', $code) === 1 && $this->twoFactor()->verifyTotp($user, $code));
         if (!$valid) {
-            $throttle = $this->throttle();
-            $throttle->record($user->email, $request->ip(), false);
-            if ($throttle->isBlocked($user->email, $request->ip())) {
-                $this->app->auth()->logout();
-
-                return $this->redirectWith('/admin/login', 'danger', $this->t('Too many attempts. Wait 15 minutes and try again.'));
-            }
-
-            return $this->formPage($this->t('That did not match. Try again.'), 422);
+            return $this->failedAttempt($user, $request) ?? $this->formPage($this->t('That did not match. Try again.'), 422);
         }
         $this->app->auth()->markConfirmed();
 
@@ -97,7 +89,10 @@ final class ConfirmController extends Controller
     {
         $session = $this->app->session();
         $pending = $session->pull('confirm.pending');
-        if (is_array($pending) && is_string($pending['path'] ?? null) && is_array($pending['body'] ?? null)) {
+        if (
+            is_array($pending) && ($pending['user_id'] ?? null) === $this->user()->id
+            && is_string($pending['path'] ?? null) && is_array($pending['body'] ?? null)
+        ) {
             return $this->page('auth/continue', [
                 'path' => self::safeAdminPath($pending['path']),
                 'fields' => self::flatten($pending['body']),

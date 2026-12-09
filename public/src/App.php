@@ -369,7 +369,7 @@ final class App
             }
             $body = $request->body;
             unset($body[Csrf::FIELD]);
-            $this->session()->set('confirm.pending', ['path' => $request->path, 'body' => $body]);
+            $this->session()->set('confirm.pending', ['user_id' => $user->id, 'path' => $request->path, 'body' => $body]);
 
             return $this->redirect('/admin/confirm');
         }

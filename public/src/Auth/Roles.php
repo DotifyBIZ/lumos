@@ -19,8 +19,26 @@ final class Roles
     /** The owner can always do everything, so the role lists no permissions. */
     public const OWNER_ROLE = ['name' => 'Owner', 'description' => 'Everything, including managing owners.', 'permissions' => []];
 
+    public const ADMIN = 'admin';
+
+    /** Bound to the administrator role: it always has it, and no other role can get it. */
+    public const ADMIN_PERMISSION = 'roles.manage';
+
     public function __construct(private readonly Database $db)
     {
+    }
+
+    /**
+     * A role's permissions with the administrator's own added or taken out.
+     *
+     * @param array<string> $permissions
+     * @return list<string>
+     */
+    public static function bound(bool $isAdmin, array $permissions): array
+    {
+        $permissions = array_values(array_unique(array_diff($permissions, [self::ADMIN_PERMISSION])));
+
+        return $isAdmin ? [...$permissions, self::ADMIN_PERMISSION] : $permissions;
     }
 
     /** @return list<array{id: int, slug: string, name: string, description: string, permissions: list<string>, system: bool, users: int}> */
@@ -69,7 +87,7 @@ final class Roles
             'slug' => substr($slug, 0, 64),
             'name' => $name,
             'description' => mb_substr(trim($description), 0, 500),
-            'permissions' => json_encode(array_values(array_unique($permissions)), JSON_THROW_ON_ERROR),
+            'permissions' => json_encode(self::bound(false, $permissions), JSON_THROW_ON_ERROR),
             'is_system' => 0,
             'created_at' => Database::now(),
             'updated_at' => Database::now(),
@@ -77,7 +95,9 @@ final class Roles
     }
 
     /**
-     * @param list<string> $permissions only keys from Permissions are kept
+     * @param list<string> $permissions keys from Permissions are kept, and so are keys the role
+     *                                  already has that nothing registers now: a turned-off
+     *                                  module's, which count again once it is back on
      * @param list<string> $known
      */
     public function setPermissions(int $id, array $permissions, array $known): void
@@ -86,7 +106,7 @@ final class Roles
         if ($role === null || $role['slug'] === self::OWNER) {
             return;
         }
-        $permissions = array_values(array_intersect($known, $permissions));
+        $permissions = self::bound($role['slug'] === self::ADMIN, array_intersect($permissions, [...$known, ...$role['permissions']]));
         $this->db->update(
             'roles',
             ['permissions' => json_encode($permissions, JSON_THROW_ON_ERROR), 'updated_at' => Database::now()],

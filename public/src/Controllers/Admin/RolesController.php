@@ -34,10 +34,10 @@ final class RolesController extends Controller
             }
             $ticked = $submitted[(string) $role['id']] ?? [];
             $ticked = is_array($ticked) ? array_values(array_filter($ticked, 'is_string')) : [];
-            $new = array_values(array_unique([
+            $new = Roles::bound($role['slug'] === Roles::ADMIN, [
                 ...array_intersect($ticked, $grantable),
                 ...array_diff($role['permissions'], $grantable),
-            ]));
+            ]);
             $added = array_values(array_diff($new, $role['permissions']));
             $removed = array_values(array_diff($role['permissions'], $new));
             if ($added === [] && $removed === []) {

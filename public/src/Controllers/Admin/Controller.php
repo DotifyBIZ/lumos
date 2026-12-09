@@ -10,6 +10,7 @@ use Dotify\Lumos\Auth\Throttle;
 use Dotify\Lumos\Auth\TwoFactor;
 use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Exceptions\HttpException;
+use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 
 /** What every admin controller shares. */
@@ -75,6 +76,22 @@ abstract class Controller
     protected function throttle(): Throttle
     {
         return new Throttle($this->app->db(), $this->app->crypto(), $this->app->log);
+    }
+
+    /**
+     * Counts a wrong password or code from a signed-in user. Too many sign
+     * them out, as a stolen session must not get unlimited guesses.
+     */
+    protected function failedAttempt(User $user, Request $request): ?Response
+    {
+        $throttle = $this->throttle();
+        $throttle->record($user->email, $request->ip(), false);
+        if (!$throttle->isBlocked($user->email, $request->ip())) {
+            return null;
+        }
+        $this->app->auth()->logout();
+
+        return $this->redirectWith('/admin/login', 'danger', $this->t('Too many attempts. Wait 15 minutes and try again.'));
     }
 
     /** The user handle on a user's passkeys: it names the account to the authenticator without revealing its id. */

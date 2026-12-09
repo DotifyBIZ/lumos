@@ -14,6 +14,7 @@ declare(strict_types=1);
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Roles')]);
 $owner = \Dotify\Lumos\Auth\Roles::OWNER;
+$adminOnly = \Dotify\Lumos\Auth\Roles::ADMIN_PERMISSION;
 $name = fn (array $role): string => $role['system'] ? $this->t($role['name']) : $this->e($role['name']);
 ?>
 <header class="page__header">
@@ -44,7 +45,7 @@ $name = fn (array $role): string => $role['system'] ? $this->t($role['name']) : 
                         <?php foreach ($roles as $role) :
                             $isOwner = $role['slug'] === $owner;
                             $checked = $isOwner || in_array($permission, $role['permissions'], true);
-                            $locked = $isOwner || !in_array($permission, $grantable, true);
+                            $locked = $isOwner || $permission === $adminOnly || !in_array($permission, $grantable, true);
                             ?>
                         <td>
                             <input class="checkbox" type="checkbox" name="permissions[<?= $role['id'] ?>][]" value="<?= $this->e($permission) ?>"

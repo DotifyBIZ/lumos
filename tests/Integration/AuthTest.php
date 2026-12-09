@@ -10,6 +10,7 @@ use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Auth\Throttle;
 use Dotify\Lumos\Auth\TwoFactor;
 use Dotify\Lumos\Auth\User;
+use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Security\Totp;
@@ -107,6 +108,55 @@ final class AuthTest extends DatabaseTestCase
         $empty = $roles->create('Unused', '', []);
         $roles->delete($empty);
         self::assertNull($roles->find($empty));
+    }
+
+    public function testAnIpv6NetworkSharesOneBudget(): void
+    {
+        $throttle = new Throttle(self::$db, self::$app->crypto(), self::$app->log);
+        for ($i = 1; $i <= 30; $i++) {
+            $throttle->record("spray$i@example.com", '2001:db8:1:2::' . dechex($i), false);
+        }
+        self::assertTrue($throttle->isBlocked('fresh@example.com', '2001:db8:1:2:ffff::1'), 'Same /64.');
+        self::assertFalse($throttle->isBlocked('fresh@example.com', '2001:db8:1:3::1'), 'Next /64.');
+
+        for ($i = 1; $i <= 15; $i++) {
+            $throttle->record("mapped$i@example.com", '::ffff:192.0.2.9', false);
+            $throttle->record("plain$i@example.com", '192.0.2.9', false);
+        }
+        self::assertTrue($throttle->isBlocked('fresh@example.com', '192.0.2.9'), 'An IPv4-mapped address is the IPv4 one.');
+    }
+
+    public function testTheStandInHashCostsAsMuchAsARealOne(): void
+    {
+        $user = $this->user('cost@example.com');
+
+        self::assertSame(password_get_info((string) $user->passwordHash), password_get_info(Users::dummyHash()));
+    }
+
+    public function testManagingRolesStaysWithAdministrators(): void
+    {
+        $roles = new Roles(self::$db);
+        $known = Permissions::keys(self::$app->events);
+        $helper = $roles->create('Helper', '', ['content.view', Roles::ADMIN_PERMISSION]);
+        self::assertSame(['content.view'], $roles->find($helper)['permissions'] ?? null);
+
+        $roles->setPermissions($helper, ['content.view', Roles::ADMIN_PERMISSION], $known);
+        self::assertSame(['content.view'], $roles->find($helper)['permissions'] ?? null);
+
+        $admin = (int) $roles->idOf(Roles::ADMIN);
+        $roles->setPermissions($admin, ['content.view'], $known);
+        self::assertSame(['content.view', Roles::ADMIN_PERMISSION], $roles->find($admin)['permissions'] ?? null);
+    }
+
+    public function testATurnedOffModuleKeepsItsPermissionsOnRoles(): void
+    {
+        $roles = new Roles(self::$db);
+        $known = Permissions::keys(self::$app->events);
+        $role = $roles->create('Shop keeper', '', []);
+        $roles->setPermissions($role, ['shop.orders'], [...$known, 'shop.orders']);
+        $roles->setPermissions($role, ['content.view', 'shop.orders'], $known);
+
+        self::assertSame(['content.view', 'shop.orders'], $roles->find($role)['permissions'] ?? null);
     }
 
     private function user(string $email): User

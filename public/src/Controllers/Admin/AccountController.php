@@ -44,7 +44,8 @@ final class AccountController extends Controller
     {
         $user = $this->user();
         if ($user->passwordHash !== null && !password_verify($request->input('current_password'), $user->passwordHash)) {
-            return $this->accountPage(['current_password' => $this->t('Your current password is not right.')], 422);
+            return $this->failedAttempt($user, $request)
+                ?? $this->accountPage(['current_password' => $this->t('Your current password is not right.')], 422);
         }
         try {
             $this->app->users()->setPassword($user->id, $request->input('new_password'), $user->email);

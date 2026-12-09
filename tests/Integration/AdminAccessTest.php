@@ -7,10 +7,14 @@ namespace Dotify\Lumos\Tests\Integration;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Auth\Throttle;
+use Dotify\Lumos\Auth\TwoFactor;
+use Dotify\Lumos\Controllers\Admin\LoginController;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
+use Dotify\Lumos\Security\Totp;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Who may open what in the admin. Each test has its own process, as each has its own PHP session. */
@@ -93,9 +97,102 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertSame(419, $this->app->handle(new Request('POST', '/admin/logout', ''))->status);
     }
 
+    public function testALockedAccountStopsTheSecondStep(): void
+    {
+        $user = $this->app->users()->find($this->createUser('admin')) ?? self::fail();
+        $secret = Totp::generateSecret();
+        $this->twoFactor()->enableTotp($user, $secret, Totp::code($secret, time() - 60), time() - 60);
+        $this->get('/admin/login');
+        $step = $this->post('/admin/login', ['email' => 'admin@example.com', 'password' => 'correct horse battery staple']);
+        self::assertSame('/admin/login/verify', $step->header('Location'));
+
+        // Wrong codes from other browsers lock the account.
+        $throttle = new Throttle(self::$db, $this->app->crypto(), $this->app->log);
+        for ($i = 0; $i < 5; $i++) {
+            $throttle->record('admin@example.com', '203.0.113.50', false);
+        }
+        $verify = $this->post('/admin/login/verify', ['code' => Totp::code($secret, time())]);
+
+        self::assertSame('/admin/login', $verify->header('Location'), 'Even the right code waits.');
+        self::assertNull(self::$db->value('SELECT id FROM user_sessions LIMIT 1'));
+    }
+
+    public function testAnotherSpellingOfTheAddressSharesItsAttempts(): void
+    {
+        $this->createUser('owner');
+        $throttle = new Throttle(self::$db, $this->app->crypto(), $this->app->log);
+        for ($i = 0; $i < 5; $i++) {
+            $throttle->record('owner@example.com', '203.0.113.50', false);
+        }
+        $this->get('/admin/login');
+
+        // The database finds the account with an accent too; the attempts must count for it as well.
+        $response = $this->post('/admin/login', ['email' => 'ówner@example.com', 'password' => 'correct horse battery staple']);
+        self::assertSame(429, $response->status);
+    }
+
+    public function testASignInLinkStopsWhenItWouldGiveMore(): void
+    {
+        $roles = new Roles(self::$db);
+        $users = $this->app->users();
+        $people = $roles->create('People', 'Looks after accounts.', ['users.manage', 'content.view']);
+        $issuer = $users->find($users->create('people@example.com', 'People', $people, 'correct horse battery staple')) ?? self::fail();
+        $viewer = $users->find($this->createUser('viewer')) ?? self::fail();
+        $link = LoginController::passwordLink($this->app->crypto(), $viewer, $issuer);
+        self::assertSame(200, $this->get($link)->status);
+
+        $users->setRoleAndStatus($viewer->id, (int) $roles->idOf('admin'), true);
+        $promoted = $this->get($link);
+        self::assertSame(302, $promoted->status, 'The viewer became an administrator, which the issuer may not manage.');
+        self::assertSame('/admin/login', $promoted->header('Location'));
+    }
+
+    public function testAWaitingChangeStaysWithWhoStartedIt(): void
+    {
+        $admin = $this->signIn('admin');
+        $this->app->session()->set('auth.confirmed_at', time() - 3600);
+        $waiting = $this->post('/admin/users', ['name' => 'New Person', 'email' => 'new@example.com']);
+        self::assertSame('/admin/confirm', $waiting->header('Location'));
+        $this->post('/admin/logout', []);
+
+        // The next person in this browser confirms; nothing is offered to them.
+        $this->signIn('owner');
+        self::assertSame('/admin', $this->get('/admin/confirm')->header('Location'));
+
+        $this->app->session()->set('confirm.pending', ['user_id' => $admin, 'path' => '/admin/users', 'body' => []]);
+        self::assertSame('/admin', $this->get('/admin/confirm')->header('Location'), 'A change left by someone else.');
+        self::assertNull(self::$db->value("SELECT id FROM users WHERE email = 'new@example.com'"));
+    }
+
+    public function testGuessingTheCurrentPasswordSignsOut(): void
+    {
+        $this->signIn('admin');
+        $change = fn (int $i): Response => $this->post('/admin/account/password', [
+            'current_password' => 'wrong guess ' . $i,
+            'new_password' => 'a brand new passphrase',
+        ]);
+        for ($i = 1; $i < 5; $i++) {
+            self::assertSame(422, $change($i)->status);
+        }
+
+        self::assertSame('/admin/login', $change(5)->header('Location'));
+        self::assertSame(302, $this->get('/admin')->status, 'Signed out.');
+    }
+
     private function get(string $path): Response
     {
         return $this->app->handle(new Request('GET', $path, ''));
+    }
+
+    /** @param array<string, string> $body */
+    private function post(string $path, array $body): Response
+    {
+        return $this->app->handle(new Request('POST', $path, '', body: [Csrf::FIELD => $this->app->csrf()->token()] + $body));
+    }
+
+    private function twoFactor(): TwoFactor
+    {
+        return new TwoFactor(self::$db, $this->app->users(), $this->app->crypto());
     }
 
     private function createUser(string $role): int
@@ -105,11 +202,13 @@ final class AdminAccessTest extends DatabaseTestCase
         return $this->app->users()->create($role . '@example.com', ucfirst($role), $roleId, 'correct horse battery staple');
     }
 
-    private function signIn(string $role): void
+    private function signIn(string $role): int
     {
         $user = $this->app->users()->find($this->createUser($role)) ?? self::fail();
         // The session belongs to a request, so open the sign-in page first, as a browser would.
         $this->get('/admin/login');
         $this->app->auth()->login($user, 'password');
+
+        return $user->id;
     }
 }

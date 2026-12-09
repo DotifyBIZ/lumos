@@ -321,7 +321,7 @@ return [
     'Manage menus' => 'Zarządzanie menu',
     'Change the theme' => 'Zmiana motywu',
     'Add and manage users' => 'Dodawanie użytkowników i zarządzanie nimi',
-    'Manage roles and permissions' => 'Zarządzanie rolami i uprawnieniami',
+    'Manage roles and permissions (administrators only)' => 'Zarządzanie rolami i uprawnieniami (tylko administratorzy)',
     'Change site settings' => 'Zmiana ustawień strony',
     'Turn modules on and off' => 'Włączanie i wyłączanie modułów',
     'Manage API tokens' => 'Zarządzanie tokenami API',

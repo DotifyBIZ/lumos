@@ -33,7 +33,7 @@ final class Permissions
         ],
         'People' => [
             'users.manage' => 'Add and manage users',
-            'roles.manage' => 'Manage roles and permissions',
+            'roles.manage' => 'Manage roles and permissions (administrators only)',
         ],
         'System' => [
             'settings.manage' => 'Change site settings',
