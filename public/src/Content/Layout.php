@@ -84,12 +84,13 @@ final class Layout
      * uses, then the rules of its styled nodes) and the scripts its blocks
      * need, as paths below public/. The id and styles of each node are checked
      * again, as they are printed into attributes and CSS; block content is
-     * trusted as clean() kept it.
+     * trusted as clean() kept it. For the page editor, $editor marks every
+     * node with its id.
      *
      * @param array<mixed> $document as clean() keeps it
      * @return array{html: string, css: string, scripts: list<string>}
      */
-    public static function render(array $document, View $view): array
+    public static function render(array $document, View $view, bool $editor = false): array
     {
         $sections = is_array($document['sections'] ?? null) ? $document['sections'] : [];
         $used = $sections === [] ? [] : ['layout' => true];
@@ -99,7 +100,7 @@ final class Layout
         $html = '';
         foreach (array_values($sections) as $index => $section) {
             // The first section is in view when the page opens: its images load at once.
-            $html .= self::draw($section, $view, $used, $rules, $index > 0, $base);
+            $html .= self::draw($section, $view, $used, $rules, $index > 0, $base, $editor);
         }
 
         $css = '';
@@ -226,7 +227,7 @@ final class Layout
      * @param array<string, true>   $used  the types drawn so far
      * @param array<string, string> $rules media query => the rules so far
      */
-    private static function draw(mixed $node, View $view, array &$used, array &$rules, bool $lazy, string $base): string
+    private static function draw(mixed $node, View $view, array &$used, array &$rules, bool $lazy, string $base, bool $editor): string
     {
         if (
             !is_array($node) || !is_string($node['type'] ?? null) || !is_string($node['id'] ?? null)
@@ -239,23 +240,25 @@ final class Layout
         if (is_array($node['style'] ?? null) && $node['style'] !== [] && self::css($type, $node['id'], $node['style'], $rules, $base)) {
             $class = ' l-n-' . $node['id'];
         }
+        // The id is checked above, so it is safe in an attribute.
+        $mark = $editor ? ' data-l-id="' . $node['id'] . '"' : '';
         $inside = '';
         foreach (is_array($node['children'] ?? null) ? $node['children'] : [] as $child) {
-            $inside .= self::draw($child, $view, $used, $rules, $lazy, $base);
+            $inside .= self::draw($child, $view, $used, $rules, $lazy, $base, $editor);
         }
 
         if ($type === 'section') {
-            return '<section class="l-section' . $class . '"><div class="l-container">' . $inside . '</div></section>';
+            return '<section class="l-section' . $class . '"' . $mark . '><div class="l-container">' . $inside . '</div></section>';
         }
         if ($type === 'column') {
-            return '<div class="l-column' . $class . '"><div class="l-wrap">' . $inside . '</div></div>';
+            return '<div class="l-column' . $class . '"' . $mark . '><div class="l-wrap">' . $inside . '</div></div>';
         }
         if (!isset(Blocks::TYPES[$type])) {
             return '';
         }
         $used[$type] = true;
 
-        return '<div class="l-w l-' . $type . $class . '">'
+        return '<div class="l-w l-' . $type . $class . '"' . $mark . '>'
             . $view->insert('blocks/' . $type, ['block' => is_array($node['content'] ?? null) ? $node['content'] : [], 'lazy' => $lazy])
             . '</div>';
     }

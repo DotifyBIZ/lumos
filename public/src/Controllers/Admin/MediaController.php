@@ -51,6 +51,8 @@ final class MediaController extends Controller
             'items' => array_map(fn (array $item): array => [
                 'id' => $item['id'],
                 'url' => $this->app->url(Media::urlPath($item)),
+                // Below the site, as a style keeps it: url(/uploads/...).
+                'path' => Media::urlPath($item),
                 'alt' => $item['alt'],
                 'width' => $item['width'],
                 'height' => $item['height'],

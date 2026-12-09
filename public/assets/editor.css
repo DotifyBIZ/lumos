@@ -1,0 +1,66 @@
+/* The page editor (admin/pages/editor.php): a bar on top, the panel on the left and the page in a frame on the right.
+   Built on lumos.css: only the editor's own layout is here. */
+.ed{display:grid;grid-template:auto minmax(0,1fr)/380px minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden}
+.ed--preview{grid-template-columns:0 minmax(0,1fr)}
+.ed--preview .ed__panel{visibility:hidden}
+
+.ed__bar{grid-column:1/-1;display:flex;align-items:center;gap:var(--space-3);min-height:3.5rem;padding:var(--space-2) var(--space-4);background:var(--color-surface);border-bottom:1px solid var(--color-border)}
+.ed__name{min-width:0;overflow:hidden;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
+.ed__devices{display:flex;gap:var(--space-1);margin-inline:auto;padding:2px;border-radius:var(--radius-md);background:var(--color-surface-sunken)}
+.ed__devices [aria-pressed="true"]{background:var(--color-surface-raised);color:var(--color-accent-text);box-shadow:var(--shadow-sm)}
+.ed__actions{display:flex;align-items:center;gap:var(--space-2)}
+
+.ed__panel{display:flex;flex-direction:column;min-height:0;overflow:auto;background:var(--color-surface);border-right:1px solid var(--color-border)}
+.ed__tabs{position:sticky;top:0;z-index:1;padding:0 var(--space-3);background:var(--color-surface)}
+.ed__section{padding:var(--space-4)}
+.ed__section.form{gap:var(--space-4)}
+.ed__heading{margin:0 0 var(--space-3);font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--color-text-muted)}
+.ed__section .ed__heading:not(:first-child){margin-top:var(--space-5)}
+.ed__layouts{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-2)}
+.ed__layout{display:flex;gap:3px;height:2.75rem;padding:6px;border:1px solid var(--color-border);border-radius:var(--radius-sm);background:var(--color-surface-sunken);cursor:pointer}
+.ed__layout span{flex:1;border-radius:3px;background:var(--color-border-strong);opacity:.55}
+.ed__layout:hover,.ed__widget:hover{border-color:var(--color-accent-text)}
+.ed__widgets{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-2);margin-bottom:var(--space-3)}
+.ed__widget{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-2);min-height:5rem;padding:var(--space-2);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);color:var(--color-text);font:inherit;font-size:var(--text-sm);text-align:center;cursor:pointer}
+.ed__widget .icon{width:1.5rem;height:1.5rem;color:var(--color-text-muted)}
+
+.ed__element{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-3) var(--space-3) 0 var(--space-4)}
+.ed__crumbs{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:var(--space-1);min-width:0;font-size:var(--text-sm);color:var(--color-text-muted)}
+.ed__crumbs strong{color:var(--color-text)}
+.ed__crumb{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+.ed__tools{display:flex}
+.ed__label{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}
+.ed__row{display:flex;align-items:center;gap:var(--space-2)}
+.ed__row>.input{flex:1;min-width:0}
+.ed__unit{flex:none;width:5.5rem}
+.ed__swatch{flex:none;width:2.75rem;height:2.75rem;padding:2px;border:1px solid var(--color-border-strong);border-radius:var(--radius-md);background:var(--color-surface);cursor:pointer}
+.ed__box{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 5.5rem;gap:var(--space-2);align-items:start}
+.ed__side{display:flex;flex-direction:column;gap:2px;font-size:var(--text-xs);color:var(--color-text-muted);text-align:center}
+.ed__side .input{padding-inline:.4rem;text-align:center}
+.ed__image{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-2)}
+.ed__image img{max-width:100%;max-height:10rem;object-fit:contain;border-radius:var(--radius-sm);background:var(--color-surface-sunken)}
+.ed__toolbar{display:flex;gap:var(--space-1)}
+.ed__code{min-height:14rem;font-family:var(--font-mono);font-size:var(--text-sm)}
+.ed__hide{display:flex;flex-direction:column;gap:var(--space-1);margin:0;padding:0;border:0}
+
+.ed__structure{margin-top:auto;border-top:1px solid var(--color-border)}
+.ed__structure>summary{margin:0;padding:var(--space-3) var(--space-4);cursor:pointer}
+.ed__tree,.ed__tree ul{margin:0;padding:0;list-style:none}
+.ed__tree{padding:0 var(--space-2) var(--space-4)}
+.ed__tree ul{margin-left:var(--space-3);padding-left:var(--space-3);border-left:1px solid var(--color-border)}
+.ed__node{display:flex;align-items:baseline;gap:var(--space-2);width:100%;min-height:2rem;padding:var(--space-1) var(--space-2);border:0;border-radius:var(--radius-sm);background:none;color:var(--color-text);font:inherit;font-size:var(--text-sm);text-align:left;cursor:pointer}
+.ed__node:hover{background:var(--color-surface-sunken)}
+.ed__node[aria-current="true"]{background:var(--color-accent-soft);color:var(--color-accent-text);font-weight:650}
+.ed__snippet{overflow:hidden;font-weight:400;color:var(--color-text-muted);text-overflow:ellipsis;white-space:nowrap}
+
+.ed__stage{position:relative;overflow:hidden;padding:16px;background:var(--color-surface-sunken)}
+/* editor.js sets the width, and on a narrow screen scales the desktop page down from the top left. */
+.ed__wrap{margin:0 auto;transform-origin:top left;background:#fff;box-shadow:var(--shadow-md)}
+.ed__frame{display:block;width:100%;height:100%;border:0}
+
+.ed__media{width:min(56rem,calc(100vw - 2rem))}
+.ed__media-grid{max-height:55vh;margin-top:var(--space-4);overflow:auto}
+.ed__media-grid .media-tile{font:inherit;text-align:left;cursor:pointer}
+.ed__dialog-close{margin-left:auto}
+
+@media (max-width:900px){.ed{grid-template-columns:300px minmax(0,1fr)}}

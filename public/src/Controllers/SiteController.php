@@ -46,9 +46,12 @@ final class SiteController
         $home = $locale === $locales[0] ? '/' : '/' . $locale;
         // Decided before the entry is looked up, and only for someone with a session already: a visitor's
         // request starts no session, so the answer cannot tell a draft from an address that does not exist.
-        $preview = $request->queryString('preview') === '1'
+        // The page editor shows the page in a frame, with every part of the layout marked.
+        $editor = $request->queryString('editor') === '1';
+        $preview = ($editor || $request->queryString('preview') === '1')
             && isset($request->cookies[$this->app->session()->cookieName()])
             && $this->app->auth()->user()?->can('content.view') === true;
+        $editor = $editor && $preview;
         $now = Database::now();
 
         $front = $this->frontPage($locale);
@@ -68,11 +71,11 @@ final class SiteController
         if ($entry === null) {
             return $this->notFound($request, $locale, $home);
         }
-        if ($entry->isLive($now)) {
+        if ($entry->isLive($now) && !$editor) {
             return $this->render('page', ['entry' => $entry], $locale, $home);
         }
         if ($preview) {
-            return $this->render('page', ['entry' => $entry], $locale, $home)
+            return $this->render('page', ['entry' => $entry], $locale, $home, 200, $editor)
                 ->withHeader('Cache-Control', 'no-store')
                 ->withHeader('X-Robots-Tag', 'noindex');
         }
@@ -100,7 +103,7 @@ final class SiteController
     }
 
     /** @param array<string, mixed> $data */
-    private function render(string $template, array $data, string $locale, string $home, int $status = 200): Response
+    private function render(string $template, array $data, string $locale, string $home, int $status = 200, bool $editor = false): Response
     {
         $theme = $this->app->theme();
         $view = $this->app->view([$this->app->root . '/themes/' . $theme]);
@@ -111,11 +114,12 @@ final class SiteController
         $head = '';
         $csp = [];
         if (($data['entry'] ?? null) instanceof Entry) {
-            $page = Layout::render($data['entry']->body, $view);
-            $data['body'] = $page['html'];
+            $page = Layout::render($data['entry']->body, $view, $editor);
+            // The editor finds the layout and its CSS by these attributes, and replaces both as the page changes.
+            $data['body'] = $editor ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
             if ($page['css'] !== '') {
                 // Allowed by its hash: the policy still refuses every other inline style.
-                $head .= '<style>' . $page['css'] . '</style>';
+                $head .= '<style' . ($editor ? ' data-l-css' : '') . '>' . $page['css'] . '</style>';
                 $csp['style-src'] = ["'sha256-" . base64_encode(hash('sha256', $page['css'], true)) . "'"];
             }
             foreach ($page['scripts'] as $script) {

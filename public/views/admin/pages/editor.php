@@ -1,0 +1,253 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * The page editor: the settings on the left, the page in a frame on the
+ * right. assets/editor.js draws the panel from the JSON below and keeps the
+ * page's layout; the server draws the page.
+ *
+ * @var \Dotify\Lumos\View $this
+ * @var \Dotify\Lumos\Content\Entry $entry
+ * @var array<string, mixed> $config
+ * @var string $language the page's language code, when the site has more than one
+ */
+/** @var \Dotify\Lumos\App $app */
+$app = $this->get('app');
+$t = $this->translator();
+$theme = $app->request()->cookies['lumos_theme'] ?? '';
+$strings = [
+    'types' => [
+        'section' => $t->t('Section'),
+        'inner' => $t->t('Inner section'),
+        'column' => $t->t('Column'),
+        'heading' => $t->t('Heading'),
+        'text' => $t->t('Text'),
+        'image' => $t->t('Image'),
+        'button' => $t->t('Button'),
+        'spacer' => $t->t('Spacer'),
+        'divider' => $t->t('Divider'),
+        'counter' => $t->t('Counter'),
+        'html' => $t->t('HTML code'),
+    ],
+    'layouts' => array_map(static fn (int $count): string => $t->plural('A section with %d column', 'A section with %d columns', $count, $count), [1, 2, 3, 4]),
+    'devices' => ['desktop' => $t->t('Desktop'), 'tablet' => $t->t('Tablet'), 'mobile' => $t->t('Mobile')],
+    'props' => [
+        'align' => $t->t('Alignment'),
+        'backgroundColor' => $t->t('Background colour'),
+        'backgroundImage' => $t->t('Background image'),
+        'backgroundPosition' => $t->t('Background position'),
+        'backgroundSize' => $t->t('Background size'),
+        'color' => $t->t('Colour'),
+        'columnGap' => $t->t('Space between columns'),
+        'contentWidth' => $t->t('Content width'),
+        'fontSize' => $t->t('Font size'),
+        'fontWeight' => $t->t('Font weight'),
+        'gap' => $t->t('Space around'),
+        'height' => $t->t('Height'),
+        'hoverBackgroundColor' => $t->t('Background colour on hover'),
+        'hoverTextColor' => $t->t('Text colour on hover'),
+        'letterSpacing' => $t->t('Letter spacing'),
+        'lineHeight' => $t->t('Line height'),
+        'lineStyle' => $t->t('Line style'),
+        'lineWidth' => $t->t('Line thickness'),
+        'margin' => $t->t('Margin'),
+        'maxWidth' => $t->t('Maximum width'),
+        'minHeight' => $t->t('Minimum height'),
+        'numberColor' => $t->t('Number colour'),
+        'numberSize' => $t->t('Number size'),
+        'numberWeight' => $t->t('Number weight'),
+        'opacity' => $t->t('Opacity'),
+        'padding' => $t->t('Padding'),
+        'radius' => $t->t('Corner rounding'),
+        'textColor' => $t->t('Text colour'),
+        'textTransform' => $t->t('Letter case'),
+        'titleColor' => $t->t('Title colour'),
+        'titleSize' => $t->t('Title size'),
+        'verticalAlign' => $t->t('Vertical alignment'),
+        'width' => $t->t('Width'),
+        'zIndex' => $t->t('Stacking order (z-index)'),
+    ],
+    'values' => [
+        'left' => $t->t('Left'),
+        'center' => $t->t('Centre'),
+        'right' => $t->t('Right'),
+        'justify' => $t->t('Justified'),
+        'top' => $t->t('Top'),
+        'middle' => $t->t('Middle'),
+        'bottom' => $t->t('Bottom'),
+        'stretch' => $t->t('Stretch'),
+        'auto' => $t->t('Original size'),
+        'cover' => $t->t('Fill'),
+        'contain' => $t->t('Fit'),
+        'normal' => $t->t('Normal'),
+        'bold' => $t->t('Bold'),
+        'none' => $t->t('None'),
+        'uppercase' => $t->t('Upper case'),
+        'lowercase' => $t->t('Lower case'),
+        'capitalize' => $t->t('Capitalised words'),
+        'solid' => $t->t('Solid'),
+        'double' => $t->t('Double'),
+        'dotted' => $t->t('Dotted'),
+        'dashed' => $t->t('Dashed'),
+        'groove' => $t->t('Grooved'),
+        'top left' => $t->t('Top left'),
+        'top center' => $t->t('Top centre'),
+        'top right' => $t->t('Top right'),
+        'center left' => $t->t('Centre left'),
+        'center center' => $t->t('Centre'),
+        'center right' => $t->t('Centre right'),
+        'bottom left' => $t->t('Bottom left'),
+        'bottom center' => $t->t('Bottom centre'),
+        'bottom right' => $t->t('Bottom right'),
+    ],
+    'sides' => [$t->t('Top'), $t->t('Right'), $t->t('Bottom'), $t->t('Left')],
+    'separators' => [$t->t('None'), $t->t('Comma'), $t->t('Full stop'), $t->t('Space'), $t->t('Apostrophe')],
+    'addColumn' => $t->t('Add a column'),
+    'addSection' => $t->t('Add a section'),
+    'address' => $t->t('Address'),
+    'addressHint' => $t->t('Letters, digits and hyphens. Left empty, it is made from the title.'),
+    'alt' => $t->t('Description for people who cannot see the image'),
+    'bold' => $t->t('Bold'),
+    'bulletList' => $t->t('Bulleted list'),
+    'change' => $t->t('Change'),
+    'choose' => $t->t('Choose an image'),
+    'clear' => $t->t('Clear'),
+    'close' => $t->t('Close'),
+    'columnHint' => $t->t('Add widgets from the Widgets tab: they go into the selected column.'),
+    'counterTitle' => $t->t('Title'),
+    'default' => $t->t('Default'),
+    'designNote' => $t->t('Styles and layout settings need the Design permission.'),
+    'draft' => $t->t('Draft'),
+    'duplicate' => $t->t('Duplicate'),
+    'duration' => $t->t('Counting time in milliseconds'),
+    'editOnPage' => $t->t('Click the text on the page to change it.'),
+    'emptyPage' => $t->t('This page is empty. Click here to add a section.'),
+    'end' => $t->t('Final number'),
+    'failed' => $t->t('This did not work. Try again.'),
+    'formatting' => $t->t('Formatting'),
+    'hideOn' => $t->t('Hide on'),
+    'html' => $t->t('HTML code'),
+    'htmlLocked' => $t->t('Only people allowed to add raw HTML can change this block.'),
+    'inherited' => $t->t('As on %s'),
+    'italic' => $t->t('Italic'),
+    'label' => $t->t('Label'),
+    'link' => $t->t('Link'),
+    'linkHint' => $t->t('A web address, an email link or a path on this site, such as /contact.'),
+    'linkPrompt' => $t->t('Link address'),
+    'moveDown' => $t->t('Move down'),
+    'moveUp' => $t->t('Move up'),
+    'newButton' => $t->t('Click here'),
+    'newCounter' => $t->t('Happy clients'),
+    'newHeading' => $t->t('Your heading'),
+    'newText' => $t->t('Write your text here.'),
+    'noImages' => $t->t('No images yet. Upload them in the media library.'),
+    'noNesting' => $t->t('An inner section cannot go inside another inner section.'),
+    'noParent' => $t->t('None: a top-level page'),
+    'numberList' => $t->t('Numbered list'),
+    'offline' => $t->t('The server could not be reached. Check the connection and try again.'),
+    'parent' => $t->t('Parent page'),
+    'path' => $t->t('Where the selected part is'),
+    'prefix' => $t->t('Before the number'),
+    'previewFailed' => $t->t('The preview could not be loaded. Save the page and reload the editor.'),
+    'publish' => $t->t('Publish'),
+    'published' => $t->t('Published'),
+    'publishedMessage' => $t->t('The page is published.'),
+    'remove' => $t->t('Delete'),
+    'save' => $t->t('Save'),
+    'saved' => $t->t('Saved'),
+    'savedMessage' => $t->t('The page is saved.'),
+    'separator' => $t->t('Thousands separator'),
+    'start' => $t->t('Starting number'),
+    'suffix' => $t->t('After the number'),
+    'tabAdvanced' => $t->t('Advanced'),
+    'tabContent' => $t->t('Content'),
+    'tabPage' => $t->t('Page settings'),
+    'tabStyle' => $t->t('Style'),
+    'tabWidgets' => $t->t('Widgets'),
+    'tag' => $t->t('HTML tag'),
+    'title' => $t->t('Title'),
+    'tooManyColumns' => $t->t('A section has at most 10 columns.'),
+    'treeEmpty' => $t->t('Nothing on the page yet.'),
+    'unit' => $t->t('Unit'),
+    'unpublish' => $t->t('Unpublish'),
+    'unpublishedMessage' => $t->t('The page is a draft again: visitors no longer see it.'),
+    'untitled' => $t->t('Untitled'),
+    'widgets' => $t->t('Widgets'),
+    'widgetsHint' => $t->t('A widget goes into the selected column, or after the selected widget.'),
+];
+$data = $config + [
+    'strings' => $strings,
+    'icons' => html_entity_decode($this->asset('assets/icons.svg'), ENT_QUOTES | ENT_HTML5),
+    'base' => $app->request()->basePath,
+];
+?>
+<!doctype html>
+<html lang="<?= $this->e($t->locale()) ?>"<?= in_array($theme, ['light', 'dark'], true) ? ' data-theme="' . $theme . '"' : '' ?>>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="csrf-token" content="<?= $this->e($app->csrf()->token()) ?>">
+    <title><?= $this->e($entry->title) ?> · <?= $this->t('Page editor') ?></title>
+    <link rel="stylesheet" href="<?= $this->asset('assets/lumos.css') ?>">
+    <link rel="stylesheet" href="<?= $this->asset('assets/editor.css') ?>">
+    <script src="<?= $this->asset('assets/editor.js') ?>" defer></script>
+</head>
+<body class="admin ed">
+<header class="ed__bar">
+    <a class="button button--ghost button--small" href="<?= $this->url('/admin/pages') ?>"><?= $this->icon('arrow-left') ?> <?= $this->t('Pages') ?></a>
+    <span class="ed__name" data-ed-name><?= $this->e($entry->title) ?></span>
+    <span class="badge" data-ed-status></span>
+    <?php if ($language !== '') : ?><span class="badge badge--neutral"><?= $this->e($language) ?></span><?php endif; ?>
+    <div class="ed__devices" role="group" aria-label="<?= $this->t('Device') ?>">
+        <?php foreach (['desktop' => 'computer-desktop', 'tablet' => 'device-tablet', 'mobile' => 'device-phone-mobile'] as $device => $icon) : ?>
+        <button class="button button--ghost button--small button--icon" type="button" data-ed-device="<?= $device ?>"
+            aria-pressed="<?= $device === 'desktop' ? 'true' : 'false' ?>" aria-label="<?= $this->e($strings['devices'][$device]) ?>"
+            title="<?= $this->e($strings['devices'][$device]) ?>"><?= $this->icon($icon) ?></button>
+        <?php endforeach; ?>
+    </div>
+    <div class="ed__actions">
+        <button class="button button--ghost button--small button--icon" type="button" data-ed-undo aria-label="<?= $this->t('Undo') ?>" title="<?= $this->t('Undo') ?>"><?= $this->icon('arrow-uturn-left') ?></button>
+        <button class="button button--ghost button--small button--icon" type="button" data-ed-redo aria-label="<?= $this->t('Redo') ?>" title="<?= $this->t('Redo') ?>"><?= $this->icon('arrow-uturn-right') ?></button>
+        <button class="button button--ghost button--small" type="button" data-ed-preview aria-pressed="false"><?= $this->icon('eye') ?> <?= $this->t('Preview') ?></button>
+        <button class="button button--secondary button--small" type="button" data-ed-save><?= $this->t('Save') ?></button>
+        <?php if ($config['can']['publish'] ?? false) : ?>
+        <button class="button button--primary button--small" type="button" data-ed-publish><?= $this->t('Publish') ?></button>
+        <?php endif; ?>
+    </div>
+</header>
+<aside class="ed__panel" aria-label="<?= $this->t('Settings') ?>">
+    <div class="ed__body" data-ed-panel></div>
+    <details class="ed__structure" open>
+        <summary class="ed__heading"><?= $this->t('Structure') ?></summary>
+        <ul class="ed__tree" data-ed-tree></ul>
+    </details>
+</aside>
+<main class="ed__stage" data-ed-stage>
+    <div class="ed__wrap" data-ed-wrap>
+        <iframe class="ed__frame" src="<?= $this->e((string) ($config['urls']['preview'] ?? '')) ?>" title="<?= $this->t('The page as visitors will see it') ?>" data-ed-frame></iframe>
+    </div>
+</main>
+<dialog class="dialog ed__media" data-ed-media aria-labelledby="ed-media-title">
+    <div class="dialog__header">
+        <h2 class="dialog__title" id="ed-media-title"><?= $this->t('Choose an image') ?></h2>
+        <form method="dialog" class="ed__dialog-close">
+            <button class="button button--ghost button--icon" aria-label="<?= $this->t('Close') ?>"><?= $this->icon('x-mark') ?></button>
+        </form>
+    </div>
+    <input class="input" type="search" data-ed-media-search placeholder="<?= $this->t('Search by name or description') ?>"
+        aria-label="<?= $this->t('Search') ?>">
+    <div class="media-grid ed__media-grid" data-ed-media-grid></div>
+    <div class="dialog__actions">
+        <a class="button button--ghost" href="<?= $this->url('/admin/media') ?>" target="_blank" rel="noopener"><?= $this->t('Upload in the media library') ?></a>
+        <button class="button button--secondary" type="button" data-ed-media-more hidden><?= $this->t('Show more') ?></button>
+    </div>
+</dialog>
+<div class="toast-region" data-ed-toasts></div>
+<script type="application/json" id="ed-config"><?= json_encode(
+    $data,
+    JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+) ?></script>
+</body>
+</html>

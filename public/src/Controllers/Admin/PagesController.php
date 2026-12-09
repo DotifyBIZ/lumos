@@ -1,0 +1,266 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Controllers\Admin;
+
+use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Exceptions\HttpException;
+use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Http\Request;
+use Dotify\Lumos\Http\Response;
+
+/**
+ * Pages: the list, a new page and the editor. The editor shows the page in a
+ * frame beside its settings and sends each change to render() for the
+ * preview; saving checks the layout again with the editor's own permissions
+ * (Layout::clean). Someone changes a page they wrote with content.edit_own,
+ * any page with content.edit_any, and a published page only if they may
+ * also publish, as it changes in public at once.
+ */
+final class PagesController extends Controller
+{
+    private const TYPE = 'page';
+
+    public function index(): Response
+    {
+        $user = $this->user();
+        $pages = $this->app->entries()->listing(self::TYPE);
+
+        return $this->page('admin/pages/index', [
+            'pages' => $pages,
+            'editable' => array_map(fn (array $page): bool => $this->mayEdit($page['author_id'], $page['status']), $pages),
+            'locales' => $this->app->contentLocales(),
+            'canCreate' => $user->can('content.create'),
+            'canDelete' => $user->can('content.delete'),
+        ]);
+    }
+
+    public function create(): Response
+    {
+        return $this->form([], []);
+    }
+
+    public function store(Request $request): Response
+    {
+        $parentId = (int) $request->input('parent_id');
+        try {
+            $entry = $this->app->entries()->create(self::TYPE, $request->input('locale', $this->app->contentLocales()[0]), [
+                'title' => $request->input('title'),
+                'parent_id' => $parentId > 0 ? $parentId : null,
+            ], $this->user()->id);
+        } catch (ValidationException $exception) {
+            return $this->form($this->translateErrors($exception->errors), $request->body, 422);
+        }
+        $this->audit('page.created', 'content:' . $entry->id, ['path' => $entry->path]);
+
+        return $this->app->redirect('/admin/pages/' . $entry->id);
+    }
+
+    /** @param array<string, string> $params */
+    public function edit(Request $request, array $params): Response
+    {
+        $entry = $this->entry($params);
+        $user = $this->user();
+        $locales = $this->app->contentLocales();
+        $parents = [];
+        foreach ($this->app->entries()->listing(self::TYPE) as $page) {
+            // Not the page itself nor anything below it: it cannot move under itself.
+            if ($page['locale'] === $entry->locale && !str_starts_with($page['path'] . '/', $entry->path . '/')) {
+                $parents[] = ['id' => $page['id'], 'title' => $page['title'], 'depth' => substr_count($page['path'], '/') - 1];
+            }
+        }
+
+        return $this->page('admin/pages/editor', [
+            'entry' => $entry,
+            'config' => [
+                'id' => $entry->id,
+                'title' => $entry->title,
+                'slug' => $entry->slug,
+                'parentId' => $entry->parentId,
+                'status' => $entry->status,
+                'updatedAt' => $entry->updatedAt,
+                'body' => $entry->body,
+                'parents' => $parents,
+                'can' => [
+                    'design' => $user->can('content.design'),
+                    'html' => $user->can('content.html'),
+                    'publish' => $user->can('content.publish'),
+                ],
+                'urls' => [
+                    'save' => $this->app->url('/admin/pages/' . $entry->id),
+                    'render' => $this->app->url('/admin/pages/' . $entry->id . '/render'),
+                    'preview' => $this->previewUrl($entry),
+                    'library' => $this->app->url('/admin/media/library'),
+                ],
+            ],
+            'language' => count($locales) > 1 ? strtoupper($entry->locale) : '',
+        ]);
+    }
+
+    /**
+     * Saves the editor's JSON: title, slug, parent_id, status, body and the
+     * updated_at the editor started from, which must still be the stored one.
+     *
+     * @param array<string, string> $params
+     */
+    public function update(Request $request, array $params): Response
+    {
+        $entry = $this->entry($params);
+        $input = $request->body;
+        // ponytail: the time has whole seconds, so two saves in the same second miss each other;
+        // add a version column if that ever matters.
+        if (($input['updated_at'] ?? null) !== $entry->updatedAt) {
+            return Response::jsonError(409, 'conflict', $this->t(
+                'Someone else saved this page after you opened it. Reload the page to see their version; your changes are not saved.',
+            ));
+        }
+        $title = $input['title'] ?? null;
+        $slug = $input['slug'] ?? null;
+        $parentId = $input['parent_id'] ?? null;
+        $status = $input['status'] ?? null;
+        if (
+            !is_string($title) || !is_string($slug) || !is_string($status)
+            || !array_key_exists('parent_id', $input) || !(is_int($parentId) || $parentId === null)
+        ) {
+            return $this->invalid(Layout::unreadable());
+        }
+        if ($status === Entries::PUBLISHED && !$this->user()->can('content.publish')) {
+            throw HttpException::forbidden('You do not have permission to publish.');
+        }
+        try {
+            $saved = $this->app->entries()->update($entry, [
+                'title' => $title,
+                'slug' => $slug,
+                'parent_id' => $parentId,
+                'status' => $status,
+                'body' => $this->clean($input['body'] ?? null, $entry),
+            ]);
+        } catch (ValidationException $exception) {
+            return $this->invalid($exception);
+        }
+        $action = match (true) {
+            $saved->status === $entry->status => 'page.updated',
+            $saved->status === Entries::PUBLISHED => 'page.published',
+            default => 'page.unpublished',
+        };
+        $this->audit($action, 'content:' . $saved->id, ['path' => $saved->path]);
+
+        return Response::json([
+            'updatedAt' => $saved->updatedAt,
+            'slug' => $saved->slug,
+            'status' => $saved->status,
+            'preview' => $this->previewUrl($saved),
+        ]);
+    }
+
+    /**
+     * The layout as the page will show it, from the editor's unsaved JSON: checked as saving
+     * would check it, then drawn with every node marked for the editor.
+     *
+     * @param array<string, string> $params
+     */
+    public function render(Request $request, array $params): Response
+    {
+        $entry = $this->entry($params);
+        try {
+            $document = $this->clean($request->body['body'] ?? null, $entry);
+        } catch (ValidationException $exception) {
+            return $this->invalid($exception);
+        }
+        $page = Layout::render($document, $this->app->view([$this->app->root . '/themes/' . $this->app->theme()]), true);
+
+        return Response::json(['html' => $page['html'], 'css' => $page['css']]);
+    }
+
+    /** @param array<string, string> $params */
+    public function delete(Request $request, array $params): Response
+    {
+        $entry = $this->app->entries()->find((int) ($params['id'] ?? 0));
+        if ($entry === null || $entry->type !== self::TYPE) {
+            throw HttpException::notFound();
+        }
+        try {
+            $this->app->entries()->delete($entry);
+        } catch (ValidationException $exception) {
+            return $this->redirectWith('/admin/pages', 'danger', $this->t($exception->first()));
+        }
+        $this->audit('page.deleted', 'content:' . $entry->id, ['path' => $entry->path]);
+
+        return $this->redirectWith('/admin/pages', 'success', $this->t('%s is deleted.', $entry->title));
+    }
+
+    /**
+     * @param array<string, string> $errors already translated
+     * @param array<string, mixed>  $old
+     */
+    private function form(array $errors, array $old, int $status = 200): Response
+    {
+        return $this->page('admin/pages/new', [
+            'errors' => $errors,
+            'old' => $old,
+            'pages' => $this->app->entries()->listing(self::TYPE),
+            'locales' => $this->app->contentLocales(),
+        ], $status);
+    }
+
+    /** @param array<string, string> $params */
+    private function entry(array $params): Entry
+    {
+        $entry = $this->app->entries()->find((int) ($params['id'] ?? 0));
+        if ($entry === null || $entry->type !== self::TYPE) {
+            throw HttpException::notFound();
+        }
+        if (!$this->mayEdit($entry->authorId, $entry->status)) {
+            throw HttpException::forbidden('You do not have permission to change this page.');
+        }
+
+        return $entry;
+    }
+
+    private function mayEdit(?int $authorId, string $status): bool
+    {
+        $user = $this->user();
+        $allowed = $user->can('content.edit_any') || ($user->can('content.edit_own') && $authorId === $user->id);
+
+        return $allowed && ($status !== Entries::PUBLISHED || $user->can('content.publish'));
+    }
+
+    /**
+     * @return array{v: int, sections: list<array<string, mixed>>}
+     * @throws ValidationException
+     */
+    private function clean(mixed $body, Entry $entry): array
+    {
+        $user = $this->user();
+
+        return Layout::clean(
+            $body,
+            $entry->body,
+            $user->can('content.design'),
+            $user->can('content.html'),
+            fn (int $id): ?array => $this->app->media()->image($id),
+        );
+    }
+
+    private function invalid(ValidationException $exception): Response
+    {
+        $errors = $this->translateErrors($exception->errors);
+
+        return Response::jsonError(422, 'invalid', $this->t($exception->first()), ['errors' => $errors]);
+    }
+
+    /** Where the frame shows the page: the front page at its language's home, with every part marked. */
+    private function previewUrl(Entry $entry): string
+    {
+        $locales = $this->app->contentLocales();
+        $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
+        $frontId = $this->app->settings()->int('site.front_page');
+        $front = $frontId > 0 ? $this->app->entries()->find($frontId) : null;
+        $isFront = $front !== null && $this->app->entries()->translation($front, $entry->locale)?->id === $entry->id;
+
+        return $this->app->url($isFront ? ($home === '' ? '/' : $home) : $home . $entry->path, ['editor' => '1']);
+    }
+}
