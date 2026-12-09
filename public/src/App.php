@@ -374,6 +374,20 @@ final class App
 
         $r->get('/admin/activity', [Admin\ActivityController::class, 'index'], $admin + ['permission' => 'audit.view']);
 
+        $pages = $admin + ['permission' => 'content.view'];
+        $r->get('/admin/pages', [Admin\PagesController::class, 'index'], $pages);
+        $r->get('/admin/pages/new', [Admin\PagesController::class, 'create'], $admin + ['permission' => 'content.create']);
+        $r->post('/admin/pages', [Admin\PagesController::class, 'store'], $admin + ['permission' => 'content.create']);
+        // Who may change which page is checked per page, in the controller.
+        $r->get('/admin/pages/{id:\d+}', [Admin\PagesController::class, 'edit'], $pages);
+        $r->post('/admin/pages/{id:\d+}', [Admin\PagesController::class, 'update'], $pages);
+        $r->post('/admin/pages/{id:\d+}/render', [Admin\PagesController::class, 'render'], $pages);
+        $r->post(
+            '/admin/pages/{id:\d+}/delete',
+            [Admin\PagesController::class, 'delete'],
+            $admin + ['permission' => 'content.delete', 'confirm' => true],
+        );
+
         $media = $admin + ['permission' => 'media.upload'];
         $r->get('/admin/media', [Admin\MediaController::class, 'index'], $admin);
         // Uploading needs media.upload; looking at the library needs either permission, which the controller checks.
@@ -530,6 +544,7 @@ final class App
                 403 => 'forbidden',
                 404 => 'not_found',
                 405 => 'method_not_allowed',
+                409 => 'conflict',
                 419 => 'csrf_token_mismatch',
                 429 => 'rate_limited',
                 default => 'error',

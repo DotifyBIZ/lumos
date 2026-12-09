@@ -1,0 +1,1034 @@
+// Lumos page editor (admin/pages/editor.php): the panel on the left, the page in a frame on the right.
+// This script keeps the page's layout as JSON. The server draws it (POST …/render) and the frame
+// shows the result: the HTML replaces the layout's element and the CSS goes into a constructed
+// style sheet, which the page's Content-Security-Policy allows, unlike an inline style.
+(() => {
+  'use strict';
+
+  const config = JSON.parse(document.getElementById('ed-config').textContent);
+  const S = config.strings;
+  const can = config.can;
+  const csrf = document.querySelector('meta[name="csrf-token"]').content;
+  const DEVICES = ['desktop', 'tablet', 'mobile'];
+  // Desktop styles start above 1024px, so a narrower screen shows the desktop page scaled down.
+  const WIDTHS = { desktop: 1200, tablet: 768, mobile: 360 };
+  const NUMBER = /^-?(\d{1,5}(\.\d{1,4})?|\.\d{1,4})$/;
+  const COLOR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|transparent)$/i;
+  const UNITS = ['px', '%', 'em', 'rem', 'vh', 'vw'];
+
+  let body = config.body;
+  const page = { title: config.title, slug: config.slug, parent_id: config.parentId, status: config.status };
+  let updatedAt = config.updatedAt;
+  let preview = config.urls.preview;
+  let selected = null;
+  let device = 'desktop';
+  let tab = 'content';
+  let view = 'widgets';
+  let version = 0;
+  let savedVersion = 0;
+  let saving = false;
+  let previewing = false;
+  const past = [];
+  const future = [];
+  let typing = null;
+  // A part just added is shown once the page is drawn with it.
+  let showNew = false;
+
+  // ---- Small helpers --------------------------------------------------------------------------
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const h = (tag, props = {}, ...children) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+      if (value === null || value === undefined || value === false) continue;
+      if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else if (key === 'class') node.className = value;
+      else if (['value', 'checked', 'selected', 'disabled', 'hidden'].includes(key)) node[key] = value;
+      else node.setAttribute(key, value === true ? '' : String(value));
+    }
+    node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
+    return node;
+  };
+  const icon = (name) => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', `${config.icons}#${name}`);
+    svg.append(use);
+    return svg;
+  };
+  const format = (text, ...args) => {
+    let next = 0;
+    return text.replace(/%[sd]/g, () => String(args[next++] ?? ''));
+  };
+  const escapeHtml = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const plainText = (html) => {
+    const template = document.createElement('template');
+    // A space before each tag, so list items and paragraphs do not run together.
+    template.innerHTML = html.replace(/</g, ' <');
+    return template.content.textContent.replace(/\s+/g, ' ').trim();
+  };
+  const invalid = (input, bad) => (bad ? input.setAttribute('aria-invalid', 'true') : input.removeAttribute('aria-invalid'));
+  let ids = 0;
+  const uid = () => `ed-${++ids}`;
+
+  const request = async (url, options) => {
+    let response;
+    try {
+      response = await fetch(url, { credentials: 'same-origin', ...options });
+    } catch {
+      throw new Error(S.offline);
+    }
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(result?.error?.message || S.failed), { status: response.status });
+    return result;
+  };
+  const post = (url, data) => request(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf },
+    body: JSON.stringify(data),
+  });
+
+  const toasts = $('[data-ed-toasts]');
+  const toast = (message, tone = 'info') => {
+    const glyph = { danger: 'exclamation-triangle', success: 'check-circle', warning: 'exclamation-triangle' }[tone] || 'information-circle';
+    const item = h('div', { class: `toast toast--${tone}`, role: tone === 'danger' ? 'alert' : 'status' },
+      icon(glyph),
+      h('div', {}, message),
+      h('button', { type: 'button', class: 'button button--ghost button--small button--icon', 'aria-label': S.close, onclick: () => item.remove() }, icon('x-mark')));
+    toasts.append(item);
+    // Errors stay until they are read and closed.
+    if (tone !== 'danger') setTimeout(() => item.remove(), 4000);
+  };
+
+  // ---- The layout ---------------------------------------------------------------------------
+
+  // Every node, depth first, with the list it is in and the node that holds it.
+  function* walk(nodes, parent = null) {
+    for (const [index, node] of nodes.entries()) {
+      yield { node, parent, list: nodes, index };
+      yield* walk(node.children || [], node);
+    }
+  }
+  const find = (id) => {
+    for (const entry of walk(body.sections)) if (entry.node.id === id) return entry;
+    return null;
+  };
+  const trail = (id) => {
+    const nodes = [];
+    for (let entry = find(id); entry; entry = entry.parent ? find(entry.parent.id) : null) nodes.unshift(entry.node);
+    return nodes;
+  };
+  const isInner = (node) => node.type === 'section' && find(node.id)?.parent !== null;
+  const takenIds = () => new Set(Array.from(walk(body.sections), (entry) => entry.node.id));
+  const newId = (taken) => {
+    let id = '';
+    while (id === '' || taken.has(id)) id = Math.random().toString(36).slice(2, 10);
+    taken.add(id);
+    return id;
+  };
+  const CONTENT = {
+    heading: () => ({ html: escapeHtml(S.newHeading), tag: 'h2' }),
+    text: () => ({ html: `<p>${escapeHtml(S.newText)}</p>` }),
+    image: () => ({ media: null, alt: '', url: '' }),
+    button: () => ({ label: S.newButton, url: '' }),
+    spacer: () => ({}),
+    divider: () => ({}),
+    counter: () => ({ start: 0, end: 100, prefix: '', suffix: '', duration: 2000, separator: '', title: S.newCounter }),
+    html: () => ({ html: '' }),
+  };
+  const column = (taken) => ({ id: newId(taken), type: 'column', children: [] });
+  const section = (count, taken) => ({ id: newId(taken), type: 'section', children: Array.from({ length: count }, () => column(taken)) });
+  const copyOf = (node, taken) => {
+    const copy = JSON.parse(JSON.stringify(node));
+    for (const entry of walk([copy])) entry.node.id = newId(taken);
+    return copy;
+  };
+  const label = (node) => (node.type === 'section' && isInner(node) ? S.types.inner : S.types[node.type]);
+  const snippet = (node) => {
+    const content = node.content || {};
+    if (node.type === 'heading' || node.type === 'text') return plainText(content.html || '');
+    return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : '';
+  };
+
+  // ---- Changes and history ------------------------------------------------------------------
+
+  // Called before a change. Typing into one field is one step, not one step per key.
+  const remember = (key = null) => {
+    if (key !== null && key === typing) return;
+    typing = key;
+    past.push(JSON.stringify(body));
+    if (past.length > 100) past.shift();
+    future.length = 0;
+  };
+  const changed = (panel = false) => {
+    version++;
+    updateBar();
+    renderTree();
+    if (panel) renderPanel();
+    schedule();
+  };
+  const travel = (from, to) => {
+    if (!from.length) return;
+    to.push(JSON.stringify(body));
+    body = JSON.parse(from.pop());
+    typing = null;
+    if (selected && !find(selected)) selected = null;
+    if (!selected && view === 'element') view = 'widgets';
+    changed(true);
+  };
+
+  // Where a new widget goes: into the selected column, after the selected widget, or into the last column.
+  const place = (taken) => {
+    const entry = selected ? find(selected) : null;
+    if (entry?.node.type === 'column') return { list: entry.node.children, index: entry.node.children.length, owner: entry.parent };
+    if (entry && entry.parent?.type === 'column') return { list: entry.list, index: entry.index + 1, owner: find(entry.parent.id).parent };
+    const holder = entry?.node.type === 'section' ? entry.node : body.sections.at(-1);
+    if (holder) {
+      const last = holder.children.at(-1);
+      return { list: last.children, index: last.children.length, owner: holder };
+    }
+    const fresh = section(1, taken);
+    body.sections.push(fresh);
+    return { list: fresh.children[0].children, index: 0, owner: fresh };
+  };
+  const addWidget = (type) => {
+    const redo = future.slice();
+    remember();
+    const taken = takenIds();
+    const { list, index, owner } = place(taken);
+    if (type === 'inner' && isInner(owner)) {
+      body = JSON.parse(past.pop());
+      future.push(...redo);
+      toast(S.noNesting, 'warning');
+      return;
+    }
+    const node = type === 'inner' ? section(2, taken) : { id: newId(taken), type, content: CONTENT[type]() };
+    list.splice(index, 0, node);
+    selected = node.id;
+    showNew = true;
+    view = 'element';
+    tab = 'content';
+    changed(true);
+  };
+  const addSection = (count) => {
+    remember();
+    const taken = takenIds();
+    const node = section(count, taken);
+    let top = selected ? find(selected) : null;
+    while (top?.parent) top = find(top.parent.id);
+    body.sections.splice(top ? top.index + 1 : body.sections.length, 0, node);
+    selected = node.children[0].id;
+    showNew = true;
+    view = 'element';
+    tab = 'content';
+    changed(true);
+  };
+  const addColumn = (node) => {
+    if (node.children.length >= 10) {
+      toast(S.tooManyColumns, 'warning');
+      return;
+    }
+    remember();
+    node.children.push(column(takenIds()));
+    changed(true);
+  };
+  const removeNode = (id) => {
+    const entry = find(id);
+    if (!entry) return;
+    remember();
+    // A section keeps at least one column: removing the last one removes the section.
+    const gone = entry.node.type === 'column' && entry.list.length === 1 ? find(entry.parent.id) : entry;
+    gone.list.splice(gone.index, 1);
+    selected = null;
+    view = 'widgets';
+    changed(true);
+  };
+  const moveNode = (id, step) => {
+    const entry = find(id);
+    const to = entry ? entry.index + step : -1;
+    if (to < 0 || to >= entry.list.length) return;
+    remember();
+    entry.list.splice(to, 0, entry.list.splice(entry.index, 1)[0]);
+    changed(true);
+  };
+  const duplicateNode = (id) => {
+    const entry = find(id);
+    if (!entry) return;
+    if (entry.node.type === 'column' && entry.list.length >= 10) {
+      toast(S.tooManyColumns, 'warning');
+      return;
+    }
+    remember();
+    const copy = copyOf(entry.node, takenIds());
+    entry.list.splice(entry.index + 1, 0, copy);
+    selected = copy.id;
+    showNew = true;
+    changed(true);
+  };
+
+  // ---- Styles -------------------------------------------------------------------------------
+
+  const styleOf = (node, at, key) => node.style?.[at]?.[key] ?? '';
+  // What the current device shows when it sets nothing itself: the nearest larger device's value.
+  const inherited = (node, key) => {
+    let value = '';
+    for (const at of DEVICES) {
+      if (at === device) return value;
+      value = styleOf(node, at, key) || value;
+    }
+    return value;
+  };
+  const writeStyle = (node, at, key, value) => {
+    const style = node.style && !Array.isArray(node.style) ? node.style : {};
+    const values = { ...(style[at] || {}) };
+    if (value === '') delete values[key];
+    else values[key] = value;
+    if (Object.keys(values).length) style[at] = values;
+    else delete style[at];
+    if (Object.keys(style).length) node.style = style;
+    else delete node.style;
+  };
+  const setStyle = (node, key, value) => {
+    remember(`${node.id}:${device}:${key}`);
+    writeStyle(node, device, key, value);
+    changed();
+  };
+
+  const ALIGN = [['left', 'left'], ['center', 'center'], ['right', 'right'], ['justify', 'justify']];
+  const VERTICAL = [['flex-start', 'top'], ['center', 'middle'], ['flex-end', 'bottom']];
+  const WEIGHTS = ['300', '400', '500', '600', '700', '800'].map((weight) => [weight, weight]);
+  const CASE = ['none', 'uppercase', 'lowercase', 'capitalize'].map((value) => [value, value]);
+  const LINES = ['solid', 'double', 'dotted', 'dashed', 'groove'].map((value) => [value, value]);
+  const SIZES = ['auto', 'cover', 'contain'].map((value) => [value, value]);
+  const POSITIONS = ['top left', 'top center', 'top right', 'center left', 'center center', 'center right', 'bottom left', 'bottom center', 'bottom right'];
+  // [label, key, kind, options]: the key is [part][:hover].property, as Styles.php reads it.
+  const STYLES = {
+    section: [
+      ['backgroundColor', 'background-color', 'color'],
+      ['backgroundImage', 'background-image', 'image'],
+      ['backgroundSize', 'background-size', 'select', SIZES],
+      ['backgroundPosition', 'background-position', 'select', POSITIONS.map((value) => [value, value])],
+      ['contentWidth', 'max-width', 'length'],
+      ['minHeight', 'min-height', 'length'],
+      ['columnGap', 'gap', 'length'],
+      ['verticalAlign', 'align-items', 'select', [...VERTICAL, ['stretch', 'stretch']]],
+      ['padding', 'padding', 'box'],
+    ],
+    column: [
+      ['width', 'width', 'length'],
+      ['backgroundColor', 'background-color', 'color'],
+      ['verticalAlign', 'align-content', 'select', VERTICAL],
+      ['padding', 'padding', 'box'],
+      ['radius', 'border-radius', 'box'],
+    ],
+    heading: [
+      ['align', 'text-align', 'select', ALIGN],
+      ['color', 'title.color', 'color'],
+      ['fontSize', 'title.font-size', 'length'],
+      ['fontWeight', 'title.font-weight', 'select', WEIGHTS],
+      ['lineHeight', 'title.line-height', 'lineHeight'],
+      ['letterSpacing', 'title.letter-spacing', 'length'],
+      ['textTransform', 'title.text-transform', 'select', CASE],
+    ],
+    text: [
+      ['align', 'text-align', 'select', ALIGN],
+      ['color', 'color', 'color'],
+      ['fontSize', 'font-size', 'length'],
+      ['lineHeight', 'line-height', 'lineHeight'],
+    ],
+    image: [
+      ['align', 'text-align', 'select', ALIGN.slice(0, 3)],
+      ['width', 'img.width', 'length'],
+      ['maxWidth', 'img.max-width', 'length'],
+      ['radius', 'img.border-radius', 'box'],
+      ['opacity', 'img.opacity', 'number'],
+    ],
+    button: [
+      ['align', 'text-align', 'select', ALIGN],
+      ['textColor', 'link.color', 'color'],
+      ['backgroundColor', 'link.background-color', 'color'],
+      ['hoverTextColor', 'link:hover.color', 'color'],
+      ['hoverBackgroundColor', 'link:hover.background-color', 'color'],
+      ['fontSize', 'link.font-size', 'length'],
+      ['padding', 'link.padding', 'box'],
+      ['radius', 'link.border-radius', 'box'],
+    ],
+    spacer: [['height', 'height', 'length']],
+    divider: [
+      ['lineStyle', 'line.border-top-style', 'select', LINES],
+      ['lineWidth', 'line.border-top-width', 'length'],
+      ['color', 'line.border-top-color', 'color'],
+      ['width', 'line.width', 'length'],
+      ['gap', 'padding', 'box'],
+    ],
+    counter: [
+      ['align', 'text-align', 'select', ALIGN.slice(0, 3)],
+      ['numberColor', 'number.color', 'color'],
+      ['numberSize', 'number.font-size', 'length'],
+      ['numberWeight', 'number.font-weight', 'select', WEIGHTS],
+      ['titleColor', 'title.color', 'color'],
+      ['titleSize', 'title.font-size', 'length'],
+    ],
+    html: [],
+  };
+  const BLOCK_ADVANCED = [['margin', 'margin', 'box'], ['padding', 'padding', 'box'], ['backgroundColor', 'background-color', 'color'],
+    ['radius', 'border-radius', 'box'], ['zIndex', 'z-index', 'integer']];
+  const BOX_ADVANCED = [['margin', 'margin', 'box'], ['zIndex', 'z-index', 'integer']];
+
+  // ---- Fields -------------------------------------------------------------------------------
+
+  const field = (text, control, target, responsive = false) => {
+    if (target && !target.id) target.id = uid();
+    return h('div', { class: 'field' },
+      h(target ? 'label' : 'span', { class: 'field__label ed__label', for: target?.id },
+        text, responsive && device !== 'desktop' ? h('span', { class: 'badge badge--neutral' }, S.devices[device]) : null),
+      control);
+  };
+  const hint = (text) => h('p', { class: 'field__hint' }, text);
+  const textInput = (text, value, apply, help) => {
+    const input = h('input', { class: 'input', value: value ?? '', oninput: () => apply(input.value) });
+    return [field(text, input, input), help ? hint(help) : null];
+  };
+  const numberInput = (text, value, apply, integer = false) => {
+    const input = h('input', { class: 'input', type: 'number', step: integer ? '1' : 'any', value: String(value ?? '') });
+    input.addEventListener('input', () => {
+      const number = Number(input.value);
+      const ok = input.value.trim() !== '' && Number.isFinite(number) && (!integer || Number.isInteger(number));
+      invalid(input, !ok);
+      if (ok) apply(number);
+    });
+    return field(text, input, input);
+  };
+  const choice = (value, placeholder, options, apply) => {
+    const named = (option) => S.values[option] ?? option;
+    const control = h('select', { class: 'select', onchange: () => apply(control.value) },
+      h('option', { value: '' }, placeholder ? format(S.inherited, named(options.find(([v]) => v === placeholder)?.[1] ?? placeholder)) : S.default),
+      options.map(([option, text]) => h('option', { value: option, selected: option === value }, named(text))));
+    return [control, control];
+  };
+  // A number and its unit; no unit for 0 and for a line height that is a multiple of the font size.
+  const split = (value) => {
+    const match = /^(-?[\d.]+)(px|%|em|rem|vh|vw)?$/.exec(value || '');
+    return match ? [match[1], match[2] || ''] : ['', ''];
+  };
+  const unitSelect = (chosen, onchange, units = UNITS) => h('select', { class: 'select ed__unit', 'aria-label': S.unit, onchange },
+    units.map((unit) => h('option', { value: unit, selected: unit === chosen }, unit || '×')));
+  const lengthControl = (value, placeholder, apply, units = UNITS) => {
+    const [number, unit] = split(value);
+    const [shown, shownUnit] = split(placeholder);
+    const input = h('input', { class: 'input', type: 'number', step: 'any', value: number, placeholder: shown });
+    const pick = (chosen) => (number !== '' || shown !== '' ? chosen : units[0]);
+    const unitChoice = unitSelect(pick(number !== '' ? unit : shownUnit), () => update(), units);
+    const update = () => {
+      const raw = input.value.trim();
+      const ok = raw === '' || NUMBER.test(raw);
+      invalid(input, !ok);
+      if (ok) apply(raw === '' ? '' : raw + unitChoice.value);
+    };
+    input.addEventListener('input', update);
+    return [h('div', { class: 'ed__row' }, input, unitChoice), input];
+  };
+  const sides = (value) => {
+    const parts = value ? value.split(' ') : [];
+    const [top = '', right = top, bottom = top, left = right] = parts;
+    return [top, right, bottom, left].map(split);
+  };
+  const boxControl = (value, placeholder, apply) => {
+    const values = sides(value);
+    const shown = sides(placeholder);
+    const unit = values.find(([number, given]) => number !== '' && given)?.[1] || shown.find(([number, given]) => number !== '' && given)?.[1] || 'px';
+    const inputs = values.map(([number], index) => h('input', {
+      class: 'input', type: 'number', step: 'any', value: number, placeholder: shown[index][0], 'aria-label': S.sides[index],
+    }));
+    const units = unitSelect(unit, () => update());
+    const update = () => {
+      const raw = inputs.map((input) => input.value.trim());
+      const bad = raw.map((number) => number !== '' && !NUMBER.test(number));
+      inputs.forEach((input, index) => invalid(input, bad[index]));
+      if (bad.some(Boolean)) return;
+      apply(raw.every((number) => number === '') ? '' : raw.map((number) => (number === '' ? '0' : number) + units.value).join(' '));
+    };
+    inputs.forEach((input) => input.addEventListener('input', update));
+    const control = h('div', { class: 'ed__box' },
+      inputs.map((input, index) => h('label', { class: 'ed__side' }, input, h('span', {}, S.sides[index]))), units);
+    return [control, inputs[0]];
+  };
+  const colorControl = (value, placeholder, apply) => {
+    const hex = (color) => (/^#[0-9a-f]{6}$/i.test(color) ? color : '#000000');
+    const text = h('input', { class: 'input', value, placeholder, spellcheck: 'false', maxlength: '9' });
+    const swatch = h('input', { class: 'ed__swatch', type: 'color', value: hex(value || placeholder), 'aria-label': S.props.color });
+    text.addEventListener('input', () => {
+      const color = text.value.trim();
+      const ok = color === '' || COLOR.test(color);
+      invalid(text, !ok);
+      if (!ok) return;
+      if (/^#[0-9a-f]{6}$/i.test(color)) swatch.value = color;
+      apply(color);
+    });
+    swatch.addEventListener('input', () => {
+      text.value = swatch.value;
+      invalid(text, false);
+      apply(swatch.value);
+    });
+    const clear = h('button', {
+      type: 'button', class: 'button button--ghost button--small button--icon', 'aria-label': S.clear, title: S.clear,
+      onclick: () => { text.value = ''; invalid(text, false); apply(''); },
+    }, icon('x-mark'));
+    return [h('div', { class: 'ed__row' }, swatch, text, clear), text];
+  };
+  const numberControl = (value, placeholder, apply, integer) => {
+    const input = h('input', { class: 'input', type: 'number', step: integer ? '1' : '0.1', value, placeholder });
+    input.addEventListener('input', () => {
+      const raw = input.value.trim();
+      const ok = raw === '' || (integer ? /^-?\d{1,6}$/ : NUMBER).test(raw);
+      invalid(input, !ok);
+      if (ok) apply(raw);
+    });
+    return [input, input];
+  };
+  const imageControl = (value, apply) => {
+    const path = /^url\((\/uploads\/[^)]+)\)$/.exec(value)?.[1];
+    const control = h('div', { class: 'ed__image' },
+      path ? h('img', { src: config.base + path, alt: '' }) : null,
+      h('div', { class: 'ed__row' },
+        h('button', {
+          type: 'button', class: 'button button--secondary button--small',
+          onclick: async () => {
+            const item = await pickImage();
+            if (item) { apply(`url(${item.path})`); renderPanel(); }
+          },
+        }, path ? S.change : S.choose),
+        path ? h('button', { type: 'button', class: 'button button--ghost button--small', onclick: () => { apply(''); renderPanel(); } }, S.remove) : null));
+    return [control, null];
+  };
+  const styleField = (node, [name, key, kind, options]) => {
+    const value = styleOf(node, device, key);
+    const placeholder = inherited(node, key);
+    const apply = (next) => setStyle(node, key, next);
+    const [control, target] = {
+      color: () => colorControl(value, placeholder, apply),
+      length: () => lengthControl(value, placeholder, apply),
+      lineHeight: () => lengthControl(value, placeholder, apply, ['', 'em', 'px']),
+      box: () => boxControl(value, placeholder, apply),
+      select: () => choice(value, placeholder, options, apply),
+      image: () => imageControl(value, apply),
+      number: () => numberControl(value, placeholder, apply, false),
+      integer: () => numberControl(value, placeholder, apply, true),
+    }[kind]();
+    return field(S.props[name], control, target, true);
+  };
+  // Hidden on a device is display:none there; the next device shows it again only if it is not hidden too.
+  const hiding = (node) => {
+    const shown = node.type === 'column' ? 'flex' : 'block';
+    const hidden = {};
+    let current = shown;
+    for (const at of DEVICES) {
+      current = styleOf(node, at, 'display') || current;
+      hidden[at] = current === 'none';
+    }
+    const apply = () => {
+      remember();
+      let before = shown;
+      for (const at of DEVICES) {
+        const wanted = hidden[at] ? 'none' : shown;
+        writeStyle(node, at, 'display', wanted === before ? '' : wanted);
+        before = wanted;
+      }
+      changed();
+    };
+    return h('fieldset', { class: 'ed__hide' },
+      h('legend', { class: 'field__label' }, S.hideOn),
+      DEVICES.map((at) => h('label', { class: 'check' },
+        h('input', { class: 'switch', type: 'checkbox', checked: hidden[at], onchange: (event) => { hidden[at] = event.target.checked; apply(); } }),
+        h('span', {}, S.devices[at]))));
+  };
+
+  // ---- The panel ----------------------------------------------------------------------------
+
+  const panel = $('[data-ed-panel]');
+  const tabs = (items, current, choose) => h('div', { class: 'tabs ed__tabs', role: 'tablist' },
+    items.map(([key, text]) => h('button', {
+      class: 'tabs__tab', type: 'button', role: 'tab', 'aria-selected': String(key === current), onclick: () => choose(key),
+    }, text)));
+  const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
+    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['inner', 'squares-2x2'], ['html', 'puzzle-piece']];
+  const widgetsPanel = () => h('div', { class: 'ed__section' },
+    h('p', { class: 'ed__heading' }, S.addSection),
+    h('div', { class: 'ed__layouts' }, [1, 2, 3, 4].map((count) => h('button', {
+      type: 'button', class: 'ed__layout', title: S.layouts[count - 1], 'aria-label': S.layouts[count - 1], onclick: () => addSection(count),
+    }, Array.from({ length: count }, () => h('span'))))),
+    h('p', { class: 'ed__heading' }, S.widgets),
+    h('div', { class: 'ed__widgets' }, WIDGETS.filter(([type]) => type !== 'html' || can.html).map(([type, glyph]) => h('button', {
+      type: 'button', class: 'ed__widget', onclick: () => addWidget(type),
+    }, icon(glyph), h('span', {}, S.types[type])))),
+    hint(S.widgetsHint));
+  const pagePanel = () => {
+    const settings = () => { version++; updateBar(); };
+    const parent = h('select', {
+      class: 'select', onchange: () => { page.parent_id = parent.value === '' ? null : Number(parent.value); settings(); },
+    }, h('option', { value: '' }, S.noParent), config.parents.map((item) => h('option', {
+      value: item.id, selected: item.id === page.parent_id,
+    }, '— '.repeat(item.depth) + item.title)));
+    return h('div', { class: 'ed__section form' },
+      textInput(S.title, page.title, (value) => { page.title = value; settings(); }),
+      textInput(S.address, page.slug, (value) => { page.slug = value; settings(); }, S.addressHint),
+      field(S.parent, parent, parent));
+  };
+  const textTools = () => h('div', { class: 'ed__toolbar', role: 'toolbar', 'aria-label': S.formatting },
+    [['bold', S.bold, h('strong', {}, 'B')], ['italic', S.italic, h('em', {}, 'I')], ['insertUnorderedList', S.bulletList, icon('list-bullet')],
+      ['insertOrderedList', S.numberList, icon('queue-list')], ['createLink', S.link, icon('link')]]
+      .map(([command, text, glyph]) => h('button', {
+        type: 'button', class: 'button button--secondary button--small button--icon', 'aria-label': text, title: text,
+        // Keeps the focus, and with it the selected text, in the page.
+        onmousedown: (event) => event.preventDefault(),
+        onclick: () => runCommand(command),
+      }, glyph)));
+  const contentFields = (node) => {
+    const content = node.content;
+    const set = (key) => (value) => {
+      remember(`${node.id}:${key}`);
+      content[key] = value;
+      changed();
+    };
+    switch (node.type) {
+      case 'heading':
+        return [hint(S.editOnPage), field(S.tag, ...(() => {
+          const control = h('select', { class: 'select', onchange: () => set('tag')(control.value) },
+            ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span'].map((tag) => h('option', { value: tag, selected: tag === content.tag }, tag.toUpperCase())));
+          return [control, control];
+        })())];
+      case 'text':
+        return [hint(S.editOnPage), textTools()];
+      case 'image':
+        return [
+          field(S.types.image, h('div', { class: 'ed__image' },
+            content.src ? h('img', { src: config.base + content.src, alt: '' }) : null,
+            h('button', {
+              type: 'button', class: 'button button--secondary button--small',
+              onclick: async () => {
+                const item = await pickImage();
+                if (!item) return;
+                remember();
+                Object.assign(content, { media: item.id, src: item.path, alt: content.alt || item.alt });
+                changed(true);
+              },
+            }, content.media ? S.change : S.choose))),
+          textInput(S.alt, content.alt, set('alt')),
+          textInput(S.link, content.url, set('url'), S.linkHint),
+        ];
+      case 'button':
+        return [textInput(S.label, content.label, set('label')), textInput(S.link, content.url, set('url'), S.linkHint)];
+      case 'counter':
+        return [
+          numberInput(S.start, content.start, set('start')),
+          numberInput(S.end, content.end, set('end')),
+          textInput(S.prefix, content.prefix, set('prefix')),
+          textInput(S.suffix, content.suffix, set('suffix')),
+          numberInput(S.duration, content.duration, set('duration'), true),
+          field(S.separator, ...(() => {
+            const control = h('select', { class: 'select', onchange: () => set('separator')(control.value) },
+              ['', ',', '.', ' ', "'"].map((mark, index) => h('option', { value: mark, selected: mark === content.separator }, S.separators[index])));
+            return [control, control];
+          })()),
+          textInput(S.counterTitle, content.title, set('title')),
+        ];
+      case 'html': {
+        if (!can.html) return [hint(S.htmlLocked)];
+        const area = h('textarea', { class: 'textarea ed__code', spellcheck: 'false', oninput: () => set('html')(area.value) });
+        area.value = content.html;
+        return [field(S.html, area, area)];
+      }
+      case 'section':
+        return [h('button', { type: 'button', class: 'button button--secondary button--small', onclick: () => addColumn(node) }, icon('plus'), S.addColumn)];
+      default:
+        return [hint(S.columnHint)];
+    }
+  };
+  const tool = (glyph, text, action, disabled = false) => h('button', {
+    type: 'button', class: 'button button--ghost button--small button--icon', 'aria-label': text, title: text, disabled, onclick: action,
+  }, icon(glyph));
+  const elementPanel = (entry) => {
+    const node = entry.node;
+    const path = trail(node.id);
+    const kinds = [['content', S.tabContent]];
+    if (can.design) kinds.push(['style', S.tabStyle], ['advanced', S.tabAdvanced]);
+    const fields = tab === 'style'
+      ? STYLES[node.type].map((spec) => styleField(node, spec))
+      : tab === 'advanced'
+        ? [...(node.type === 'section' || node.type === 'column' ? BOX_ADVANCED : BLOCK_ADVANCED).map((spec) => styleField(node, spec)), hiding(node)]
+        : [...contentFields(node), can.design ? null : hint(S.designNote)];
+    return [
+      h('div', { class: 'ed__element' },
+        h('nav', { class: 'ed__crumbs', 'aria-label': S.path },
+          path.map((item, index) => [
+            index ? h('span', { 'aria-hidden': 'true' }, '›') : null,
+            index === path.length - 1
+              ? h('strong', {}, label(item))
+              : h('button', { type: 'button', class: 'ed__crumb', onclick: () => select(item.id) }, label(item)),
+          ])),
+        h('div', { class: 'ed__tools' },
+          tool('plus', S.addHere, () => { view = 'widgets'; renderPanel(); }),
+          tool('chevron-up', S.moveUp, () => moveNode(node.id, -1), entry.index === 0),
+          tool('chevron-down', S.moveDown, () => moveNode(node.id, 1), entry.index === entry.list.length - 1),
+          tool('document-duplicate', S.duplicate, () => duplicateNode(node.id)),
+          tool('trash', S.remove, () => removeNode(node.id)),
+          tool('x-mark', S.close, () => select(null)))),
+      tabs(kinds, tab, (key) => { tab = key; renderPanel(); }),
+      h('div', { class: 'ed__section form' }, fields),
+    ];
+  };
+  const renderPanel = () => {
+    const entry = view === 'element' && selected ? find(selected) : null;
+    if (!entry && view === 'element') view = 'widgets';
+    panel.replaceChildren(...(entry ? elementPanel(entry) : [
+      tabs([['widgets', S.tabWidgets], ['page', S.tabPage]], view, (key) => { view = key; renderPanel(); }),
+      view === 'page' ? pagePanel() : widgetsPanel(),
+    ]));
+  };
+
+  // ---- The structure ------------------------------------------------------------------------
+
+  const tree = $('[data-ed-tree]');
+  const renderTree = () => {
+    const items = (nodes) => nodes.map((node) => h('li', {},
+      h('button', {
+        type: 'button', class: 'ed__node', 'aria-current': node.id === selected ? 'true' : null, onclick: () => { select(node.id); reveal(); },
+      }, h('span', {}, label(node)), h('span', { class: 'ed__snippet' }, (snippet(node) || '').slice(0, 40))),
+      node.children?.length ? h('ul', {}, items(node.children)) : null));
+    tree.replaceChildren(...(body.sections.length ? items(body.sections) : [h('li', { class: 'field__hint' }, S.treeEmpty)]));
+  };
+
+  // ---- The frame ----------------------------------------------------------------------------
+
+  const frame = $('[data-ed-frame]');
+  let frameDocument = null;
+  let pageSheet = null;
+  const FRAME_CSS = `
+[data-l-body]{display:contents}
+html:not([data-ed-preview]) [data-l-id]:hover{outline:1px dashed #d89412;outline-offset:-1px}
+html:not([data-ed-preview]) [data-ed-selected]{outline:2px solid #f2a81d;outline-offset:-2px}
+html:not([data-ed-preview]) .l-wrap:empty{min-height:80px;outline:1px dashed #b8ad9c;outline-offset:-8px}
+[contenteditable]{cursor:text}
+[contenteditable]:focus{outline:none}
+html:not([data-ed-preview]) [data-l-body]:empty::before{content:${JSON.stringify(S.emptyPage.replace(/[\\"\n]/g, ''))};display:block;max-width:36rem;
+margin:3rem auto;padding:3rem 1.5rem;border:2px dashed #b8ad9c;border-radius:12px;color:#6b6257;font:600 1rem/1.5 system-ui,sans-serif;
+text-align:center;cursor:pointer}`;
+  // The part of a block typed into on the page, if it has one.
+  const EDITABLE = { heading: '.l-heading__title', text: '', button: '.l-button__link' };
+  const typeOf = (element) => find(element.dataset.lId)?.node.type;
+  const host = (element) => {
+    const part = EDITABLE[typeOf(element)];
+    return part === undefined ? null : part === '' ? element : element.querySelector(part);
+  };
+  // A frame keeps its active element after the focus moves to the editor, so it must still have the focus.
+  const editing = () => !!frameDocument?.hasFocus() && !!frameDocument.activeElement?.isContentEditable;
+  const mark = () => {
+    if (!frameDocument) return;
+    frameDocument.querySelectorAll('[data-ed-selected]').forEach((element) => element.removeAttribute('data-ed-selected'));
+    frameDocument.querySelectorAll('[contenteditable]').forEach((element) => element.removeAttribute('contenteditable'));
+    const element = selected ? frameDocument.querySelector(`[data-l-id="${selected}"]`) : null;
+    if (!element) return;
+    element.setAttribute('data-ed-selected', '');
+    const part = previewing ? null : host(element);
+    part?.setAttribute('contenteditable', typeOf(element) === 'button' ? 'plaintext-only' : 'true');
+  };
+  const reveal = () => {
+    frameDocument?.querySelector(`[data-l-id="${selected}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  const select = (id) => {
+    if (editing()) frameDocument.activeElement.blur();
+    selected = id;
+    typing = null;
+    view = id ? 'element' : 'widgets';
+    if (!can.design) tab = 'content';
+    renderPanel();
+    renderTree();
+    mark();
+  };
+
+  let timer = 0;
+  let drawn = 0;
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = setTimeout(draw, 150);
+  };
+  // Asks the server to draw the layout and shows the answer, unless a newer one was asked for meanwhile.
+  const draw = async () => {
+    // Replacing the page under the cursor would lose the place being typed at; it is drawn when the typing ends.
+    if (!frameDocument || editing()) return;
+    const ticket = ++drawn;
+    try {
+      const result = await post(config.urls.render, { body });
+      // Typing that started meanwhile keeps its place; the page is drawn when it ends.
+      if (ticket !== drawn || !frameDocument || editing()) return;
+      frameDocument.querySelector('[data-l-body]').innerHTML = result.html;
+      pageSheet.replaceSync(result.css);
+      mark();
+      if (showNew) {
+        showNew = false;
+        reveal();
+      }
+    } catch (error) {
+      if (ticket === drawn) toast(error.message, 'danger');
+    }
+  };
+  const syncTyped = (part) => {
+    const element = part.closest('[data-l-id]');
+    const entry = element ? find(element.dataset.lId) : null;
+    if (!entry) return;
+    remember(`${entry.node.id}:typed`);
+    if (entry.node.type === 'button') entry.node.content.label = part.textContent;
+    else entry.node.content.html = part.innerHTML;
+    version++;
+    updateBar();
+    renderTree();
+    // The Label field would otherwise send back the old text with its next keystroke.
+    if (entry.node.type === 'button') renderPanel();
+  };
+  // Runs a formatting command on the text being edited in the page.
+  const runCommand = (command) => {
+    const element = selected ? frameDocument?.querySelector(`[data-l-id="${selected}"]`) : null;
+    const part = element ? host(element) : null;
+    if (!part) return;
+    let value = null;
+    if (command === 'createLink') {
+      value = window.prompt(S.linkPrompt, 'https://');
+      if (!value) return;
+    }
+    frame.contentWindow.focus();
+    if (!part.contains(frameDocument.getSelection().anchorNode)) part.focus();
+    frameDocument.execCommand(command, false, value);
+    syncTyped(part);
+  };
+  const listen = (doc) => {
+    const partOf = (target) => (target?.nodeType === 1 ? target : target?.parentElement)?.closest('[contenteditable]');
+    doc.addEventListener('click', (event) => {
+      const target = event.target.nodeType === 1 ? event.target : event.target.parentElement;
+      if (!target) return;
+      // The page is for editing here: links and buttons do nothing.
+      if (target.closest('a, button')) event.preventDefault();
+      if (previewing || target.closest('[contenteditable]')) return;
+      if (target.matches('[data-l-body]') && !body.sections.length) {
+        addSection(1);
+        return;
+      }
+      const node = target.closest('[data-l-id]');
+      select(node ? node.dataset.lId : null);
+    }, true);
+    doc.addEventListener('submit', (event) => event.preventDefault(), true);
+    doc.addEventListener('input', (event) => {
+      const part = partOf(event.target);
+      if (part) syncTyped(part);
+    });
+    doc.addEventListener('focusout', (event) => {
+      if (partOf(event.target)) schedule();
+    });
+    doc.addEventListener('paste', (event) => {
+      if (!partOf(event.target)) return;
+      event.preventDefault();
+      doc.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
+    });
+    doc.addEventListener('keydown', (event) => {
+      const part = partOf(event.target);
+      // A heading and a button label are one line: Enter finishes the typing.
+      if (part && event.key === 'Enter' && !event.shiftKey && ['heading', 'button'].includes(typeOf(part.closest('[data-l-id]')))) {
+        event.preventDefault();
+        part.blur();
+        return;
+      }
+      shortcuts(event);
+    });
+  };
+  frame.addEventListener('load', () => {
+    const doc = frame.contentDocument;
+    if (!doc?.querySelector('[data-l-body]')) {
+      frameDocument = null;
+      toast(S.previewFailed, 'danger');
+      return;
+    }
+    frameDocument = doc;
+    const win = frame.contentWindow;
+    const original = doc.querySelector('style[data-l-css]');
+    pageSheet = new win.CSSStyleSheet();
+    pageSheet.replaceSync(original?.textContent ?? '');
+    original?.remove();
+    const tools = new win.CSSStyleSheet();
+    tools.replaceSync(FRAME_CSS);
+    doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, pageSheet, tools];
+    doc.documentElement.toggleAttribute('data-ed-preview', previewing);
+    doc.execCommand('defaultParagraphSeparator', false, 'p');
+    listen(doc);
+    // The frame shows the saved page; anything changed since is drawn again.
+    if (version !== savedVersion || past.length) draw();
+    else mark();
+  });
+
+  // ---- Media --------------------------------------------------------------------------------
+
+  const media = $('[data-ed-media]');
+  const pickImage = () => new Promise((resolve) => {
+    const grid = $('[data-ed-media-grid]', media);
+    const more = $('[data-ed-media-more]', media);
+    const search = $('[data-ed-media-search]', media);
+    let next = 1;
+    let settled = false;
+    let wait = 0;
+    const finish = (item) => {
+      if (settled) return;
+      settled = true;
+      if (media.open) media.close();
+      resolve(item);
+    };
+    const load = async (fresh) => {
+      if (fresh) {
+        grid.replaceChildren();
+        next = 1;
+      }
+      try {
+        const result = await request(`${config.urls.library}?${new URLSearchParams({ q: search.value.trim(), page: String(next) })}`, {
+          headers: { Accept: 'application/json' },
+        });
+        for (const item of result.items.filter((entry) => entry.mime.startsWith('image/'))) {
+          grid.append(h('button', { type: 'button', class: 'media-tile', onclick: () => finish(item) },
+            h('img', { class: 'media-tile__thumb', src: item.url, alt: '', loading: 'lazy' }),
+            h('span', { class: 'media-tile__name' }, item.filename)));
+        }
+        next = result.next_page;
+        more.hidden = !next;
+        if (!grid.children.length) grid.append(h('p', { class: 'muted' }, S.noImages));
+      } catch (error) {
+        toast(error.message, 'danger');
+      }
+    };
+    search.value = '';
+    search.oninput = () => {
+      clearTimeout(wait);
+      wait = setTimeout(() => load(true), 300);
+    };
+    more.onclick = () => load(false);
+    media.onclose = () => finish(null);
+    media.showModal();
+    load(true);
+  });
+
+  // ---- The bar ------------------------------------------------------------------------------
+
+  const saveButton = $('[data-ed-save]');
+  const publishButton = $('[data-ed-publish]');
+  const updateBar = () => {
+    const dirty = version !== savedVersion;
+    $('[data-ed-name]').textContent = page.title || S.untitled;
+    document.title = `${page.title || S.untitled} · ${document.title.split(' · ').pop()}`;
+    const status = $('[data-ed-status]');
+    status.className = `badge ${page.status === 'published' ? 'badge--success' : 'badge--neutral'}`;
+    status.textContent = page.status === 'published' ? S.published : S.draft;
+    saveButton.textContent = dirty || saving ? S.save : S.saved;
+    saveButton.disabled = saving || !dirty;
+    saveButton.toggleAttribute('aria-busy', saving);
+    if (publishButton) {
+      publishButton.textContent = page.status === 'published' ? S.unpublish : S.publish;
+      publishButton.disabled = saving;
+    }
+    $('[data-ed-undo]').disabled = !past.length;
+    $('[data-ed-redo]').disabled = !future.length;
+  };
+  const save = async (status = page.status) => {
+    if (saving) return;
+    if (editing()) frameDocument.activeElement.blur();
+    saving = true;
+    updateBar();
+    const at = version;
+    try {
+      const result = await post(config.urls.save, {
+        title: page.title, slug: page.slug, parent_id: page.parent_id, status, body, updated_at: updatedAt,
+      });
+      const before = page.status;
+      updatedAt = result.updatedAt;
+      page.status = result.status;
+      page.slug = result.slug;
+      savedVersion = at;
+      toast(before === page.status ? S.savedMessage : page.status === 'published' ? S.publishedMessage : S.unpublishedMessage, 'success');
+      if (result.preview !== preview) {
+        preview = result.preview;
+        frame.src = preview;
+      }
+      if (view === 'page') renderPanel();
+    } catch (error) {
+      toast(error.message, 'danger');
+    } finally {
+      saving = false;
+      updateBar();
+    }
+  };
+  saveButton.addEventListener('click', () => save());
+  publishButton?.addEventListener('click', () => save(page.status === 'published' ? 'draft' : 'published'));
+  $('[data-ed-undo]').addEventListener('click', () => travel(past, future));
+  $('[data-ed-redo]').addEventListener('click', () => travel(future, past));
+  $('[data-ed-preview]').addEventListener('click', (event) => {
+    previewing = !previewing;
+    event.currentTarget.setAttribute('aria-pressed', String(previewing));
+    document.body.classList.toggle('ed--preview', previewing);
+    frameDocument?.documentElement.toggleAttribute('data-ed-preview', previewing);
+    if (previewing && editing()) frameDocument.activeElement.blur();
+    mark();
+  });
+
+  // ---- Devices ------------------------------------------------------------------------------
+
+  const stage = $('[data-ed-stage]');
+  const wrap = $('[data-ed-wrap]');
+  const fit = () => {
+    const space = stage.clientWidth - 32;
+    const width = device === 'desktop' ? Math.max(space, WIDTHS.desktop) : WIDTHS[device];
+    const scale = Math.min(1, space / width);
+    wrap.style.width = `${width}px`;
+    wrap.style.height = `${(stage.clientHeight - 32) / scale}px`;
+    wrap.style.transform = scale < 1 ? `scale(${scale})` : '';
+  };
+  document.querySelectorAll('[data-ed-device]').forEach((button) => button.addEventListener('click', () => {
+    device = button.dataset.edDevice;
+    document.querySelectorAll('[data-ed-device]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+    fit();
+    renderPanel();
+  }));
+  new ResizeObserver(fit).observe(stage);
+
+  // ---- Keys ---------------------------------------------------------------------------------
+
+  const shortcuts = (event) => {
+    const command = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (command && key === 's') {
+      event.preventDefault();
+      save();
+      return;
+    }
+    const target = event.target;
+    if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName)) return;
+    if (command && (key === 'y' || (key === 'z' && event.shiftKey))) {
+      event.preventDefault();
+      travel(future, past);
+    } else if (command && key === 'z') {
+      event.preventDefault();
+      travel(past, future);
+    } else if (event.key === 'Delete' && selected) {
+      event.preventDefault();
+      removeNode(selected);
+    } else if (event.key === 'Escape' && selected && !media.open) {
+      select(find(selected)?.parent?.id ?? null);
+    }
+  };
+  document.addEventListener('keydown', shortcuts);
+  window.addEventListener('beforeunload', (event) => {
+    if (version === savedVersion) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+
+  updateBar();
+  renderPanel();
+  renderTree();
+  fit();
+})();

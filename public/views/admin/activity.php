@@ -33,11 +33,16 @@ $labels = [
     'user.session_ended' => $t->t('Signed out another browser'),
     'media.uploaded' => $t->t('Uploaded a file'),
     'media.deleted' => $t->t('Deleted a file'),
+    'page.created' => $t->t('Added a page'),
+    'page.updated' => $t->t('Changed a page'),
+    'page.published' => $t->t('Published a page'),
+    'page.unpublished' => $t->t('Unpublished a page'),
+    'page.deleted' => $t->t('Deleted a page'),
     'role.created' => $t->t('Added a role'),
     'role.deleted' => $t->t('Deleted a role'),
     'role.permissions_changed' => $t->t('Changed what a role may do'),
 ];
-$filters = ['' => $t->t('Everything'), 'auth.' => $t->t('Signing in'), 'user.' => $t->t('Users'), 'role.' => $t->t('Roles')];
+$filters = ['' => $t->t('Everything'), 'auth.' => $t->t('Signing in'), 'user.' => $t->t('Users'), 'role.' => $t->t('Roles'), 'page.' => $t->t('Pages')];
 ?>
 <header class="page__header">
     <div>
