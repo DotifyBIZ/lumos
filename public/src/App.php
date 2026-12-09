@@ -180,7 +180,7 @@ final class App
         return $this->media ??= new Media(
             $this->db(),
             $this->uploadsDirectory ?? $this->root . '/uploads',
-            max(1, $this->settings()->int('media.max_upload_mb', 20)) * 1048576,
+            Media::limitBytes($this->settings()->int('media.max_upload_mb', 20)),
         );
     }
 
@@ -345,10 +345,12 @@ final class App
         $r->get('/admin/activity', [Admin\ActivityController::class, 'index'], $admin + ['permission' => 'audit.view']);
 
         $media = $admin + ['permission' => 'media.upload'];
-        $r->get('/admin/media', [Admin\MediaController::class, 'index'], $media);
-        $r->post('/admin/media', [Admin\MediaController::class, 'upload'], $media);
-        $r->get('/admin/media/library', [Admin\MediaController::class, 'library'], $media);
-        $r->post('/admin/media/{id:\d+}/alt', [Admin\MediaController::class, 'alt'], $media);
+        $r->get('/admin/media', [Admin\MediaController::class, 'index'], $admin);
+        // Uploading needs media.upload; looking at the library needs either permission, which the controller checks.
+        // An upload larger than post_max_size arrives empty, with no token: the controller checks it itself.
+        $r->post('/admin/media', [Admin\MediaController::class, 'upload'], $media + ['csrf' => false]);
+        $r->get('/admin/media/library', [Admin\MediaController::class, 'library'], $admin);
+        $r->post('/admin/media/{id:\d+}/alt', [Admin\MediaController::class, 'alt'], $admin);
         $r->post(
             '/admin/media/{id:\d+}/delete',
             [Admin\MediaController::class, 'delete'],

@@ -145,7 +145,8 @@ final class MediaTest extends DatabaseTestCase
         self::assertTrue($media->list('', 1, 2)['hasMore']);
         self::assertFalse($media->list('', 2, 2)['hasMore']);
         self::assertSame(['beta.png'], array_column($media->list('sunny')['items'], 'filename'));
-        self::assertSame([], $media->list('100%')['items'], 'A percent sign is not a wildcard.');
+        self::assertSame([], $media->list('%')['items'], 'A percent sign is not a wildcard.');
+        self::assertSame([], $media->list('_')['items'], 'An underscore is not a wildcard.');
     }
 
     public function testTheLibraryAnswersJsonForPickers(): void
@@ -238,6 +239,179 @@ final class MediaTest extends DatabaseTestCase
         self::assertFileDoesNotExist($this->dir . '/uploads/' . $item['path']);
     }
 
+    public function testTwoUploadsOfTheSameNameKeepBothFiles(): void
+    {
+        $png = $this->source(base64_decode(self::PNG), 'a.png');
+        $media = $this->app->media();
+        $directory = $this->dir . '/uploads/' . gmdate('Y/m');
+        mkdir($directory, 0755, true);
+        file_put_contents($directory . '/dup.png', 'left by something else');
+        $other = new Media(self::$db, $this->dir . '/uploads', 1048576);
+        // A row whose file is missing, as when another request has claimed the name and is still writing.
+        self::$db->insert('media', [
+            'path' => gmdate('Y/m') . '/dup-2.png', 'filename' => 'x.png', 'mime' => 'image/png', 'size' => 1,
+            'created_at' => gmdate('Y-m-d H:i:s'),
+        ]);
+
+        $first = $media->storeFile($png, 'dup.png', null);
+        $second = $other->storeFile($png, 'dup.png', null);
+
+        self::assertNotSame($first['path'], $second['path']);
+        self::assertMatchesRegularExpression('#/dup-3\.png$#', $first['path']);
+        self::assertMatchesRegularExpression('#/dup-4\.png$#', $second['path']);
+        self::assertSame('left by something else', file_get_contents($directory . '/dup.png'));
+        self::assertFileExists($this->dir . '/uploads/' . $first['path']);
+        self::assertFileExists($this->dir . '/uploads/' . $second['path']);
+        self::assertSame(3, (int) self::$db->value('SELECT COUNT(*) FROM media'));
+    }
+
+    public function testBytesThatLookLikeAShortTagDoNotRefuseAPicture(): void
+    {
+        $png = base64_decode(self::PNG);
+        $item = $this->app->media()->storeFile($this->source($png . '<?= x ?>' . random_bytes(8), 'a.png'), 'tag.png', null);
+        self::assertSame('image/png', $item['mime']);
+
+        $this->assertRefused($png . '<?php system($_GET[0]);', 'code.png');
+        $this->assertRefused($png . '<?PHP system($_GET[0]);', 'code2.png');
+    }
+
+    public function testBrokenTextEncodingDoesNotBreakAnything(): void
+    {
+        $media = $this->app->media();
+        $item = $media->storeFile($this->source(base64_decode(self::PNG), 'a.png'), "caf\xE9\xFF.png", null);
+        self::assertTrue(mb_check_encoding($item['filename'], 'UTF-8'));
+
+        $media->updateAlt($item['id'], "caf\xE9 \xC3");
+        self::assertTrue(mb_check_encoding($media->find($item['id'])['alt'] ?? "\xFF", 'UTF-8'));
+
+        $this->signIn('editor');
+        self::assertSame(302, $this->post('/admin/media/' . $item['id'] . '/alt', ['alt' => "bad \xFF"])->status);
+        self::assertSame(200, $this->get('/admin/media')->status);
+        $failed = $this->app->handle(new Request(
+            'POST',
+            '/admin/media',
+            '',
+            body: [Csrf::FIELD => $this->app->csrf()->token()],
+            files: ['files' => ['name' => ["bad\xFF.png"], 'tmp_name' => ['/nope'], 'error' => [UPLOAD_ERR_PARTIAL]]],
+            headers: ['accept' => 'application/json'],
+        ));
+        self::assertSame(422, $failed->status);
+        self::assertStringContainsString('bad', $failed->body);
+    }
+
+    public function testAHugePageNumberIsHarmless(): void
+    {
+        self::assertSame([], $this->app->media()->list('', PHP_INT_MAX)['items']);
+        $this->signIn('author');
+
+        self::assertSame(200, $this->get('/admin/media', ['page' => '99999999999999999999'])->status);
+        self::assertSame(200, $this->get('/admin/media/library', ['page' => '99999999999999999999'])->status);
+    }
+
+    public function testEitherPermissionOpensTheLibrary(): void
+    {
+        $item = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'a.png', null);
+        $roles = new Roles(self::$db);
+        $manager = $this->signIn('manager', $roles->create('Manager', 'Manages files.', ['media.manage']));
+
+        self::assertSame(200, $this->get('/admin/media')->status);
+        self::assertSame(200, $this->get('/admin/media/library')->status);
+        self::assertSame(302, $this->post('/admin/media/' . $item['id'] . '/alt', ['alt' => 'Fine'])->status);
+        self::assertSame(403, $this->upload('a.png', base64_decode(self::PNG))->status, 'Uploading still needs media.upload.');
+        self::assertGreaterThan(0, $manager);
+        $this->post('/admin/logout', []);
+
+        $this->signIn('viewer');
+        self::assertSame(403, $this->get('/admin/media/library')->status);
+        self::assertSame(403, $this->post('/admin/media/' . $item['id'] . '/alt', ['alt' => 'No'])->status);
+    }
+
+    public function testTheLibrarySearches(): void
+    {
+        $png = $this->source(base64_decode(self::PNG), 'a.png');
+        $this->app->media()->storeFile($png, 'harbour.png', null);
+        $this->app->media()->storeFile($png, 'forest.png', null);
+        $this->signIn('author');
+
+        $found = $this->json($this->app->handle(new Request('GET', '/admin/media/library', '', query: ['q' => 'harb'])));
+
+        self::assertSame(['harbour.png'], array_column($found['items'], 'filename'));
+        self::assertNull($found['next_page']);
+    }
+
+    public function testSeveralFilesAreReportedOneByOne(): void
+    {
+        $this->signIn('author');
+        $response = $this->app->handle(new Request(
+            'POST',
+            '/admin/media',
+            '',
+            body: [Csrf::FIELD => $this->app->csrf()->token()],
+            files: ['files' => [
+                'name' => ['a.png', 'b.png', 'none.png'],
+                'tmp_name' => ['/nope', '/nope', ''],
+                'error' => [UPLOAD_ERR_PARTIAL, UPLOAD_ERR_NO_FILE, UPLOAD_ERR_INI_SIZE],
+            ]],
+            headers: ['accept' => 'application/json'],
+        ));
+
+        self::assertSame(422, $response->status);
+        $details = $this->json($response)['error']['details']['errors'] ?? [];
+        self::assertIsArray($details);
+        self::assertCount(2, $details, 'An empty slot is skipped; the others each get a message.');
+        self::assertStringStartsWith('a.png: ', (string) $details[0]);
+    }
+
+    public function testASingleFileFieldWorksToo(): void
+    {
+        $this->signIn('author');
+        $response = $this->app->handle(new Request(
+            'POST',
+            '/admin/media',
+            '',
+            body: [Csrf::FIELD => $this->app->csrf()->token()],
+            files: ['files' => ['name' => 'a.png', 'tmp_name' => '', 'error' => UPLOAD_ERR_PARTIAL]],
+            headers: ['accept' => 'application/json'],
+        ));
+
+        self::assertSame(422, $response->status);
+        self::assertStringContainsString('a.png', $response->body);
+        self::assertStringContainsString('partly', $response->body);
+    }
+
+    public function testAnUploadThatPhpThrewAwayIsExplained(): void
+    {
+        $this->signIn('author');
+        $headers = ['accept' => 'application/json', 'content-length' => '9999999999'];
+        $tooBig = $this->app->handle(new Request('POST', '/admin/media', '', headers: $headers));
+        self::assertSame(422, $tooBig->status);
+        self::assertStringContainsString('larger than the server allows', $tooBig->body);
+
+        $plain = $this->app->handle(new Request('POST', '/admin/media', '', headers: ['content-length' => '9999999999']));
+        self::assertSame(302, $plain->status);
+
+        $noToken = $this->app->handle(new Request('POST', '/admin/media', '', headers: ['accept' => 'application/json']));
+        self::assertSame(419, $noToken->status, 'Without the token and without a reason, it is still refused.');
+    }
+
+    public function testTheLimitNeverExceedsWhatPhpAccepts(): void
+    {
+        self::assertLessThanOrEqual(20 * 1048576, Media::limitBytes(20));
+        self::assertSame(1048576, Media::limitBytes(1));
+        self::assertLessThanOrEqual(Media::parseSize((string) ini_get('upload_max_filesize')) ?: PHP_INT_MAX, Media::limitBytes(9999));
+    }
+
+    public function testShorthandSizes(): void
+    {
+        self::assertSame(2097152, Media::parseSize('2M'));
+        self::assertSame(1073741824, Media::parseSize('1G'));
+        self::assertSame(512 * 1024, Media::parseSize('512k'));
+        self::assertSame(8192, Media::parseSize('8192'));
+        self::assertSame(0, Media::parseSize('-1'));
+        self::assertSame(0, Media::parseSize(''));
+        self::assertSame(0, Media::parseSize('lots'));
+    }
+
     private function assertRefused(string $content, string $name, string $message = ''): void
     {
         try {
@@ -299,9 +473,9 @@ final class MediaTest extends DatabaseTestCase
         return $data;
     }
 
-    private function signIn(string $role): int
+    private function signIn(string $role, ?int $roleId = null): int
     {
-        $roleId = (int) (new Roles(self::$db))->idOf($role);
+        $roleId ??= (int) (new Roles(self::$db))->idOf($role);
         $id = $this->app->users()->create($role . '@example.com', ucfirst($role), $roleId, 'correct horse battery staple');
         $user = $this->app->users()->find($id) ?? self::fail();
         $this->get('/admin/login');

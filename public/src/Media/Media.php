@@ -33,6 +33,8 @@ final class Media
 
     private const MAX_SLUG = 80;
 
+    private const MAX_PAGE = 100000;
+
     private const POLISH = ['ą' => 'a', 'ć' => 'c', 'ę' => 'e', 'ł' => 'l', 'ń' => 'n', 'ó' => 'o', 'ś' => 's', 'ź' => 'z', 'ż' => 'z'];
 
     private const UPLOAD_ERRORS = [
@@ -85,6 +87,11 @@ final class Media
         return $this->store($path, $originalName, $userId, false);
     }
 
+    public function maxBytes(): int
+    {
+        return $this->maxBytes;
+    }
+
     /** @return Item|null */
     public function find(int $id): ?array
     {
@@ -100,7 +107,7 @@ final class Media
      */
     public function list(string $search = '', int $page = 1, int $perPage = 24): array
     {
-        $page = max(1, $page);
+        $page = max(1, min(self::MAX_PAGE, $page));
         $perPage = max(1, min(100, $perPage));
         $where = '';
         $params = [];
@@ -119,21 +126,46 @@ final class Media
 
     public function updateAlt(int $id, string $alt): void
     {
-        $this->db->update('media', ['alt' => mb_substr(trim($alt), 0, 500)], ['id' => $id]);
+        $this->db->update('media', ['alt' => mb_substr(trim(mb_scrub($alt)), 0, 500)], ['id' => $id]);
     }
 
-    /** Removes the row and then the file. */
+    /** Removes the file and then the row, so a file that cannot be removed is never reported as deleted. */
     public function delete(int $id): void
     {
         $item = $this->find($id);
         if ($item === null) {
             return;
         }
-        $this->db->delete('media', ['id' => $id]);
         $file = $this->uploadsRoot . '/' . $item['path'];
-        if (self::isStoredPath($item['path']) && is_file($file)) {
-            unlink($file);
+        if (self::isStoredPath($item['path']) && is_file($file) && !unlink($file) && is_file($file)) {
+            throw new ValidationException(['file' => 'The server could not delete the file.']);
         }
+        $this->db->delete('media', ['id' => $id]);
+    }
+
+    /** A php.ini size such as "2M", "512K" or "1G" in bytes; 0 for no limit or nonsense. */
+    public static function parseSize(string $value): int
+    {
+        if (preg_match('/^\s*(\d+)\s*([KMG]?)B?\s*$/i', $value, $match) !== 1) {
+            return 0;
+        }
+        $power = ['' => 0, 'K' => 1, 'M' => 2, 'G' => 3][strtoupper($match[2])];
+
+        return (int) $match[1] * 1024 ** $power;
+    }
+
+    /** The largest file that gets through: the site's setting, but never more than PHP itself accepts. */
+    public static function limitBytes(int $settingMb): int
+    {
+        $limits = [max(1, $settingMb) * 1048576];
+        foreach (['upload_max_filesize', 'post_max_size'] as $name) {
+            $bytes = self::parseSize((string) ini_get($name));
+            if ($bytes > 0) {
+                $limits[] = $bytes;
+            }
+        }
+
+        return min($limits);
     }
 
     /**
@@ -182,46 +214,56 @@ final class Media
         }
 
         $directory = gmdate('Y/m');
-        $target = $this->uniquePath($directory, self::slug(pathinfo($original, PATHINFO_FILENAME)), $extension);
-        $full = $this->uploadsRoot . '/' . $target;
-        if (!is_dir(dirname($full)) && !mkdir(dirname($full), 0755, true) && !is_dir(dirname($full))) {
+        $folder = $this->uploadsRoot . '/' . $directory;
+        if (!is_dir($folder) && !mkdir($folder, 0755, true) && !is_dir($folder)) {
             throw new ValidationException(['file' => 'The server could not save the file.']);
         }
+        [$id, $target] = $this->claim($directory, self::slug(pathinfo($original, PATHINFO_FILENAME)), $extension, [
+            'filename' => $original,
+            'mime' => $mime,
+            'size' => $size,
+            'width' => $width,
+            'height' => $height,
+            'alt' => '',
+            'uploaded_by' => $userId,
+            'created_at' => Database::now(),
+        ]);
+        // The row is ours now, and so is the name: nobody else writes to this path.
+        $full = $this->uploadsRoot . '/' . $target;
         $placed = $uploaded ? move_uploaded_file($path, $full) : copy($path, $full);
         if (!$placed) {
+            if (is_file($full)) {
+                unlink($full);
+            }
+            $this->db->delete('media', ['id' => $id]);
             throw new ValidationException(['file' => 'The server could not save the file.']);
         }
         chmod($full, 0644);
 
-        try {
-            $id = $this->db->insert('media', [
-                'path' => $target,
-                'filename' => $original,
-                'mime' => $mime,
-                'size' => $size,
-                'width' => $width,
-                'height' => $height,
-                'alt' => '',
-                'uploaded_by' => $userId,
-                'created_at' => Database::now(),
-            ]);
-        } catch (\Throwable $exception) {
-            unlink($full);
-            throw $exception;
-        }
-
         return $this->find($id) ?? throw new \LogicException('The media row was just inserted.');
     }
 
-    private function uniquePath(string $directory, string $slug, string $extension): string
+    /**
+     * Takes a free name by inserting the row: the unique index on path decides
+     * when two uploads race for the same one, and the loser tries the next suffix.
+     *
+     * @param array<string, mixed> $columns
+     * @return array{0: int, 1: string} the id and the path
+     */
+    private function claim(string $directory, string $slug, string $extension, array $columns): array
     {
         $extension = $extension === 'jpeg' ? 'jpg' : $extension;
         for ($n = 1;; $n++) {
             $candidate = $directory . '/' . $slug . ($n > 1 ? '-' . $n : '') . '.' . $extension;
-            $taken = file_exists($this->uploadsRoot . '/' . $candidate)
-                || $this->db->value('SELECT id FROM media WHERE path = ?', [$candidate]) !== null;
-            if (!$taken) {
-                return $candidate;
+            if (file_exists($this->uploadsRoot . '/' . $candidate)) {
+                continue; // a file without a row, left by something else
+            }
+            try {
+                return [$this->db->insert('media', ['path' => $candidate] + $columns), $candidate];
+            } catch (\PDOException $exception) {
+                if (($exception->errorInfo[1] ?? 0) !== 1062) {
+                    throw $exception;
+                }
             }
         }
     }
@@ -239,7 +281,7 @@ final class Media
     /** The base name as sent, without directories or control characters. */
     private static function cleanName(string $name): string
     {
-        $name = (string) preg_replace('/[\x00-\x1F\x7F]/', '', $name);
+        $name = (string) preg_replace('/[\x00-\x1F\x7F]/', '', mb_scrub($name));
         $name = basename(str_replace('\\', '/', $name));
 
         return mb_substr($name, -255);
@@ -255,7 +297,7 @@ final class Media
         $tail = '';
         while (!feof($handle)) {
             $chunk = (string) fread($handle, 65536);
-            if (preg_match('/<\?(php|=)/i', $tail . $chunk) === 1) {
+            if (preg_match('/<\?php/i', $tail . $chunk) === 1) {
                 fclose($handle);
 
                 return true;

@@ -110,12 +110,10 @@
     const error = form.querySelector('[data-upload-error]');
     form.querySelector('[data-upload-submit]')?.setAttribute('hidden', '');
     input?.removeAttribute('required');
-    const send = async (files) => {
-      if (!files.length) return;
+    // One file per request: a long list never runs into post_max_size or max_file_uploads.
+    const sendOne = async (file) => {
       const data = new FormData();
-      files.forEach((file) => data.append('files[]', file));
-      error.hidden = true;
-      zone.setAttribute('aria-busy', 'true');
+      data.append('files[]', file);
       try {
         const response = await fetch(form.action, {
           method: 'POST',
@@ -124,16 +122,32 @@
           body: data,
         });
         const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result?.error?.message || form.dataset.failed);
-        if (result.errors?.length) {
-          sessionStorage.setItem('lumos_upload_errors', result.errors.join(' '));
-        }
-        window.location.reload();
-      } catch (problem) {
-        error.textContent = problem.message;
-        error.hidden = false;
-        zone.removeAttribute('aria-busy');
+        if (response.ok) return { uploaded: result.uploaded || 0, errors: result.errors || [] };
+        return { uploaded: 0, errors: [result?.error?.message || `${file.name}: ${form.dataset.failed}`] };
+      } catch {
+        return { uploaded: 0, errors: [`${file.name}: ${form.dataset.failed}`] };
       }
+    };
+    const send = async (files) => {
+      if (!files.length) return;
+      error.hidden = true;
+      zone.setAttribute('aria-busy', 'true');
+      let uploaded = 0;
+      const errors = [];
+      for (const file of files) {
+        const result = await sendOne(file);
+        uploaded += result.uploaded;
+        errors.push(...result.errors);
+      }
+      if (uploaded > 0) {
+        if (errors.length) sessionStorage.setItem('lumos_upload_errors', errors.join(' '));
+        window.location.reload();
+        return;
+      }
+      error.textContent = errors.join(' ');
+      error.hidden = false;
+      zone.removeAttribute('aria-busy');
+      if (input) input.value = '';
     };
     const leftover = sessionStorage.getItem('lumos_upload_errors');
     if (leftover) {

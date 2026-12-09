@@ -23,6 +23,7 @@ final class MediaController extends Controller
 
     public function index(Request $request): Response
     {
+        $this->mayOpen();
         $search = trim($request->queryString('q'));
         $page = max(1, (int) $request->queryString('page', '1'));
         $result = $this->app->media()->list($search, $page, self::PER_PAGE);
@@ -35,13 +36,14 @@ final class MediaController extends Controller
             'search' => $search,
             'canManage' => $user->can('media.manage'),
             'userId' => $user->id,
-            'maxMb' => max(1, $this->app->settings()->int('media.max_upload_mb', 20)),
+            'maxMb' => max(1, intdiv($this->app->media()->maxBytes(), 1048576)),
         ]);
     }
 
     /** What a picker needs: the shape is shared with the block editor. */
     public function library(Request $request): Response
     {
+        $this->mayOpen();
         $page = max(1, (int) $request->queryString('page', '1'));
         $result = $this->app->media()->list(trim($request->queryString('q')), $page, self::PER_PAGE);
 
@@ -64,18 +66,26 @@ final class MediaController extends Controller
         $stored = 0;
         $errors = [];
         $files = self::uploadedFiles($request->files['files'] ?? null);
+        $postMax = Media::parseSize((string) ini_get('post_max_size'));
+        $tooBig = $files === [] && $request->body === [] && $postMax > 0 && (int) $request->header('content-length') > $postMax;
+        if ($tooBig) {
+            // PHP threw the whole request away, token included; nothing was changed, so there is nothing to protect.
+            $errors[] = $this->t('The file is larger than the server allows.');
+        } elseif (!$this->app->csrf()->isValid($request)) {
+            throw new HttpException(419, 'The form has expired. Go back, reload the page and try again.');
+        }
         foreach ($files as $file) {
             $name = is_string($file['name'] ?? null) ? $file['name'] : '';
             try {
                 $item = $this->app->media()->storeUpload($file, $this->user()->id);
             } catch (ValidationException $exception) {
-                $errors[] = ($name === '' ? '' : mb_substr($name, 0, 80) . ': ') . $this->t($exception->first());
+                $errors[] = ($name === '' ? '' : mb_substr(mb_scrub($name), 0, 80) . ': ') . $this->t($exception->first());
                 continue;
             }
             $stored++;
             $this->audit('media.uploaded', 'media:' . $item['id'], ['path' => $item['path']]);
         }
-        if ($files === []) {
+        if ($files === [] && !$tooBig) {
             $errors[] = $this->t('No file was chosen.');
         }
 
@@ -99,6 +109,7 @@ final class MediaController extends Controller
     /** @param array<string, string> $params */
     public function alt(Request $request, array $params): Response
     {
+        $this->mayOpen();
         $item = $this->item($params);
         if (!$this->user()->can('media.manage') && $item['uploaded_by'] !== $this->user()->id) {
             throw HttpException::forbidden('You can only change the files you uploaded.');
@@ -115,10 +126,23 @@ final class MediaController extends Controller
     public function delete(Request $request, array $params): Response
     {
         $item = $this->item($params);
-        $this->app->media()->delete($item['id']);
+        try {
+            $this->app->media()->delete($item['id']);
+        } catch (ValidationException $exception) {
+            return $this->redirectWith('/admin/media', 'danger', $this->t($exception->first()));
+        }
         $this->audit('media.deleted', 'media:' . $item['id'], ['path' => $item['path']]);
 
         return $this->redirectWith('/admin/media', 'success', $this->t('%s is deleted.', $item['filename']));
+    }
+
+    /** The library is for anyone who may upload or manage files. */
+    private function mayOpen(): void
+    {
+        $user = $this->user();
+        if (!$user->can('media.upload') && !$user->can('media.manage')) {
+            throw HttpException::forbidden('You do not have permission to do this.');
+        }
     }
 
     /**

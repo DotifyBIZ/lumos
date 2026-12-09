@@ -399,4 +399,5 @@ return [
     'The server has no folder for uploads.' => 'Serwer nie ma folderu na przesyłane pliki.',
     'The server could not save the file.' => 'Serwer nie mógł zapisać pliku.',
     'The server stopped the upload.' => 'Serwer przerwał przesyłanie.',
+    'The server could not delete the file.' => 'Serwer nie mógł usunąć pliku.',
 ];
