@@ -108,7 +108,9 @@ final class Entries
             $values = $this->values($current->type, $current->locale, $input, $current);
             $db->update('content', $values + ['updated_at' => Database::now()], ['id' => $current->id]);
             if ($values['path'] !== $current->path) {
-                $db->run('UPDATE content SET path = CONCAT(:path, SUBSTRING(path, :rest)) WHERE locale = :locale AND path LIKE :below', [
+                // In the column's own collation: MySQL 8 refuses to CONCAT a utf8mb4 parameter with ascii_bin.
+                $db->run('UPDATE content SET path = CONCAT(CONVERT(:path USING ascii) COLLATE ascii_bin, SUBSTRING(path, :rest))
+                    WHERE locale = :locale AND path LIKE :below', [
                     'path' => $values['path'],
                     'rest' => strlen($current->path) + 1,
                     'locale' => $current->locale,

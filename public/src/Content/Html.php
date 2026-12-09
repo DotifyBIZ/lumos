@@ -23,11 +23,16 @@ final class Html
         }
         $document = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
-        $document->loadHTML('<?xml encoding="utf-8"?>' . $html, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NONET);
+        // Inside an element no input can name, so no stray end tag can close it: libxml 2.9 drops text
+        // that has no element around it. The whole document is walked all the same.
+        $wrapper = 'x-' . bin2hex(random_bytes(8));
+        $document->loadHTML(
+            '<?xml encoding="utf-8"?><' . $wrapper . '>' . $html . '</' . $wrapper . '>',
+            LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NONET,
+        );
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
 
-        // The whole document, not one wrapper element: a stray </div> or </body> would end a wrapper and drop the rest.
         return trim(self::children($document));
     }
 
