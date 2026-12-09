@@ -97,6 +97,19 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertSame(419, $this->app->handle(new Request('POST', '/admin/logout', ''))->status);
     }
 
+    public function testOnlyTheUploadChecksItsOwnToken(): void
+    {
+        $this->app->handle(new Request('GET', '/admin/login', ''));
+        $own = [];
+        foreach ($this->app->router->routes() as $route) {
+            if ($route->option('csrf', true) === false) {
+                $own[] = $route->pattern;
+            }
+        }
+
+        self::assertSame(['/admin/media'], $own, 'A route that turns the check off must check the token itself, with a test that it does.');
+    }
+
     public function testALockedAccountStopsTheSecondStep(): void
     {
         $user = $this->app->users()->find($this->createUser('admin')) ?? self::fail();
