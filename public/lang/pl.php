@@ -608,4 +608,11 @@ return [
     'Published pages below this one would move with it. Someone who may publish can move it.'
         => 'Opublikowane strony pod tą stroną przeniosłyby się razem z nią. Może ją przenieść ktoś, kto ma prawo publikować.',
     'This is the front page. Choose another front page before you delete it.' => 'To jest strona główna. Zanim ją usuniesz, wybierz inną stronę główną.',
+    'History' => 'Historia',
+    'current' => 'obecna',
+    'A saved version opens as a change: save to keep it, or undo it.' => 'Zapisana wersja otwiera się jako zmiana: zapisz, aby ją zachować, albo cofnij.',
+    'Loading…' => 'Wczytywanie…',
+    'No saved versions yet.' => 'Nie ma jeszcze zapisanych wersji.',
+    'The saved version is in the editor. Save to keep it.' => 'Zapisana wersja jest w edytorze. Zapisz, aby ją zachować.',
+    'Someone' => 'Ktoś',
 ];

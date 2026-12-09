@@ -54,6 +54,7 @@ final class PagesController extends Controller
         } catch (ValidationException $exception) {
             return $this->form($this->translateErrors($exception->errors), $request->body, 422);
         }
+        $this->app->entries()->keepRevision($entry, $this->user()->id);
         $this->audit('page.created', 'content:' . $entry->id, ['path' => $entry->path]);
 
         return $this->app->redirect('/admin/pages/' . $entry->id);
@@ -94,6 +95,7 @@ final class PagesController extends Controller
                     'render' => $this->app->url('/admin/pages/' . $entry->id . '/render'),
                     'preview' => $this->previewUrl($entry),
                     'library' => $this->app->url('/admin/media/library'),
+                    'revisions' => $this->app->url('/admin/pages/' . $entry->id . '/revisions'),
                 ],
             ],
             'language' => count($locales) > 1 ? strtoupper($entry->locale) : '',
@@ -160,6 +162,7 @@ final class PagesController extends Controller
             $saved->status === Entries::PUBLISHED => 'page.published',
             default => 'page.unpublished',
         };
+        $this->app->entries()->keepRevision($saved, $user->id);
         $this->audit($action, 'content:' . $saved->id, ['path' => $saved->path]);
 
         return Response::json([
@@ -187,6 +190,28 @@ final class PagesController extends Controller
         $page = Layout::render($document, $this->app->view([$this->app->root . '/themes/' . $this->app->theme()]), true);
 
         return Response::json(['html' => $page['html'], 'css' => $page['css']]);
+    }
+
+    /**
+     * The page's saved versions, newest first, for the editor's history.
+     *
+     * @param array<string, string> $params
+     */
+    public function revisions(Request $request, array $params): Response
+    {
+        return Response::json(['revisions' => $this->app->entries()->revisions($this->entry($params))]);
+    }
+
+    /**
+     * One saved version: its title and layout, which the editor loads as an unsaved change.
+     *
+     * @param array<string, string> $params
+     */
+    public function revision(Request $request, array $params): Response
+    {
+        $revision = $this->app->entries()->revision($this->entry($params), (int) ($params['revision'] ?? 0));
+
+        return $revision === null ? throw HttpException::notFound() : Response::json($revision);
     }
 
     /** @param array<string, string> $params */

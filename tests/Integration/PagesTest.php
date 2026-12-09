@@ -278,6 +278,44 @@ final class PagesTest extends DatabaseTestCase
         self::assertNull($this->entries()->find($published->id));
     }
 
+    public function testEverySaveKeepsAVersion(): void
+    {
+        $this->signIn('editor');
+        $this->post('/admin/pages', ['title' => 'Kariera']);
+        $page = $this->entries()->findByPath('pl', '/kariera') ?? self::fail('Not created');
+        self::assertCount(1, $this->entries()->revisions($page), 'The new page is the first version.');
+
+        self::assertSame(200, $this->save($page, ['title' => 'Praca'])->status);
+        self::assertSame(200, $this->save($this->reload($page), ['status' => Entries::PUBLISHED])->status);
+        $list = $this->json($this->get('/admin/pages/' . $page->id . '/revisions'))['revisions'];
+        self::assertSame(['Praca', 'Kariera'], array_column($list, 'title'), 'Newest first; publishing changed neither title nor layout.');
+        self::assertSame('Editor', $list[0]['saved_by']);
+
+        $older = $this->json($this->get('/admin/pages/' . $page->id . '/revisions/' . $list[1]['id']));
+        self::assertSame('Kariera', $older['title']);
+        self::assertSame($page->body, $older['body']);
+
+        $other = $this->page('Oferta');
+        self::assertSame(404, $this->get('/admin/pages/' . $other->id . '/revisions/' . $list[1]['id'])->status, 'Only its own versions.');
+        $this->signIn('author');
+        self::assertSame(403, $this->get('/admin/pages/' . $page->id . '/revisions')->status);
+    }
+
+    public function testAPageKeepsItsNewestVersions(): void
+    {
+        $page = $this->page('Kariera');
+        for ($i = 1; $i <= Entries::KEEP + 2; $i++) {
+            $this->entries()->keepRevision($this->entries()->update($page, ['title' => 'Wersja ' . $i]), null);
+        }
+        $titles = array_column($this->entries()->revisions($page), 'title');
+        self::assertCount(Entries::KEEP, $titles);
+        self::assertSame('Wersja ' . (Entries::KEEP + 2), $titles[0]);
+        self::assertSame('Wersja 3', $titles[Entries::KEEP - 1]);
+
+        $this->entries()->delete($page);
+        self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM content_revisions'), 'They go with the page.');
+    }
+
     /** @param array{slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string} $input */
     private function page(string $title, array $input = []): Entry
     {

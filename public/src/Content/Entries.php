@@ -22,6 +22,9 @@ final class Entries
 
     public const PUBLISHED = 'published';
 
+    /** How many revisions each entry keeps. */
+    public const KEEP = 50;
+
     /** First path segments that belong to Lumos itself, so no top-level entry can take them. */
     public const RESERVED = [
         'admin', 'api', 'install', 'assets', 'uploads', 'modules', 'themes', 'config', 'storage', 'src', 'views', 'lang', 'database',
@@ -180,6 +183,66 @@ final class Entries
             'SELECT id FROM content WHERE locale = :locale AND path LIKE :below AND status = :published LIMIT 1',
             ['locale' => $entry->locale, 'below' => self::below($entry), 'published' => self::PUBLISHED],
         ) !== null;
+    }
+
+    /**
+     * Keeps the entry's title and layout as a revision, unless the newest
+     * revision already holds them, and lets the oldest go past KEEP.
+     */
+    public function keepRevision(Entry $entry, ?int $savedBy): void
+    {
+        $body = json_encode($entry->body, self::JSON);
+        $newest = $this->db->one(
+            'SELECT title, body FROM content_revisions WHERE content_id = :id ORDER BY id DESC LIMIT 1',
+            ['id' => $entry->id],
+        );
+        if ($newest !== null && $newest['title'] === $entry->title && $newest['body'] === $body) {
+            return;
+        }
+        $this->db->insert('content_revisions', [
+            'content_id' => $entry->id,
+            'title' => $entry->title,
+            'body' => $body,
+            'saved_by' => $savedBy,
+            'created_at' => Database::now(),
+        ]);
+        $oldest = $this->db->value(
+            'SELECT id FROM content_revisions WHERE content_id = :id ORDER BY id DESC LIMIT 1 OFFSET ' . (self::KEEP - 1),
+            ['id' => $entry->id],
+        );
+        if ($oldest !== null) {
+            $this->db->run(
+                'DELETE FROM content_revisions WHERE content_id = :id AND id < :oldest',
+                ['id' => $entry->id, 'oldest' => $oldest],
+            );
+        }
+    }
+
+    /** @return list<array{id: int, title: string, saved_by: string|null, created_at: string}> newest first */
+    public function revisions(Entry $entry): array
+    {
+        return array_map(static fn (array $row): array => [
+            'id' => (int) $row['id'],
+            'title' => (string) $row['title'],
+            'saved_by' => $row['name'] === null ? null : (string) $row['name'],
+            'created_at' => (string) $row['created_at'],
+        ], $this->db->all(
+            'SELECT r.id, r.title, r.created_at, u.name FROM content_revisions r LEFT JOIN users u ON u.id = r.saved_by
+             WHERE r.content_id = :id ORDER BY r.id DESC',
+            ['id' => $entry->id],
+        ));
+    }
+
+    /** @return array{title: string, body: array<mixed>}|null one revision of this entry */
+    public function revision(Entry $entry, int $id): ?array
+    {
+        $row = $this->db->one(
+            'SELECT title, body FROM content_revisions WHERE id = :id AND content_id = :entry',
+            ['id' => $id, 'entry' => $entry->id],
+        );
+        $body = $row === null ? null : json_decode((string) $row['body'], true);
+
+        return is_array($body) ? ['title' => (string) $row['title'], 'body' => $body] : null;
     }
 
     /**
