@@ -6,9 +6,11 @@ namespace Dotify\Lumos;
 
 use Dotify\Lumos\Auth\Auth;
 use Dotify\Lumos\Auth\Users;
+use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Controllers\Admin;
 use Dotify\Lumos\Controllers\HealthController;
 use Dotify\Lumos\Controllers\InstallController;
+use Dotify\Lumos\Controllers\SiteController;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Http\Request;
@@ -56,6 +58,8 @@ final class App
     private ?Auth $auth = null;
 
     private ?Audit $audit = null;
+
+    private ?Entries $entries = null;
 
     private string $locale = 'en';
 
@@ -175,6 +179,32 @@ final class App
     public function audit(): Audit
     {
         return $this->audit ??= new Audit($this->db());
+    }
+
+    public function entries(): Entries
+    {
+        return $this->entries ??= new Entries($this->db(), $this->contentLocales());
+    }
+
+    /**
+     * The languages the site publishes content in, the default first: until
+     * more are added, the one chosen at installation.
+     *
+     * @return list<string>
+     */
+    public function contentLocales(): array
+    {
+        $locales = array_values(array_filter($this->settings()->list('content.locales'), Translator::isLocaleCode(...)));
+
+        return $locales === [] ? [$this->settings()->string('site.locale', 'en')] : $locales;
+    }
+
+    /** The active theme: a folder in themes/, the default one when the setting names none that exists. */
+    public function theme(): string
+    {
+        $name = $this->settings()->string('site.theme', 'default');
+
+        return preg_match('/^[a-z0-9][a-z0-9_-]*$/', $name) === 1 && is_dir($this->root . '/themes/' . $name) ? $name : 'default';
     }
 
     /** Who is signed in to the admin. Starts the session. */
@@ -333,6 +363,11 @@ final class App
         $r->get('/admin/activity', [Admin\ActivityController::class, 'index'], $admin + ['permission' => 'audit.view']);
 
         $this->events->dispatch('routes.register', ['router' => $r]);
+
+        // Last, after the modules' routes: any other address is looked up as content,
+        // except below the admin, API and installer, which keep their own 404.
+        $r->get('/', [SiteController::class, 'show']);
+        $r->get('/{path:(?!(?:admin|api|install)(?:/|$)).+}', [SiteController::class, 'show']);
     }
 
     /** Before installation only the installer answers; every other path leads to it. */
