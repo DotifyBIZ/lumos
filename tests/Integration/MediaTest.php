@@ -52,6 +52,19 @@ final class MediaTest extends DatabaseTestCase
         self::assertSame('/uploads/' . $item['path'], Media::urlPath($item));
     }
 
+    public function testALayoutFindsOnlyImages(): void
+    {
+        $media = $this->app->media();
+        $png = $media->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'a.png', null);
+        $pdf = $media->storeFile($this->source("%PDF-1.4
+%%EOF
+", 'a.pdf'), 'a.pdf', null);
+
+        self::assertSame(['src' => Media::urlPath($png), 'width' => 1, 'height' => 1], $media->image($png['id']));
+        self::assertNull($media->image($pdf['id']), 'A PDF is not an image.');
+        self::assertNull($media->image($png['id'] + 1000));
+    }
+
     public function testAJpegIsStoredWithItsSize(): void
     {
         $path = $this->source($this->jpeg(), 'p.jpg');

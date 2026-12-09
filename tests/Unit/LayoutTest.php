@@ -224,7 +224,49 @@ final class LayoutTest extends TestCase
         )['css'];
 
         self::assertStringEndsWith('.l-n-s1{background-image:url(/lumos/uploads/2026/12/hero.jpg)}', $in('/lumos'));
-        self::assertStringEndsWith('.l-n-s1{background-image:url(/uploads/2026/12/hero.jpg)}', $in('/a)}b'), 'Only a plain folder in CSS.');
+        self::assertStringEndsWith('.l-n-s1{background-image:url(/my%20site/uploads/2026/12/hero.jpg)}', $in('/my site'));
+        self::assertStringEndsWith('.l-n-s1{background-image:url(/a%29%7Db/uploads/2026/12/hero.jpg)}', $in('/a)}b'), 'Encoded in CSS.');
+    }
+
+    public function testDrawsNothingOfContentCleanWouldNotHaveKept(): void
+    {
+        // As stored by an older version, or without clean(): templates print what they get as it is.
+        $blocks = [
+            ['id' => 'k1', 'type' => 'counter', 'content' => ['end' => '100']],
+            ['id' => 'k2', 'type' => 'counter', 'content' => ['start' => 0, 'end' => 1, 'prefix' => '', 'suffix' => '',
+                'duration' => '1"><script>', 'separator' => '', 'title' => '']],
+            ['id' => 'i1', 'type' => 'image', 'content' => ['media' => 1, 'src' => '/uploads/a.png',
+                'width' => '1" onerror="x', 'height' => 1, 'alt' => '', 'url' => '']],
+            ['id' => 'b1', 'type' => 'button', 'content' => ['label' => ['x'], 'url' => '']],
+            ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Hi', 'tag' => 'script']],
+            ['id' => 'p1', 'type' => 'paragraph', 'style' => ['desktop' => ['color' => '#fff']], 'children' => [
+                ['id' => 'k3', 'type' => 'counter', 'content' => ['start' => 0, 'end' => 1, 'prefix' => '', 'suffix' => '', 'duration' => 1,
+                    'separator' => '', 'title' => '']],
+            ]],
+        ];
+        $page = Layout::render(self::page($blocks), self::view());
+
+        self::assertSame(
+            '<section class="l-section"><div class="l-container"><div class="l-column"><div class="l-wrap">'
+            . '<div class="l-w l-heading"><h2 class="l-heading__title">Hi</h2>' . "
+" . '</div></div></div></div></section>',
+            $page['html'],
+        );
+        self::assertStringNotContainsString('l-n-p1', $page['css']);
+        self::assertStringNotContainsString('l-counter', $page['css']);
+        self::assertSame([], $page['scripts']);
+    }
+
+    public function testAPageHasAtMost5000Parts(): void
+    {
+        $spacers = static fn (int $count): array => self::page(array_map(
+            static fn (int $n): array => ['id' => 'x' . $n, 'type' => 'spacer'],
+            range(1, $count),
+        ));
+
+        self::assertCount(4998, Layout::clean($spacers(4998), null, true, true, self::images())['sections'][0]['children'][0]['children']);
+        $this->expectException(ValidationException::class);
+        Layout::clean($spacers(4999), null, true, true, self::images());
     }
 
     public function testAnEmptyPageNeedsNothing(): void

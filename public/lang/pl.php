@@ -318,7 +318,7 @@ return [
     'Publish and unpublish' => 'Publikowanie i wycofywanie',
     'Move to trash and delete' => 'Przenoszenie do kosza i usuwanie',
     'Add raw HTML' => 'Dodawanie surowego HTML',
-    'Design: change styles and layout' => 'Projektowanie: zmiana stylów i układu',
+    'Design: change styles' => 'Projektowanie: zmiana stylów',
     'Upload files' => 'Przesyłanie plików',
     'Edit and delete any file' => 'Edycja i usuwanie dowolnych plików',
     'Manage menus' => 'Zarządzanie menu',

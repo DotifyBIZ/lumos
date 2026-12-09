@@ -53,6 +53,7 @@ final class BlocksTest extends TestCase
             ['counter', ['start' => INF]],
             ['counter', ['end' => 0.00001]],
             ['counter', ['end' => 1e10 + 0.5]],
+            ['counter', ['end' => 1_000_000_000_000_000]],
             ['counter', ['duration' => -1]],
             ['counter', ['duration' => 2.5]],
             ['counter', ['separator' => ';']],

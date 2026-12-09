@@ -44,9 +44,47 @@ final class Blocks
 
     private const SEPARATORS = ['', ',', '.', ' ', "'"];
 
+    /** Field => its types, as content() keeps them: what a template prints as it is. */
+    private const SHAPES = [
+        'heading' => ['html' => ['string'], 'tag' => ['string']],
+        'text' => ['html' => ['string']],
+        'image' => [
+            'media' => ['int', 'null'], 'src' => ['string', 'null'], 'width' => ['int', 'null'], 'height' => ['int', 'null'],
+            'alt' => ['string'], 'url' => ['string'],
+        ],
+        'button' => ['label' => ['string'], 'url' => ['string']],
+        'spacer' => [],
+        'divider' => [],
+        'counter' => [
+            'start' => ['int', 'float'], 'end' => ['int', 'float'], 'prefix' => ['string'], 'suffix' => ['string'], 'duration' => ['int'],
+            'separator' => ['string'], 'title' => ['string'],
+        ],
+        'html' => ['html' => ['string']],
+    ];
+
+    /**
+     * Whether stored content has the shape content() gives it. A body stored by an older version, or
+     * without content(), may not; it is then not drawn, as templates print what they get as it is.
+     *
+     * @phpstan-assert-if-true array<string, mixed> $content
+     */
+    public static function drawable(string $type, mixed $content): bool
+    {
+        if (!is_array($content) || !isset(self::SHAPES[$type])) {
+            return false;
+        }
+        foreach (self::SHAPES[$type] as $field => $types) {
+            if (!in_array(get_debug_type($content[$field] ?? null), $types, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /**
      * @param list<string>|null $keptHtml null when the author may write raw HTML; otherwise
-     *                                    the html blocks already on the page, which they may keep or move but not change
+     *                                    the html blocks already on the page, which they may keep, copy or move but not change
      * @param \Closure(int): (array{src: string, width: int|null, height: int|null}|null) $image finds an uploaded image
      * @return array<string, mixed>
      */

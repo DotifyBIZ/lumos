@@ -44,7 +44,8 @@ final class SecurityHeadersTest extends TestCase
     {
         $hash = "'sha256-" . base64_encode(hash('sha256', '.a{color:red}', true)) . "'";
         $response = SecurityHeaders::apply(new Response(), 'site', false, [
-            'style-src' => [$hash, "'sha256-x' 'unsafe-inline'", "'sha1-abc='", "'nonce-abc'"],
+            'style-src' => [$hash, "'sha256-x' 'unsafe-inline'", "'sha1-abc='", "'nonce-abc'", "'sha256-abc='
+"],
         ]);
 
         self::assertStringContainsString("style-src 'self' $hash;", (string) $response->header('Content-Security-Policy'));
