@@ -174,7 +174,7 @@ final class MediaTest extends DatabaseTestCase
         self::assertCount(24, $first['items']);
         self::assertSame(2, $first['next_page']);
         self::assertSame(
-            ['id', 'url', 'alt', 'width', 'height', 'mime', 'filename'],
+            ['id', 'url', 'path', 'alt', 'width', 'height', 'mime', 'filename'],
             array_keys($first['items'][0]),
         );
         self::assertSame('photo-25.png', $first['items'][0]['filename']);
