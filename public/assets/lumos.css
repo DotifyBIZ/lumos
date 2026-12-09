@@ -424,14 +424,27 @@ body.auth{margin:0}
 .auth:not(body){position:relative;display:grid;place-items:center;min-height:100vh;padding:var(--space-6) var(--space-4);overflow:hidden;isolation:isolate}
 .auth__glow{position:absolute;z-index:-1;top:50%;left:50%;width:min(110vw,64rem);aspect-ratio:1;transform:translate(-50%,-55%);background:var(--glow);pointer-events:none}
 .auth__panel{display:flex;flex-direction:column;gap:var(--space-6);width:min(28rem,100%)}
-.auth__brand{display:flex;flex-direction:column;align-items:center;gap:var(--space-3);text-align:center;font-family:var(--font-display);font-variation-settings:"SOFT" 70;font-size:var(--text-xl);font-weight:560;color:var(--color-text)}
-.auth__brand img,.auth__brand svg{width:3.5rem;height:3.5rem}
 .auth__card{display:flex;flex-direction:column;gap:var(--space-5);padding:var(--space-7);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-xl);box-shadow:var(--shadow-lg)}
 .auth__title{font-size:var(--text-3xl);line-height:1.1}
 .auth__text{color:var(--color-text-muted)}
 .auth__divider{display:flex;align-items:center;gap:var(--space-3);font-size:var(--text-sm);color:var(--color-text-muted)}
 .auth__divider::before,.auth__divider::after{content:"";flex:1;border-top:1px solid var(--color-border-strong);opacity:.5}
 .auth__footer{display:flex;align-items:center;justify-content:center;gap:var(--space-2);font-size:var(--text-xs);color:var(--color-text-muted)}
+/* sign-in pages: the site greets on the left, the form sits on a plain surface on the right (stacked on phones) */
+.auth.auth--split{display:grid;grid-template-columns:minmax(0,1fr);place-items:stretch;align-content:start;padding:0;overflow:visible;background:var(--color-surface)}
+.auth__hero{position:relative;display:flex;align-items:center;padding:var(--space-8) var(--space-6);overflow:hidden;isolation:isolate;background:linear-gradient(160deg,var(--color-accent-soft),var(--color-bg) 85%)}
+.auth--split .auth__glow{top:35%;left:30%;width:56rem}
+.auth__greeting{display:flex;flex-direction:column;gap:var(--space-4);max-width:28rem}
+.auth__site{font-size:var(--text-sm);font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--color-text-muted)}
+.auth__hello{font-family:var(--font-display);font-variation-settings:"SOFT" 100;font-size:clamp(2rem,4vw + 1rem,3.75rem);font-weight:480;line-height:1.08;color:var(--color-text)}
+.auth__main{display:grid;place-items:center;padding:var(--space-8) var(--space-4)}
+.auth--split .auth__panel{gap:var(--space-8)}
+.auth--split .auth__card{padding:0;background:none;border:0;box-shadow:none}
+@media (min-width:900px){
+  .auth.auth--split{grid-template-columns:1fr 1fr}
+  .auth__hero{position:sticky;top:0;height:100vh;padding:var(--space-10) var(--space-9)}
+  .auth__main{padding:var(--space-10) var(--space-8)}
+}
 .passkey-button{display:flex;align-items:center;justify-content:center;gap:var(--space-3);width:100%;min-height:3.5rem;padding:0 var(--space-5);border:1.5px solid var(--color-accent-text);border-radius:var(--radius-full);background:var(--color-accent-soft);color:var(--color-accent-text);font-size:var(--text-base);font-weight:700;text-decoration:none;transition:background var(--duration-fast),box-shadow var(--duration-fast)}
 .passkey-button:hover{background:var(--color-accent);color:var(--color-accent-contrast);box-shadow:var(--shadow-md)}
 .passkey-button .icon{width:1.5rem;height:1.5rem}
