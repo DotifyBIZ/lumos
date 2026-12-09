@@ -107,7 +107,7 @@ final class TranslationsTest extends TestCase
     private function sourceFiles(): array
     {
         $files = [];
-        foreach (['src', 'views'] as $folder) {
+        foreach (['src', 'views', 'themes'] as $folder) {
             $directory = new \RecursiveDirectoryIterator(LUMOS_ROOT . '/' . $folder, \FilesystemIterator::SKIP_DOTS);
             $iterator = new \RecursiveIteratorIterator($directory);
             foreach ($iterator as $file) {

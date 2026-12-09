@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Content;
+
+/** One language version of a page, post or other content, as stored. */
+final class Entry
+{
+    /** @param list<array<string, mixed>> $blocks */
+    public function __construct(
+        public readonly int $id,
+        public readonly string $type,
+        public readonly string $locale,
+        public readonly ?int $translationGroup,
+        public readonly ?int $parentId,
+        public readonly string $slug,
+        public readonly string $path,
+        public readonly string $title,
+        public readonly array $blocks,
+        public readonly string $status,
+        public readonly ?int $authorId,
+        public readonly ?string $publishedAt,
+        public readonly string $createdAt,
+        public readonly string $updatedAt,
+    ) {
+    }
+
+    /** @param array<string, mixed> $row */
+    public static function fromRow(array $row): self
+    {
+        $blocks = json_decode((string) $row['blocks'], true);
+
+        return new self(
+            (int) $row['id'],
+            (string) $row['type'],
+            (string) $row['locale'],
+            $row['translation_group'] === null ? null : (int) $row['translation_group'],
+            $row['parent_id'] === null ? null : (int) $row['parent_id'],
+            (string) $row['slug'],
+            (string) $row['path'],
+            (string) $row['title'],
+            is_array($blocks) && array_is_list($blocks) ? $blocks : [],
+            (string) $row['status'],
+            $row['author_id'] === null ? null : (int) $row['author_id'],
+            $row['published_at'] === null ? null : (string) $row['published_at'],
+            (string) $row['created_at'],
+            (string) $row['updated_at'],
+        );
+    }
+
+    /** Visitors see it: published, and the publishing time has come. */
+    public function isLive(string $now): bool
+    {
+        return $this->status === Entries::PUBLISHED && $this->publishedAt !== null && $this->publishedAt <= $now;
+    }
+}

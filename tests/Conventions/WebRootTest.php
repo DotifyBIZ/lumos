@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Tests\Conventions;
 
+use Dotify\Lumos\Content\Entries;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -44,6 +45,9 @@ final class WebRootTest extends TestCase
                 continue;
             }
             self::assertContains($folder, $denied, "public/.htaccess does not deny public/$folder/ by path.");
+        }
+        foreach ($denied as $folder) {
+            self::assertContains($folder, Entries::RESERVED, "A page at /$folder would be denied to every visitor.");
         }
     }
 

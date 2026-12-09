@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * The frame of every page of the default theme. A theme is a folder in
+ * themes/ with this file, page.php, welcome.php and 404.php; it may also
+ * override any core template, such as blocks/paragraph.php. Only its assets/
+ * folder is served to browsers.
+ *
+ * @var \Dotify\Lumos\View $this
+ * @var string $content
+ * @var string $title
+ */
+$siteName = (string) $this->get('siteName');
+?>
+<!doctype html>
+<html lang="<?= $this->e((string) $this->get('locale')) ?>">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= $this->e($title === $siteName ? $title : $title . ' · ' . $siteName) ?></title>
+    <link rel="stylesheet" href="<?= $this->asset('themes/' . $this->get('theme') . '/assets/theme.css') ?>">
+</head>
+<body>
+    <header class="site-header">
+        <a class="site-header__name" href="<?= $this->url((string) $this->get('home')) ?>"><?= $this->e($siteName) ?></a>
+    </header>
+    <main class="site-main" id="content">
+        <?= $content ?>
+    </main>
+    <footer class="site-footer">
+        <p><?= $this->t('Powered by Lumos') ?></p>
+    </footer>
+</body>
+</html>

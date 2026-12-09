@@ -400,4 +400,24 @@ return [
     'The server could not save the file.' => 'Serwer nie mógł zapisać pliku.',
     'The server stopped the upload.' => 'Serwer przerwał przesyłanie.',
     'The server could not delete the file.' => 'Serwer nie mógł usunąć pliku.',
+
+    // Content
+    'The content could not be read. Reload the page and try again.' => 'Nie udało się odczytać treści. Odśwież stronę i spróbuj ponownie.',
+    'A button needs a label and a link: a web address, an email link or a path on this site.' => 'Przycisk potrzebuje etykiety i linku: adresu strony, linku e-mail albo ścieżki w tej witrynie.',
+    'Only people allowed to add raw HTML can add or change HTML blocks.' => 'Tylko osoby z uprawnieniem do surowego HTML mogą dodawać i zmieniać bloki HTML.',
+    'Choose one of the site languages.' => 'Wybierz jeden z języków witryny.',
+    'Enter a title of up to 300 characters.' => 'Wpisz tytuł o długości do 300 znaków.',
+    'Enter an address with at least one letter or digit.' => 'Wpisz adres z co najmniej jedną literą lub cyfrą.',
+    'Choose a parent of the same kind and language.' => 'Wybierz element nadrzędny tego samego rodzaju i w tym samym języku.',
+    'An entry cannot be placed under itself or anything below it.' => 'Wpisu nie można umieścić pod nim samym ani pod niczym, co jest pod nim.',
+    'This address is used by the system. Choose another one.' => 'Ten adres jest zajęty przez system. Wybierz inny.',
+    'The address is too long. Shorten it or move the entry higher.' => 'Adres jest za długi. Skróć go albo przenieś wpis wyżej.',
+    'Something else in this language already uses this address.' => 'Coś innego w tym języku już używa tego adresu.',
+    'Choose draft or published.' => 'Wybierz szkic albo publikację.',
+
+    // The public site and the default theme
+    'Your site is ready' => 'Twoja witryna jest gotowa',
+    'Sign in to add pages and choose the front page.' => 'Zaloguj się, aby dodać strony i wybrać stronę główną.',
+    'This page does not exist or has moved.' => 'Ta strona nie istnieje albo została przeniesiona.',
+    'Go to the home page' => 'Przejdź na stronę główną',
 ];
