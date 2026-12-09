@@ -388,6 +388,7 @@ return [
     'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.'
         => 'Ten typ pliku jest niedozwolony. Użyj JPG, PNG, GIF, WebP, AVIF, SVG lub PDF.',
     'The SVG file could not be read or is not safe.' => 'Nie można odczytać pliku SVG lub nie jest on bezpieczny.',
+    'An SVG file can be at most 2 MB.' => 'Plik SVG może mieć najwyżej 2 MB.',
     'The file is empty.' => 'Plik jest pusty.',
     'The file is larger than the upload limit.' => 'Plik jest większy niż dozwolony limit.',
     'The file is larger than the server allows.' => 'Plik jest większy, niż pozwala serwer.',

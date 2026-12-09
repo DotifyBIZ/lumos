@@ -38,6 +38,28 @@ final class SvgTest extends TestCase
             'style behavior' => [self::OPEN . '<style>.a{behavior:url(#x)}</style></svg>'],
             'style binding' => [self::OPEN . '<style>.a{-moz-binding:url(#x)}</style></svg>'],
             'style closing tag' => [self::OPEN . '<style><![CDATA[</style><script>alert(1)</script>]]></style></svg>'],
+            'style import between comment marks in strings' => [
+                self::OPEN . '<style>@x "/*";@import url(https://evil/i.css);@x "*/";</style></svg>',
+            ],
+            'style comment too long for the pattern' => [
+                self::OPEN . '<style>svg{background:url(https://evil/e)}/*' . str_repeat('a', 1_000_000) . '</style></svg>',
+            ],
+            'style image set' => [self::OPEN . '<style>.a{background:image-set("https://evil/c" 1x)}</style></svg>'],
+            'utf-16 doctype' => [
+                (string) mb_convert_encoding(
+                    '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE svg [<!ENTITY a "b">]>' . self::OPEN . '&a;</svg>',
+                    'UTF-16LE',
+                    'UTF-8',
+                ),
+            ],
+            'use of a use' => [
+                self::OPEN . '<defs><path id="a" d="M0 0"/><g id="b"><use href="#a"/><use href="#a"/></g></defs><use href="#b"/></svg>',
+            ],
+            'use of itself' => [self::OPEN . '<g id="a"><use xlink:href="#a"/></g></svg>'],
+            'too many copies' => [
+                self::OPEN . '<defs><g id="a">' . str_repeat('<rect/>', 200) . '</g></defs>'
+                . str_repeat('<use href="#a"/>', 600) . '</svg>',
+            ],
         ];
     }
 
@@ -82,6 +104,10 @@ final class SvgTest extends TestCase
             'fill with url' => ['<rect fill="url(https://evil/x)"/>', ['evil']],
             'spaced javascript' => ['<rect fill="java&#10;script:alert(1)"/>', ['script:']],
             'expression' => ['<rect style="width:expression(alert(1))"/>', ['expression']],
+            'url between comment marks' => ['<rect style="a:url(/*);background-image:url(https://evil/x);b:url(*/#a)"/>', ['evil']],
+            'image set in a style' => ['<rect style="-webkit-mask-image:-webkit-image-set(\'https://evil/c\' 1x)"/>', ['evil']],
+            'image set in an attribute' => ['<rect mask="image-set(\'https://evil/c\' 1x)"/>', ['evil']],
+            'markup in a title' => ['<desc><title>x</title>y</desc>', ['<title']],
         ];
     }
 
@@ -121,6 +147,21 @@ final class SvgTest extends TestCase
         self::assertStringContainsString('stop-color="#fff"', $clean);
     }
 
+    public function testALargeFileIsRefusedBeforeItIsRead(): void
+    {
+        try {
+            Svg::clean(self::OPEN . str_repeat(' ', 2_000_000) . '</svg>');
+            self::fail('A file over 2 MB was read.');
+        } catch (ValidationException $e) {
+            self::assertSame(['file' => 'An SVG file can be at most 2 MB.'], $e->errors);
+        }
+    }
+
+    public function testDescriptionsKeepTheirText(): void
+    {
+        self::assertStringContainsString('<desc>y</desc>', Svg::clean(self::OPEN . '<desc><title>x</title>y</desc></svg>'));
+    }
+
     public function testTheSizeComesFromTheAttributesOrTheViewBox(): void
     {
         $svg = static fn (string $attributes): string => Svg::clean('<svg xmlns="http://www.w3.org/2000/svg" ' . $attributes . '/>');
@@ -130,5 +171,7 @@ final class SvgTest extends TestCase
         self::assertSame([20, 10], Svg::size($svg('width="100%" height="auto" viewBox="0,0,20,10"')));
         self::assertSame([7, 10], Svg::size($svg('width="7" viewBox="0 0 20 10"')));
         self::assertSame([null, null], Svg::size($svg('width="2em"')));
+        self::assertSame([null, null], Svg::size($svg('width="5000000000" height="0.2"')));
+        self::assertSame([null, null], Svg::size($svg('viewBox="0 0 1e19 1e999"')));
     }
 }

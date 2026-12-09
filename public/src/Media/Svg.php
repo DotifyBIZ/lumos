@@ -22,6 +22,12 @@ final class Svg
 
     private const MESSAGE = 'The SVG file could not be read or is not safe.';
 
+    /** libxml's memory is not counted by memory_limit: a 20 MB file took close to 1 GB. */
+    private const MAX_BYTES = 2_000_000;
+
+    /** Elements a browser may draw for all the <use> copies together. */
+    private const MAX_COPIES = 100_000;
+
     private const ELEMENTS = [
         'svg', 'g', 'defs', 'symbol', 'use', 'title', 'desc', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
         'text', 'tspan', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'pattern', 'style', 'filter',
@@ -40,17 +46,21 @@ final class Svg
     ];
 
     /** Lower-case, without white space or control characters, as a browser would read it. */
-    private const DANGEROUS = ['javascript:', 'expression(', '@import', 'behavior', '-moz-binding'];
+    private const DANGEROUS = ['javascript:', 'expression(', '@import', 'behavior', '-moz-binding', 'image-set(', 'image(', 'src('];
 
     /** @throws ValidationException */
     public static function clean(string $xml): string
     {
+        if (strlen($xml) > self::MAX_BYTES) {
+            throw new ValidationException(['file' => 'An SVG file can be at most 2 MB.']);
+        }
         if (!mb_check_encoding($xml, 'UTF-8') || preg_match('/<!(?:DOCTYPE|ENTITY)/i', $xml) === 1) {
             throw self::refusal();
         }
         $source = self::parse($xml);
         $root = $source->documentElement;
-        if ($root === null || $root->localName !== 'svg' || $root->namespaceURI !== self::NS) {
+        // The text check above misses a DOCTYPE in UTF-16 or UTF-7; the parsed document cannot hide it.
+        if ($source->doctype !== null || $root === null || $root->localName !== 'svg' || $root->namespaceURI !== self::NS) {
             throw self::refusal();
         }
         $instructions = (new \DOMXPath($source))->query('//processing-instruction()');
@@ -60,6 +70,7 @@ final class Svg
 
         $target = new \DOMDocument('1.0', 'UTF-8');
         self::copy($root, $target, $target);
+        self::limitCopies($target);
 
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" . $target->saveXML($target->documentElement);
     }
@@ -75,16 +86,17 @@ final class Svg
         if ($root === null) {
             return [null, null];
         }
-        $number = static function (string $value): ?int {
-            return preg_match('/^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/', $value, $match) === 1 && (float) $match[1] >= 0.5
-                ? (int) round((float) $match[1]) : null;
+        // Anything from half a pixel up to a size the database column holds; nonsense reads as unknown.
+        $whole = static fn (float $number): ?int => $number >= 0.5 && $number < 100_000 ? (int) round($number) : null;
+        $number = static function (string $value) use ($whole): ?int {
+            return preg_match('/^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/', $value, $match) === 1 ? $whole((float) $match[1]) : null;
         };
         $width = $number($root->getAttribute('width'));
         $height = $number($root->getAttribute('height'));
         $box = preg_split('/[\s,]+/', trim($root->getAttribute('viewBox'))) ?: [];
         if (count($box) === 4 && array_filter($box, 'is_numeric') === $box) {
-            $width ??= (float) $box[2] >= 0.5 ? (int) round((float) $box[2]) : null;
-            $height ??= (float) $box[3] >= 0.5 ? (int) round((float) $box[3]) : null;
+            $width ??= $whole((float) $box[2]);
+            $height ??= $whole((float) $box[3]);
         }
 
         return [$width, $height];
@@ -104,10 +116,14 @@ final class Svg
         return $document;
     }
 
-    /** Elements are attached before their attributes are set, so a namespace is declared once, on the root. */
+    /**
+     * Elements are attached before their attributes are set, so a namespace is declared once, on the root.
+     * Only the root is created in the namespace and the rest inherit it: createElementNS for every element
+     * takes quadratic time.
+     */
     private static function copy(\DOMElement $from, \DOMDocument $into, \DOMNode $parent): void
     {
-        $to = $into->createElementNS(self::NS, (string) $from->localName);
+        $to = $parent === $into ? $into->createElementNS(self::NS, 'svg') : $into->createElement((string) $from->localName);
         $parent->appendChild($to);
         if ($parent === $into) {
             $to->setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:xlink', self::XLINK);
@@ -121,9 +137,11 @@ final class Svg
 
             return;
         }
+        // Inside an HTML page, title and desc read their content as HTML, so they keep text only.
+        $textOnly = in_array($from->localName, ['title', 'desc'], true);
         foreach ($from->childNodes as $child) {
             if ($child instanceof \DOMElement) {
-                if ($child->namespaceURI === self::NS && in_array($child->localName, self::ELEMENTS, true)) {
+                if (!$textOnly && $child->namespaceURI === self::NS && in_array($child->localName, self::ELEMENTS, true)) {
                     self::copy($child, $into, $to);
                 }
             } elseif ($child instanceof \DOMText && !($child instanceof \DOMCdataSection)) {
@@ -154,27 +172,65 @@ final class Svg
         }
     }
 
+    /** Checked with comments and without: a browser does not read "/*" inside a string or a url() as a comment. */
     private static function dangerous(string $value): bool
     {
-        $flat = self::flatten($value);
+        foreach ([self::flatten($value, true), self::flatten($value, false)] as $flat) {
+            if (str_contains($flat, '\\') || preg_match('/url\((?!#)/', $flat) === 1 || self::hasAny($flat)) {
+                return true;
+            }
+        }
 
-        return str_contains($flat, '\\') || preg_match('/url\((?!#)/', $flat) === 1 || self::hasAny($flat);
+        return false;
     }
 
     /** @throws ValidationException */
     private static function checkStyle(string $css): void
     {
-        $flat = self::flatten($css);
+        $flat = self::flatten($css, false);
         if (str_contains($flat, '</') || self::dangerous($css)) {
             throw self::refusal();
         }
     }
 
-    private static function flatten(string $value): string
+    /** @throws ValidationException when a pattern gives up, which must not read as clean */
+    private static function flatten(string $value, bool $withoutComments): string
     {
-        $value = (string) preg_replace('~/\*.*?\*/~s', '', $value);
+        $value = $withoutComments ? preg_replace('~/\*.*?\*/~s', '', $value) : $value;
+        $value = $value === null ? null : preg_replace('/[\s\x00-\x1F\x7F]+/u', '', $value);
 
-        return strtolower((string) preg_replace('/[\s\x00-\x1F\x7F]+/u', '', $value));
+        return strtolower($value ?? throw self::refusal());
+    }
+
+    /**
+     * A <use> draws a copy of what it points at. Copies of copies multiply, so a small file could ask a browser
+     * to draw billions of elements: a <use> may not point at another <use>, and the copies together stay small.
+     *
+     * @throws ValidationException
+     */
+    private static function limitCopies(\DOMDocument $document): void
+    {
+        $ids = [];
+        foreach ((new \DOMXPath($document))->query('//*[@id]') ?: [] as $element) {
+            if ($element instanceof \DOMElement) {
+                $ids[$element->getAttribute('id')] ??= $element;
+            }
+        }
+        $copies = 0;
+        foreach ($document->getElementsByTagName('use') as $use) {
+            $href = $use->getAttribute('href') ?: $use->getAttributeNS(self::XLINK, 'href');
+            $target = $ids[substr($href, 1)] ?? null;
+            if ($target === null) {
+                continue;
+            }
+            if ($target->localName === 'use' || $target->getElementsByTagName('use')->length > 0) {
+                throw self::refusal();
+            }
+            $copies += 1 + $target->getElementsByTagName('*')->length;
+            if ($copies > self::MAX_COPIES) {
+                throw self::refusal();
+            }
+        }
     }
 
     private static function hasAny(string $flat): bool
