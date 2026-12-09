@@ -46,7 +46,7 @@ final class Layout
     /** @var array<string, array<mixed>> the stored style of each stored node */
     private array $styles = [];
 
-    /** @var list<array<mixed>> every stored style, for copies */
+    /** @var array<string, true> every stored style, as JSON, for copies */
     private array $known = [];
 
     /** @var list<string> */
@@ -95,8 +95,8 @@ final class Layout
         $sections = is_array($document['sections'] ?? null) ? $document['sections'] : [];
         $used = $sections === [] ? [] : ['layout' => true];
         $rules = array_fill_keys(self::MEDIA, '');
-        // Printed into url() in CSS, so only a plain path, as it always is.
-        $base = preg_match('#^(/[A-Za-z0-9._~-]+)*$#D', $view->basePath()) === 1 ? $view->basePath() : '';
+        // Printed into url() in CSS, where an encoded path is always safe.
+        $base = implode('/', array_map('rawurlencode', explode('/', $view->basePath())));
         $html = '';
         foreach (array_values($sections) as $index => $section) {
             // The first section is in view when the page opens: its images load at once.
@@ -197,7 +197,7 @@ final class Layout
             return $style === $this->styles[$id];
         }
 
-        return $style === [] || in_array($style, $this->known, true);
+        return $style === [] || isset($this->known[json_encode($style)]);
     }
 
     /** Notes the stored styles and raw HTML, for the checks in node(). */
@@ -213,7 +213,7 @@ final class Layout
             $style = is_array($node['style'] ?? null) ? $node['style'] : [];
             $this->styles[$node['id']] = $style;
             if ($style !== []) {
-                $this->known[] = $style;
+                $this->known[(string) json_encode($style)] = true;
             }
             $content = $node['content'] ?? null;
             if (($node['type'] ?? null) === 'html' && is_array($content) && is_string($content['html'] ?? null)) {
@@ -236,6 +236,11 @@ final class Layout
             return '';
         }
         $type = $node['type'];
+        // Nothing of a node that cannot be drawn: no CSS and no script for it or what it holds.
+        $block = isset(Blocks::TYPES[$type]);
+        if ($block ? !Blocks::drawable($type, $node['content'] ?? null) : $type !== 'section' && $type !== 'column') {
+            return '';
+        }
         $class = '';
         if (is_array($node['style'] ?? null) && $node['style'] !== [] && self::css($type, $node['id'], $node['style'], $rules, $base)) {
             $class = ' l-n-' . $node['id'];
@@ -253,13 +258,10 @@ final class Layout
         if ($type === 'column') {
             return '<div class="l-column' . $class . '"' . $mark . '><div class="l-wrap">' . $inside . '</div></div>';
         }
-        if (!isset(Blocks::TYPES[$type])) {
-            return '';
-        }
         $used[$type] = true;
 
         return '<div class="l-w l-' . $type . $class . '"' . $mark . '>'
-            . $view->insert('blocks/' . $type, ['block' => is_array($node['content'] ?? null) ? $node['content'] : [], 'lazy' => $lazy])
+            . $view->insert('blocks/' . $type, ['block' => $node['content'], 'lazy' => $lazy])
             . '</div>';
     }
 

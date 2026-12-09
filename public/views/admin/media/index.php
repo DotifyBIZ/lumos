@@ -37,7 +37,7 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
     <div class="dropzone" data-dropzone>
         <?= $this->icon('cloud-arrow-up') ?>
         <p><strong><?= $this->t('Drop files here') ?></strong></p>
-        <p class="text-sm"><?= $this->t('JPG, PNG, GIF, WebP, AVIF or PDF, up to %d MB each.', $maxMb) ?></p>
+        <p class="text-sm"><?= $this->t('JPG, PNG, GIF, WebP, AVIF, SVG or PDF, up to %d MB each.', $maxMb) ?></p>
         <label class="visually-hidden" for="files"><?= $this->t('Choose files') ?></label>
         <input class="input" id="files" name="files[]" type="file" multiple required accept="<?= $this->e($accept) ?>" data-upload-input>
         <button class="button button--primary" type="submit" data-upload-submit><?= $this->icon('arrow-up-tray', 'icon icon--sm') ?> <?= $this->t('Upload') ?></button>

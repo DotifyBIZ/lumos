@@ -38,5 +38,5 @@ a:hover{color:var(--accent)}
 .button{display:inline-block;padding:.7em 1.3em;border-radius:999px;background:var(--accent);color:#fff;font-weight:600;text-decoration:none}
 .button:hover{background:var(--accent-text);color:#fff}
 .entry .l-button__link{padding:.7em 1.3em;border-radius:999px;background:var(--accent);font-size:1rem;font-weight:600}
-.entry .l-button__link:hover{background:var(--accent-text)}
+.entry .l-button__link:where(:hover){background:var(--accent-text)}
 @media (prefers-reduced-motion:no-preference){.button{transition:background-color .15s ease}}
