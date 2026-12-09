@@ -23,7 +23,8 @@ $items = [
     ['group' => '', 'label' => $t->t('Dashboard'), 'path' => '/admin', 'icon' => 'home', 'permission' => null],
     ['group' => $t->t('People'), 'label' => $t->t('Users'), 'path' => '/admin/users', 'icon' => 'users', 'permission' => 'users.manage'],
     ['group' => $t->t('People'), 'label' => $t->t('Roles'), 'path' => '/admin/roles', 'icon' => 'key', 'permission' => 'roles.manage'],
-    ['group' => $t->t('System'), 'label' => $t->t('Activity'), 'path' => '/admin/activity', 'icon' => 'clock', 'permission' => 'audit.view'],
+    ['group' => $t->t('Content'), 'label' => $t->t('Media'), 'path' => '/admin/media', 'icon' => 'photo', 'permission' => 'media.upload'],
+['group' => $t->t('System'), 'label' => $t->t('Activity'), 'path' => '/admin/activity', 'icon' => 'clock', 'permission' => 'audit.view'],
 ];
 $items = $app->events->filter('admin.nav', $items);
 $groups = [];

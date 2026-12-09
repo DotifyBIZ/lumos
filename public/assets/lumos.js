@@ -102,4 +102,54 @@
       button.disabled = false;
     }
   });
+
+  // Media library: upload by dropping files or choosing them, then reload to show them.
+  document.querySelectorAll('form[data-upload]').forEach((form) => {
+    const zone = form.querySelector('[data-dropzone]');
+    const input = form.querySelector('[data-upload-input]');
+    const error = form.querySelector('[data-upload-error]');
+    form.querySelector('[data-upload-submit]')?.setAttribute('hidden', '');
+    input?.removeAttribute('required');
+    const send = async (files) => {
+      if (!files.length) return;
+      const data = new FormData();
+      files.forEach((file) => data.append('files[]', file));
+      error.hidden = true;
+      zone.setAttribute('aria-busy', 'true');
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
+          body: data,
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result?.error?.message || form.dataset.failed);
+        if (result.errors?.length) {
+          sessionStorage.setItem('lumos_upload_errors', result.errors.join(' '));
+        }
+        window.location.reload();
+      } catch (problem) {
+        error.textContent = problem.message;
+        error.hidden = false;
+        zone.removeAttribute('aria-busy');
+      }
+    };
+    const leftover = sessionStorage.getItem('lumos_upload_errors');
+    if (leftover) {
+      sessionStorage.removeItem('lumos_upload_errors');
+      error.textContent = leftover;
+      error.hidden = false;
+    }
+    input?.addEventListener('change', () => send([...input.files]));
+    ['dragenter', 'dragover'].forEach((type) => zone.addEventListener(type, (event) => {
+      event.preventDefault();
+      zone.classList.add('dropzone--active');
+    }));
+    ['dragleave', 'drop'].forEach((type) => zone.addEventListener(type, () => zone.classList.remove('dropzone--active')));
+    zone.addEventListener('drop', (event) => {
+      event.preventDefault();
+      send([...(event.dataTransfer?.files ?? [])]);
+    });
+  });
 })();
