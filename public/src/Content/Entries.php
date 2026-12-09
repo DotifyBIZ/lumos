@@ -135,15 +135,21 @@ final class Entries
     }
 
     /**
-     * A field left out of $input keeps its current value.
+     * A field left out of $input keeps its current value. $guard sees the
+     * stored entry while it is locked, before anything changes, and refuses
+     * the change by throwing.
      *
-     * @param EntryInput $input
+     * @param EntryInput                   $input
+     * @param (\Closure(Entry): void)|null $guard
      */
-    public function update(Entry $entry, array $input): Entry
+    public function update(Entry $entry, array $input, ?\Closure $guard = null): Entry
     {
-        return $this->db->transaction(function (Database $db) use ($entry, $input): Entry {
+        return $this->db->transaction(function (Database $db) use ($entry, $input, $guard): Entry {
             // The caller's copy may be stale: work from the stored row.
             $current = $this->lock($entry->id) ?? throw new \LogicException('The entry is gone: ' . $entry->id);
+            if ($guard !== null) {
+                $guard($current);
+            }
             $values = $this->values($current->type, $current->locale, $input, $current);
             $db->update('content', $values + ['updated_at' => Database::now()], ['id' => $current->id]);
             if ($values['path'] !== $current->path) {
@@ -161,19 +167,30 @@ final class Entries
         });
     }
 
-    /** Deletes an entry with nothing below it. */
-    public function delete(Entry $entry): void
+    /** Deletes an entry with nothing below it; false if it was already gone. */
+    public function delete(Entry $entry): bool
     {
-        $this->db->transaction(function (Database $db) use ($entry): void {
+        return $this->db->transaction(function (Database $db) use ($entry): bool {
             // Locked first: placing an entry below this one locks it too, so the two take turns.
             if ($this->lock($entry->id) === null) {
-                return;
+                return false;
             }
             if ($db->value('SELECT id FROM content WHERE parent_id = :id LIMIT 1', ['id' => $entry->id]) !== null) {
                 throw new ValidationException(['entry' => 'Move or delete the pages below it first.']);
             }
             $db->delete('content', ['id' => $entry->id]);
+
+            return true;
         });
+    }
+
+    /** Whether a published entry sits anywhere below this one. */
+    public function hasPublishedBelow(Entry $entry): bool
+    {
+        return $this->db->value(
+            'SELECT id FROM content WHERE locale = :locale AND path LIKE :below AND status = :published LIMIT 1',
+            ['locale' => $entry->locale, 'below' => self::below($entry), 'published' => self::PUBLISHED],
+        ) !== null;
     }
 
     /**

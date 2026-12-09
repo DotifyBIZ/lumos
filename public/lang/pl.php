@@ -622,4 +622,8 @@ return [
         => 'Strona pod adresem /%s zostałaby zasłonięta przez język. Najpierw zmień jej adres.',
     'Settings saved.' => 'Ustawienia zapisane.',
     'Changed the site settings' => 'Zmiana ustawień strony',
+    'Add a widget here' => 'Dodaj tu widżet',
+    'Published pages below this one would move with it. Someone who may publish can move it.'
+        => 'Opublikowane strony pod tą stroną przeniosłyby się razem z nią. Może ją przenieść ktoś, kto ma prawo publikować.',
+    'This is the front page. Choose another front page before you delete it.' => 'To jest strona główna. Zanim ją usuniesz, wybierz inną stronę główną.',
 ];

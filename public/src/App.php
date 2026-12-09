@@ -548,6 +548,7 @@ final class App
                 403 => 'forbidden',
                 404 => 'not_found',
                 405 => 'method_not_allowed',
+                409 => 'conflict',
                 419 => 'csrf_token_mismatch',
                 429 => 'rate_limited',
                 default => 'error',

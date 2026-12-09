@@ -52,6 +52,73 @@ final class PagesTest extends DatabaseTestCase
 
         $this->entries()->update($own, ['status' => Entries::PUBLISHED]);
         self::assertSame(403, $this->get('/admin/pages/' . $own->id)->status, 'A published page changes in public, so it needs publish.');
+        self::assertSame(403, $this->save($this->reload($own), ['title' => 'Nowa'])->status);
+        self::assertSame('Kariera', $this->reload($own)->title);
+    }
+
+    public function testAPublisherUnpublishesAndMovesPages(): void
+    {
+        $parent = $this->page('Oferta', ['status' => Entries::PUBLISHED]);
+        $child = $this->page('Strony', ['parent_id' => $parent->id, 'status' => Entries::PUBLISHED]);
+        $this->signIn('editor');
+
+        self::assertSame(200, $this->save($parent, ['status' => Entries::DRAFT])->status);
+        self::assertSame(Entries::DRAFT, $this->reload($parent)->status);
+        self::assertSame('page.unpublished', $this->lastAction());
+
+        self::assertSame(200, $this->save($this->reload($parent), ['slug' => 'uslugi'])->status);
+        self::assertSame('/uslugi/strony', $this->reload($child)->path, 'The pages below move along.');
+        self::assertSame(422, $this->save($this->reload($parent), ['parent_id' => $child->id])->status, 'Not under itself.');
+        self::assertNull($this->reload($parent)->parentId);
+    }
+
+    public function testAnAuthorDoesNotMovePublishedPages(): void
+    {
+        $author = $this->signIn('author');
+        $this->post('/admin/pages', ['title' => 'Oferta']);
+        $own = $this->entries()->findByPath('pl', '/oferta') ?? self::fail('Not created');
+        self::assertSame($author, $own->authorId);
+        $child = $this->page('Strony', ['parent_id' => $own->id, 'status' => Entries::PUBLISHED]);
+
+        $moved = $this->save($own, ['slug' => 'inna']);
+        self::assertSame(422, $moved->status, 'The published page below would move in public.');
+        self::assertArrayHasKey('slug', $this->json($moved)['error']['details']['errors']);
+        self::assertSame('/oferta/strony', $this->reload($child)->path);
+        self::assertSame(200, $this->save($own, ['title' => 'Nasza oferta'])->status, 'Staying put needs no publish.');
+    }
+
+    public function testTheCheckSeesTheStoredPage(): void
+    {
+        $page = $this->page('Kariera');
+        self::$db->update('content', ['title' => 'Praca', 'updated_at' => '2030-01-01 00:00:00'], ['id' => $page->id]);
+
+        $this->signIn('editor');
+        self::assertSame(409, $this->save($page, ['title' => 'Stara'])->status);
+        self::assertSame('Praca', $this->reload($page)->title);
+
+        $seen = null;
+        $this->entries()->update($page, ['title' => 'Inna'], function (Entry $current) use (&$seen): void {
+            $seen = $current;
+        });
+        self::assertSame(['Praca', '2030-01-01 00:00:00'], [$seen?->title, $seen?->updatedAt], 'Not the stale copy the caller had.');
+    }
+
+    public function testThePreviewOfTheFrontPageIsTheHome(): void
+    {
+        $front = $this->page('Start');
+        $this->app->settings()->set('site.front_page', $front->id);
+        $this->signIn('editor');
+
+        self::assertSame('/?editor=1', $this->json($this->save($front, ['title' => 'Witaj']))['preview']);
+    }
+
+    public function testThePagesAreListedInTreeOrder(): void
+    {
+        $a = $this->page('A');
+        $this->page('A b');
+        $this->page('B', ['parent_id' => $a->id]);
+
+        self::assertSame(['/a', '/a/b', '/a-b'], array_column($this->entries()->listing('page'), 'path'));
     }
 
     public function testAnEditorSavesAndPublishes(): void
@@ -86,7 +153,7 @@ final class PagesTest extends DatabaseTestCase
         $this->signIn('admin');
         self::assertSame(200, $this->save($this->reload($page), ['body' => $styled])->status);
 
-        $this->signIn('editor', 'editor2');
+        $this->signIn('editor', null, 'editor2');
         $page = $this->reload($page);
         $text = $page->body;
         $text['sections'][0]['children'][0]['children'][0]['content']['html'] = 'Praca';
@@ -138,7 +205,7 @@ final class PagesTest extends DatabaseTestCase
     public function testThePreviewMarksEveryPart(): void
     {
         $page = $this->page('Kariera');
-        $this->signIn('author', 'writer');
+        $this->signIn('author', null, 'writer');
         self::assertSame(403, $this->postJson('/admin/pages/' . $page->id . '/render', ['body' => self::body([])])->status);
 
         $this->signIn('editor');
@@ -193,6 +260,24 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame('page.deleted', $this->lastAction());
     }
 
+    public function testDeletingFollowsTheEditingRules(): void
+    {
+        $published = $this->page('Oferta', ['status' => Entries::PUBLISHED]);
+        $front = $this->page('Start');
+        $this->app->settings()->set('site.front_page', $front->id);
+
+        $roles = new Roles(self::$db);
+        $this->signIn('cleaner', $roles->create('Cleaner', '', ['content.view', 'content.delete']));
+        self::assertSame(403, $this->post('/admin/pages/' . $published->id . '/delete', [])->status);
+        self::assertNotNull($this->entries()->find($published->id));
+
+        $this->signIn('editor');
+        self::assertSame(302, $this->post('/admin/pages/' . $front->id . '/delete', [])->status);
+        self::assertNotNull($this->entries()->find($front->id), 'The home page would be gone in every language.');
+        self::assertSame(302, $this->post('/admin/pages/' . $published->id . '/delete', [])->status);
+        self::assertNull($this->entries()->find($published->id));
+    }
+
     /** @param array{slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string} $input */
     private function page(string $title, array $input = []): Entry
     {
@@ -241,10 +326,10 @@ final class PagesTest extends DatabaseTestCase
         );
     }
 
-    private function signIn(string $role, ?string $name = null): int
+    private function signIn(string $role, ?int $roleId = null, ?string $name = null): int
     {
         $name ??= $role;
-        $roleId = (int) (new Roles(self::$db))->idOf($role);
+        $roleId ??= (int) (new Roles(self::$db))->idOf($role);
         $id = $this->app->users()->create($name . '@example.com', ucfirst($name), $roleId, 'correct horse battery staple');
         $this->get('/admin/login');
         $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');

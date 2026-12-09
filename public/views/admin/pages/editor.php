@@ -104,6 +104,7 @@ $strings = [
     'sides' => [$t->t('Top'), $t->t('Right'), $t->t('Bottom'), $t->t('Left')],
     'separators' => [$t->t('None'), $t->t('Comma'), $t->t('Full stop'), $t->t('Space'), $t->t('Apostrophe')],
     'addColumn' => $t->t('Add a column'),
+    'addHere' => $t->t('Add a widget here'),
     'addSection' => $t->t('Add a section'),
     'address' => $t->t('Address'),
     'addressHint' => $t->t('Letters, digits and hyphens. Left empty, it is made from the title.'),
