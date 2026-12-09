@@ -100,6 +100,17 @@ final class Entries
         return $rows;
     }
 
+    /** @return array<string, int> how many entries of any type each language has */
+    public function locales(): array
+    {
+        $counts = [];
+        foreach ($this->db->all('SELECT locale, COUNT(*) AS entries FROM content GROUP BY locale') as $row) {
+            $counts[(string) $row['locale']] = (int) $row['entries'];
+        }
+
+        return $counts;
+    }
+
     /** @param EntryInput $input */
     public function create(string $type, string $locale, array $input, ?int $authorId): Entry
     {

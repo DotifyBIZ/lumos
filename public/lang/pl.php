@@ -604,4 +604,22 @@ return [
     'Delete the page “%s”' => 'Usuń stronę „%s”',
     'It starts as a draft: nobody sees it until you publish it.' => 'Zaczyna się jako szkic: nikt jej nie zobaczy, dopóki jej nie opublikujesz.',
     'Create and open the editor' => 'Utwórz i otwórz edytor',
+    'Languages' => 'Języki',
+    'Codes separated by commas, such as pl, en. The first is the main language: its addresses have no prefix; the others start with their code, such as /en/.'
+        => 'Kody rozdzielone przecinkami, np. pl, en. Pierwszy to język główny: jego adresy nie mają przedrostka, pozostałe zaczynają się od swojego kodu, np. /en/.',
+    'Front page' => 'Strona główna',
+    'None: the welcome page' => 'Brak: strona powitalna',
+    'Theme' => 'Motyw',
+    'Time zone' => 'Strefa czasowa',
+    'Enter the site name, at most 190 characters.' => 'Wpisz nazwę strony, najwyżej 190 znaków.',
+    'Choose a time zone from the list.' => 'Wybierz strefę czasową z listy.',
+    'Choose a theme from the list.' => 'Wybierz motyw z listy.',
+    'Choose a page from the list.' => 'Wybierz stronę z listy.',
+    'Enter between 1 and 20 language codes, such as pl or en, separated by commas.' => 'Wpisz od 1 do 20 kodów języków, np. pl lub en, rozdzielonych przecinkami.',
+    '%s is not a language code. Use codes such as pl or en.' => '%s to nie jest kod języka. Użyj kodów takich jak pl lub en.',
+    '%s still has content. Delete it before you remove the language.' => 'Język %s wciąż ma treści. Usuń je, zanim usuniesz ten język.',
+    'The page at /%s would be hidden behind the language. Change its address first.'
+        => 'Strona pod adresem /%s zostałaby zasłonięta przez język. Najpierw zmień jej adres.',
+    'Settings saved.' => 'Ustawienia zapisane.',
+    'Changed the site settings' => 'Zmiana ustawień strony',
 ];
