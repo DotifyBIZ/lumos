@@ -101,6 +101,21 @@ final class Media
     }
 
     /**
+     * An image as a page draws it, or null when the file is gone or is not an image.
+     *
+     * @return array{src: string, width: int|null, height: int|null}|null
+     */
+    public function image(int $id): ?array
+    {
+        $item = $this->find($id);
+        if ($item === null || !str_starts_with($item['mime'], 'image/')) {
+            return null;
+        }
+
+        return ['src' => self::urlPath($item), 'width' => $item['width'], 'height' => $item['height']];
+    }
+
+    /**
      * Newest first; the search matches the file name and the alt text.
      *
      * @return array{items: list<Item>, hasMore: bool}

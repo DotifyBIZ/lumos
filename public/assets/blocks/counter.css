@@ -1,0 +1,5 @@
+.l-counter__number{display:flex;font-size:69px;font-weight:600;line-height:1}
+.l-counter__prefix,.l-counter__suffix{flex-grow:1;white-space:pre-wrap}
+.l-counter__prefix{text-align:end}
+.l-counter__suffix{text-align:start}
+.l-counter__title{text-align:center;font-size:19px;font-weight:400;line-height:2.5}

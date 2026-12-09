@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * @var \Dotify\Lumos\View $this
  * @var \Dotify\Lumos\Content\Entry $entry
- * @var string $body the entry's blocks, drawn
+ * @var string $body the entry's layout, drawn
  */
 $this->layout('layout', ['title' => $entry->title]);
 ?>

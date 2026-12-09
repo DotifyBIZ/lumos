@@ -1,0 +1,318 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Content;
+
+use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\View;
+
+/**
+ * An entry's body: sections of columns holding blocks, each node styled per
+ * device (docs/adr/0003).
+ *
+ *   {"v": 1, "sections": [node, ...]}
+ *   node: {"id": "k3x9a2mq", "type": "section" | "column" | a block type,
+ *          "content": {...} (blocks), "style": {...}, "children": [...] (sections and columns)}
+ *
+ * A section holds 1 to 10 columns; a column holds blocks, or inner sections
+ * whose columns hold blocks. clean() keeps a document only in this shape;
+ * render() draws it and gathers the CSS and scripts the page needs.
+ */
+final class Layout
+{
+    public const EMPTY = ['v' => 1, 'sections' => []];
+
+    private const MAX_NODES = 5000;
+
+    private const MAX_COLUMNS = 10;
+
+    /** Media queries in the order their rules come, so a later one wins where both apply. */
+    private const MEDIA = ['', '(min-width:768px)', '(max-width:1024px)', '(min-width:768px) and (max-width:1024px)', '(max-width:767px)'];
+
+    /** A section's properties that style its inner box: content width, height, column alignment and gap. */
+    private const SECTION_BOX = ['max-width', 'min-height', 'align-items', 'gap'];
+
+    /** A column's properties that style the column itself; the rest style its inner box, inside the gap. */
+    private const COLUMN_OWN = ['width', 'display', 'z-index', 'align-self'];
+
+    /** @var array<string, true> */
+    private array $seen = [];
+
+    private int $count = 0;
+
+    /** @var array<string, array<mixed>> the stored style of each stored node */
+    private array $styles = [];
+
+    /** @var list<array<mixed>> every stored style, for copies */
+    private array $known = [];
+
+    /** @var list<string> */
+    private array $kept = [];
+
+    /** @param \Closure(int): (array{src: string, width: int|null, height: int|null}|null) $image */
+    private function __construct(private readonly bool $design, private readonly bool $html, private readonly \Closure $image)
+    {
+    }
+
+    /**
+     * The document as it may be stored. Without $design, every node keeps its
+     * stored style, and a new node has none or copies one already on the page:
+     * people who may not design can still add, move and remove content.
+     *
+     * @param array<mixed>|null $stored the stored document; null for a new entry
+     * @param bool              $design the author may change styles (content.design)
+     * @param bool              $html   the author may write raw HTML (content.html)
+     * @param \Closure(int): (array{src: string, width: int|null, height: int|null}|null) $image finds an uploaded image
+     * @return array{v: int, sections: list<array<string, mixed>>}
+     */
+    public static function clean(mixed $input, ?array $stored, bool $design, bool $html, \Closure $image): array
+    {
+        if (!is_array($input) || ($input['v'] ?? null) !== 1) {
+            throw self::unreadable();
+        }
+        $layout = new self($design, $html, $image);
+        $layout->remember($stored['sections'] ?? null);
+
+        return ['v' => 1, 'sections' => $layout->nodes($input['sections'] ?? null, 'root', false)];
+    }
+
+    /**
+     * Draws a stored document: its HTML, its CSS (the base CSS of the types it
+     * uses, then the rules of its styled nodes) and the scripts its blocks
+     * need, as paths below public/.
+     *
+     * @param array<mixed> $document as clean() keeps it
+     * @return array{html: string, css: string, scripts: list<string>}
+     */
+    public static function render(array $document, View $view): array
+    {
+        $sections = is_array($document['sections'] ?? null) ? $document['sections'] : [];
+        $used = $sections === [] ? [] : ['layout' => true];
+        $rules = array_fill_keys(self::MEDIA, '');
+        $html = '';
+        foreach (array_values($sections) as $index => $section) {
+            // The first section is in view when the page opens: its images load at once.
+            $html .= self::draw($section, $view, $used, $rules, $index > 0);
+        }
+
+        $css = '';
+        foreach (array_keys($used) as $type) {
+            $css .= self::baseCss($type);
+        }
+        foreach ($rules as $media => $text) {
+            if ($text !== '') {
+                $css .= $media === '' ? $text : '@media' . $media . '{' . $text . '}';
+            }
+        }
+        $scripts = [];
+        foreach (Blocks::SCRIPTS as $type) {
+            if (isset($used[$type])) {
+                $scripts[] = 'assets/blocks/' . $type . '.js';
+            }
+        }
+
+        return ['html' => $html, 'css' => $css, 'scripts' => $scripts];
+    }
+
+    public static function unreadable(): ValidationException
+    {
+        return new ValidationException(['body' => 'The content could not be read. Reload the page and try again.']);
+    }
+
+    /**
+     * @param 'root'|'section'|'column' $parent
+     * @return list<array<string, mixed>>
+     */
+    private function nodes(mixed $nodes, string $parent, bool $inner): array
+    {
+        if (!is_array($nodes) || !array_is_list($nodes)) {
+            throw self::unreadable();
+        }
+        $clean = [];
+        foreach ($nodes as $node) {
+            $clean[] = $this->node($node, $parent, $inner);
+        }
+
+        return $clean;
+    }
+
+    /**
+     * @param 'root'|'section'|'column' $parent
+     * @param bool                      $inner  the parent is an inner section, or a column of one
+     * @return array<string, mixed>
+     */
+    private function node(mixed $node, string $parent, bool $inner): array
+    {
+        $type = is_array($node) ? ($node['type'] ?? null) : null;
+        $id = is_array($node) ? ($node['id'] ?? null) : null;
+        $fits = match ($parent) {
+            'root' => $type === 'section',
+            'section' => $type === 'column',
+            'column' => is_string($type) && (isset(Blocks::TYPES[$type]) || ($type === 'section' && !$inner)),
+        };
+        if (
+            !is_array($node) || !is_string($type) || !$fits || !is_string($id) || preg_match('/^[a-z0-9]{1,16}$/D', $id) !== 1
+            || isset($this->seen[$id]) || ++$this->count > self::MAX_NODES
+        ) {
+            throw self::unreadable();
+        }
+        $this->seen[$id] = true;
+
+        $clean = ['id' => $id, 'type' => $type];
+        if (isset(Blocks::TYPES[$type])) {
+            $clean['content'] = Blocks::content($type, $node['content'] ?? [], $this->html ? null : $this->kept, $this->image);
+        }
+        $style = Styles::clean($node['style'] ?? null, Blocks::TYPES[$type] ?? []);
+        if (!$this->design && !$this->mayKeep($id, $style)) {
+            throw new ValidationException(['body' => 'Only people allowed to change the design can change styles.']);
+        }
+        if ($style !== []) {
+            $clean['style'] = $style;
+        }
+        if ($type === 'section') {
+            $columns = $this->nodes($node['children'] ?? null, 'section', $parent === 'column');
+            if ($columns === [] || count($columns) > self::MAX_COLUMNS) {
+                throw self::unreadable();
+            }
+            $clean['children'] = $columns;
+        } elseif ($type === 'column') {
+            $clean['children'] = $this->nodes($node['children'] ?? [], 'column', $inner);
+        }
+
+        return $clean;
+    }
+
+    /** @param array<string, array<string, string>> $style */
+    private function mayKeep(string $id, array $style): bool
+    {
+        if (isset($this->styles[$id])) {
+            return $style === $this->styles[$id];
+        }
+
+        return $style === [] || in_array($style, $this->known, true);
+    }
+
+    /** Notes the stored styles and raw HTML, for the checks in node(). */
+    private function remember(mixed $nodes): void
+    {
+        if (!is_array($nodes)) {
+            return;
+        }
+        foreach ($nodes as $node) {
+            if (!is_array($node) || !is_string($node['id'] ?? null)) {
+                continue;
+            }
+            $style = is_array($node['style'] ?? null) ? $node['style'] : [];
+            $this->styles[$node['id']] = $style;
+            if ($style !== []) {
+                $this->known[] = $style;
+            }
+            $content = $node['content'] ?? null;
+            if (($node['type'] ?? null) === 'html' && is_array($content) && is_string($content['html'] ?? null)) {
+                $this->kept[] = $content['html'];
+            }
+            $this->remember($node['children'] ?? null);
+        }
+    }
+
+    /**
+     * @param array<string, true>   $used  the types drawn so far
+     * @param array<string, string> $rules media query => the rules so far
+     */
+    private static function draw(mixed $node, View $view, array &$used, array &$rules, bool $lazy): string
+    {
+        if (!is_array($node) || !is_string($node['type'] ?? null) || !is_string($node['id'] ?? null)) {
+            return '';
+        }
+        $type = $node['type'];
+        $class = '';
+        if (is_array($node['style'] ?? null) && $node['style'] !== []) {
+            $class = ' l-n-' . $node['id'];
+            self::css($type, $node['id'], $node['style'], $rules);
+        }
+        $inside = '';
+        foreach (is_array($node['children'] ?? null) ? $node['children'] : [] as $child) {
+            $inside .= self::draw($child, $view, $used, $rules, $lazy);
+        }
+
+        if ($type === 'section') {
+            return '<section class="l-section' . $class . '"><div class="l-container">' . $inside . '</div></section>';
+        }
+        if ($type === 'column') {
+            return '<div class="l-column' . $class . '"><div class="l-wrap">' . $inside . '</div></div>';
+        }
+        if (!isset(Blocks::TYPES[$type])) {
+            return '';
+        }
+        $used[$type] = true;
+
+        return '<div class="l-w l-' . $type . $class . '">'
+            . $view->insert('blocks/' . $type, ['block' => is_array($node['content'] ?? null) ? $node['content'] : [], 'lazy' => $lazy])
+            . '</div>';
+    }
+
+    /**
+     * Adds one node's rules: each value under its device's media query, on the
+     * node, its inner box or one of its parts.
+     *
+     * @param array<mixed>          $style
+     * @param array<string, string> $rules
+     */
+    private static function css(string $type, string $id, array $style, array &$rules): void
+    {
+        $node = '.l-n-' . $id;
+        foreach ($style as $device => $values) {
+            if (!is_string($device) || !isset(Styles::DEVICES[$device]) || !is_array($values)) {
+                continue;
+            }
+            $sets = [];
+            foreach ($values as $key => $value) {
+                $rule = is_string($key) && is_string($value) ? Styles::parse($key) : null;
+                if ($rule === null) {
+                    continue;
+                }
+                $property = $rule['property'];
+                $hover = $rule['hover'] ? ':hover' : '';
+                $media = Styles::DEVICES[$device];
+                $declaration = ($property === 'gap' ? '--l-gap' : $property) . ':' . $value;
+                if ($rule['part'] !== '') {
+                    $selector = $node . ' .l-' . $type . '__' . $rule['part'] . $hover;
+                } elseif ($type === 'section' && in_array($property, self::SECTION_BOX, true)) {
+                    $selector = $node . $hover . '>.l-container';
+                } elseif ($type === 'column' && !in_array($property, self::COLUMN_OWN, true)) {
+                    $selector = $node . $hover . '>.l-wrap';
+                } else {
+                    $selector = $node . $hover;
+                }
+                if ($type === 'column' && $property === 'width') {
+                    $declaration .= ';flex:none';
+                    // Columns stack on phones unless the phone has a width of its own, as in Elementor.
+                    if ($device !== 'mobile') {
+                        $media = $device === 'desktop' ? '(min-width:768px)' : '(min-width:768px) and (max-width:1024px)';
+                    }
+                }
+                $sets[$media][$selector][] = $declaration;
+            }
+            foreach ($sets as $media => $selectors) {
+                foreach ($selectors as $selector => $declarations) {
+                    $rules[$media] .= $selector . '{' . implode(';', $declarations) . '}';
+                }
+            }
+        }
+    }
+
+    /** The base CSS of a type, from public/assets/blocks/<type>.css, without comments or line breaks. */
+    private static function baseCss(string $type): string
+    {
+        /** @var array<string, string> $cache */
+        static $cache = [];
+        if (!isset($cache[$type])) {
+            $file = dirname(__DIR__, 2) . '/assets/blocks/' . $type . '.css';
+            $css = is_file($file) ? (string) file_get_contents($file) : '';
+            $cache[$type] = trim((string) preg_replace(['#/\*.*?\*/#s', '/\s*\n\s*/'], '', $css));
+        }
+
+        return $cache[$type];
+    }
+}

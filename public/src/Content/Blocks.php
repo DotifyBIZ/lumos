@@ -5,151 +5,154 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Content;
 
 use Dotify\Lumos\Exceptions\ValidationException;
-use Dotify\Lumos\View;
 
 /**
- * A page body is a list of blocks, each an array with a "type":
+ * The blocks a layout's columns hold (docs/adr/0003) and the content each
+ * stores:
  *
- *   heading    level (2-4), text
- *   paragraph  html: inline formatting only, see Html::clean()
- *   list       ordered, items: inline formatting each
- *   quote      html, cite
- *   button     label, url
- *   html       html, written only by people with content.html
+ *   heading  html: inline formatting, see Html::clean(); tag: h1-h6, p, div or span
+ *   text     html: paragraphs, lists, quotes and headings, see Html::rich()
+ *   image    media: an uploaded image, with its src, width and height; alt; url: a link
+ *   button   label, url
+ *   spacer   nothing: its height is a style
+ *   divider  nothing: its line is a part to style
+ *   counter  start, end, prefix, suffix, duration in ms, separator, title
+ *   html     html, written only by people with content.html
  *
- * clean() keeps what the editor sent only in these shapes, so what is stored
- * is safe to show. render() draws each block with the template
- * blocks/<type>.php; a theme overrides one by shipping its own.
+ * content() keeps only these shapes, so what is stored is safe to draw. The
+ * template blocks/<type>.php draws a block; a theme overrides one by shipping
+ * its own.
  */
 final class Blocks
 {
-    public const TYPES = ['heading', 'paragraph', 'list', 'quote', 'button', 'html'];
+    /** Type => the parts its styles may name; a template draws a part with the class l-<type>__<part>. */
+    public const TYPES = [
+        'heading' => ['title'],
+        'text' => [],
+        'image' => ['img'],
+        'button' => ['link'],
+        'spacer' => [],
+        'divider' => ['line'],
+        'counter' => ['number', 'title'],
+        'html' => [],
+    ];
+
+    /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
+    public const SCRIPTS = ['counter'];
+
+    public const TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span'];
+
+    private const SEPARATORS = ['', ',', '.', ' ', "'"];
 
     /**
      * @param list<string>|null $keptHtml null when the author may write raw HTML; otherwise
      *                                    the html blocks already on the page, which they may keep or move but not change
-     * @return list<array<string, mixed>>
+     * @param \Closure(int): (array{src: string, width: int|null, height: int|null}|null) $image finds an uploaded image
+     * @return array<string, mixed>
      */
-    public static function clean(mixed $input, ?array $keptHtml): array
+    public static function content(string $type, mixed $content, ?array $keptHtml, \Closure $image): array
     {
-        if (!is_array($input) || !array_is_list($input)) {
-            throw new ValidationException(['blocks' => 'The content could not be read. Reload the page and try again.']);
-        }
-        $blocks = [];
-        foreach ($input as $block) {
-            $type = is_array($block) ? ($block['type'] ?? null) : null;
-            if (!is_array($block) || !in_array($type, self::TYPES, true)) {
-                throw new ValidationException(['blocks' => 'The content could not be read. Reload the page and try again.']);
-            }
-            $clean = self::block($type, $block, $keptHtml);
-            if ($clean !== null) {
-                $blocks[] = ['type' => $type] + $clean;
-            }
+        if (!is_array($content)) {
+            throw Layout::unreadable();
         }
 
-        return $blocks;
+        return match ($type) {
+            'heading' => [
+                'html' => Html::clean(self::raw($content['html'] ?? '')),
+                'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h2',
+            ],
+            'text' => ['html' => Html::rich(self::raw($content['html'] ?? ''))],
+            'image' => self::image($content, $image),
+            'button' => ['label' => self::text($content['label'] ?? ''), 'url' => self::link($content['url'] ?? '')],
+            'counter' => self::counter($content),
+            'html' => self::html($content, $keptHtml),
+            'spacer', 'divider' => [],
+            default => throw new \LogicException('Unknown block type: ' . $type),
+        };
     }
 
     /**
-     * Blocks were cleaned when saved, so templates print their HTML fields as they are.
-     *
-     * @param list<array<string, mixed>> $blocks
+     * @param array<mixed> $content
+     * @param \Closure(int): (array{src: string, width: int|null, height: int|null}|null) $image
+     * @return array<string, mixed>
      */
-    public static function render(array $blocks, View $view): string
+    private static function image(array $content, \Closure $image): array
     {
-        $html = '';
-        foreach ($blocks as $block) {
-            if (in_array($block['type'] ?? null, self::TYPES, true)) {
-                $html .= $view->insert('blocks/' . $block['type'], ['block' => $block]);
-            }
+        $kept = ['alt' => self::text($content['alt'] ?? ''), 'url' => self::link($content['url'] ?? '')];
+        $id = $content['media'] ?? null;
+        if ($id === null) {
+            return ['media' => null] + $kept;
+        }
+        // Copied from the library now, so drawing the page needs no lookup.
+        $found = is_int($id) ? $image($id) : null;
+        if ($found === null) {
+            throw new ValidationException(['body' => 'An image is no longer in the media library. Choose it again.']);
         }
 
-        return $html;
+        return ['media' => $id] + $found + $kept;
     }
 
     /**
-     * The block's fields without its type, or null when it is empty and is left out.
-     *
-     * @param array<mixed>      $block
+     * @param array<mixed> $content
+     * @return array<string, mixed>
+     */
+    private static function counter(array $content): array
+    {
+        $start = $content['start'] ?? 0;
+        $end = $content['end'] ?? 100;
+        $duration = $content['duration'] ?? 2000;
+        $separator = $content['separator'] ?? '';
+        if (
+            !self::number($start) || !self::number($end) || !is_int($duration) || $duration < 0 || $duration > 60000
+            || !in_array($separator, self::SEPARATORS, true)
+        ) {
+            throw Layout::unreadable();
+        }
+
+        return [
+            'start' => $start,
+            'end' => $end,
+            'prefix' => self::text($content['prefix'] ?? ''),
+            'suffix' => self::text($content['suffix'] ?? ''),
+            'duration' => $duration,
+            'separator' => $separator,
+            'title' => self::text($content['title'] ?? ''),
+        ];
+    }
+
+    /**
+     * @param array<mixed>      $content
      * @param list<string>|null $keptHtml
-     * @return array<string, mixed>|null
+     * @return array{html: string}
      */
-    private static function block(string $type, array $block, ?array $keptHtml): ?array
+    private static function html(array $content, ?array $keptHtml): array
     {
-        switch ($type) {
-            case 'heading':
-                $level = $block['level'] ?? 2;
-
-                return self::filled([
-                    'level' => is_int($level) && $level >= 2 && $level <= 4 ? $level : 2,
-                    'text' => self::text($block['text'] ?? ''),
-                ], 'text');
-            case 'paragraph':
-                return self::filled(['html' => Html::clean(self::raw($block['html'] ?? ''))], 'html');
-            case 'list':
-                $items = is_array($block['items'] ?? null) ? $block['items'] : [];
-                $items = array_values(array_filter(
-                    array_map(static fn (mixed $item): string => Html::clean(self::raw($item)), $items),
-                    static fn (string $item): bool => $item !== '',
-                ));
-
-                return $items === [] ? null : ['ordered' => ($block['ordered'] ?? false) === true, 'items' => $items];
-            case 'quote':
-                $html = Html::clean(self::raw($block['html'] ?? ''));
-
-                return self::filled(['html' => $html, 'cite' => self::text($block['cite'] ?? '')], 'html');
-            case 'button':
-                $label = self::text($block['label'] ?? '');
-                $url = self::text($block['url'] ?? '');
-                if ($label === '' && $url === '') {
-                    return null;
-                }
-                $safe = Html::url($url);
-                if ($label === '' || $safe === null) {
-                    throw new ValidationException([
-                        'blocks' => 'A button needs a label and a link: a web address, an email link or a path on this site.',
-                    ]);
-                }
-
-                return ['label' => $label, 'url' => $safe];
-            default:
-                $html = trim(self::raw($block['html'] ?? ''));
-                if (!mb_check_encoding($html, 'UTF-8')) {
-                    throw new ValidationException(['blocks' => 'The content could not be read. Reload the page and try again.']);
-                }
-                if ($html !== '' && $keptHtml !== null && !in_array($html, $keptHtml, true)) {
-                    throw new ValidationException(['blocks' => 'Only people allowed to add raw HTML can add or change HTML blocks.']);
-                }
-
-                return self::filled(['html' => $html], 'html');
+        $html = trim(self::raw($content['html'] ?? ''));
+        if (!mb_check_encoding($html, 'UTF-8')) {
+            throw Layout::unreadable();
         }
-    }
-
-    /**
-     * The raw HTML of each html block, for clean()'s $keptHtml.
-     *
-     * @param list<array<string, mixed>> $blocks
-     * @return list<string>
-     */
-    public static function htmlOf(array $blocks): array
-    {
-        $html = [];
-        foreach ($blocks as $block) {
-            if (($block['type'] ?? null) === 'html' && is_string($block['html'] ?? null)) {
-                $html[] = $block['html'];
-            }
+        if ($html !== '' && $keptHtml !== null && !in_array($html, $keptHtml, true)) {
+            throw new ValidationException(['body' => 'Only people allowed to add raw HTML can add or change HTML blocks.']);
         }
 
-        return $html;
+        return ['html' => $html];
     }
 
-    /**
-     * @param array<string, mixed> $fields
-     * @return array<string, mixed>|null
-     */
-    private static function filled(array $fields, string $required): ?array
+    /** An optional link: empty, or a target Html::url() allows. */
+    private static function link(mixed $value): string
     {
-        return $fields[$required] === '' ? null : $fields;
+        $url = self::text($value);
+        $safe = $url === '' ? '' : Html::url($url);
+        if ($safe === null) {
+            throw new ValidationException(['body' => 'A link must be a web address, an email link or a path on this site.']);
+        }
+
+        return $safe;
+    }
+
+    private static function number(mixed $value): bool
+    {
+        return (is_int($value) || is_float($value)) && abs($value) < 1e15;
     }
 
     /** One line of plain text: runs of white space, line breaks included, become one space. */

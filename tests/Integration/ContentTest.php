@@ -7,9 +7,9 @@ namespace Dotify\Lumos\Tests\Integration;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
-use Dotify\Lumos\Content\Blocks;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
@@ -121,9 +121,9 @@ final class ContentTest extends DatabaseTestCase
 
     public function testVisitorsSeePublishedEntriesOnly(): void
     {
-        $this->page('Usługi', ['status' => Entries::PUBLISHED, 'blocks' => Blocks::clean([
-            ['type' => 'paragraph', 'html' => 'Wsparcie <b>24/7</b><script>alert(1)</script>'],
-        ], null)]);
+        $this->page('Usługi', ['status' => Entries::PUBLISHED, 'body' => self::body([
+            ['id' => 't1', 'type' => 'text', 'content' => ['html' => '<p>Wsparcie <b>24/7</b></p><script>alert(1)</script>']],
+        ])]);
         $this->page('Kariera');
         $later = $this->page('Wkrótce', ['status' => Entries::PUBLISHED]);
         self::$db->run("UPDATE content SET published_at = '2999-01-01 00:00:00' WHERE id = :id", ['id' => $later->id]);
@@ -243,10 +243,53 @@ final class ContentTest extends DatabaseTestCase
         self::assertSame(404, $this->get('/kariera')->status, 'Without asking for a preview, a draft stays hidden.');
     }
 
-    /** @param array{slug?: string, parent_id?: int|null, blocks?: list<array<string, mixed>>, status?: string} $input */
+    public function testALayoutBringsOnlyTheStyleAndScriptsItNeeds(): void
+    {
+        $this->page('Liczby', ['status' => Entries::PUBLISHED, 'body' => self::body([
+            ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Liczby'], 'style' => ['desktop' => ['title.color' => '#b4610e']]],
+            ['id' => 'n1', 'type' => 'counter', 'content' => ['end' => 30, 'suffix' => '+', 'title' => 'klientów']],
+        ])]);
+        $this->page('Pusta', ['status' => Entries::PUBLISHED]);
+
+        $page = $this->get('/liczby');
+        $css = preg_match('#<style>([^<]+)</style>#', $page->body, $style) === 1 ? $style[1] : self::fail('No inline style');
+        self::assertStringContainsString('.l-n-h1 .l-heading__title{color:#b4610e}', $css);
+        self::assertStringContainsString(
+            "style-src 'self' 'sha256-" . base64_encode(hash('sha256', $css, true)) . "';",
+            (string) $page->header('Content-Security-Policy'),
+            'Only this style is allowed inline.',
+        );
+        self::assertSame(1, preg_match('#<script src="/assets/blocks/counter\.js(\?v=[^"]+)?" defer></script>#', $page->body));
+
+        $empty = $this->get('/pusta');
+        self::assertStringNotContainsString('<style>', $empty->body);
+        self::assertStringNotContainsString('<script', $empty->body);
+        self::assertStringContainsString("style-src 'self';", (string) $empty->header('Content-Security-Policy'));
+    }
+
+    /** @param array{slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string} $input */
     private function page(string $title, array $input = []): Entry
     {
         return $this->entries()->create('page', 'pl', ['title' => $title] + $input, null);
+    }
+
+    /**
+     * A body of one section with one column holding these blocks.
+     *
+     * @param list<array<string, mixed>> $blocks
+     * @return array<string, mixed>
+     */
+    private static function body(array $blocks): array
+    {
+        $column = ['id' => 'c1', 'type' => 'column', 'children' => $blocks];
+
+        return Layout::clean(
+            ['v' => 1, 'sections' => [['id' => 's1', 'type' => 'section', 'children' => [$column]]]],
+            null,
+            true,
+            true,
+            static fn (int $id): ?array => null,
+        );
     }
 
     private function signIn(string $email, int $roleId): void

@@ -7,7 +7,7 @@ namespace Dotify\Lumos\Content;
 /** One language version of a page, post or other content, as stored. */
 final class Entry
 {
-    /** @param list<array<string, mixed>> $blocks */
+    /** @param array<mixed> $body the layout, as Layout::clean() keeps it */
     public function __construct(
         public readonly int $id,
         public readonly string $type,
@@ -17,7 +17,7 @@ final class Entry
         public readonly string $slug,
         public readonly string $path,
         public readonly string $title,
-        public readonly array $blocks,
+        public readonly array $body,
         public readonly string $status,
         public readonly ?int $authorId,
         public readonly ?string $publishedAt,
@@ -29,7 +29,7 @@ final class Entry
     /** @param array<string, mixed> $row */
     public static function fromRow(array $row): self
     {
-        $blocks = json_decode((string) $row['blocks'], true);
+        $body = json_decode((string) $row['body'], true);
 
         return new self(
             (int) $row['id'],
@@ -40,7 +40,7 @@ final class Entry
             (string) $row['slug'],
             (string) $row['path'],
             (string) $row['title'],
-            is_array($blocks) && array_is_list($blocks) ? $blocks : [],
+            is_array($body) && is_array($body['sections'] ?? null) ? $body : Layout::EMPTY,
             (string) $row['status'],
             $row['author_id'] === null ? null : (int) $row['author_id'],
             $row['published_at'] === null ? null : (string) $row['published_at'],

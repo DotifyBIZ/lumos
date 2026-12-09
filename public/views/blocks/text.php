@@ -7,4 +7,4 @@ declare(strict_types=1);
  * @var array{html: string} $block cleaned when saved
  */
 ?>
-<p><?= $block['html'] ?></p>
+<?= $block['html'] ?>

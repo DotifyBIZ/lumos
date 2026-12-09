@@ -480,7 +480,8 @@ final class App
                 $this->log->error('The csp.site filter failed', ['type' => $exception::class, 'message' => $exception->getMessage()]);
             }
         }
-        SecurityHeaders::apply($response, $area, $this->request()->isSecure(), is_array($extra) ? $extra : [], $this->hstsEnabled());
+        $extra = is_array($extra) ? array_merge_recursive($extra, $response->csp) : $response->csp;
+        SecurityHeaders::apply($response, $area, $this->request()->isSecure(), $extra, $this->hstsEnabled());
         $response->withHeader('X-Request-Id', $this->log->requestId());
 
         return $response;

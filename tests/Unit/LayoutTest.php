@@ -1,0 +1,262 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Tests\Unit;
+
+use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Translator;
+use Dotify\Lumos\View;
+use PHPUnit\Framework\TestCase;
+
+final class LayoutTest extends TestCase
+{
+    public function testKeepsADocumentInItsShape(): void
+    {
+        $document = Layout::clean(['v' => 1, 'extra' => 'x', 'sections' => [
+            self::section('s1', [
+                self::column('c1', [
+                    ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Hi', 'tag' => 'h3'], 'style' => ['mobile' => []]],
+                    self::section('s2', [self::column('c2', [
+                        ['id' => 'b1', 'type' => 'button', 'children' => [], 'content' => ['label' => 'Go']],
+                    ])]),
+                ]),
+                self::column('c3', []),
+            ], ['desktop' => ['padding' => '40px 0']]),
+        ]], null, true, true, self::images());
+
+        self::assertSame(['v' => 1, 'sections' => [
+            ['id' => 's1', 'type' => 'section', 'style' => ['desktop' => ['padding' => '40px 0']], 'children' => [
+                ['id' => 'c1', 'type' => 'column', 'children' => [
+                    ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Hi', 'tag' => 'h3']],
+                    ['id' => 's2', 'type' => 'section', 'children' => [
+                        ['id' => 'c2', 'type' => 'column', 'children' => [
+                            ['id' => 'b1', 'type' => 'button', 'content' => ['label' => 'Go', 'url' => '']],
+                        ]],
+                    ]],
+                ]],
+                ['id' => 'c3', 'type' => 'column', 'children' => []],
+            ]],
+        ]], $document);
+    }
+
+    public function testRefusesABrokenTree(): void
+    {
+        $heading = ['id' => 'h1', 'type' => 'heading'];
+        $script = ['id' => 'x1', 'type' => 'script'];
+        $title = ['desktop' => ['title.color' => '#fff']];
+        $eleven = array_map(static fn (int $n): array => self::column('c' . $n, []), range(10, 20));
+        $cases = [
+            'no version' => ['sections' => []],
+            'sections not a list' => ['v' => 1, 'sections' => ['a' => self::section('s1', [self::column('c1', [])])]],
+            'a column at the top' => ['v' => 1, 'sections' => [self::column('c1', [])]],
+            'a block in a section' => ['v' => 1, 'sections' => [self::section('s1', [$heading])]],
+            'a section with no columns' => ['v' => 1, 'sections' => [self::section('s1', [])]],
+            'eleven columns' => ['v' => 1, 'sections' => [self::section('s1', $eleven)]],
+            'two levels of inner sections' => ['v' => 1, 'sections' => [self::section('s1', [self::column('c1', [
+                self::section('s2', [self::column('c2', [self::section('s3', [self::column('c3', [])])])]),
+            ])])]],
+            'the same id twice' => ['v' => 1, 'sections' => [self::section('s1', [self::column('s1', [])])]],
+            'an id with capitals' => ['v' => 1, 'sections' => [self::section('S1', [self::column('c1', [])])]],
+            'an unknown block' => ['v' => 1, 'sections' => [self::section('s1', [self::column('c1', [$script])])]],
+            'children not a list' => ['v' => 1, 'sections' => [['children' => 'x'] + self::section('s1', [self::column('c1', [])])]],
+            'a part the type lacks' => ['v' => 1, 'sections' => [self::section('s1', [self::column('c1', [])], $title)]],
+        ];
+        foreach ($cases as $case => $input) {
+            try {
+                Layout::clean($input, null, true, true, self::images());
+                self::fail('Accepted ' . $case);
+            } catch (ValidationException $exception) {
+                self::assertArrayHasKey('body', $exception->errors, $case);
+            }
+        }
+    }
+
+    public function testOnlyDesignersChangeStyles(): void
+    {
+        $red = ['desktop' => ['title.color' => '#f00']];
+        $green = ['desktop' => ['title.color' => '#0f0']];
+        $stored = self::page([['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Old'], 'style' => $red]]);
+
+        // New text, new blocks, a copy of a style already on the page, nothing at all: content, not design.
+        self::edit([['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'New text', 'tag' => 'h3'], 'style' => $red]], $stored);
+        self::edit([['id' => 'n1', 'type' => 'heading'], ['id' => 'h1', 'type' => 'heading', 'style' => $red]], $stored);
+        self::edit([['id' => 'h1', 'type' => 'heading', 'style' => $red], ['id' => 'n1', 'type' => 'heading', 'style' => $red]], $stored);
+        self::edit([], $stored);
+        foreach (
+            [
+                'a changed style' => [['id' => 'h1', 'type' => 'heading', 'style' => $green]],
+                'a removed style' => [['id' => 'h1', 'type' => 'heading']],
+                'a new style' => [
+                    ['id' => 'h1', 'type' => 'heading', 'style' => $red],
+                    ['id' => 'n1', 'type' => 'heading', 'style' => $green],
+                ],
+            ] as $case => $blocks
+        ) {
+            try {
+                self::edit($blocks, $stored);
+                self::fail('Accepted ' . $case);
+            } catch (ValidationException $exception) {
+                self::assertSame(['body' => 'Only people allowed to change the design can change styles.'], $exception->errors, $case);
+            }
+        }
+
+        $recoloured = self::page([['id' => 'h1', 'type' => 'heading', 'style' => $green]]);
+        $designed = Layout::clean($recoloured, $stored, true, false, self::images());
+        self::assertStringContainsString('{"title.color":"#0f0"}', (string) json_encode($designed), 'A designer may.');
+    }
+
+    public function testRawHtmlStaysAsStoredWithoutThePermission(): void
+    {
+        $map = ['id' => 'm1', 'type' => 'html', 'content' => ['html' => '<iframe src="/map"></iframe>']];
+        $stored = self::page([$map]);
+        $moved = Layout::clean(self::page([['id' => 'h1', 'type' => 'heading'], $map]), $stored, true, false, self::images());
+        self::assertSame(['v' => 1, 'sections' => [['id' => 's1', 'type' => 'section', 'children' => [
+            ['id' => 'c1', 'type' => 'column', 'children' => [
+                ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => '', 'tag' => 'h2']],
+                $map,
+            ]],
+        ]]]], $moved);
+
+        $this->expectException(ValidationException::class);
+        $script = ['id' => 'm2', 'type' => 'html', 'content' => ['html' => '<script>x()</script>']];
+        Layout::clean(self::page([$map, $script]), $stored, true, false, self::images());
+    }
+
+    public function testDrawsTheDocumentWithItsCss(): void
+    {
+        $page = Layout::render(Layout::clean(['v' => 1, 'sections' => [
+            self::section('s1', [
+                self::column('c1', [
+                    ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Tom &amp; Jerry', 'tag' => 'h3'], 'style' => [
+                        'desktop' => ['title.color' => '#fff'],
+                        'mobile' => ['title.font-size' => '28px'],
+                    ]],
+                    ['id' => 'b1', 'type' => 'button', 'content' => ['label' => 'Go <now>', 'url' => '/a?b=1&c=2'], 'style' => [
+                        'desktop' => ['link:hover.background-color' => '#000'],
+                    ]],
+                ], ['desktop' => ['width' => '50%', 'padding' => '20px'], 'tablet' => ['width' => '100%']]),
+                self::column('c2', [['id' => 't1', 'type' => 'text', 'content' => ['html' => '<p>Text</p>']]]),
+            ], ['desktop' => ['gap' => '20px', 'max-width' => 'none', 'background-color' => '#1d1d1b', ':hover.opacity' => '0.9']]),
+        ]], null, true, true, self::images()), self::view());
+
+        self::assertSame(
+            '<section class="l-section l-n-s1"><div class="l-container">'
+            . '<div class="l-column l-n-c1"><div class="l-wrap">'
+            . '<div class="l-w l-heading l-n-h1"><h3 class="l-heading__title">Tom &amp; Jerry</h3></div>'
+            . '<div class="l-w l-button l-n-b1"><a class="l-button__link" href="/a?b=1&amp;c=2">Go &lt;now&gt;</a></div>'
+            . '</div></div>'
+            . '<div class="l-column"><div class="l-wrap"><div class="l-w l-text"><p>Text</p></div></div></div>'
+            . '</div></section>',
+            (string) preg_replace('/>\s+</', '><', trim($page['html'])),
+        );
+        self::assertStringStartsWith('.l-section{position:relative}', $page['css'], 'The base CSS comes first.');
+        self::assertStringContainsString('.l-heading__title{margin:0;padding:0;line-height:1}', $page['css']);
+        self::assertStringNotContainsString('.l-counter', $page['css'], 'Only types on the page bring CSS.');
+        self::assertStringEndsWith(
+            '.l-n-s1:hover{opacity:0.9}.l-n-s1{background-color:#1d1d1b}.l-n-s1>.l-container{--l-gap:20px;max-width:none}'
+            . '.l-n-c1>.l-wrap{padding:20px}'
+            . '.l-n-h1 .l-heading__title{color:#fff}'
+            . '.l-n-b1 .l-button__link:hover{background-color:#000}'
+            . '@media(min-width:768px){.l-n-c1{width:50%;flex:none}}'
+            . '@media(min-width:768px) and (max-width:1024px){.l-n-c1{width:100%;flex:none}}'
+            . '@media(max-width:767px){.l-n-h1 .l-heading__title{font-size:28px}}',
+            $page['css'],
+        );
+        self::assertSame([], $page['scripts'], 'No block on the page needs a script.');
+    }
+
+    public function testACounterBringsItsScriptAndShowsItsNumber(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'n1', 'type' => 'counter', 'content' => ['end' => 1500, 'suffix' => '+', 'separator' => ' ', 'title' => 'klientów']],
+        ]), null, true, true, self::images()), self::view());
+
+        self::assertSame(['assets/blocks/counter.js'], $page['scripts']);
+        self::assertStringContainsString('data-l-count="1500" data-l-from="0"', $page['html']);
+        self::assertStringContainsString('>1 500</span>', $page['html'], 'Without the script the final number shows.');
+        self::assertStringContainsString('<div class="l-counter__title">klientów</div>', $page['html']);
+        self::assertStringContainsString('.l-counter__number{', $page['css']);
+    }
+
+    public function testOnlyImagesBelowTheFirstSectionWait(): void
+    {
+        $image = ['type' => 'image', 'content' => ['media' => 7, 'alt' => 'Team "A"']];
+        $page = Layout::render(Layout::clean(['v' => 1, 'sections' => [
+            self::section('s1', [self::column('c1', [['id' => 'i1'] + $image])]),
+            self::section('s2', [self::column('c2', [
+                ['id' => 'i2', 'content' => $image['content'] + ['url' => 'https://example.com']] + $image,
+            ])]),
+        ]], null, true, true, self::images()), self::view());
+
+        self::assertStringContainsString(
+            '<img class="l-image__img" src="/uploads/2026/12/team.jpg" alt="Team &quot;A&quot;" width="800" height="600" decoding="async">',
+            $page['html'],
+        );
+        self::assertStringContainsString(
+            '<a href="https://example.com"><img class="l-image__img" src="/uploads/2026/12/team.jpg" alt="Team &quot;A&quot;" width="800"'
+            . ' height="600" loading="lazy" decoding="async"></a>',
+            $page['html'],
+        );
+    }
+
+    public function testAnEmptyPageNeedsNothing(): void
+    {
+        self::assertSame(['html' => '', 'css' => '', 'scripts' => []], Layout::render(Layout::EMPTY, self::view()));
+    }
+
+    /**
+     * A save by someone who may not design or write raw HTML.
+     *
+     * @param list<array<string, mixed>> $blocks
+     * @param array<string, mixed>       $stored
+     * @return array<string, mixed>
+     */
+    private static function edit(array $blocks, array $stored): array
+    {
+        return Layout::clean(self::page($blocks), $stored, false, false, self::images());
+    }
+
+    /**
+     * One section with one column holding these blocks.
+     *
+     * @param list<array<string, mixed>> $blocks
+     * @return array<string, mixed>
+     */
+    private static function page(array $blocks): array
+    {
+        return ['v' => 1, 'sections' => [self::section('s1', [self::column('c1', $blocks)])]];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $columns
+     * @param array<string, mixed>       $style
+     * @return array<string, mixed>
+     */
+    private static function section(string $id, array $columns, array $style = []): array
+    {
+        return ['id' => $id, 'type' => 'section', 'style' => $style, 'children' => $columns];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $children
+     * @param array<string, mixed>       $style
+     * @return array<string, mixed>
+     */
+    private static function column(string $id, array $children, array $style = []): array
+    {
+        return ['id' => $id, 'type' => 'column', 'style' => $style, 'children' => $children];
+    }
+
+    /** @return \Closure(int): (array{src: string, width: int|null, height: int|null}|null) */
+    private static function images(): \Closure
+    {
+        return static fn (int $id): ?array => $id === 7 ? ['src' => '/uploads/2026/12/team.jpg', 'width' => 800, 'height' => 600] : null;
+    }
+
+    private static function view(): View
+    {
+        return new View([LUMOS_ROOT . '/views'], new Translator('en', []));
+    }
+}
