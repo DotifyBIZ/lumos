@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Auth;
 
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Utils\Slug;
 
 /**
  * Roles and their permissions. The owner role always has every permission and
@@ -77,7 +78,7 @@ final class Roles
         if ($name === '' || mb_strlen($name) > 190) {
             throw new ValidationException(['name' => 'Enter a name of up to 190 characters.']);
         }
-        $base = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($this->ascii($name))), '-') ?: 'role';
+        $base = Slug::make($name, 60) ?: 'role';
         $slug = $base;
         for ($i = 2; $this->idOf($slug) !== null; $i++) {
             $slug = $base . '-' . $i;
@@ -171,12 +172,5 @@ final class Roles
             'system' => (bool) $row['is_system'],
             'users' => (int) ($row['users'] ?? 0),
         ];
-    }
-
-    private function ascii(string $text): string
-    {
-        $map = ['ą' => 'a', 'ć' => 'c', 'ę' => 'e', 'ł' => 'l', 'ń' => 'n', 'ó' => 'o', 'ś' => 's', 'ź' => 'z', 'ż' => 'z'];
-
-        return strtr(mb_strtolower($text), $map);
     }
 }
