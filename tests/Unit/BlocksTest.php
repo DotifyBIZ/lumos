@@ -51,6 +51,8 @@ final class BlocksTest extends TestCase
             ['button', ['label' => 'Go', 'url' => 'java script:alert(1)']],
             ['counter', ['end' => '100']],
             ['counter', ['start' => INF]],
+            ['counter', ['end' => 0.00001]],
+            ['counter', ['end' => 1e10 + 0.5]],
             ['counter', ['duration' => -1]],
             ['counter', ['duration' => 2.5]],
             ['counter', ['separator' => ';']],

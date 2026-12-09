@@ -158,6 +158,12 @@ final class View
         return $this->e(self::path($this->basePath, $path, $query));
     }
 
+    /** Where the site lives below the host, such as /lumos; empty at the root. */
+    public function basePath(): string
+    {
+        return $this->basePath;
+    }
+
     /** A static file under public/, with a version so browsers fetch it again after an update. */
     public function asset(string $path): string
     {

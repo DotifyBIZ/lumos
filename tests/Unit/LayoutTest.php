@@ -201,6 +201,32 @@ final class LayoutTest extends TestCase
         );
     }
 
+    public function testDrawsOnlyIdsAndStylesCleanWouldKeep(): void
+    {
+        // As if a module stored a body without clean(): what is printed into attributes and CSS is checked again.
+        $page = Layout::render(['v' => 1, 'sections' => [
+            ['id' => 's1" onmouseover="alert(1)', 'type' => 'section', 'children' => []],
+            ['id' => 's2', 'type' => 'section', 'style' => ['desktop' => ['color' => 'red}</style><script>alert(1)']], 'children' => []],
+        ]], self::view());
+
+        self::assertSame('<section class="l-section"><div class="l-container"></div></section>', $page['html']);
+        self::assertStringNotContainsString('alert', $page['css']);
+    }
+
+    public function testBackgroundImagesFollowTheSiteFolder(): void
+    {
+        $document = Layout::clean(['v' => 1, 'sections' => [
+            self::section('s1', [self::column('c1', [])], ['desktop' => ['background-image' => 'url(/uploads/2026/12/hero.jpg)']]),
+        ]], null, true, true, self::images());
+        $in = static fn (string $folder): string => Layout::render(
+            $document,
+            new View([LUMOS_ROOT . '/views'], new Translator('en', []), $folder),
+        )['css'];
+
+        self::assertStringEndsWith('.l-n-s1{background-image:url(/lumos/uploads/2026/12/hero.jpg)}', $in('/lumos'));
+        self::assertStringEndsWith('.l-n-s1{background-image:url(/uploads/2026/12/hero.jpg)}', $in('/a)}b'), 'Only a plain folder in CSS.');
+    }
+
     public function testAnEmptyPageNeedsNothing(): void
     {
         self::assertSame(['html' => '', 'css' => '', 'scripts' => []], Layout::render(Layout::EMPTY, self::view()));

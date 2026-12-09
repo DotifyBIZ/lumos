@@ -23,6 +23,8 @@ final class Layout
 {
     public const EMPTY = ['v' => 1, 'sections' => []];
 
+    private const ID = '/^[a-z0-9]{1,16}$/D';
+
     private const MAX_NODES = 5000;
 
     private const MAX_COLUMNS = 10;
@@ -80,7 +82,9 @@ final class Layout
     /**
      * Draws a stored document: its HTML, its CSS (the base CSS of the types it
      * uses, then the rules of its styled nodes) and the scripts its blocks
-     * need, as paths below public/.
+     * need, as paths below public/. The id and styles of each node are checked
+     * again, as they are printed into attributes and CSS; block content is
+     * trusted as clean() kept it.
      *
      * @param array<mixed> $document as clean() keeps it
      * @return array{html: string, css: string, scripts: list<string>}
@@ -90,10 +94,12 @@ final class Layout
         $sections = is_array($document['sections'] ?? null) ? $document['sections'] : [];
         $used = $sections === [] ? [] : ['layout' => true];
         $rules = array_fill_keys(self::MEDIA, '');
+        // Printed into url() in CSS, so only a plain path, as it always is.
+        $base = preg_match('#^(/[A-Za-z0-9._~-]+)*$#D', $view->basePath()) === 1 ? $view->basePath() : '';
         $html = '';
         foreach (array_values($sections) as $index => $section) {
             // The first section is in view when the page opens: its images load at once.
-            $html .= self::draw($section, $view, $used, $rules, $index > 0);
+            $html .= self::draw($section, $view, $used, $rules, $index > 0, $base);
         }
 
         $css = '';
@@ -152,7 +158,7 @@ final class Layout
             'column' => is_string($type) && (isset(Blocks::TYPES[$type]) || ($type === 'section' && !$inner)),
         };
         if (
-            !is_array($node) || !is_string($type) || !$fits || !is_string($id) || preg_match('/^[a-z0-9]{1,16}$/D', $id) !== 1
+            !is_array($node) || !is_string($type) || !$fits || !is_string($id) || preg_match(self::ID, $id) !== 1
             || isset($this->seen[$id]) || ++$this->count > self::MAX_NODES
         ) {
             throw self::unreadable();
@@ -220,20 +226,22 @@ final class Layout
      * @param array<string, true>   $used  the types drawn so far
      * @param array<string, string> $rules media query => the rules so far
      */
-    private static function draw(mixed $node, View $view, array &$used, array &$rules, bool $lazy): string
+    private static function draw(mixed $node, View $view, array &$used, array &$rules, bool $lazy, string $base): string
     {
-        if (!is_array($node) || !is_string($node['type'] ?? null) || !is_string($node['id'] ?? null)) {
+        if (
+            !is_array($node) || !is_string($node['type'] ?? null) || !is_string($node['id'] ?? null)
+            || preg_match(self::ID, $node['id']) !== 1
+        ) {
             return '';
         }
         $type = $node['type'];
         $class = '';
-        if (is_array($node['style'] ?? null) && $node['style'] !== []) {
+        if (is_array($node['style'] ?? null) && $node['style'] !== [] && self::css($type, $node['id'], $node['style'], $rules, $base)) {
             $class = ' l-n-' . $node['id'];
-            self::css($type, $node['id'], $node['style'], $rules);
         }
         $inside = '';
         foreach (is_array($node['children'] ?? null) ? $node['children'] : [] as $child) {
-            $inside .= self::draw($child, $view, $used, $rules, $lazy);
+            $inside .= self::draw($child, $view, $used, $rules, $lazy, $base);
         }
 
         if ($type === 'section') {
@@ -254,25 +262,31 @@ final class Layout
 
     /**
      * Adds one node's rules: each value under its device's media query, on the
-     * node, its inner box or one of its parts.
+     * node, its inner box or one of its parts. False, and no rules, when the
+     * stored style is not one clean() would keep.
      *
      * @param array<mixed>          $style
      * @param array<string, string> $rules
      */
-    private static function css(string $type, string $id, array $style, array &$rules): void
+    private static function css(string $type, string $id, array $style, array &$rules, string $base): bool
     {
+        try {
+            $style = Styles::clean($style, Blocks::TYPES[$type] ?? []);
+        } catch (ValidationException) {
+            return false;
+        }
         $node = '.l-n-' . $id;
         foreach ($style as $device => $values) {
-            if (!is_string($device) || !isset(Styles::DEVICES[$device]) || !is_array($values)) {
-                continue;
-            }
             $sets = [];
             foreach ($values as $key => $value) {
-                $rule = is_string($key) && is_string($value) ? Styles::parse($key) : null;
+                $rule = Styles::parse($key);
                 if ($rule === null) {
                     continue;
                 }
                 $property = $rule['property'];
+                if ($property === 'background-image' && str_starts_with($value, 'url(/')) {
+                    $value = 'url(' . $base . substr($value, 4);
+                }
                 $hover = $rule['hover'] ? ':hover' : '';
                 $media = Styles::DEVICES[$device];
                 $declaration = ($property === 'gap' ? '--l-gap' : $property) . ':' . $value;
@@ -300,6 +314,8 @@ final class Layout
                 }
             }
         }
+
+        return true;
     }
 
     /** The base CSS of a type, from public/assets/blocks/<type>.css, without comments or line breaks. */

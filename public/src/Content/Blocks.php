@@ -150,9 +150,14 @@ final class Blocks
         return $safe;
     }
 
+    /** A number the page can print as it is: a float this size never turns into 1.0E-5 or 1.0E+14. */
     private static function number(mixed $value): bool
     {
-        return (is_int($value) || is_float($value)) && abs($value) < 1e15;
+        if (is_int($value)) {
+            return abs($value) < 1e15;
+        }
+
+        return is_float($value) && abs($value) < 1e9 && ($value === 0.0 || abs($value) >= 1e-4);
     }
 
     /** One line of plain text: runs of white space, line breaks included, become one space. */
