@@ -20,7 +20,7 @@ use Dotify\Lumos\Exceptions\ValidationException;
  */
 final class Media
 {
-    /** Extension => the one MIME type its content must have. No SVG, HTML or script is ever allowed. */
+    /** Extension => the one MIME type its content must have. SVG is rebuilt by Svg; HTML and script are never allowed. */
     public const TYPES = [
         'jpg' => 'image/jpeg',
         'jpeg' => 'image/jpeg',
@@ -28,6 +28,7 @@ final class Media
         'gif' => 'image/gif',
         'webp' => 'image/webp',
         'avif' => 'image/avif',
+        'svg' => 'image/svg+xml',
         'pdf' => 'application/pdf',
     ];
 
@@ -202,7 +203,7 @@ final class Media
         $extension = strtolower(pathinfo($original, PATHINFO_EXTENSION));
         $mime = self::TYPES[$extension] ?? null;
         if ($mime === null) {
-            throw new ValidationException(['file' => 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF or PDF.']);
+            throw new ValidationException(['file' => 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.']);
         }
         $size = is_file($path) ? filesize($path) : false;
         if ($size === false || $size === 0) {
@@ -211,8 +212,9 @@ final class Media
         if ($size > $this->maxBytes) {
             throw new ValidationException(['file' => 'The file is larger than the upload limit.']);
         }
-        $finfo = new \finfo(FILEINFO_MIME_TYPE);
-        if ($finfo->file($path) !== $mime) {
+        $isSvg = $extension === 'svg';
+        // libmagic reports SVG inconsistently, so an SVG is judged by Svg::clean alone.
+        if (!$isSvg && (new \finfo(FILEINFO_MIME_TYPE))->file($path) !== $mime) {
             throw new ValidationException(['file' => 'The content of the file does not match its type.']);
         }
         if (self::holdsPhpCode($path)) {
@@ -220,7 +222,12 @@ final class Media
         }
         $width = null;
         $height = null;
-        if ($mime !== 'application/pdf') {
+        $cleaned = null;
+        if ($isSvg) {
+            $cleaned = Svg::clean((string) file_get_contents($path));
+            $size = strlen($cleaned);
+            [$width, $height] = Svg::size($cleaned);
+        } elseif ($mime !== 'application/pdf') {
             $info = getimagesize($path);
             if ($info === false || $info['mime'] !== $mime || $info[0] < 1 || $info[1] < 1) {
                 throw new ValidationException(['file' => 'The file is not a valid image.']);
@@ -245,7 +252,11 @@ final class Media
         ]);
         // The row is ours now, and so is the name: nobody else writes to this path.
         $full = $this->uploadsRoot . '/' . $target;
-        $placed = $uploaded ? move_uploaded_file($path, $full) : copy($path, $full);
+        $placed = match (true) {
+            $cleaned !== null => file_put_contents($full, $cleaned) !== false, // the cleaned markup, never the original bytes
+            $uploaded => move_uploaded_file($path, $full),
+            default => copy($path, $full),
+        };
         if (!$placed) {
             if (is_file($full)) {
                 unlink($full);
