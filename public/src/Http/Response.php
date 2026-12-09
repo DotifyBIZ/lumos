@@ -7,6 +7,9 @@ namespace Dotify\Lumos\Http;
 /** An HTTP response, built by a controller and sent once by the application. */
 final class Response
 {
+    /** @var array<string, list<string>> CSP sources for this response only, such as the hash of its inline style */
+    public array $csp = [];
+
     /**
      * @param array<string, string> $headers
      * @param string|null           $file    a file to stream instead of the body

@@ -5,8 +5,9 @@ declare(strict_types=1);
 /**
  * The frame of every page of the default theme. A theme is a folder in
  * themes/ with this file, page.php, welcome.php and 404.php; it may also
- * override any core template, such as blocks/paragraph.php. Only its assets/
- * folder is served to browsers.
+ * override any core template, such as blocks/heading.php. Only its assets/
+ * folder is served to browsers. A theme prints "head" after its own
+ * stylesheet: the page's own styles and scripts, which must come last.
  *
  * @var \Dotify\Lumos\View $this
  * @var string $content
@@ -21,6 +22,7 @@ $siteName = (string) $this->get('siteName');
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= $this->e($title === $siteName ? $title : $title . ' · ' . $siteName) ?></title>
     <link rel="stylesheet" href="<?= $this->asset('themes/' . $this->get('theme') . '/assets/theme.css') ?>">
+    <?= (string) $this->get('head', '') ?>
 </head>
 <body>
     <header class="site-header">

@@ -13,8 +13,8 @@ use Dotify\Lumos\Utils\Slug;
  * parent's path plus its own slug, unique within its language; renaming or
  * moving an entry moves everything below it too.
  *
- * Input for create() and update(), blocks already cleaned by Blocks::clean():
- * @phpstan-type EntryInput array{title?: string, slug?: string, parent_id?: int|null, blocks?: list<array<string, mixed>>, status?: string}
+ * Input for create() and update(), the body already cleaned by Layout::clean():
+ * @phpstan-type EntryInput array{title?: string, slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string}
  */
 final class Entries
 {
@@ -147,7 +147,7 @@ final class Entries
      * An empty slug is made from the title.
      *
      * @param EntryInput $input
-     * @return array{parent_id: int|null, slug: string, path: string, title: string, blocks: string, status: string,
+     * @return array{parent_id: int|null, slug: string, path: string, title: string, body: string, status: string,
      *               published_at: string|null}
      */
     private function values(string $type, string $locale, array $input, ?Entry $current): array
@@ -204,7 +204,7 @@ final class Entries
             'slug' => $slug,
             'path' => $path,
             'title' => $title,
-            'blocks' => json_encode($input['blocks'] ?? $current->blocks ?? [], self::JSON),
+            'body' => json_encode($input['body'] ?? $current->body ?? Layout::EMPTY, self::JSON),
             'status' => $status,
             // The first publishing sets the date; unpublishing and publishing again keeps it.
             'published_at' => $status === self::PUBLISHED ? ($current->publishedAt ?? Database::now()) : $current?->publishedAt,

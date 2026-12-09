@@ -6,90 +6,91 @@ namespace Dotify\Lumos\Tests\Unit;
 
 use Dotify\Lumos\Content\Blocks;
 use Dotify\Lumos\Exceptions\ValidationException;
-use Dotify\Lumos\Translator;
-use Dotify\Lumos\View;
 use PHPUnit\Framework\TestCase;
 
 final class BlocksTest extends TestCase
 {
-    public function testKeepsOnlyKnownShapesAndDropsEmptyBlocks(): void
+    public function testKeepsOnlyKnownShapes(): void
     {
-        $blocks = Blocks::clean([
-            ['type' => 'heading', 'level' => 7, 'text' => "  Our\n team ", 'extra' => 'x'],
-            ['type' => 'paragraph', 'html' => '<b onclick="x()">Hi</b><script>alert(1)</script>'],
-            ['type' => 'paragraph', 'html' => '<p> </p>'],
-            ['type' => 'list', 'ordered' => 'yes', 'items' => ['<i>one</i>', '', 'two', ['nested']]],
-            ['type' => 'quote', 'html' => 'Light', 'cite' => 'Ania'],
-            ['type' => 'button', 'label' => '', 'url' => ''],
-        ], null);
+        self::assertSame(
+            ['html' => 'Our <strong>team</strong>', 'tag' => 'h2'],
+            $this->content('heading', ['html' => 'Our <b onclick="x()">team</b><script>alert(1)</script>', 'tag' => 'h7', 'extra' => 'x']),
+        );
+        self::assertSame(
+            ['html' => '<p>One</p><ul><li><em>two</em></li></ul>'],
+            $this->content('text', ['html' => '<p style="color:red">One</p><ul><li><i>two</i></li></ul><img src=x onerror=alert(1)>']),
+        );
+        self::assertSame(
+            ['label' => 'Contact', 'url' => '/contact'],
+            $this->content('button', ['label' => ' Contact ', 'url' => ' /contact ']),
+        );
+        self::assertSame(['label' => 'Soon', 'url' => ''], $this->content('button', ['label' => 'Soon']), 'A link may come later.');
+        self::assertSame([], $this->content('spacer', ['height' => '9999px']), 'Its height is a style.');
+        self::assertSame(
+            ['start' => 0, 'end' => 4.5, 'prefix' => '', 'suffix' => '+', 'duration' => 2000, 'separator' => ' ', 'title' => 'lat'],
+            $this->content('counter', ['end' => 4.5, 'suffix' => '+', 'separator' => ' ', 'title' => ' lat ']),
+        );
+    }
 
-        self::assertSame([
-            ['type' => 'heading', 'level' => 2, 'text' => 'Our team'],
-            ['type' => 'paragraph', 'html' => '<strong>Hi</strong>'],
-            ['type' => 'list', 'ordered' => false, 'items' => ['<em>one</em>', 'two']],
-            ['type' => 'quote', 'html' => 'Light', 'cite' => 'Ania'],
-        ], $blocks);
+    public function testAnImageIsCopiedFromTheLibrary(): void
+    {
+        self::assertSame(
+            ['media' => 7, 'src' => '/uploads/2026/12/team.jpg', 'width' => 800, 'height' => 600, 'alt' => 'Our team', 'url' => ''],
+            $this->content('image', ['media' => 7, 'alt' => " Our\n team ", 'src' => 'https://evil.example/x.svg', 'width' => 1]),
+        );
+        self::assertSame(['media' => null, 'alt' => '', 'url' => ''], $this->content('image', []), 'An empty image waits for a file.');
     }
 
     public function testRefusesWhatItCannotRead(): void
     {
-        $badText = [['type' => 'html', 'html' => "<p>\xff</p>"]];
-        foreach (['not a list', ['a' => ['type' => 'paragraph']], [['type' => 'script']], [['html' => 'x']], ['x'], $badText] as $input) {
+        $cases = [
+            ['heading', 'not an object'],
+            ['image', ['media' => 8]],
+            ['image', ['media' => '7']],
+            ['image', ['url' => 'javascript:alert(1)']],
+            ['button', ['label' => 'Go', 'url' => 'java script:alert(1)']],
+            ['counter', ['end' => '100']],
+            ['counter', ['start' => INF]],
+            ['counter', ['end' => 0.00001]],
+            ['counter', ['end' => 1e10 + 0.5]],
+            ['counter', ['end' => 1_000_000_000_000_000]],
+            ['counter', ['duration' => -1]],
+            ['counter', ['duration' => 2.5]],
+            ['counter', ['separator' => ';']],
+            ['html', ['html' => "<p>\xff</p>"]],
+        ];
+        foreach ($cases as [$type, $content]) {
             try {
-                Blocks::clean($input, null);
-                self::fail('Accepted ' . json_encode($input));
+                $this->content($type, $content);
+                self::fail("Accepted $type " . json_encode($content));
             } catch (ValidationException $exception) {
-                self::assertArrayHasKey('blocks', $exception->errors);
-            }
-        }
-    }
-
-    public function testAButtonNeedsALabelAndASafeLink(): void
-    {
-        self::assertSame(
-            [['type' => 'button', 'label' => 'Contact', 'url' => '/contact']],
-            Blocks::clean([['type' => 'button', 'label' => 'Contact', 'url' => ' /contact ']], null),
-        );
-        foreach ([['Contact', 'javascript:alert(1)'], ['', '/contact'], ['Contact', '']] as [$label, $url]) {
-            try {
-                Blocks::clean([['type' => 'button', 'label' => $label, 'url' => $url]], null);
-                self::fail("Accepted $label $url");
-            } catch (ValidationException) {
-                self::addToAssertionCount(1);
+                self::assertArrayHasKey('body', $exception->errors);
             }
         }
     }
 
     public function testOnlyTrustedAuthorsWriteRawHtml(): void
     {
-        $html = [['type' => 'html', 'html' => '<iframe src="/map"></iframe>']];
-        self::assertSame($html, Blocks::clean($html, null));
+        $map = ['html' => '<iframe src="/map"></iframe>'];
+        self::assertSame($map, $this->content('html', $map));
         // Without content.html, a block already on the page may stay or move, unchanged.
-        self::assertSame($html, Blocks::clean($html, ['<iframe src="/map"></iframe>']));
+        self::assertSame($map, $this->content('html', $map, ['<iframe src="/map"></iframe>']));
 
         $this->expectException(ValidationException::class);
-        Blocks::clean([['type' => 'html', 'html' => '<script>steal()</script>']], ['<iframe src="/map"></iframe>']);
+        $this->content('html', ['html' => '<script>steal()</script>'], ['<iframe src="/map"></iframe>']);
     }
 
-    public function testFindsTheRawHtmlOnAPage(): void
+    /**
+     * @param list<string>|null $keptHtml
+     * @return array<string, mixed>
+     */
+    private function content(string $type, mixed $content, ?array $keptHtml = null): array
     {
-        self::assertSame(['<hr>'], Blocks::htmlOf([['type' => 'paragraph', 'html' => 'x'], ['type' => 'html', 'html' => '<hr>']]));
-    }
-
-    public function testDrawsBlocksWithTheirTemplates(): void
-    {
-        $view = new View([LUMOS_ROOT . '/views'], new Translator('en', []));
-        $html = Blocks::render([
-            ['type' => 'heading', 'level' => 3, 'text' => 'Tom & Jerry <3'],
-            ['type' => 'list', 'ordered' => true, 'items' => ['<em>one</em>']],
-            ['type' => 'button', 'label' => 'Go', 'url' => '/a?b=1&c=2'],
-            ['type' => 'unknown', 'html' => '<script>x</script>'],
-        ], $view);
-
-        self::assertStringContainsString('<h3>Tom &amp; Jerry &lt;3</h3>', $html);
-        self::assertStringContainsString('<li><em>one</em></li>', $html);
-        self::assertStringContainsString('<ol>', $html);
-        self::assertStringContainsString('href="/a?b=1&amp;c=2"', $html);
-        self::assertStringNotContainsString('<script>', $html);
+        return Blocks::content(
+            $type,
+            $content,
+            $keptHtml,
+            static fn (int $id): ?array => $id === 7 ? ['src' => '/uploads/2026/12/team.jpg', 'width' => 800, 'height' => 600] : null,
+        );
     }
 }

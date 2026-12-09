@@ -22,6 +22,7 @@ final class Permissions
             'content.publish' => 'Publish and unpublish',
             'content.delete' => 'Move to trash and delete',
             'content.html' => 'Add raw HTML',
+            'content.design' => 'Design: change styles',
         ],
         'Media' => [
             'media.upload' => 'Upload files',

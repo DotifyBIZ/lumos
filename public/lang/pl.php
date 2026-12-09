@@ -318,6 +318,7 @@ return [
     'Publish and unpublish' => 'Publikowanie i wycofywanie',
     'Move to trash and delete' => 'Przenoszenie do kosza i usuwanie',
     'Add raw HTML' => 'Dodawanie surowego HTML',
+    'Design: change styles' => 'Projektowanie: zmiana stylów',
     'Upload files' => 'Przesyłanie plików',
     'Edit and delete any file' => 'Edycja i usuwanie dowolnych plików',
     'Manage menus' => 'Zarządzanie menu',
@@ -405,7 +406,9 @@ return [
 
     // Content
     'The content could not be read. Reload the page and try again.' => 'Nie udało się odczytać treści. Odśwież stronę i spróbuj ponownie.',
-    'A button needs a label and a link: a web address, an email link or a path on this site.' => 'Przycisk potrzebuje etykiety i linku: adresu strony, linku e-mail albo ścieżki w tej witrynie.',
+    'A link must be a web address, an email link or a path on this site.' => 'Link musi być adresem strony, linkiem e-mail albo ścieżką w tej witrynie.',
+    'An image is no longer in the media library. Choose it again.' => 'Obrazu nie ma już w bibliotece mediów. Wybierz go ponownie.',
+    'Only people allowed to change the design can change styles.' => 'Tylko osoby z uprawnieniem do projektowania mogą zmieniać style.',
     'Only people allowed to add raw HTML can add or change HTML blocks.' => 'Tylko osoby z uprawnieniem do surowego HTML mogą dodawać i zmieniać bloki HTML.',
     'Choose one of the site languages.' => 'Wybierz jeden z języków witryny.',
     'Enter a title of up to 300 characters.' => 'Wpisz tytuł o długości do 300 znaków.',

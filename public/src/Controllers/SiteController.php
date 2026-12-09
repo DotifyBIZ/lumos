@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Controllers;
 
 use Dotify\Lumos\App;
-use Dotify\Lumos\Content\Blocks;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Http\Request;
@@ -108,10 +108,24 @@ final class SiteController
         $view->share('locale', $locale);
         $view->share('home', $home);
         $view->share('siteName', $this->app->settings()->string('site.name', 'Lumos'));
+        $head = '';
+        $csp = [];
         if (($data['entry'] ?? null) instanceof Entry) {
-            $data['body'] = Blocks::render($data['entry']->blocks, $view);
+            $page = Layout::render($data['entry']->body, $view);
+            $data['body'] = $page['html'];
+            if ($page['css'] !== '') {
+                // Allowed by its hash: the policy still refuses every other inline style.
+                $head .= '<style>' . $page['css'] . '</style>';
+                $csp['style-src'] = ["'sha256-" . base64_encode(hash('sha256', $page['css'], true)) . "'"];
+            }
+            foreach ($page['scripts'] as $script) {
+                $head .= '<script src="' . $view->asset($script) . '" defer></script>';
+            }
         }
+        $view->share('head', $head);
+        $response = Response::html($view->render($template, $data), $status);
+        $response->csp = $csp;
 
-        return Response::html($view->render($template, $data), $status);
+        return $response;
     }
 }

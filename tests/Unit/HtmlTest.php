@@ -43,4 +43,16 @@ final class HtmlTest extends TestCase
     {
         self::assertSame($clean, Html::clean($html));
     }
+
+    public function testRichTextKeepsParagraphsListsQuotesAndHeadings(): void
+    {
+        self::assertSame(
+            '<h2>Title</h2><p>One <strong>two</strong><br>three</p><ul><li>a</li><li><a href="/x">b</a></li></ul>'
+            . '<blockquote><p>q</p></blockquote>d <ol><li>1</li></ol>',
+            Html::rich('<h2 class="x">Title</h2><p style="color:red" onclick="x()">One <b>two</b><br>three</p><ul><li>a</li>'
+                . '<li><a href="/x" target="_blank">b</a></li></ul><blockquote cite="x"><p>q</p></blockquote><div>d</div><p> </p>'
+                . '<script>alert(1)</script><ol><li>1</li></ol>'),
+        );
+        self::assertSame('One Two', Html::clean('<p>One</p><p>Two</p>'), 'Inline text still flattens them.');
+    }
 }

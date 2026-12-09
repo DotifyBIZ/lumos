@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 /**
  * @var \Dotify\Lumos\View $this
- * @var array{level: int, text: string} $block
+ * @var array{html: string, tag: string} $block html cleaned when saved
  */
-$level = min(4, max(2, (int) $block['level']));
+$tag = in_array($block['tag'], \Dotify\Lumos\Content\Blocks::TAGS, true) ? $block['tag'] : 'h2';
 ?>
-<h<?= $level ?>><?= $this->e($block['text']) ?></h<?= $level ?>>
+<<?= $tag ?> class="l-heading__title"><?= $block['html'] ?></<?= $tag ?>>
