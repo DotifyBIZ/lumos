@@ -16,6 +16,7 @@ use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Http\Route;
 use Dotify\Lumos\Http\Router;
 use Dotify\Lumos\Http\Session;
+use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Crypto;
 use Dotify\Lumos\Security\Csrf;
 use Dotify\Lumos\Security\SecurityHeaders;
@@ -53,6 +54,8 @@ final class App
 
     private ?Users $users = null;
 
+    private ?Media $media = null;
+
     private ?Auth $auth = null;
 
     private ?Audit $audit = null;
@@ -61,7 +64,7 @@ final class App
 
     private ?Request $request = null;
 
-    public function __construct(public readonly string $root, ?Config $config = null)
+    public function __construct(public readonly string $root, ?Config $config = null, private readonly ?string $uploadsDirectory = null)
     {
         $this->events = new Events();
         $this->router = new Router();
@@ -170,6 +173,15 @@ final class App
     public function users(): Users
     {
         return $this->users ??= new Users($this->db(), $this->crypto());
+    }
+
+    public function media(): Media
+    {
+        return $this->media ??= new Media(
+            $this->db(),
+            $this->uploadsDirectory ?? $this->root . '/uploads',
+            Media::limitBytes($this->settings()->int('media.max_upload_mb', 20)),
+        );
     }
 
     public function audit(): Audit
@@ -331,6 +343,19 @@ final class App
         $r->post('/admin/roles/{id:\d+}/delete', [Admin\RolesController::class, 'delete'], $roles + ['confirm' => true]);
 
         $r->get('/admin/activity', [Admin\ActivityController::class, 'index'], $admin + ['permission' => 'audit.view']);
+
+        $media = $admin + ['permission' => 'media.upload'];
+        $r->get('/admin/media', [Admin\MediaController::class, 'index'], $admin);
+        // Uploading needs media.upload; looking at the library needs either permission, which the controller checks.
+        // An upload larger than post_max_size arrives empty, with no token: the controller checks it itself.
+        $r->post('/admin/media', [Admin\MediaController::class, 'upload'], $media + ['csrf' => false]);
+        $r->get('/admin/media/library', [Admin\MediaController::class, 'library'], $admin);
+        $r->post('/admin/media/{id:\d+}/alt', [Admin\MediaController::class, 'alt'], $admin);
+        $r->post(
+            '/admin/media/{id:\d+}/delete',
+            [Admin\MediaController::class, 'delete'],
+            $admin + ['permission' => 'media.manage', 'confirm' => true],
+        );
 
         $this->events->dispatch('routes.register', ['router' => $r]);
     }

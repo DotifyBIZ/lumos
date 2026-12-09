@@ -102,4 +102,68 @@
       button.disabled = false;
     }
   });
+
+  // Media library: upload by dropping files or choosing them, then reload to show them.
+  document.querySelectorAll('form[data-upload]').forEach((form) => {
+    const zone = form.querySelector('[data-dropzone]');
+    const input = form.querySelector('[data-upload-input]');
+    const error = form.querySelector('[data-upload-error]');
+    form.querySelector('[data-upload-submit]')?.setAttribute('hidden', '');
+    input?.removeAttribute('required');
+    // One file per request: a long list never runs into post_max_size or max_file_uploads.
+    const sendOne = async (file) => {
+      const data = new FormData();
+      data.append('files[]', file);
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
+          body: data,
+        });
+        const result = await response.json().catch(() => ({}));
+        if (response.ok) return { uploaded: result.uploaded || 0, errors: result.errors || [] };
+        return { uploaded: 0, errors: [result?.error?.message || `${file.name}: ${form.dataset.failed}`] };
+      } catch {
+        return { uploaded: 0, errors: [`${file.name}: ${form.dataset.failed}`] };
+      }
+    };
+    const send = async (files) => {
+      if (!files.length) return;
+      error.hidden = true;
+      zone.setAttribute('aria-busy', 'true');
+      let uploaded = 0;
+      const errors = [];
+      for (const file of files) {
+        const result = await sendOne(file);
+        uploaded += result.uploaded;
+        errors.push(...result.errors);
+      }
+      if (uploaded > 0) {
+        if (errors.length) sessionStorage.setItem('lumos_upload_errors', errors.join(' '));
+        window.location.reload();
+        return;
+      }
+      error.textContent = errors.join(' ');
+      error.hidden = false;
+      zone.removeAttribute('aria-busy');
+      if (input) input.value = '';
+    };
+    const leftover = sessionStorage.getItem('lumos_upload_errors');
+    if (leftover) {
+      sessionStorage.removeItem('lumos_upload_errors');
+      error.textContent = leftover;
+      error.hidden = false;
+    }
+    input?.addEventListener('change', () => send([...input.files]));
+    ['dragenter', 'dragover'].forEach((type) => zone.addEventListener(type, (event) => {
+      event.preventDefault();
+      zone.classList.add('dropzone--active');
+    }));
+    ['dragleave', 'drop'].forEach((type) => zone.addEventListener(type, () => zone.classList.remove('dropzone--active')));
+    zone.addEventListener('drop', (event) => {
+      event.preventDefault();
+      send([...(event.dataTransfer?.files ?? [])]);
+    });
+  });
 })();
