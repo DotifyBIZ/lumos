@@ -110,13 +110,6 @@ final class PagesController extends Controller
     {
         $entry = $this->entry($params);
         $input = $request->body;
-        // ponytail: the time has whole seconds, so two saves in the same second miss each other;
-        // add a version column if that ever matters.
-        if (($input['updated_at'] ?? null) !== $entry->updatedAt) {
-            return Response::jsonError(409, 'conflict', $this->t(
-                'Someone else saved this page after you opened it. Reload the page to see their version; your changes are not saved.',
-            ));
-        }
         $title = $input['title'] ?? null;
         $slug = $input['slug'] ?? null;
         $parentId = $input['parent_id'] ?? null;
@@ -127,9 +120,30 @@ final class PagesController extends Controller
         ) {
             return $this->invalid(Layout::unreadable());
         }
-        if ($status === Entries::PUBLISHED && !$this->user()->can('content.publish')) {
+        $user = $this->user();
+        if ($status === Entries::PUBLISHED && !$user->can('content.publish')) {
             throw HttpException::forbidden('You do not have permission to publish.');
         }
+        // Checked on the stored page while it is locked, so a save that came in between is never overwritten.
+        $guard = function (Entry $current) use ($input, $slug, $parentId, $user): void {
+            // ponytail: the time has whole seconds, so two saves in the same second miss each other;
+            // add a version column if that ever matters.
+            if (($input['updated_at'] ?? null) !== $current->updatedAt) {
+                throw new HttpException(
+                    409,
+                    'Someone else saved this page after you opened it. Reload the page to see their version; your changes are not saved.',
+                );
+            }
+            if (!$this->mayEdit($current->authorId, $current->status)) {
+                throw HttpException::forbidden('You do not have permission to change this page.');
+            }
+            $moves = $slug !== $current->slug || $parentId !== $current->parentId;
+            if ($moves && !$user->can('content.publish') && $this->app->entries()->hasPublishedBelow($current)) {
+                throw new ValidationException([
+                    'slug' => 'Published pages below this one would move with it. Someone who may publish can move it.',
+                ]);
+            }
+        };
         try {
             $saved = $this->app->entries()->update($entry, [
                 'title' => $title,
@@ -137,7 +151,7 @@ final class PagesController extends Controller
                 'parent_id' => $parentId,
                 'status' => $status,
                 'body' => $this->clean($input['body'] ?? null, $entry),
-            ]);
+            ], $guard);
         } catch (ValidationException $exception) {
             return $this->invalid($exception);
         }
@@ -178,12 +192,16 @@ final class PagesController extends Controller
     /** @param array<string, string> $params */
     public function delete(Request $request, array $params): Response
     {
-        $entry = $this->app->entries()->find((int) ($params['id'] ?? 0));
-        if ($entry === null || $entry->type !== self::TYPE) {
-            throw HttpException::notFound();
+        $entry = $this->entry($params);
+        if ($entry->id === $this->app->settings()->int('site.front_page')) {
+            $message = $this->t('This is the front page. Choose another front page before you delete it.');
+
+            return $this->redirectWith('/admin/pages', 'danger', $message);
         }
         try {
-            $this->app->entries()->delete($entry);
+            if (!$this->app->entries()->delete($entry)) {
+                throw HttpException::notFound();
+            }
         } catch (ValidationException $exception) {
             return $this->redirectWith('/admin/pages', 'danger', $this->t($exception->first()));
         }

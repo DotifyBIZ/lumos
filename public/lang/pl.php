@@ -604,4 +604,8 @@ return [
     'Delete the page “%s”' => 'Usuń stronę „%s”',
     'It starts as a draft: nobody sees it until you publish it.' => 'Zaczyna się jako szkic: nikt jej nie zobaczy, dopóki jej nie opublikujesz.',
     'Create and open the editor' => 'Utwórz i otwórz edytor',
+    'Add a widget here' => 'Dodaj tu widżet',
+    'Published pages below this one would move with it. Someone who may publish can move it.'
+        => 'Opublikowane strony pod tą stroną przeniosłyby się razem z nią. Może ją przenieść ktoś, kto ma prawo publikować.',
+    'This is the front page. Choose another front page before you delete it.' => 'To jest strona główna. Zanim ją usuniesz, wybierz inną stronę główną.',
 ];

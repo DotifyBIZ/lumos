@@ -194,11 +194,13 @@
     return { list: fresh.children[0].children, index: 0, owner: fresh };
   };
   const addWidget = (type) => {
+    const redo = future.slice();
     remember();
     const taken = takenIds();
     const { list, index, owner } = place(taken);
     if (type === 'inner' && isInner(owner)) {
       body = JSON.parse(past.pop());
+      future.push(...redo);
       toast(S.noNesting, 'warning');
       return;
     }
@@ -691,6 +693,7 @@
               : h('button', { type: 'button', class: 'ed__crumb', onclick: () => select(item.id) }, label(item)),
           ])),
         h('div', { class: 'ed__tools' },
+          tool('plus', S.addHere, () => { view = 'widgets'; renderPanel(); }),
           tool('chevron-up', S.moveUp, () => moveNode(node.id, -1), entry.index === 0),
           tool('chevron-down', S.moveDown, () => moveNode(node.id, 1), entry.index === entry.list.length - 1),
           tool('document-duplicate', S.duplicate, () => duplicateNode(node.id)),
@@ -776,7 +779,8 @@ text-align:center;cursor:pointer}`;
     const part = EDITABLE[typeOf(element)];
     return part === undefined ? null : part === '' ? element : element.querySelector(part);
   };
-  const editing = () => !!frameDocument?.activeElement?.isContentEditable;
+  // A frame keeps its active element after the focus moves to the editor, so it must still have the focus.
+  const editing = () => !!frameDocument?.hasFocus() && !!frameDocument.activeElement?.isContentEditable;
   const mark = () => {
     if (!frameDocument) return;
     frameDocument.querySelectorAll('[data-ed-selected]').forEach((element) => element.removeAttribute('data-ed-selected'));
@@ -814,7 +818,8 @@ text-align:center;cursor:pointer}`;
     const ticket = ++drawn;
     try {
       const result = await post(config.urls.render, { body });
-      if (ticket !== drawn || !frameDocument) return;
+      // Typing that started meanwhile keeps its place; the page is drawn when it ends.
+      if (ticket !== drawn || !frameDocument || editing()) return;
       frameDocument.querySelector('[data-l-body]').innerHTML = result.html;
       pageSheet.replaceSync(result.css);
       mark();
@@ -836,6 +841,8 @@ text-align:center;cursor:pointer}`;
     version++;
     updateBar();
     renderTree();
+    // The Label field would otherwise send back the old text with its next keystroke.
+    if (entry.node.type === 'button') renderPanel();
   };
   // Runs a formatting command on the text being edited in the page.
   const runCommand = (command) => {
