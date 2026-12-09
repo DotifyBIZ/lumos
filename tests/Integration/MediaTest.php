@@ -13,6 +13,7 @@ use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Csrf;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The media library: what may be uploaded, how it is stored, and who may do what with it. */
@@ -74,7 +75,6 @@ final class MediaTest extends DatabaseTestCase
     {
         $png = base64_decode(self::PNG);
         $this->assertRefused('<?php echo 1;', 'shell.php');
-        $this->assertRefused('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'logo.svg');
         $this->assertRefused('<html><script>alert(1)</script></html>', 'page.html');
         $this->assertRefused($png, 'image.png.php');
         $this->assertRefused($png, 'image');
@@ -410,6 +410,87 @@ final class MediaTest extends DatabaseTestCase
         self::assertSame(0, Media::parseSize('-1'));
         self::assertSame(0, Media::parseSize(''));
         self::assertSame(0, Media::parseSize('lots'));
+    }
+
+    public function testAnSvgIsStoredAsCleanedMarkup(): void
+    {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)" width="40" height="20">'
+            . '<defs><style>.cls-1{fill:#211f60}</style><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient>'
+            . '<path id="a" d="M0 0h5v5z"/></defs><script>alert(2)</script>'
+            . '<rect class="cls-1" fill="url(#g)" ONCLICK="alert(3)" width="5" height="5"/><use href="#a"/>'
+            . '<a xlink:href="javascript:alert(4)" xmlns:xlink="http://www.w3.org/1999/xlink"><rect/></a></svg>';
+
+        $item = $this->app->media()->storeFile($this->source($svg, 'logo.svg'), 'Logo.SVG', null);
+
+        $stored = (string) file_get_contents($this->dir . '/uploads/' . $item['path']);
+        self::assertMatchesRegularExpression('#^\d{4}/\d{2}/logo\.svg$#', $item['path']);
+        self::assertSame('image/svg+xml', $item['mime']);
+        self::assertSame([40, 20], [$item['width'], $item['height']]);
+        self::assertSame(strlen($stored), $item['size']);
+        self::assertNotSame($svg, $stored);
+        self::assertStringStartsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg", $stored);
+        foreach (['script', 'alert', 'onload', 'onclick', 'javascript', '<a'] as $payload) {
+            self::assertStringNotContainsStringIgnoringCase($payload, $stored);
+        }
+        self::assertStringContainsString('<style>.cls-1{fill:#211f60}</style>', $stored);
+        self::assertStringContainsString('fill="url(#g)"', $stored);
+        self::assertStringContainsString('<use href="#a"/>', $stored);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function unsafeSvgs(): array
+    {
+        $open = '<svg xmlns="http://www.w3.org/2000/svg">';
+
+        return [
+            'xxe' => ['<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x SYSTEM "file:///etc/passwd">]>' . $open . '<text>&x;</text></svg>'],
+            'billion laughs' => ['<!DOCTYPE svg [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;&a;">]>' . $open . '<text>&b;</text></svg>'],
+            'stylesheet' => ['<?xml version="1.0"?><?xml-stylesheet href="x.css"?>' . $open . '</svg>'],
+            'style import' => [$open . '<style>@import url(#x);</style></svg>'],
+            'style url' => [$open . '<style>.a{fill:url(https://evil/x)}</style></svg>'],
+            'not xml' => ['<svg><g></svg>'],
+            'html' => ['<html xmlns="http://www.w3.org/1999/xhtml"><script>alert(1)</script></html>'],
+        ];
+    }
+
+    #[DataProvider('unsafeSvgs')]
+    public function testAnUnsafeSvgIsRefusedAndNothingIsStored(string $svg): void
+    {
+        $this->assertRefused($svg, 'bad.svg');
+
+        self::assertSame([], $this->app->media()->list()['items']);
+        self::assertSame([], glob($this->dir . '/uploads/*/*/*') ?: []);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function droppedPayloads(): array
+    {
+        return [
+            'plain script' => ['<script>alert(1)</script>'],
+            'prefixed script' => ['<s:script xmlns:s="http://www.w3.org/2000/svg">alert(1)</s:script>'],
+            'script in cdata' => ['<script><![CDATA[alert(1)]]></script>'],
+            'handler in any case' => ['<rect ONLOAD="alert(1)"/>'],
+            'javascript link' => ['<a xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="javascript:alert(1)"><rect/></a>'],
+            'external use' => ['<use href="https://evil/x.svg#a"/>'],
+            'data image' => ['<image href="data:image/svg+xml;base64,AAAA"/>'],
+            'foreign object' => ['<foreignObject><iframe xmlns="http://www.w3.org/1999/xhtml"/></foreignObject>'],
+            'animate' => ['<rect><animate attributeName="href" to="javascript:alert(1)"/></rect>'],
+            'set' => ['<rect><set attributeName="onmouseover" to="alert(1)"/></rect>'],
+            'style attribute' => ['<rect style="fill:url(javascript:alert(1))"/>'],
+        ];
+    }
+
+    #[DataProvider('droppedPayloads')]
+    public function testAPayloadInAnSvgNeverReachesTheDisk(string $body): void
+    {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">' . $body . '</svg>';
+
+        $item = $this->app->media()->storeFile($this->source($svg, 'p.svg'), 'p.svg', null);
+
+        $stored = (string) file_get_contents($this->dir . '/uploads/' . $item['path']);
+        foreach (['script', 'alert', 'javascript', 'evil', 'data:', 'onload', 'iframe', 'foreign', 'animate', '<set', 'href'] as $payload) {
+            self::assertStringNotContainsStringIgnoringCase($payload, $stored);
+        }
     }
 
     private function assertRefused(string $content, string $name, string $message = ''): void

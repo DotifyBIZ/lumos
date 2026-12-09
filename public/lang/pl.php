@@ -373,7 +373,7 @@ return [
     'File name or description' => 'Nazwa pliku lub opis',
     'Search' => 'Szukaj',
     'Drop files here' => 'Upuść pliki tutaj',
-    'JPG, PNG, GIF, WebP, AVIF or PDF, up to %d MB each.' => 'JPG, PNG, GIF, WebP, AVIF lub PDF, do %d MB każdy.',
+    'JPG, PNG, GIF, WebP, AVIF, SVG or PDF, up to %d MB each.' => 'JPG, PNG, GIF, WebP, AVIF, SVG lub PDF, do %d MB każdy.',
     'Choose files' => 'Wybierz pliki',
     'Upload' => 'Prześlij',
     'The upload failed.' => 'Przesyłanie się nie powiodło.',
@@ -385,8 +385,9 @@ return [
     '%d file uploaded.' => ['Przesłano %d plik.', 'Przesłano %d pliki.', 'Przesłano %d plików.'],
     'The description is saved.' => 'Opis został zapisany.',
     'You can only change the files you uploaded.' => 'Możesz zmieniać tylko pliki, które sam przesłałeś.',
-    'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF or PDF.'
-        => 'Ten typ pliku jest niedozwolony. Użyj JPG, PNG, GIF, WebP, AVIF lub PDF.',
+    'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.'
+        => 'Ten typ pliku jest niedozwolony. Użyj JPG, PNG, GIF, WebP, AVIF, SVG lub PDF.',
+    'The SVG file could not be read or is not safe.' => 'Nie można odczytać pliku SVG lub nie jest on bezpieczny.',
     'The file is empty.' => 'Plik jest pusty.',
     'The file is larger than the upload limit.' => 'Plik jest większy niż dozwolony limit.',
     'The file is larger than the server allows.' => 'Plik jest większy, niż pozwala serwer.',
