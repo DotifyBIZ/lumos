@@ -570,6 +570,7 @@ return [
     'Starting number' => 'Liczba początkowa',
     'After the number' => 'Po liczbie',
     'Advanced' => 'Zaawansowane',
+    'Contents' => 'Treść',
     'Page settings' => 'Ustawienia strony',
     'Style' => 'Styl',
     'Widgets' => 'Widżety',

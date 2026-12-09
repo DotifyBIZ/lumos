@@ -31,6 +31,8 @@
   const past = [];
   const future = [];
   let typing = null;
+  // A part just added is shown once the page is drawn with it.
+  let showNew = false;
 
   // ---- Small helpers --------------------------------------------------------------------------
 
@@ -63,7 +65,8 @@
   const escapeHtml = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const plainText = (html) => {
     const template = document.createElement('template');
-    template.innerHTML = html;
+    // A space before each tag, so list items and paragraphs do not run together.
+    template.innerHTML = html.replace(/</g, ' <');
     return template.content.textContent.replace(/\s+/g, ' ').trim();
   };
   const invalid = (input, bad) => (bad ? input.setAttribute('aria-invalid', 'true') : input.removeAttribute('aria-invalid'));
@@ -202,6 +205,7 @@
     const node = type === 'inner' ? section(2, taken) : { id: newId(taken), type, content: CONTENT[type]() };
     list.splice(index, 0, node);
     selected = node.id;
+    showNew = true;
     view = 'element';
     tab = 'content';
     changed(true);
@@ -214,6 +218,7 @@
     while (top?.parent) top = find(top.parent.id);
     body.sections.splice(top ? top.index + 1 : body.sections.length, 0, node);
     selected = node.children[0].id;
+    showNew = true;
     view = 'element';
     tab = 'content';
     changed(true);
@@ -257,6 +262,7 @@
     const copy = copyOf(entry.node, takenIds());
     entry.list.splice(entry.index + 1, 0, copy);
     selected = copy.id;
+    showNew = true;
     changed(true);
   };
 
@@ -320,7 +326,7 @@
       ['color', 'title.color', 'color'],
       ['fontSize', 'title.font-size', 'length'],
       ['fontWeight', 'title.font-weight', 'select', WEIGHTS],
-      ['lineHeight', 'title.line-height', 'length'],
+      ['lineHeight', 'title.line-height', 'lineHeight'],
       ['letterSpacing', 'title.letter-spacing', 'length'],
       ['textTransform', 'title.text-transform', 'select', CASE],
     ],
@@ -328,7 +334,7 @@
       ['align', 'text-align', 'select', ALIGN],
       ['color', 'color', 'color'],
       ['fontSize', 'font-size', 'length'],
-      ['lineHeight', 'line-height', 'length'],
+      ['lineHeight', 'line-height', 'lineHeight'],
     ],
     image: [
       ['align', 'text-align', 'select', ALIGN.slice(0, 3)],
@@ -400,25 +406,27 @@
       options.map(([option, text]) => h('option', { value: option, selected: option === value }, named(text))));
     return [control, control];
   };
+  // A number and its unit; no unit for 0 and for a line height that is a multiple of the font size.
   const split = (value) => {
     const match = /^(-?[\d.]+)(px|%|em|rem|vh|vw)?$/.exec(value || '');
-    return match ? [match[1], match[2] || 'px'] : ['', ''];
+    return match ? [match[1], match[2] || ''] : ['', ''];
   };
-  const unitSelect = (chosen, onchange) => h('select', { class: 'select ed__unit', 'aria-label': S.unit, onchange },
-    UNITS.map((unit) => h('option', { value: unit, selected: unit === chosen }, unit)));
-  const lengthControl = (value, placeholder, apply) => {
+  const unitSelect = (chosen, onchange, units = UNITS) => h('select', { class: 'select ed__unit', 'aria-label': S.unit, onchange },
+    units.map((unit) => h('option', { value: unit, selected: unit === chosen }, unit || '×')));
+  const lengthControl = (value, placeholder, apply, units = UNITS) => {
     const [number, unit] = split(value);
     const [shown, shownUnit] = split(placeholder);
     const input = h('input', { class: 'input', type: 'number', step: 'any', value: number, placeholder: shown });
-    const units = unitSelect(unit || shownUnit || 'px', () => update());
+    const pick = (chosen) => (number !== '' || shown !== '' ? chosen : units[0]);
+    const unitChoice = unitSelect(pick(number !== '' ? unit : shownUnit), () => update(), units);
     const update = () => {
       const raw = input.value.trim();
       const ok = raw === '' || NUMBER.test(raw);
       invalid(input, !ok);
-      if (ok) apply(raw === '' ? '' : raw + units.value);
+      if (ok) apply(raw === '' ? '' : raw + unitChoice.value);
     };
     input.addEventListener('input', update);
-    return [h('div', { class: 'ed__row' }, input, units), input];
+    return [h('div', { class: 'ed__row' }, input, unitChoice), input];
   };
   const sides = (value) => {
     const parts = value ? value.split(' ') : [];
@@ -428,7 +436,7 @@
   const boxControl = (value, placeholder, apply) => {
     const values = sides(value);
     const shown = sides(placeholder);
-    const unit = values.find(([number]) => number !== '')?.[1] || shown.find(([number]) => number !== '')?.[1] || 'px';
+    const unit = values.find(([number, given]) => number !== '' && given)?.[1] || shown.find(([number, given]) => number !== '' && given)?.[1] || 'px';
     const inputs = values.map(([number], index) => h('input', {
       class: 'input', type: 'number', step: 'any', value: number, placeholder: shown[index][0], 'aria-label': S.sides[index],
     }));
@@ -500,6 +508,7 @@
     const [control, target] = {
       color: () => colorControl(value, placeholder, apply),
       length: () => lengthControl(value, placeholder, apply),
+      lineHeight: () => lengthControl(value, placeholder, apply, ['', 'em', 'px']),
       box: () => boxControl(value, placeholder, apply),
       select: () => choice(value, placeholder, options, apply),
       image: () => imageControl(value, apply),
@@ -752,6 +761,10 @@ text-align:center;cursor:pointer}`;
       frameDocument.querySelector('[data-l-body]').innerHTML = result.html;
       pageSheet.replaceSync(result.css);
       mark();
+      if (showNew) {
+        showNew = false;
+        reveal();
+      }
     } catch (error) {
       if (ticket === drawn) toast(error.message, 'danger');
     }
