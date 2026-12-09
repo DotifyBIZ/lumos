@@ -14,6 +14,8 @@
             <property name="lineLimit" value="140"/>
             <property name="absoluteLineLimit" value="0"/>
         </properties>
+        <!-- A translation is one sentence on one line, so it can be found and changed whole. -->
+        <exclude-pattern>public/lang/*</exclude-pattern>
     </rule>
     <!-- The front controller and the bootstraps define a constant and run: scripts, not classes. -->
     <rule ref="PSR1.Files.SideEffects.FoundWithSymbols">

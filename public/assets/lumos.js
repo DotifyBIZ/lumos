@@ -1,0 +1,105 @@
+// Lumos admin: small enhancements on top of pages that work without them.
+(() => {
+  'use strict';
+
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+  const on = (selector, type, handler) => document.addEventListener(type, (event) => {
+    const target = event.target instanceof Element ? event.target.closest(selector) : null;
+    if (target) handler(event, target);
+  });
+
+  // Light or dark: remembered in a cookie, so the server renders the right one at once.
+  on('[data-theme-toggle]', 'click', () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+    const secure = location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `lumos_theme=${root.dataset.theme}; path=/; max-age=31536000; SameSite=Lax${secure}`;
+  });
+
+  // The menu drawer on small screens.
+  const shell = document.querySelector('[data-shell]');
+  const toggle = document.querySelector('[data-nav-toggle]');
+  const setNav = (open) => {
+    shell?.classList.toggle('shell--nav-open', open);
+    toggle?.setAttribute('aria-expanded', String(open));
+  };
+  on('[data-nav-toggle]', 'click', () => setNav(!shell?.classList.contains('shell--nav-open')));
+  on('[data-nav-close]', 'click', () => setNav(false));
+
+  // Dropdown menus close on a click elsewhere and on Escape.
+  document.addEventListener('click', (event) => {
+    document.querySelectorAll('details[data-menu][open]').forEach((menu) => {
+      if (!menu.contains(event.target)) menu.open = false;
+    });
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    setNav(false);
+    document.querySelectorAll('details[data-menu][open]').forEach((menu) => { menu.open = false; });
+  });
+
+  // Copy the value of another field.
+  on('[data-copy]', 'click', async (event, button) => {
+    const field = document.getElementById(button.dataset.copy);
+    if (!field) return;
+    const text = 'value' in field ? field.value : field.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      const label = button.innerHTML;
+      button.textContent = button.dataset.copied || '✓';
+      setTimeout(() => { button.innerHTML = label; }, 1800);
+    } catch {
+      field.select?.();
+    }
+  });
+
+  // Ask before forms that delete or switch something off.
+  on('form[data-confirm]', 'submit', (event, form) => {
+    if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+  });
+
+  on('select[data-autosubmit]', 'change', (event, select) => select.form?.requestSubmit());
+
+  // Passkeys: shown only where the browser can use them.
+  const webAuthn = window.LumosWebAuthn;
+  const passkeys = !!webAuthn?.supported();
+  document.querySelectorAll('[data-passkey], [data-passkey-only]').forEach((element) => { element.hidden = !passkeys; });
+  document.querySelectorAll('[data-passkey-unsupported]').forEach((element) => { element.hidden = passkeys; });
+
+  const post = async (url, body) => {
+    const response = await fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.error?.message || response.statusText);
+    return data;
+  };
+
+  on('[data-passkey]', 'click', async (event, button) => {
+    const error = document.getElementById(button.dataset.error);
+    const show = (message) => {
+      if (error) { error.textContent = message; error.hidden = !message; }
+    };
+    show('');
+    button.setAttribute('aria-busy', 'true');
+    button.disabled = true;
+    try {
+      const options = await post(button.dataset.options, {});
+      const create = button.dataset.passkey === 'create';
+      const credential = create ? await webAuthn.create(options) : await webAuthn.get(options);
+      const name = document.getElementById(button.dataset.name || '')?.value ?? '';
+      const result = await post(button.dataset.verify, create ? { ...credential, name } : credential);
+      window.location.assign(result.redirect || window.location.href);
+    } catch (problem) {
+      const cancelled = problem?.name === 'NotAllowedError' || problem?.name === 'AbortError';
+      show(cancelled ? button.dataset.cancelled : problem.message);
+    } finally {
+      button.removeAttribute('aria-busy');
+      button.disabled = false;
+    }
+  });
+})();

@@ -8,12 +8,12 @@ namespace Dotify\Lumos\Http;
  * One registered route. Options the application reads:
  *  - area: "site" (default), "admin", "api" or "install"; decides the session,
  *    the authentication and the Content-Security-Policy
- *  - public: true for an admin route reachable without signing in (the sign-in pages)
+ *  - auth: false for an admin route reachable without signing in (the sign-in pages)
  *  - permission: the permission an admin route needs
- *  - scope: the token scope an API route needs
+ *  - confirm: true when the action destroys something or changes access, so the
+ *    user must have confirmed it is them in the last 15 minutes
  *  - csrf: false to skip the CSRF check on a state-changing admin route (never by default)
- *  - stepUp: true when the action destroys something or changes access, so the
- *    user must confirm it is them first
+ *  - boot: false for a route that answers before settings and modules load
  */
 final class Route
 {

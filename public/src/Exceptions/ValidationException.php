@@ -12,4 +12,10 @@ final class ValidationException extends LumosException
     {
         parent::__construct('The input is not valid.');
     }
+
+    /** The first message, for a form with one field. */
+    public function first(): string
+    {
+        return array_values($this->errors)[0] ?? '';
+    }
 }

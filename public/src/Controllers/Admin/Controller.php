@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Controllers\Admin;
+
+use Dotify\Lumos\App;
+use Dotify\Lumos\Auth\Passkeys;
+use Dotify\Lumos\Auth\Throttle;
+use Dotify\Lumos\Auth\TwoFactor;
+use Dotify\Lumos\Auth\User;
+use Dotify\Lumos\Exceptions\HttpException;
+use Dotify\Lumos\Http\Request;
+use Dotify\Lumos\Http\Response;
+
+/** What every admin controller shares. */
+abstract class Controller
+{
+    public function __construct(protected readonly App $app)
+    {
+    }
+
+    /** The signed-in user. The router has already sent everyone else to the sign-in page. */
+    protected function user(): User
+    {
+        return $this->app->auth()->user() ?? throw new HttpException(401, 'Sign in to continue.');
+    }
+
+    /** @param array<string, mixed> $data */
+    protected function page(string $template, array $data = [], int $status = 200): Response
+    {
+        return $this->app->render($template, $data, $status);
+    }
+
+    protected function t(string $text, string|int|float ...$args): string
+    {
+        return $this->app->translator()->t($text, ...$args);
+    }
+
+    /**
+     * Validation messages are written in English; this translates them for the form.
+     *
+     * @param array<string, string> $errors
+     * @return array<string, string>
+     */
+    protected function translateErrors(array $errors): array
+    {
+        return array_map(fn (string $error): string => $this->t($error), $errors);
+    }
+
+    /** Shows a message on the next page and goes there. The message is already translated. */
+    protected function redirectWith(string $path, string $type, string $message): Response
+    {
+        $this->app->session()->flash($type, $message);
+
+        return $this->app->redirect($path);
+    }
+
+    /** @param array<string, scalar|null> $details */
+    protected function audit(string $action, string $subject, array $details = []): void
+    {
+        $user = $this->app->auth()->user();
+        $this->app->audit()->record($user?->id, $action, $subject, $this->app->request()->ip(), $details);
+    }
+
+    protected function twoFactor(): TwoFactor
+    {
+        return new TwoFactor($this->app->db(), $this->app->users(), $this->app->crypto());
+    }
+
+    protected function passkeys(): Passkeys
+    {
+        return new Passkeys($this->app->db());
+    }
+
+    protected function throttle(): Throttle
+    {
+        return new Throttle($this->app->db(), $this->app->crypto(), $this->app->log);
+    }
+
+    /**
+     * Counts a wrong password or code from a signed-in user. Too many sign
+     * them out, as a stolen session must not get unlimited guesses.
+     */
+    protected function failedAttempt(User $user, Request $request): ?Response
+    {
+        $throttle = $this->throttle();
+        $throttle->record($user->email, $request->ip(), false);
+        if (!$throttle->isBlocked($user->email, $request->ip())) {
+            return null;
+        }
+        $this->app->auth()->logout();
+
+        return $this->redirectWith('/admin/login', 'danger', $this->t('Too many attempts. Wait 15 minutes and try again.'));
+    }
+
+    /** The user handle on a user's passkeys: it names the account to the authenticator without revealing its id. */
+    protected function passkeyHandle(User $user): string
+    {
+        return $this->app->crypto()->hmac('webauthn-user', (string) $user->id);
+    }
+
+    /** An admin path from the session or a query, or the fallback. Never another site. */
+    protected static function safeAdminPath(mixed $path, string $fallback = '/admin'): string
+    {
+        return is_string($path) && preg_match('#^/admin(/[A-Za-z0-9/_-]*)?$#', $path) === 1 ? $path : $fallback;
+    }
+}
