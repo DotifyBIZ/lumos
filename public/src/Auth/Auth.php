@@ -191,7 +191,9 @@ final class Auth
 
     private function forget(): void
     {
-        $keys = ['auth.user_id', 'auth.registry', 'auth.confirmed_at', 'auth.pending', 'auth.intended', 'confirm.pending', 'confirm.return'];
+        $keys = [
+            'auth.user_id', 'auth.registry', 'auth.confirmed_at', 'auth.pending', 'auth.intended', 'confirm.pending', 'confirm.return',
+        ];
         foreach ($keys as $key) {
             $this->session->remove($key);
         }

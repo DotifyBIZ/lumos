@@ -93,7 +93,7 @@ final class LoginController extends Controller
             return $this->redirectWith('/admin/login', 'danger', $this->t('Too many attempts. Wait 15 minutes and try again.'));
         }
 
-        $code =(string) preg_replace('/[\s-]+/', '', $request->input('code'));
+        $code = (string) preg_replace('/[\s-]+/', '', $request->input('code'));
         $twoFactor = $this->twoFactor();
         $isTotp = preg_match('/^\d{6}$/', $code) === 1;
         $valid = $isTotp ? $twoFactor->verifyTotp($user, $code) : $twoFactor->useRecoveryCode($user, $code);
