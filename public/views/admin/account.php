@@ -34,7 +34,6 @@ $methods = [
 <header class="page__header">
     <div>
         <h1 class="page__title"><?= $this->t('Your account') ?></h1>
-        <p class="page__subtitle"><?= $this->t('How you appear, how you sign in and where you are signed in.') ?></p>
     </div>
 </header>
 <div class="page__body">
@@ -89,7 +88,7 @@ $methods = [
                         <?= isset($errors['new_password'])
                             ? 'aria-invalid="true" aria-describedby="new-password-hint new-password-error"'
                             : 'aria-describedby="new-password-hint"' ?>>
-                    <span class="field__hint" id="new-password-hint"><?= $this->t('At least 12 characters. A few unrelated words work well.') ?></span>
+                    <span class="field__hint" id="new-password-hint"><?= $this->t('At least 12 characters') ?></span>
                     <?= $this->insert('partials/error', ['message' => $errors['new_password'] ?? null, 'id' => 'new-password-error']) ?>
                 </div>
             </div>
@@ -110,9 +109,7 @@ $methods = [
             <?php endif; ?>
         </div>
         <div class="card__body stack">
-            <p class="muted"><?= $this->t('A passkey signs you in with your fingerprint, face or device PIN, and nobody can phish it. An authenticator app adds a code after your password.') ?></p>
-
-            <h3 class="field__label"><?= $this->t('Passkeys') ?></h3>
+            <h3 class="field__label" title="<?= $this->t('Fingerprint, face or device PIN instead of a password') ?>"><?= $this->t('Passkeys') ?></h3>
             <?php if ($passkeys !== []) : ?>
             <div class="table-wrap">
                 <table class="table">
@@ -160,7 +157,7 @@ $methods = [
             <p class="text-sm muted" data-passkey-unsupported hidden><?= $this->t('This browser cannot use passkeys.') ?></p>
 
             <hr>
-            <h3 class="field__label"><?= $this->t('Authenticator app') ?></h3>
+            <h3 class="field__label" title="<?= $this->t('A code from the app after the password') ?>"><?= $this->t('Authenticator app') ?></h3>
             <?php if ($user->hasTotp) : ?>
             <div class="cluster cluster--between">
                 <p><?= $this->icon('check-circle', 'icon icon--sm') ?> <?= $this->t('Codes from your authenticator app are on.') ?></p>

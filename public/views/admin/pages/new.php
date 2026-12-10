@@ -19,7 +19,6 @@ $languages = count($locales) > 1;
     <div>
         <p class="text-sm"><a href="<?= $this->url('/admin/pages') ?>"><?= $this->icon('arrow-left', 'icon icon--sm') ?> <?= $this->t('Pages') ?></a></p>
         <h1 class="page__title"><?= $this->t('New page') ?></h1>
-        <p class="page__subtitle"><?= $this->t('It starts as a draft: nobody sees it until you publish it.') ?></p>
     </div>
 </header>
 <div class="page__body">

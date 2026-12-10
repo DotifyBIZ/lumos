@@ -16,7 +16,7 @@ $this->layout('admin/layout', ['title' => $this->translator()->t('Sign-in link')
     <div>
         <p class="text-sm"><a href="<?= $this->url('/admin/users') ?>"><?= $this->icon('arrow-left', 'icon icon--sm') ?> <?= $this->t('Users') ?></a></p>
         <h1 class="page__title"><?= $new ? $this->t('%s is invited', $target->name) : $this->t('A new link for %s', $target->name) ?></h1>
-        <p class="page__subtitle"><?= $this->t('Send this link to %s yourself, by email or chat. With it they choose a password and sign in.', $target->email) ?></p>
+        <p class="page__subtitle"><?= $this->t('Send this link to %s yourself', $target->email) ?></p>
     </div>
 </header>
 <section class="card">

@@ -12,7 +12,6 @@ $this->layout('auth/layout', ['title' => $this->translator()->t('Sign in')]);
 <section class="auth__card" aria-labelledby="sign-in-title">
     <div class="stack stack--sm">
         <h1 class="auth__title" id="sign-in-title"><?= $this->t('Sign in') ?></h1>
-        <p class="auth__text"><?= $this->t('Welcome back. Sign in to manage your site.') ?></p>
     </div>
     <?php if ($error !== null) : ?>
     <div class="alert alert--danger" role="alert"><?= $this->icon('x-circle') ?><div><p class="alert__text"><?= $this->e($error) ?></p></div></div>

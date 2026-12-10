@@ -20,7 +20,6 @@ $name = fn (array $role): string => $role['system'] ? $this->t($role['name']) : 
 <header class="page__header">
     <div>
         <h1 class="page__title"><?= $this->t('Roles') ?></h1>
-        <p class="page__subtitle"><?= $this->t('Each user has one role. Tick what a role may do, then save.') ?></p>
     </div>
 </header>
 <div class="page__body">

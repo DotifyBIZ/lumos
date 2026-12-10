@@ -423,8 +423,8 @@
   };
   const hint = (text) => h('p', { class: 'field__hint' }, text);
   const textInput = (text, value, apply, help) => {
-    const input = h('input', { class: 'input', value: value ?? '', oninput: () => apply(input.value) });
-    return [field(text, input, input), help ? hint(help) : null];
+    const input = h('input', { class: 'input', value: value ?? '', title: help ?? false, oninput: () => apply(input.value) });
+    return field(text, input, input);
   };
   const numberInput = (text, value, apply, integer = false) => {
     const input = h('input', { class: 'input', type: 'number', step: integer ? '1' : 'any', value: String(value ?? '') });
@@ -598,7 +598,7 @@
     h('div', { class: 'ed__widgets' }, WIDGETS.filter(([type]) => type !== 'html' || can.html).map(([type, glyph]) => h('button', {
       type: 'button', class: 'ed__widget', onclick: () => addWidget(type),
     }, icon(glyph), h('span', {}, S.types[type])))),
-    hint(S.widgetsHint));
+  );
   const pagePanel = () => {
     const settings = () => { version++; updateBar(); };
     const parent = h('select', {
@@ -744,7 +744,6 @@
         type: 'button', class: 'ed__node ed__version', onclick: () => restore(item.id),
       }, h('span', {}, index === 0 ? `${when(item.created_at)} · ${S.current}` : when(item.created_at)),
       h('span', { class: 'ed__snippet' }, `${item.saved_by ?? S.someone} · ${item.title}`))))) : hint(S.noHistory),
-      hint(S.historyHint),
     )).catch((error) => box.replaceChildren(hint(error.message)));
     return box;
   };

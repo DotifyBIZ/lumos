@@ -23,7 +23,6 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
 <header class="page__header">
     <div>
         <h1 class="page__title"><?= $this->t('Media') ?></h1>
-        <p class="page__subtitle"><?= $this->t('Images and PDF files for your pages.') ?></p>
     </div>
     <form class="page__actions" method="get" action="<?= $this->url('/admin/media') ?>" role="search">
         <label class="visually-hidden" for="q"><?= $this->t('Search files') ?></label>
@@ -48,10 +47,8 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
 <div class="empty">
     <?php if ($search !== '') : ?>
     <p class="empty__title"><?= $this->t('Nothing found') ?></p>
-    <p class="empty__text"><?= $this->t('No file matches “%s”.', $search) ?></p>
     <?php else : ?>
     <p class="empty__title"><?= $this->t('No files yet') ?></p>
-    <p class="empty__text"><?= $this->t('Upload an image or a PDF and it shows up here.') ?></p>
     <?php endif; ?>
 </div>
 <?php else : ?>
