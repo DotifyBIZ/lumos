@@ -179,6 +179,21 @@ final class View
             . $this->asset('assets/icons.svg') . '#' . $this->e($name) . '"/></svg>';
     }
 
+    /**
+     * The menu of one of the places the theme names in its theme.json, drawn by partials/menu.php, which a
+     * theme may override. Empty while the place has no menu.
+     */
+    public function menu(string $location): string
+    {
+        $menus = $this->get('menus');
+        $menu = is_array($menus) ? ($menus[$location] ?? null) : null;
+        if (!is_array($menu) || ($menu['items'] ?? []) === []) {
+            return '';
+        }
+
+        return $this->insert('partials/menu', ['location' => $location] + $menu);
+    }
+
     /** A UTC database time shown in the site's time zone, shared as "timezone". */
     public function date(?string $utc, string $format = 'Y-m-d H:i'): string
     {

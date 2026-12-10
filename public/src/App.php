@@ -7,6 +7,7 @@ namespace Dotify\Lumos;
 use Dotify\Lumos\Auth\Auth;
 use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Controllers\Admin;
 use Dotify\Lumos\Controllers\HealthController;
 use Dotify\Lumos\Controllers\InstallController;
@@ -64,6 +65,8 @@ final class App
     private ?Audit $audit = null;
 
     private ?Entries $entries = null;
+
+    private ?Menus $menus = null;
 
     private string $locale = 'en';
 
@@ -197,6 +200,11 @@ final class App
     public function entries(): Entries
     {
         return $this->entries ??= new Entries($this->db(), $this->contentLocales());
+    }
+
+    public function menus(): Menus
+    {
+        return $this->menus ??= new Menus($this->db(), $this->settings());
     }
 
     /**
@@ -414,6 +422,8 @@ final class App
         );
 
         $media = $admin + ['permission' => 'media.upload'];
+        $r->get('/admin/menus', [Admin\MenusController::class, 'edit'], $admin + ['permission' => 'menus.manage']);
+        $r->post('/admin/menus', [Admin\MenusController::class, 'update'], $admin + ['permission' => 'menus.manage']);
         $r->get('/admin/media', [Admin\MediaController::class, 'index'], $admin);
         // Uploading needs media.upload; looking at the library needs either permission, which the controller checks.
         // An upload larger than post_max_size arrives empty, with no token: the controller checks it itself.
