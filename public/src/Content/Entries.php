@@ -115,6 +115,35 @@ final class Entries
     }
 
     /**
+     * The newest live entries of a type in one language, with their main image, for a list on the site.
+     *
+     * @return list<array{title: string, path: string, published_at: string, excerpt: string,
+     *                    image: array{src: string, width: int|null, height: int|null}|null}>
+     */
+    public function latest(string $type, string $locale, int $count): array
+    {
+        $rows = $this->db->all(
+            'SELECT c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.width, m.height
+             FROM content c LEFT JOIN media m ON m.id = c.image_id
+             WHERE c.type = :type AND c.locale = :locale AND c.status = :status AND c.published_at <= :now
+             ORDER BY c.published_at DESC, c.id DESC LIMIT ' . max(0, $count),
+            ['type' => $type, 'locale' => $locale, 'status' => self::PUBLISHED, 'now' => Database::now()],
+        );
+
+        return array_map(static fn (array $row): array => [
+            'title' => (string) $row['title'],
+            'path' => (string) $row['path'],
+            'published_at' => (string) $row['published_at'],
+            'excerpt' => (string) $row['excerpt'],
+            'image' => $row['image'] === null ? null : [
+                'src' => '/uploads/' . $row['image'],
+                'width' => $row['width'] === null ? null : (int) $row['width'],
+                'height' => $row['height'] === null ? null : (int) $row['height'],
+            ],
+        ], $rows);
+    }
+
+    /**
      * Every entry of a type, for a list: parents before what is below them.
      *
      * @return list<array{id: int, locale: string, parent_id: int|null, path: string, title: string, status: string,

@@ -119,6 +119,45 @@ final class PostsTest extends DatabaseTestCase
         self::assertNull($this->app->entries()->find($theirs->id));
     }
 
+    public function testAPageListsTheNewestLivePostsInItsLanguage(): void
+    {
+        $this->app->settings()->set('content.locales', ['pl', 'en']);
+        $entries = $this->app->entries();
+        $live = static fn (string $when): array => ['status' => Entries::PUBLISHED, 'published_at' => $when];
+        $entries->create('post', 'pl', ['title' => 'Najstarszy'] + $live('2026-01-01 10:00:00'), null);
+        $entries->create('post', 'pl', ['title' => 'Starszy', 'excerpt' => 'Krótko'] + $live('2026-02-01 10:00:00'), null);
+        $entries->create('post', 'pl', ['title' => 'Nowy', 'image_id' => $this->image()] + $live('2026-03-01 10:00:00'), null);
+        $entries->create('post', 'pl', ['title' => 'Szkic'], null);
+        $entries->create('post', 'pl', ['title' => 'Wycofany', 'status' => Entries::DRAFT, 'published_at' => '2026-05-01 10:00:00'], null);
+        $entries->create('post', 'pl', ['title' => 'Jutrzejszy'] + $live('2099-01-01 10:00:00'), null);
+        $news = $entries->create('post', 'en', ['title' => 'English'] + $live('2026-04-01 10:00:00'), null);
+        $block = ['id' => 'p', 'type' => 'posts', 'content' => ['count' => 2]];
+        $body = ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [$block]],
+        ]]]];
+        $entries->create('page', 'pl', ['title' => 'Blog', 'body' => $body, 'status' => Entries::PUBLISHED], null);
+
+        $page = $this->get('/blog')->body;
+        self::assertMatchesRegularExpression('#href="/nowy">Nowy</a>.*href="/starszy">Starszy</a>#s', $page, 'Newest first.');
+        self::assertStringContainsString('src="/uploads/2026/12/kawa.jpg"', $page);
+        self::assertStringContainsString('>Krótko</p>', $page);
+        foreach (['Najstarszy', 'Szkic', 'Wycofany', 'Jutrzejszy', 'English'] as $hidden) {
+            self::assertStringNotContainsString($hidden, $page);
+        }
+        self::assertStringContainsString('.l-posts__grid{', $page, 'Its CSS comes with it.');
+
+        // The page editor draws it in the page's language, with its address.
+        $english = $entries->create('page', 'en', ['title' => 'News'], null);
+        $this->signIn('editor');
+        $drawn = $this->postJson('/admin/pages/' . $english->id . '/render', ['body' => $body]);
+        $html = (string) (json_decode($drawn->body, true)['html'] ?? '');
+        self::assertStringContainsString('href="/en/english">English</a>', $html);
+        self::assertStringNotContainsString('Nowy', $html);
+        $entries->delete($news);
+        $drawn = $this->postJson('/admin/pages/' . $english->id . '/render', ['body' => $body]);
+        self::assertStringContainsString('No posts yet', $drawn->body, 'In the page\'s language.');
+    }
+
     private function image(): int
     {
         return self::$db->insert('media', [

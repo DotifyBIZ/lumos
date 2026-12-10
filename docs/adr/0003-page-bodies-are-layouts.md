@@ -29,7 +29,8 @@ in `content.body`:
 - A section holds 1 to 10 columns. A column holds blocks, or inner sections
   whose columns hold blocks: one level of nesting, as in Elementor.
 - Blocks are the leaves: heading, text, image, button, spacer, divider,
-  counter and html so far. A post is a layout with one section and one column.
+  counter, html and posts (the newest posts) so far. A post is a layout with
+  one section, one column and one text block.
 - Styles are per device. Desktop is the base; tablet and phone hold only what
   differs below 1025 px and 768 px, Elementor's breakpoints. A key is
   `[part][:hover].property`, such as `title.color` or `:hover.background-color`.

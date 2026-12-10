@@ -18,6 +18,7 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   divider  nothing: its line is a part to style
  *   counter  start, end, prefix, suffix, duration in ms, separator, title
  *   html     html, written only by people with content.html
+ *   posts    count: how many of the newest posts it lists, 1 to 12
  *
  * content() keeps only these shapes, so what is stored is safe to draw. The
  * template blocks/<type>.php draws a block; a theme overrides one by shipping
@@ -35,6 +36,7 @@ final class Blocks
         'divider' => ['line'],
         'counter' => ['number', 'title'],
         'html' => [],
+        'posts' => ['card', 'title'],
     ];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
@@ -60,6 +62,7 @@ final class Blocks
             'separator' => ['string'], 'title' => ['string'],
         ],
         'html' => ['html' => ['string']],
+        'posts' => ['count' => ['int']],
     ];
 
     /**
@@ -104,6 +107,7 @@ final class Blocks
             'button' => ['label' => self::text($content['label'] ?? ''), 'url' => self::link($content['url'] ?? '')],
             'counter' => self::counter($content),
             'html' => self::html($content, $keptHtml),
+            'posts' => self::posts($content),
             'spacer', 'divider' => [],
             default => throw new \LogicException('Unknown block type: ' . $type),
         };
@@ -156,6 +160,20 @@ final class Blocks
             'separator' => $separator,
             'title' => self::text($content['title'] ?? ''),
         ];
+    }
+
+    /**
+     * @param array<mixed> $content
+     * @return array{count: int}
+     */
+    private static function posts(array $content): array
+    {
+        $count = $content['count'] ?? 3;
+        if (!is_int($count)) {
+            throw Layout::unreadable();
+        }
+
+        return ['count' => max(1, min(12, $count))];
     }
 
     /**

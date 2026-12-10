@@ -138,6 +138,7 @@
     divider: () => ({}),
     counter: () => ({ start: 0, end: 100, prefix: '', suffix: '', duration: 2000, separator: '', title: S.newCounter }),
     html: () => ({ html: '' }),
+    posts: () => ({ count: 3 }),
   };
   const column = (taken) => ({ id: newId(taken), type: 'column', children: [] });
   const section = (count, taken) => ({ id: newId(taken), type: 'section', children: Array.from({ length: count }, () => column(taken)) });
@@ -407,6 +408,13 @@
       ['titleSize', 'title.font-size', 'length'],
     ],
     html: [],
+    posts: [
+      ['titleColor', 'title.color', 'color'],
+      ['titleSize', 'title.font-size', 'length'],
+      ['backgroundColor', 'card.background-color', 'color'],
+      ['padding', 'card.padding', 'box'],
+      ['radius', 'card.border-radius', 'box'],
+    ],
   };
   const BLOCK_ADVANCED = [['margin', 'margin', 'box'], ['padding', 'padding', 'box'], ['backgroundColor', 'background-color', 'color'],
     ['radius', 'border-radius', 'box'], ['zIndex', 'z-index', 'integer']];
@@ -588,7 +596,7 @@
       class: 'tabs__tab', type: 'button', role: 'tab', 'aria-selected': String(key === current), onclick: () => choose(key),
     }, text)));
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
-    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['inner', 'squares-2x2'], ['html', 'puzzle-piece']];
+    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['inner', 'squares-2x2'], ['html', 'puzzle-piece']];
   const widgetsPanel = () => h('div', { class: 'ed__section' },
     h('p', { class: 'ed__heading' }, S.addSection),
     h('div', { class: 'ed__layouts' }, [1, 2, 3, 4].map((count) => h('button', {
@@ -613,7 +621,7 @@
   };
   const textTools = () => h('div', { class: 'ed__toolbar', role: 'toolbar', 'aria-label': S.formatting },
     [['bold', S.bold, h('strong', {}, 'B')], ['italic', S.italic, h('em', {}, 'I')], ['insertUnorderedList', S.bulletList, icon('list-bullet')],
-      ['insertOrderedList', S.numberList, icon('queue-list')], ['createLink', S.link, icon('link')]]
+      ['insertOrderedList', S.numberList, icon('numbered-list')], ['createLink', S.link, icon('link')]]
       .map(([command, text, glyph]) => h('button', {
         type: 'button', class: 'button button--secondary button--small button--icon', 'aria-label': text, title: text,
         // Keeps the focus, and with it the selected text, in the page.
@@ -669,6 +677,8 @@
           })()),
           textInput(S.counterTitle, content.title, set('title')),
         ];
+      case 'posts':
+        return [numberInput(S.postCount, content.count, (count) => set('count')(Math.min(12, Math.max(1, count))), true)];
       case 'html': {
         if (!can.html) return [hint(S.htmlLocked)];
         const area = h('textarea', { class: 'textarea ed__code', spellcheck: 'false', oninput: () => set('html')(area.value) });

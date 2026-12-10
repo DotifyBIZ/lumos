@@ -187,7 +187,12 @@ final class PagesController extends Controller
         } catch (ValidationException $exception) {
             return $this->invalid($exception);
         }
-        $page = Layout::render($document, $this->app->view([$this->app->root . '/themes/' . $this->app->theme()]), true);
+        // As the site draws it: in the page's language, which a block that lists posts lists them in.
+        $this->app->setLocale($entry->locale);
+        $view = $this->app->view([$this->app->root . '/themes/' . $this->app->theme()]);
+        $view->share('locale', $entry->locale);
+        $view->share('home', $entry->locale === $this->app->contentLocales()[0] ? '/' : '/' . $entry->locale);
+        $page = Layout::render($document, $view, true);
 
         return Response::json(['html' => $page['html'], 'css' => $page['css']]);
     }

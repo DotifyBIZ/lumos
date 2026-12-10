@@ -651,6 +651,7 @@ return [
     'New post' => 'Nowy wpis',
     'Edit post' => 'Edycja wpisu',
     'No posts yet' => 'Nie ma jeszcze wpisów',
+    'Number of posts' => 'Liczba wpisów',
     'Date' => 'Data',
     'Scheduled' => 'Zaplanowano',
     'Pages of the list' => 'Strony listy',
