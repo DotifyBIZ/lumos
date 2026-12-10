@@ -30,6 +30,9 @@ final class BlocksTest extends TestCase
             ['start' => 0, 'end' => 4.5, 'prefix' => '', 'suffix' => '+', 'duration' => 2000, 'separator' => ' ', 'title' => 'lat'],
             $this->content('counter', ['end' => 4.5, 'suffix' => '+', 'separator' => ' ', 'title' => ' lat ']),
         );
+        self::assertSame(['count' => 3], $this->content('posts', []));
+        self::assertSame(['count' => 12], $this->content('posts', ['count' => 50]));
+        self::assertSame(['count' => 1], $this->content('posts', ['count' => 0]));
     }
 
     public function testAnImageIsCopiedFromTheLibrary(): void
@@ -58,6 +61,7 @@ final class BlocksTest extends TestCase
             ['counter', ['duration' => 2.5]],
             ['counter', ['separator' => ';']],
             ['html', ['html' => "<p>\xff</p>"]],
+            ['posts', ['count' => '3']],
         ];
         foreach ($cases as [$type, $content]) {
             try {
