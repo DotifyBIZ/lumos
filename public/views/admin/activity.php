@@ -41,6 +41,7 @@ $labels = [
     'role.created' => $t->t('Added a role'),
     'role.deleted' => $t->t('Deleted a role'),
     'role.permissions_changed' => $t->t('Changed what a role may do'),
+    'menu.updated' => $t->t('Changed a menu'),
     'system.database_updated' => $t->t('Updated the database'),
     'settings.updated' => $t->t('Changed the site settings'),
 ];

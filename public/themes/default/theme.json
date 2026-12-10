@@ -1,0 +1,6 @@
+{
+    "menus": {
+        "primary": {"en": "Main menu", "pl": "Menu główne"},
+        "footer": {"en": "Footer menu", "pl": "Menu w stopce"}
+    }
+}
