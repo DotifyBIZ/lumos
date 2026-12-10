@@ -115,19 +115,25 @@ final class Entries
     }
 
     /**
-     * The newest live entries of a type in one language, with their main image, for a list on the site.
+     * The newest live entries of a type in one language, with their main image, for a list on the site;
+     * with a term, only the entries filed under it.
      *
      * @return list<array{title: string, path: string, published_at: string, excerpt: string,
      *                    image: array{src: string, width: int|null, height: int|null}|null}>
      */
-    public function latest(string $type, string $locale, int $count): array
+    public function latest(string $type, string $locale, int $count, ?int $termId = null, int $offset = 0): array
     {
+        $params = ['type' => $type, 'locale' => $locale, 'status' => self::PUBLISHED, 'now' => Database::now()];
+        if ($termId !== null) {
+            $params['term'] = $termId;
+        }
         $rows = $this->db->all(
             'SELECT c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.width, m.height
              FROM content c LEFT JOIN media m ON m.id = c.image_id
-             WHERE c.type = :type AND c.locale = :locale AND c.status = :status AND c.published_at <= :now
-             ORDER BY c.published_at DESC, c.id DESC LIMIT ' . max(0, $count),
-            ['type' => $type, 'locale' => $locale, 'status' => self::PUBLISHED, 'now' => Database::now()],
+             WHERE c.type = :type AND c.locale = :locale AND c.status = :status AND c.published_at <= :now'
+            . ($termId === null ? '' : ' AND c.id IN (SELECT content_id FROM content_terms WHERE term_id = :term)')
+            . ' ORDER BY c.published_at DESC, c.id DESC LIMIT ' . max(0, $count) . ' OFFSET ' . max(0, $offset),
+            $params,
         );
 
         return array_map(static fn (array $row): array => [

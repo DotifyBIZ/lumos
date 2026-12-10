@@ -345,7 +345,7 @@ final class Layout
     }
 
     /** The base CSS of a type, from public/assets/blocks/<type>.css, without comments or line breaks. */
-    private static function baseCss(string $type): string
+    public static function baseCss(string $type): string
     {
         /** @var array<string, string> $cache */
         static $cache = [];

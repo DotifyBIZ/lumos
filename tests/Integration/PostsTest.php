@@ -185,6 +185,82 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame(404, $this->get('/de/feed')->status);
     }
 
+    public function testAPostIsFiledUnderCategoriesAndTags(): void
+    {
+        $this->app->settings()->set('content.locales', ['pl', 'en']);
+        $news = self::$db->insert('terms', ['taxonomy' => 'category', 'locale' => 'pl', 'name' => 'Aktualności', 'slug' => 'aktualnosci']);
+        $english = self::$db->insert('terms', ['taxonomy' => 'category', 'locale' => 'en', 'name' => 'News', 'slug' => 'news']);
+        $this->signIn('editor');
+        $this->post('/admin/posts', [
+            'title' => 'Kawa', 'categories' => [(string) $news], 'category' => ' Porady ', 'tags' => 'kawa, Herbata ,KAWA, ',
+            'status' => 'published',
+        ]);
+        $post = $this->app->entries()->findByPath('pl', '/kawa') ?? self::fail('Not created');
+        $filed = fn (Entry $entry): array => array_map(
+            static fn (array $term): string => $term['taxonomy'] . ':' . $term['name'],
+            $this->app->terms()->of($entry->id),
+        );
+        self::assertSame(['category:Aktualności', 'category:Porady', 'tag:Herbata', 'tag:kawa'], $filed($post), 'One tag per address.');
+
+        $editor = $this->get('/admin/posts/' . $post->id)->body;
+        self::assertMatchesRegularExpression('#value="' . $news . '" checked>\s*Aktualności#', $editor);
+        self::assertStringContainsString('value="Herbata, kawa"', $editor);
+        $page = $this->get('/kawa')->body;
+        self::assertStringContainsString('href="/category/porady">Porady</a>', $page);
+        self::assertStringContainsString('href="/tag/kawa">#kawa</a>', $page);
+
+        $refused = $this->save($post, ['categories' => [(string) $english], 'tags' => 'nowy']);
+        self::assertSame(422, $refused->status, 'A category of another language.');
+        self::assertStringContainsString('Wybierz z listy, w języku wpisu.', $refused->body);
+        self::assertSame(422, $this->save($post, ['tags' => implode(',', range(1, 21))])->status);
+        self::assertSame(422, $this->save($post, ['category' => '!!!'])->status);
+        self::assertCount(4, $filed($post), 'Nothing changed by a refused save.');
+        self::assertSame(302, $this->save($post, ['tags' => implode(',', [...range(1, 20), '20'])])->status, 'Twenty, once each.');
+
+        self::assertSame(302, $this->save($post, ['categories' => [(string) $news], 'tags' => ''])->status);
+        self::assertSame(['category:Aktualności'], $filed($post), 'What is not sent again is taken off.');
+    }
+
+    public function testACategoryListsItsLivePostsAPageAtATime(): void
+    {
+        $this->app->settings()->set('content.locales', ['pl', 'en']);
+        $terms = $this->app->terms();
+        $entries = $this->app->entries();
+        $file = static function (Entry $post, string $locale) use ($terms): void {
+            $terms->file($post->id, $locale, 'category', $terms->check('category', $locale, [], ['Porady']));
+        };
+        for ($day = 1; $day <= 13; $day++) {
+            $when = sprintf('2026-01-%02d 10:00:00', $day);
+            $live = ['status' => Entries::PUBLISHED, 'published_at' => $when];
+            $file($entries->create('post', 'pl', ['title' => 'Porada ' . $day] + $live, null), 'pl');
+        }
+        $file($entries->create('post', 'pl', ['title' => 'Szkic porady'], null), 'pl');
+        $entries->create('post', 'pl', ['title' => 'Bez kategorii', 'status' => Entries::PUBLISHED], null);
+        $file($entries->create('post', 'en', ['title' => 'Tip', 'status' => Entries::PUBLISHED], null), 'en');
+
+        $first = $this->get('/category/porady');
+        self::assertSame(200, $first->status);
+        self::assertStringContainsString('<h1 class="archive__title">Porady</h1>', $first->body);
+        self::assertSame(12, substr_count($first->body, 'class="l-posts__card"'));
+        self::assertStringContainsString('href="/porada-13">Porada 13</a>', $first->body, 'Newest first.');
+        self::assertStringContainsString('href="/category/porady?page=2" rel="next"', $first->body);
+        self::assertStringContainsString('.l-posts__grid{', $first->body, 'The cards bring their CSS.');
+        self::assertStringNotContainsString('Szkic', $first->body);
+        self::assertStringNotContainsString('Bez kategorii', $first->body);
+
+        $second = $this->get('/category/porady', ['page' => '2'])->body;
+        self::assertSame(1, substr_count($second, 'class="l-posts__card"'));
+        self::assertStringContainsString('href="/porada-1">', $second);
+        self::assertStringContainsString('href="/category/porady" rel="prev"', $second);
+        self::assertStringNotContainsString('rel="next"', $second);
+        self::assertSame(404, $this->get('/category/porady', ['page' => '3'])->status);
+        self::assertSame(404, $this->get('/tag/porady')->status);
+        self::assertSame(404, $this->get('/category/inne')->status);
+        $english = $this->get('/en/category/porady')->body;
+        self::assertStringContainsString('href="/en/tip">Tip</a>', $english);
+        self::assertStringNotContainsString('Porada', $english);
+    }
+
     private function image(): int
     {
         return self::$db->insert('media', [
@@ -196,7 +272,7 @@ final class PostsTest extends DatabaseTestCase
     /**
      * Sends the article editor's form with these fields changed.
      *
-     * @param array<string, string> $changes
+     * @param array<string, string|list<string>> $changes
      */
     private function save(Entry $post, array $changes): Response
     {
@@ -224,12 +300,13 @@ final class PostsTest extends DatabaseTestCase
         $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');
     }
 
-    private function get(string $path): Response
+    /** @param array<string, string> $query */
+    private function get(string $path, array $query = []): Response
     {
         $session = session_status() === PHP_SESSION_ACTIVE ? $this->app->session() : null;
         $cookies = $session === null ? [] : [$session->cookieName() => $session->id()];
 
-        return $this->app->handle(new Request('GET', $path, '', cookies: $cookies));
+        return $this->app->handle(new Request('GET', $path, '', $query, cookies: $cookies));
     }
 
     /** @param array<string, mixed> $body */
