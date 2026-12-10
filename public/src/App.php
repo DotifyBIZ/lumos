@@ -12,6 +12,7 @@ use Dotify\Lumos\Controllers\HealthController;
 use Dotify\Lumos\Controllers\InstallController;
 use Dotify\Lumos\Controllers\SiteController;
 use Dotify\Lumos\Database\Database;
+use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
@@ -211,6 +212,16 @@ final class App
         return $locales === [] ? [$this->settings()->string('site.locale', 'en')] : $locales;
     }
 
+    /**
+     * The migrations not applied yet: Lumos was updated and its database was not.
+     *
+     * @return array<string, string> version => file path
+     */
+    public function pendingMigrations(): array
+    {
+        return (new Migrator($this->db()))->pending(['' => $this->root . '/database/migrations']);
+    }
+
     /** The active theme: a folder in themes/, the default one when the setting names none that exists. */
     public function theme(): string
     {
@@ -336,11 +347,18 @@ final class App
         $r->post('/admin/password/{token}', [Admin\LoginController::class, 'setPassword'], $open);
 
         $admin = ['area' => 'admin'];
-        $r->post('/admin/logout', [Admin\LoginController::class, 'logout'], $admin);
-        $r->get('/admin/confirm', [Admin\ConfirmController::class, 'form'], $admin);
-        $r->post('/admin/confirm', [Admin\ConfirmController::class, 'confirm'], $admin);
-        $r->post('/admin/confirm/passkey/options', [Admin\ConfirmController::class, 'passkeyOptions'], $admin);
-        $r->post('/admin/confirm/passkey', [Admin\ConfirmController::class, 'passkey'], $admin);
+        // Open while the database waits for an update: signing out, confirming, and the update itself.
+        $waiting = $admin + ['update' => false];
+        $r->post('/admin/logout', [Admin\LoginController::class, 'logout'], $waiting);
+        $r->get('/admin/confirm', [Admin\ConfirmController::class, 'form'], $waiting);
+        $r->post('/admin/confirm', [Admin\ConfirmController::class, 'confirm'], $waiting);
+        $r->post('/admin/confirm/passkey/options', [Admin\ConfirmController::class, 'passkeyOptions'], $waiting);
+        $r->post('/admin/confirm/passkey', [Admin\ConfirmController::class, 'passkey'], $waiting);
+        $r->get('/admin/update', [Admin\UpdateController::class, 'show'], $waiting + ['permission' => 'settings.manage']);
+        $r->post('/admin/update', [Admin\UpdateController::class, 'run'], $waiting + [
+            'permission' => 'settings.manage',
+            'confirm' => true,
+        ]);
         $r->get('/admin', [Admin\DashboardController::class, 'show'], $admin);
 
         $confirm = $admin + ['confirm' => true];
@@ -438,6 +456,15 @@ final class App
         }
         if ($user->locale !== null) {
             $this->setLocale($user->locale);
+        }
+        // New code on an old database could fail anywhere, so nothing else opens until it is updated.
+        // ponytail: the public site does not check, to stay fast; add a check there if updates ever change what it reads.
+        if ($route->option('update', true) !== false && $this->pendingMigrations() !== []) {
+            if (!$user->can('settings.manage') || $request->wantsJson()) {
+                throw new HttpException(503, 'Lumos was updated and its database needs updating too. Ask an administrator to sign in.');
+            }
+
+            return $this->redirect('/admin/update');
         }
         $permission = $route->option('permission');
         if (is_string($permission) && !$user->can($permission)) {

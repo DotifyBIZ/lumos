@@ -6,13 +6,15 @@ namespace Dotify\Lumos\Tests\Conventions;
 
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Database\Migrator;
 use PHPUnit\Framework\TestCase;
 
 /**
  * Every interface string has a Polish translation. Strings are found where
  * they are written: t('…'), plural('…', …), the messages of HttpException and
  * ValidationException, which are translated where they are shown, and the
- * names of the built-in permissions and roles.
+ * names of the built-in permissions and roles, and the summary of each
+ * migration, which the database update screen shows.
  */
 final class TranslationsTest extends TestCase
 {
@@ -24,6 +26,29 @@ final class TranslationsTest extends TestCase
         '/HttpException::forbidden\(\s*' . self::STRING . '/',
         '/new ValidationException\(\[\s*' . self::STRING . '\s*=>\s*' . self::STRING . '/',
     ];
+
+    /** Merged before migrations had summaries; a merged migration is never edited. */
+    private const MIGRATIONS_BEFORE_SUMMARIES = [
+        '20261207000000_create_settings_table',
+        '20261207000100_create_users_and_roles',
+        '20261207000200_create_sign_in_tables',
+        '20261209000100_create_media_table',
+        '20261209000200_create_content_table',
+        '20261209000300_rename_content_blocks_to_body',
+    ];
+
+    public function testEveryMigrationSaysWhatItChangesInBothLanguages(): void
+    {
+        $polish = $this->translations(LUMOS_ROOT . '/lang/pl.php');
+        foreach (Migrator::files(LUMOS_ROOT . '/database/migrations') as $name => $file) {
+            if (in_array($name, self::MIGRATIONS_BEFORE_SUMMARIES, true)) {
+                continue;
+            }
+            $summary = Migrator::summary($file);
+            self::assertNotNull($summary, $name . ' needs a "-- Summary: …" line that says what changes, for an administrator.');
+            self::assertArrayHasKey($summary, $polish, 'Add the summary of ' . $name . ' to public/lang/pl.php.');
+        }
+    }
 
     public function testPermissionsAndBuiltInRolesHaveAPolishTranslation(): void
     {
