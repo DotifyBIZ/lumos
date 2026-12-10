@@ -26,6 +26,9 @@ final class Entries
     /** How many revisions each entry keeps. */
     public const KEEP = 50;
 
+    /** How long, in seconds, someone counts as editing an entry after their editor last checked in. */
+    public const EDITING_FOR = 90;
+
     /** The largest layout an entry may store, in bytes of JSON. */
     public const MAX_BODY = 1_000_000;
 
@@ -264,6 +267,44 @@ final class Entries
         $body = $row === null ? null : json_decode((string) $row['body'], true);
 
         return is_array($body) ? ['title' => (string) $row['title'], 'body' => $body] : null;
+    }
+
+    /**
+     * Notes that this user has the entry open in the editor.
+     *
+     * @return list<string> the names of everyone else who has it open
+     */
+    public function editing(Entry $entry, int $userId): array
+    {
+        $this->db->run(
+            'INSERT INTO content_editors (content_id, user_id, seen_at) VALUES (:entry, :user, :now)
+             ON DUPLICATE KEY UPDATE seen_at = VALUES(seen_at)',
+            ['entry' => $entry->id, 'user' => $userId, 'now' => Database::now()],
+        );
+
+        return $this->editors($userId)[$entry->id] ?? [];
+    }
+
+    /** Notes that this user closed the entry. */
+    public function leave(Entry $entry, int $userId): void
+    {
+        $this->db->delete('content_editors', ['content_id' => $entry->id, 'user_id' => $userId]);
+    }
+
+    /** @return array<int, list<string>> by entry id, the names of everyone but this user who has it open now */
+    public function editors(int $exceptUser): array
+    {
+        $editors = [];
+        $rows = $this->db->all(
+            'SELECT e.content_id, u.name FROM content_editors e JOIN users u ON u.id = e.user_id
+             WHERE e.user_id <> :user AND e.seen_at >= :since ORDER BY u.name',
+            ['user' => $exceptUser, 'since' => gmdate('Y-m-d H:i:s', time() - self::EDITING_FOR)],
+        );
+        foreach ($rows as $row) {
+            $editors[(int) $row['content_id']][] = (string) $row['name'];
+        }
+
+        return $editors;
     }
 
     /**

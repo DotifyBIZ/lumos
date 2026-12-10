@@ -27,6 +27,7 @@
   let version = 0;
   let savedVersion = 0;
   let saving = false;
+  let saves = 0;
   let previewing = false;
   const past = [];
   const future = [];
@@ -91,15 +92,15 @@
   });
 
   const toasts = $('[data-ed-toasts]');
-  const toast = (message, tone = 'info') => {
+  const toast = (message, tone = 'info', stay = tone === 'danger') => {
     const glyph = { danger: 'exclamation-triangle', success: 'check-circle', warning: 'exclamation-triangle' }[tone] || 'information-circle';
     const item = h('div', { class: `toast toast--${tone}`, role: tone === 'danger' ? 'alert' : 'status' },
       icon(glyph),
       h('div', {}, message),
       h('button', { type: 'button', class: 'button button--ghost button--small button--icon', 'aria-label': S.close, onclick: () => item.remove() }, icon('x-mark')));
     toasts.append(item);
-    // Errors stay until they are read and closed.
-    if (tone !== 'danger') setTimeout(() => item.remove(), 4000);
+    // Errors, and warnings that matter until they are read, stay until closed.
+    if (!stay) setTimeout(() => item.remove(), 4000);
   };
 
   // ---- The layout ---------------------------------------------------------------------------
@@ -966,6 +967,7 @@ text-align:center;cursor:pointer}`;
     doc.documentElement.toggleAttribute('data-ed-preview', previewing);
     doc.execCommand('defaultParagraphSeparator', false, 'p');
     listen(doc);
+    for (const type of ['pointerdown', 'keydown']) doc.addEventListener(type, touch);
     // The frame shows the saved page; anything changed since is drawn again.
     if (version !== savedVersion || past.length) draw();
     else mark();
@@ -1044,6 +1046,7 @@ text-align:center;cursor:pointer}`;
     if (saving) return;
     if (editing()) frameDocument.activeElement.blur();
     saving = true;
+    saves++;
     updateBar();
     const at = version;
     try {
@@ -1070,6 +1073,58 @@ text-align:center;cursor:pointer}`;
     }
   };
   saveButton.addEventListener('click', () => save());
+
+  // ---- Who else is editing ------------------------------------------------------------------
+
+  // While someone works here, the editor checks in every half minute and the server names who
+  // else has the page open, and when it was last saved: the first save wins, so both are worth
+  // knowing before saving. An editor left alone stops checking in, so it no longer shows as
+  // editing and does not keep the sign-in alive.
+  const IDLE = 10 * 60 * 1000;
+  const editorsBadge = $('[data-ed-editors]');
+  let active = Date.now();
+  let others = [];
+  let stale = false;
+  const checkIn = async () => {
+    if (Date.now() - active > IDLE) return;
+    const at = saves;
+    let result;
+    try {
+      result = await post(config.urls.editing, {});
+    } catch {
+      return;
+    }
+    // A save of ours went out meanwhile: its time is the one to compare, at the next check.
+    if (saving || at !== saves) return;
+    const names = result.editors;
+    const warning = S.firstSaveWins.replace('%s', names.join(', '));
+    if (names.some((name) => !others.includes(name))) toast(warning, 'warning', true);
+    others = names;
+    editorsBadge.hidden = !names.length;
+    editorsBadge.title = warning;
+    editorsBadge.replaceChildren(icon('users'), ` ${S.editing.replace('%s', names.join(', '))}`);
+    if (!stale && result.updatedAt !== updatedAt) {
+      stale = true;
+      toast(S.stale, 'danger');
+    }
+  };
+  function touch() {
+    const idle = Date.now() - active > IDLE;
+    active = Date.now();
+    if (idle) checkIn();
+  }
+  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, touch);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkIn());
+  window.addEventListener('pagehide', () => {
+    fetch(config.urls.editing, {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify({ leave: true }),
+    }).catch(() => {});
+  });
+  setInterval(checkIn, 30 * 1000);
+  checkIn();
   publishButton?.addEventListener('click', () => save(page.status === 'published' ? 'draft' : 'published'));
   $('[data-ed-undo]').addEventListener('click', () => travel(past, future));
   $('[data-ed-redo]').addEventListener('click', () => travel(future, past));

@@ -648,4 +648,11 @@ return [
     'Choose a published page as the front page.' => 'Wybierz opublikowaną stronę jako stronę główną.',
     'Pages keep their earlier versions, which can be brought back in the editor.' => 'Strony zachowują swoje wcześniejsze wersje, które można przywrócić w edytorze.',
     'The page is too large to save. Split it into smaller pages.' => 'Strona jest za duża, aby ją zapisać. Podziel ją na mniejsze strony.',
+    'The page list and the editor show who else is editing a page.' => 'Lista stron i edytor pokazują, kto jeszcze edytuje stronę.',
+    'Editing: %s' => 'Edytuje: %s',
+    'The first save wins: a later save is refused.' => 'Wygrywa pierwszy zapis: późniejszy zostanie odrzucony.',
+    'Also editing this page: %s. The first save wins: a later save is refused, so agree who saves.'
+        => 'Tę stronę edytuje też: %s. Wygrywa pierwszy zapis: późniejszy zostanie odrzucony, więc ustalcie, kto zapisuje.',
+    'Someone else saved this page after it was opened here, so your save will be refused. Copy anything you want to keep, then reload the page.'
+        => 'Ktoś inny zapisał tę stronę po jej otwarciu w tym edytorze, więc Twój zapis zostanie odrzucony. Skopiuj to, co chcesz zachować, i odśwież stronę.',
 ];
