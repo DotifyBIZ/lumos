@@ -604,6 +604,24 @@ return [
     'Delete the page “%s”' => 'Usuń stronę „%s”',
     'It starts as a draft: nobody sees it until you publish it.' => 'Zaczyna się jako szkic: nikt jej nie zobaczy, dopóki jej nie opublikujesz.',
     'Create and open the editor' => 'Utwórz i otwórz edytor',
+    'Languages' => 'Języki',
+    'Codes separated by commas, such as pl, en. The first is the main language: its addresses have no prefix; the others start with their code, such as /en/.'
+        => 'Kody rozdzielone przecinkami, np. pl, en. Pierwszy to język główny: jego adresy nie mają przedrostka, pozostałe zaczynają się od swojego kodu, np. /en/.',
+    'Front page' => 'Strona główna',
+    'None: the welcome page' => 'Brak: strona powitalna',
+    'Theme' => 'Motyw',
+    'Time zone' => 'Strefa czasowa',
+    'Enter the site name, at most 190 characters.' => 'Wpisz nazwę strony, najwyżej 190 znaków.',
+    'Choose a time zone from the list.' => 'Wybierz strefę czasową z listy.',
+    'Choose a theme from the list.' => 'Wybierz motyw z listy.',
+    'Choose a page from the list.' => 'Wybierz stronę z listy.',
+    'Enter between 1 and 20 language codes, such as pl or en, separated by commas.' => 'Wpisz od 1 do 20 kodów języków, np. pl lub en, rozdzielonych przecinkami.',
+    '%s is not a language code. Use codes such as pl or en.' => '%s to nie jest kod języka. Użyj kodów takich jak pl lub en.',
+    '%s still has content. Delete it before you remove the language.' => 'Język %s wciąż ma treści. Usuń je, zanim usuniesz ten język.',
+    'The page at /%s would be hidden behind the language. Change its address first.'
+        => 'Strona pod adresem /%s zostałaby zasłonięta przez język. Najpierw zmień jej adres.',
+    'Settings saved.' => 'Ustawienia zapisane.',
+    'Changed the site settings' => 'Zmiana ustawień strony',
     'Add a widget here' => 'Dodaj tu widżet',
     'Published pages below this one would move with it. Someone who may publish can move it.'
         => 'Opublikowane strony pod tą stroną przeniosłyby się razem z nią. Może ją przenieść ktoś, kto ma prawo publikować.',
@@ -619,4 +637,6 @@ return [
     'Lumos was updated and its database needs updating too. Ask an administrator to sign in.'
         => 'Lumos został zaktualizowany i jego baza danych też wymaga aktualizacji. Poproś administratora, aby się zalogował.',
     'Updated the database' => 'Aktualizacja bazy danych',
+    'The front page has no version in %s. Add one, or choose another front page.' => 'Strona główna nie ma wersji w języku %s. Dodaj ją albo wybierz inną stronę główną.',
+    'Choose a published page as the front page.' => 'Wybierz opublikowaną stronę jako stronę główną.',
 ];

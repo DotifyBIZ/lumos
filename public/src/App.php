@@ -392,6 +392,10 @@ final class App
 
         $r->get('/admin/activity', [Admin\ActivityController::class, 'index'], $admin + ['permission' => 'audit.view']);
 
+        $settings = $admin + ['permission' => 'settings.manage'];
+        $r->get('/admin/settings', [Admin\SettingsController::class, 'edit'], $settings);
+        $r->post('/admin/settings', [Admin\SettingsController::class, 'update'], $settings + ['confirm' => true]);
+
         $pages = $admin + ['permission' => 'content.view'];
         $r->get('/admin/pages', [Admin\PagesController::class, 'index'], $pages);
         $r->get('/admin/pages/new', [Admin\PagesController::class, 'create'], $admin + ['permission' => 'content.create']);

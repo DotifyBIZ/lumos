@@ -46,7 +46,7 @@ final class UpdateTest extends DatabaseTestCase
         self::assertSame('/admin/update', $redirect->header('Location'));
         $screen = $this->get('/admin/update');
         self::assertSame(200, $screen->status);
-        self::assertStringContainsString('Zmiany w sposobie, w jaki Lumos przechowuje dane.', $screen->body, 'Older migrations have no summary.');
+        self::assertStringContainsString('Zmiany w sposobie, w jaki Lumos przechowuje dane.', $screen->body, 'No summary of its own.');
         $headers = ['accept' => 'application/json'];
         $json = $this->app->handle(new Request('GET', '/admin/media/library', '', headers: $headers, cookies: $this->cookies()));
         self::assertSame(503, $json->status);
