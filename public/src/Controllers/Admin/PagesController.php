@@ -64,10 +64,14 @@ final class PagesController extends Controller
     public function edit(Request $request, array $params): Response
     {
         $entry = $this->entry($params);
+        $template = $entry->type === 'template';
+        if ($template && $this->sample($entry) === null) {
+            return $this->redirectWith('/admin/posts', 'warning', $this->t('Publish a post first: the template is shown on it.'));
+        }
         $user = $this->user();
         $locales = $this->app->contentLocales();
         $parents = [];
-        foreach ($this->app->entries()->listing(self::TYPE) as $page) {
+        foreach ($template ? [] : $this->app->entries()->listing(self::TYPE) as $page) {
             // Not the page itself nor anything below it: it cannot move under itself.
             if ($page['locale'] === $entry->locale && !str_starts_with($page['path'] . '/', $entry->path . '/')) {
                 $parents[] = ['id' => $page['id'], 'title' => $page['title'], 'depth' => substr_count($page['path'], '/') - 1];
@@ -85,6 +89,7 @@ final class PagesController extends Controller
                 'updatedAt' => $entry->updatedAt,
                 'body' => $entry->body,
                 'parents' => $parents,
+                'template' => $template,
                 'can' => [
                     'design' => $user->can('content.design'),
                     'html' => $user->can('content.html'),
@@ -192,6 +197,9 @@ final class PagesController extends Controller
         $view = $this->app->view([$this->app->root . '/themes/' . $this->app->theme()]);
         $view->share('locale', $entry->locale);
         $view->share('home', $entry->locale === $this->app->contentLocales()[0] ? '/' : '/' . $entry->locale);
+        if ($entry->type === 'template') {
+            $view->share('post', $this->sample($entry));
+        }
         $page = Layout::render($document, $view, true);
 
         return Response::json(['html' => $page['html'], 'css' => $page['css']]);
@@ -276,7 +284,8 @@ final class PagesController extends Controller
     private function entry(array $params): Entry
     {
         $entry = $this->app->entries()->find((int) ($params['id'] ?? 0));
-        if ($entry === null || $entry->type !== self::TYPE) {
+        // The post template is edited here too.
+        if ($entry === null || !in_array($entry->type, [self::TYPE, 'template'], true)) {
             throw HttpException::notFound();
         }
         if (!$this->mayEdit($entry->authorId, $entry->status)) {
@@ -311,10 +320,21 @@ final class PagesController extends Controller
     }
 
     /** Where the frame shows the page: the front page at its language's home, with every part marked. */
+    /** The newest live post in the template's language, which the template editor shows. */
+    private function sample(Entry $template): ?Entry
+    {
+        $post = $this->app->entries()->latest('post', $template->locale, 1)[0] ?? null;
+
+        return $post === null ? null : $this->app->entries()->findByPath($template->locale, $post['path']);
+    }
+
     private function previewUrl(Entry $entry): string
     {
         $locales = $this->app->contentLocales();
         $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
+        if ($entry->type === 'template') {
+            return $this->app->url($home . ($this->sample($entry)->path ?? '/'), ['editor' => '1', 'template' => (string) $entry->id]);
+        }
         $frontId = $this->app->settings()->int('site.front_page');
         $front = $frontId > 0 ? $this->app->entries()->find($frontId) : null;
         $isFront = $front !== null && $this->app->entries()->translation($front, $entry->locale)?->id === $entry->id;

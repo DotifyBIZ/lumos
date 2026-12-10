@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Controllers;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Menus;
@@ -66,6 +67,9 @@ final class SiteController
             }
         } else {
             $entry = $this->app->entries()->findByPath($locale, $path);
+            if ($entry?->type === 'template') {
+                $entry = null;
+            }
             if ($entry !== null && $entry->id === $front?->id && $entry->isLive($now)) {
                 // Kept for an hour only: the front page can change, and browsers keep a 301 without one.
                 return Response::redirect($this->app->url($home), 301)->withHeader('Cache-Control', 'max-age=3600');
@@ -80,11 +84,16 @@ final class SiteController
 
             return $path === '/feed' ? $this->feed($locale, $home) : $this->notFound($request, $locale, $home);
         }
+        $data = ['entry' => $entry];
+        if ($entry->type === 'post') {
+            // The template editor shows its template, saved or not, on a post.
+            $data['design'] = $this->design($locale, $editor ? (int) $request->queryString('template', '0') : 0);
+        }
         if ($entry->isLive($now) && !$editor) {
-            return $this->render('page', ['entry' => $entry], $locale, $home);
+            return $this->render('page', $data, $locale, $home);
         }
         if ($preview) {
-            return $this->render('page', ['entry' => $entry], $locale, $home, 200, $editor)
+            return $this->render('page', $data, $locale, $home, 200, $editor)
                 ->withHeader('Cache-Control', 'no-store')
                 ->withHeader('X-Robots-Tag', 'noindex');
         }
@@ -135,6 +144,25 @@ final class SiteController
         return Response::text($xml, 200, 'application/rss+xml');
     }
 
+    /** The template posts are drawn with: the one asked for, or the published one of this language, else of the first. */
+    private function design(string $locale, int $id): ?Entry
+    {
+        $entries = $this->app->entries();
+        if ($id > 0) {
+            $asked = $entries->find($id);
+
+            return $asked?->type === 'template' ? $asked : null;
+        }
+        foreach (array_unique([$locale, $this->app->contentLocales()[0]]) as $language) {
+            $template = $entries->findByPath($language, Entries::POST_TEMPLATE);
+            if ($template?->type === 'template' && $template->status === Entries::PUBLISHED) {
+                return $template;
+            }
+        }
+
+        return null;
+    }
+
     /** The front page in this language: the one chosen in the settings, or its translation. */
     private function frontPage(string $locale): ?Entry
     {
@@ -171,14 +199,21 @@ final class SiteController
         $csp = [];
         $page = null;
         if (($data['entry'] ?? null) instanceof Entry) {
-            if ($data['entry']->type === 'post') {
+            $design = $data['design'] ?? null;
+            $text = null;
+            if ($design instanceof Entry) {
+                // The post template draws the post: its post blocks show the post the view shares.
+                $view->share('post', $data['entry']);
+                $template = 'post-template';
+            } elseif ($data['entry']->type === 'post') {
                 // A theme draws posts with its own template if it has one.
                 $template = $view->exists('post') ? 'post' : $template;
                 $data['image'] = $data['entry']->imageId === null ? null : $this->app->media()->image($data['entry']->imageId);
                 $data['terms'] = $this->app->terms()->of($data['entry']->id);
+                $text = Layout::onlyText($data['entry']->body);
             }
-            $text = $data['entry']->type === 'post' ? Layout::onlyText($data['entry']->body) : null;
-            $page = $text === null ? Layout::render($data['entry']->body, $view, $editor) : ['html' => $text, 'css' => '', 'scripts' => []];
+            $layout = $design instanceof Entry ? $design->body : $data['entry']->body;
+            $page = $text === null ? Layout::render($layout, $view, $editor) : ['html' => $text, 'css' => '', 'scripts' => []];
             // The editor finds the layout and its CSS by these attributes, and replaces both as the page changes.
             $data['body'] = $editor ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
         } elseif ($template === 'archive') {

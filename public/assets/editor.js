@@ -139,6 +139,11 @@
     counter: () => ({ start: 0, end: 100, prefix: '', suffix: '', duration: 2000, separator: '', title: S.newCounter }),
     html: () => ({ html: '' }),
     posts: () => ({ count: 3 }),
+    'post-title': () => ({ tag: 'h1' }),
+    'post-content': () => ({}),
+    'post-image': () => ({}),
+    'post-date': () => ({}),
+    'post-terms': () => ({}),
   };
   const column = (taken) => ({ id: newId(taken), type: 'column', children: [] });
   const section = (count, taken) => ({ id: newId(taken), type: 'section', children: Array.from({ length: count }, () => column(taken)) });
@@ -415,7 +420,24 @@
       ['padding', 'card.padding', 'box'],
       ['radius', 'card.border-radius', 'box'],
     ],
+    'post-content': [
+      ['align', 'text-align', 'select', ALIGN],
+      ['color', 'color', 'color'],
+      ['fontSize', 'font-size', 'length'],
+      ['lineHeight', 'line-height', 'lineHeight'],
+    ],
+    'post-date': [
+      ['align', 'text-align', 'select', ALIGN.slice(0, 3)],
+      ['color', 'color', 'color'],
+      ['fontSize', 'font-size', 'length'],
+    ],
+    'post-terms': [
+      ['textColor', 'link.color', 'color'],
+      ['fontSize', 'link.font-size', 'length'],
+    ],
   };
+  STYLES['post-title'] = STYLES.heading;
+  STYLES['post-image'] = STYLES.image;
   const BLOCK_ADVANCED = [['margin', 'margin', 'box'], ['padding', 'padding', 'box'], ['backgroundColor', 'background-color', 'color'],
     ['radius', 'border-radius', 'box'], ['zIndex', 'z-index', 'integer']];
   const BOX_ADVANCED = [['margin', 'margin', 'box'], ['zIndex', 'z-index', 'integer']];
@@ -597,6 +619,11 @@
     }, text)));
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['inner', 'squares-2x2'], ['html', 'puzzle-piece']];
+  // A post template also places the parts of the post it draws.
+  if (config.template) {
+    WIDGETS.unshift(['post-title', 'document-text'], ['post-content', 'bars-3'], ['post-image', 'photo'], ['post-date', 'calendar'],
+      ['post-terms', 'tag']);
+  }
   const widgetsPanel = () => h('div', { class: 'ed__section' },
     h('p', { class: 'ed__heading' }, S.addSection),
     h('div', { class: 'ed__layouts' }, [1, 2, 3, 4].map((count) => h('button', {
@@ -616,8 +643,9 @@
     }, '— '.repeat(item.depth) + item.title)));
     return h('div', { class: 'ed__section form' },
       textInput(S.title, page.title, (value) => { page.title = value; settings(); }),
-      textInput(S.address, page.slug, (value) => { page.slug = value; settings(); }, S.addressHint),
-      field(S.parent, parent, parent));
+      // A template has no address of its own.
+      config.template ? null : textInput(S.address, page.slug, (value) => { page.slug = value; settings(); }, S.addressHint),
+      config.template ? null : field(S.parent, parent, parent));
   };
   const textTools = () => h('div', { class: 'ed__toolbar', role: 'toolbar', 'aria-label': S.formatting },
     [['bold', S.bold, h('strong', {}, 'B')], ['italic', S.italic, h('em', {}, 'I')], ['insertUnorderedList', S.bulletList, icon('list-bullet')],
@@ -677,6 +705,12 @@
           })()),
           textInput(S.counterTitle, content.title, set('title')),
         ];
+      case 'post-title':
+        return [field(S.tag, ...(() => {
+          const control = h('select', { class: 'select', onchange: () => set('tag')(control.value) },
+            ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span'].map((tag) => h('option', { value: tag, selected: tag === content.tag }, tag.toUpperCase())));
+          return [control, control];
+        })())];
       case 'posts':
         return [numberInput(S.postCount, content.count, (count) => set('count')(Math.min(12, Math.max(1, count))), true)];
       case 'html': {

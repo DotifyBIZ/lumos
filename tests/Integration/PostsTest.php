@@ -261,6 +261,57 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringNotContainsString('Porada', $english);
     }
 
+    public function testThePublishedPostTemplateDrawsEveryPost(): void
+    {
+        $this->app->settings()->set('content.locales', ['pl', 'en']);
+        $this->signIn('author');
+        self::assertSame(403, $this->get('/admin/posts/template')->status, 'A design permission.');
+        $this->signIn('admin');
+        $opened = $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        self::assertSame(['template', Entries::DRAFT], [$template->type, $template->status]);
+        self::assertStringEndsWith('/admin/pages/' . $template->id, (string) $opened->header('Location'));
+        $this->get('/admin/posts/template');
+        self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'template'"), 'Made once.');
+        $early = $this->get('/admin/pages/' . $template->id);
+        self::assertStringEndsWith('/admin/posts', (string) $early->header('Location'), 'No post to show it on.');
+
+        $post = $this->app->entries()->create('post', 'pl', [
+            'title' => 'Kawa', 'body' => self::text('<p>Parzymy kawę.</p>'), 'image_id' => $this->image(), 'status' => Entries::PUBLISHED,
+        ], null);
+        $this->app->terms()->file($post->id, 'pl', 'tag', ['ids' => [], 'names' => ['kawa']]);
+        $this->app->entries()->create('post', 'en', ['title' => 'Coffee', 'status' => Entries::PUBLISHED], null);
+        self::assertStringContainsString('class="entry__date"', $this->get('/kawa')->body, 'A draft template draws nothing.');
+
+        $editor = $this->get('/admin/pages/' . $template->id)->body;
+        self::assertStringContainsString('src="/kawa?editor=1&amp;template=' . $template->id . '"', $editor, 'Shown on the newest post.');
+        $drawn = $this->postJson('/admin/pages/' . $template->id . '/render', ['body' => $template->body]);
+        self::assertStringContainsString('>Kawa</h1>', (string) (json_decode($drawn->body, true)['html'] ?? ''));
+        $preview = $this->get('/kawa', ['editor' => '1', 'template' => (string) $template->id])->body;
+        self::assertStringContainsString('class="l-post-title__title"', $preview, 'The editor shows the draft.');
+        $other = $this->get('/kawa', ['editor' => '1', 'template' => (string) $post->id])->body;
+        self::assertStringContainsString('class="entry__date"', $other, 'Only a template.');
+
+        $this->app->entries()->update($template, ['status' => Entries::PUBLISHED]);
+        $page = $this->get('/kawa')->body;
+        self::assertStringContainsString('<h1 class="l-post-title__title">Kawa</h1>', $page);
+        self::assertStringContainsString('<p>Parzymy kawę.</p>', $page);
+        self::assertStringContainsString('src="/uploads/2026/12/kawa.jpg"', $page);
+        self::assertStringContainsString('href="/tag/kawa">#kawa</a>', $page);
+        self::assertStringNotContainsString('entry__date', $page, 'Not the theme\'s post template.');
+        $english = $this->get('/en/coffee')->body;
+        self::assertStringContainsString('>Coffee</h1>', $english, 'The first language\'s template, until one is translated.');
+        self::assertSame(404, $this->get(Entries::POST_TEMPLATE)->status, 'Never on its own.');
+    }
+
+    /** @return array<string, mixed> a layout of one text block, as the article editor keeps a post */
+    private static function text(string $html): array
+    {
+        return ['v' => 1, 'sections' => [['id' => 'post', 'type' => 'section', 'children' => [
+            ['id' => 'column', 'type' => 'column', 'children' => [['id' => 'text', 'type' => 'text', 'content' => ['html' => $html]]]],
+        ]]]];
+    }
+
     private function image(): int
     {
         return self::$db->insert('media', [

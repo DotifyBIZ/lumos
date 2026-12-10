@@ -13,17 +13,21 @@ declare(strict_types=1);
  * @var bool $more
  * @var bool $languages
  * @var bool $canCreate
+ * @var bool $canDesign
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Posts')]);
 $now = gmdate('Y-m-d H:i:s');
 ?>
 <header class="page__header">
     <h1 class="page__title"><?= $this->t('Posts') ?></h1>
-    <?php if ($canCreate) : ?>
     <div class="page__actions">
+        <?php if ($canDesign) : ?>
+        <a class="button button--secondary" href="<?= $this->url('/admin/posts/template') ?>"><?= $this->icon('paint-brush') ?> <?= $this->t('Post template') ?></a>
+        <?php endif; ?>
+        <?php if ($canCreate) : ?>
         <a class="button button--primary" href="<?= $this->url('/admin/posts/new') ?>"><?= $this->icon('plus') ?> <?= $this->t('New post') ?></a>
+        <?php endif; ?>
     </div>
-    <?php endif; ?>
 </header>
 <?php if ($posts === []) : ?>
 <div class="empty">
