@@ -121,6 +121,8 @@ $strings = [
     'default' => $t->t('Default'),
     'designNote' => $t->t('Styles and layout settings need the Design permission.'),
     'draft' => $t->t('Draft'),
+    'editing' => $t->t('Editing: %s'),
+    'firstSaveWins' => $t->t('Also editing this page: %s. The first save wins: a later save is refused, so agree who saves.'),
     'duplicate' => $t->t('Duplicate'),
     'duration' => $t->t('Counting time in milliseconds'),
     'editOnPage' => $t->t('Click the text on the page to change it.'),
@@ -165,6 +167,7 @@ $strings = [
     'savedMessage' => $t->t('The page is saved.'),
     'separator' => $t->t('Thousands separator'),
     'someone' => $t->t('Someone'),
+    'stale' => $t->t('Someone else saved this page after it was opened here, so your save will be refused. Copy anything you want to keep, then reload the page.'),
     'start' => $t->t('Starting number'),
     'suffix' => $t->t('After the number'),
     'tabAdvanced' => $t->t('Advanced'),
@@ -208,6 +211,7 @@ $data = $config + [
     <span class="ed__name" data-ed-name><?= $this->e($entry->title) ?></span>
     <span class="badge" data-ed-status></span>
     <?php if ($language !== '') : ?><span class="badge badge--neutral"><?= $this->e($language) ?></span><?php endif; ?>
+    <span class="badge badge--warning" data-ed-editors hidden></span>
     <div class="ed__devices" role="group" aria-label="<?= $this->t('Device') ?>">
         <?php foreach (['desktop' => 'computer-desktop', 'tablet' => 'device-tablet', 'mobile' => 'device-phone-mobile'] as $device => $icon) : ?>
         <button class="button button--ghost button--small button--icon" type="button" data-ed-device="<?= $device ?>"

@@ -31,6 +31,7 @@ final class PagesController extends Controller
 
         return $this->page('admin/pages/index', [
             'pages' => $pages,
+            'editors' => $this->app->entries()->editors($user->id),
             'editable' => array_map(fn (array $page): bool => $this->mayEdit($page['author_id'], $page['status']), $pages),
             'locales' => $this->app->contentLocales(),
             'canCreate' => $user->can('content.create'),
@@ -95,6 +96,7 @@ final class PagesController extends Controller
                     'preview' => $this->previewUrl($entry),
                     'library' => $this->app->url('/admin/media/library'),
                     'revisions' => $this->app->url('/admin/pages/' . $entry->id . '/revisions'),
+                    'editing' => $this->app->url('/admin/pages/' . $entry->id . '/editing'),
                 ],
             ],
             'language' => count($locales) > 1 ? strtoupper($entry->locale) : '',
@@ -210,6 +212,24 @@ final class PagesController extends Controller
         $revision = $this->app->entries()->revision($this->entry($params), (int) ($params['revision'] ?? 0));
 
         return $revision === null ? throw HttpException::notFound() : Response::json($revision);
+    }
+
+    /**
+     * The editor checks in here while someone works in it, and says when they leave. The answer
+     * names everyone else who has the page open and when it was last saved, as the first save wins.
+     *
+     * @param array<string, string> $params
+     */
+    public function editing(Request $request, array $params): Response
+    {
+        $entry = $this->entry($params);
+        if (($request->body['leave'] ?? false) === true) {
+            $this->app->entries()->leave($entry, $this->user()->id);
+
+            return Response::json(['editors' => []]);
+        }
+
+        return Response::json(['editors' => $this->app->entries()->editing($entry, $this->user()->id), 'updatedAt' => $entry->updatedAt]);
     }
 
     /** @param array<string, string> $params */
