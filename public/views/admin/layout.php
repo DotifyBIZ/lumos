@@ -25,6 +25,7 @@ $items = [
     ['group' => $t->t('People'), 'label' => $t->t('Roles'), 'path' => '/admin/roles', 'icon' => 'key', 'permission' => 'roles.manage'],
     ['group' => $t->t('Content'), 'label' => $t->t('Pages'), 'path' => '/admin/pages', 'icon' => 'document-text', 'permission' => 'content.view'],
     ['group' => $t->t('Content'), 'label' => $t->t('Media'), 'path' => '/admin/media', 'icon' => 'photo', 'permission' => 'media.upload'],
+    ['group' => $t->t('System'), 'label' => $t->t('Settings'), 'path' => '/admin/settings', 'icon' => 'cog-6-tooth', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Activity'), 'path' => '/admin/activity', 'icon' => 'clock', 'permission' => 'audit.view'],
 ];
 $items = $app->events->filter('admin.nav', $items);
