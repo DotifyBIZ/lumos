@@ -279,16 +279,26 @@
     if ((holder?.type ?? 'root') !== (from.parent?.type ?? 'root')) return null;
     if (from.node.type === 'section' && holder && isInner(find(holder.id).parent)) return null;
     if (from.node.type === 'column' && holder !== from.parent && (from.list.length === 1 || holder.children.length >= 10)) return null;
+    // A column moved into an inner section would bring its own inner sections along.
+    if (from.node.type === 'column' && isInner(holder) && from.node.children.some((node) => node.type === 'section')) return null;
     return holder ? holder.children : body.sections;
   };
   const dropNode = (id, targetId, where) => {
     const list = dropList(id, targetId, where);
     if (!list) return;
+    const redo = future.slice();
     remember();
     const from = find(id);
     const [node] = from.list.splice(from.index, 1);
     list.splice(where === 'inside' ? list.length : find(targetId).index + (where === 'after' ? 1 : 0), 0, node);
     selected = id;
+    // Dropped where it already was: nothing to undo or save.
+    if (JSON.stringify(body) === past.at(-1)) {
+      past.pop();
+      future.push(...redo);
+      select(id);
+      return;
+    }
     changed(true);
   };
 
@@ -715,7 +725,10 @@
   // ---- The structure ------------------------------------------------------------------------
 
   const tree = $('[data-ed-tree]');
+  // A type of its own, so a part dragged out of the tree never drops its id into text, and other drags are ignored.
+  const DRAG = 'application/x-lumos-node';
   let dragging = null;
+  const ours = (event) => dragging !== null && event.dataTransfer.types.includes(DRAG);
   // The top or bottom quarter of a part puts the dragged part before or after it; the middle, inside it, if it can.
   const dropWhere = (event, node) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -733,11 +746,11 @@
         ondragstart: (event) => {
           dragging = node.id;
           event.dataTransfer.effectAllowed = 'move';
-          event.dataTransfer.setData('text/plain', node.id);
+          event.dataTransfer.setData(DRAG, node.id);
         },
         ondragend: () => { dragging = null; clearHint(); },
         ondragover: (event) => {
-          const where = dragging ? dropWhere(event, node) : null;
+          const where = ours(event) ? dropWhere(event, node) : null;
           if (event.currentTarget.dataset.drop !== where) clearHint();
           if (!where) return;
           event.preventDefault();
@@ -746,7 +759,7 @@
         ondragleave: (event) => event.currentTarget.removeAttribute('data-drop'),
         ondrop: (event) => {
           event.preventDefault();
-          const where = dragging ? dropWhere(event, node) : null;
+          const where = ours(event) ? dropWhere(event, node) : null;
           const id = dragging;
           dragging = null;
           clearHint();
