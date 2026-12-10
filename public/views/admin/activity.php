@@ -41,8 +41,9 @@ $labels = [
     'role.created' => $t->t('Added a role'),
     'role.deleted' => $t->t('Deleted a role'),
     'role.permissions_changed' => $t->t('Changed what a role may do'),
+    'settings.updated' => $t->t('Changed the site settings'),
 ];
-$filters = ['' => $t->t('Everything'), 'auth.' => $t->t('Signing in'), 'user.' => $t->t('Users'), 'role.' => $t->t('Roles'), 'page.' => $t->t('Pages')];
+$filters = ['' => $t->t('Everything'), 'auth.' => $t->t('Signing in'), 'user.' => $t->t('Users'), 'role.' => $t->t('Roles'), 'page.' => $t->t('Pages'), 'settings.' => $t->t('Settings')];
 ?>
 <header class="page__header">
     <div>
