@@ -278,6 +278,79 @@ final class PagesTest extends DatabaseTestCase
         self::assertNull($this->entries()->find($published->id));
     }
 
+    public function testEverySaveKeepsAVersion(): void
+    {
+        $this->signIn('editor');
+        $this->post('/admin/pages', ['title' => 'Kariera']);
+        $page = $this->entries()->findByPath('pl', '/kariera') ?? self::fail('Not created');
+        self::assertCount(1, $this->entries()->revisions($page), 'The new page is the first version.');
+
+        self::assertSame(200, $this->save($page, ['title' => 'Praca'])->status);
+        self::assertSame(200, $this->save($this->reload($page), ['status' => Entries::PUBLISHED])->status);
+        $list = $this->json($this->get('/admin/pages/' . $page->id . '/revisions'))['revisions'];
+        self::assertSame(['Praca', 'Kariera'], array_column($list, 'title'), 'Newest first; publishing changed neither title nor layout.');
+        self::assertSame('Editor', $list[0]['saved_by']);
+
+        $older = $this->json($this->get('/admin/pages/' . $page->id . '/revisions/' . $list[1]['id']));
+        self::assertSame('Kariera', $older['title']);
+        self::assertSame($page->body, $older['body']);
+
+        $other = $this->page('Oferta');
+        self::assertSame(404, $this->get('/admin/pages/' . $other->id . '/revisions/' . $list[1]['id'])->status, 'Only its own versions.');
+        $this->signIn('author');
+        self::assertSame(403, $this->get('/admin/pages/' . $page->id . '/revisions')->status);
+    }
+
+    public function testAPageKeepsItsNewestVersions(): void
+    {
+        $page = $this->page('Kariera');
+        for ($i = 1; $i <= Entries::KEEP + 2; $i++) {
+            $this->entries()->update($page, ['title' => 'Wersja ' . $i]);
+        }
+        $titles = array_column($this->entries()->revisions($page), 'title');
+        self::assertCount(Entries::KEEP, $titles);
+        self::assertSame('Wersja ' . (Entries::KEEP + 2), $titles[0]);
+        self::assertSame('Wersja 3', $titles[Entries::KEEP - 1]);
+
+        $this->entries()->delete($page);
+        self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM content_revisions'), 'They go with the page.');
+    }
+
+    public function testAVersionComesOnlyWithASave(): void
+    {
+        $page = $this->page('Kariera');
+        $theirs = $this->page('Oferta');
+        $this->signIn('editor');
+        self::assertSame(409, $this->save($page, ['title' => 'Praca', 'updated_at' => '2000-01-01 00:00:00'])->status);
+        self::assertCount(1, $this->entries()->revisions($page), 'A refused save keeps no version.');
+
+        $html = '<p>' . str_repeat('a', Entries::MAX_BODY) . '</p>';
+        $huge = self::body([['id' => 'x1', 'type' => 'text', 'content' => ['html' => $html]]]);
+        $tooLarge = $this->save($page, ['body' => $huge]);
+        self::assertSame(422, $tooLarge->status, 'Fifty copies of it would fill the database.');
+        self::assertArrayHasKey('body', $this->json($tooLarge)['error']['details']['errors']);
+
+        $this->signIn('author');
+        $version = $this->entries()->revisions($theirs)[0]['id'];
+        self::assertSame(403, $this->get('/admin/pages/' . $theirs->id . '/revisions/' . $version)->status, 'Not their draft.');
+    }
+
+    public function testPagesFromBeforeTheHistoryKeepWhatTheyHeld(): void
+    {
+        $page = $this->page('Kariera');
+        $author = $this->signIn('editor');
+        $this->save($page, ['title' => 'Praca']);
+        self::$db->run('DROP TABLE content_revisions');
+        self::$db->delete('schema_migrations', ['version' => '20261210000100_create_content_revisions']);
+
+        (new Migrator(self::$db))->migrate(['' => LUMOS_ROOT . '/database/migrations']);
+        self::assertSame(['Praca'], array_column($this->entries()->revisions($page), 'title'), 'What the page holds is its first version.');
+
+        $this->save($this->reload($page), ['title' => 'Kariera']);
+        self::$db->delete('users', ['id' => $author]);
+        self::assertSame([null, null], array_column($this->entries()->revisions($page), 'saved_by'), 'Shown as someone.');
+    }
+
     /** @param array{slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string} $input */
     private function page(string $title, array $input = []): Entry
     {

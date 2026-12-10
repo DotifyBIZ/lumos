@@ -713,12 +713,48 @@
       h('div', { class: 'ed__section form' }, fields),
     ];
   };
+  // ---- History ------------------------------------------------------------------------------
+
+  const when = (at) => new Date(`${at.replace(' ', 'T')}Z`).toLocaleString(document.documentElement.lang || undefined, {
+    dateStyle: 'medium', timeStyle: 'short',
+  });
+  // A saved version comes back as a change: saving keeps it, undo takes the layout back.
+  // ponytail: undo restores the layout but not the title; keep the title in the history snapshots if that confuses anyone.
+  const restore = async (id) => {
+    try {
+      const revision = await request(`${config.urls.revisions}/${id}`);
+      // Checked as saving would check it first: an older version may hold styles this person may not set,
+      // or an image deleted since. Then it is not loaded at all, rather than left as a change that cannot be saved.
+      await post(config.urls.render, { body: revision.body });
+      remember();
+      body = revision.body;
+      page.title = revision.title;
+      selected = null;
+      changed(true);
+      toast(S.restored, 'success');
+    } catch (error) {
+      toast(error.message, 'danger');
+    }
+  };
+  const historyPanel = () => {
+    const box = h('div', { class: 'ed__section' }, hint(S.loading));
+    request(config.urls.revisions).then(({ revisions }) => box.replaceChildren(
+      revisions.length ? h('ul', { class: 'ed__tree' }, revisions.map((item, index) => h('li', {}, h('button', {
+        type: 'button', class: 'ed__node ed__version', onclick: () => restore(item.id),
+      }, h('span', {}, index === 0 ? `${when(item.created_at)} · ${S.current}` : when(item.created_at)),
+      h('span', { class: 'ed__snippet' }, `${item.saved_by ?? S.someone} · ${item.title}`))))) : hint(S.noHistory),
+      hint(S.historyHint),
+    )).catch((error) => box.replaceChildren(hint(error.message)));
+    return box;
+  };
+
   const renderPanel = () => {
     const entry = view === 'element' && selected ? find(selected) : null;
     if (!entry && view === 'element') view = 'widgets';
+    const views = { widgets: widgetsPanel, page: pagePanel, history: historyPanel };
     panel.replaceChildren(...(entry ? elementPanel(entry) : [
-      tabs([['widgets', S.tabWidgets], ['page', S.tabPage]], view, (key) => { view = key; renderPanel(); }),
-      view === 'page' ? pagePanel() : widgetsPanel(),
+      tabs([['widgets', S.tabWidgets], ['page', S.tabPage], ['history', S.tabHistory]], view, (key) => { view = key; renderPanel(); }),
+      views[view](),
     ]));
   };
 
@@ -1024,7 +1060,8 @@ text-align:center;cursor:pointer}`;
         preview = result.preview;
         frame.src = preview;
       }
-      if (view === 'page') renderPanel();
+      // The address may have changed, and the history has a new current version.
+      if (view === 'page' || view === 'history') renderPanel();
     } catch (error) {
       toast(error.message, 'danger');
     } finally {

@@ -626,6 +626,13 @@ return [
     'Published pages below this one would move with it. Someone who may publish can move it.'
         => 'Opublikowane strony pod tą stroną przeniosłyby się razem z nią. Może ją przenieść ktoś, kto ma prawo publikować.',
     'This is the front page. Choose another front page before you delete it.' => 'To jest strona główna. Zanim ją usuniesz, wybierz inną stronę główną.',
+    'History' => 'Historia',
+    'current' => 'obecna',
+    'A saved version opens as a change: save to keep it, or undo it.' => 'Zapisana wersja otwiera się jako zmiana: zapisz, aby ją zachować, albo cofnij.',
+    'Loading…' => 'Wczytywanie…',
+    'No saved versions yet.' => 'Nie ma jeszcze zapisanych wersji.',
+    'The saved version is in the editor. Save to keep it.' => 'Zapisana wersja jest w edytorze. Zapisz, aby ją zachować.',
+    'Someone' => 'Ktoś',
     'Update the database' => 'Zaktualizuj bazę danych',
     'Lumos was updated. Before you carry on, its database needs these changes:' => 'Lumos został zaktualizowany. Zanim przejdziesz dalej, jego baza danych potrzebuje tych zmian:',
     'It takes a moment. Make a backup of the database first if you can.' => 'To potrwa chwilę. Jeśli możesz, najpierw zrób kopię zapasową bazy danych.',
@@ -639,4 +646,6 @@ return [
     'Updated the database' => 'Aktualizacja bazy danych',
     'The front page has no version in %s. Add one, or choose another front page.' => 'Strona główna nie ma wersji w języku %s. Dodaj ją albo wybierz inną stronę główną.',
     'Choose a published page as the front page.' => 'Wybierz opublikowaną stronę jako stronę główną.',
+    'Pages keep their earlier versions, which can be brought back in the editor.' => 'Strony zachowują swoje wcześniejsze wersje, które można przywrócić w edytorze.',
+    'The page is too large to save. Split it into smaller pages.' => 'Strona jest za duża, aby ją zapisać. Podziel ją na mniejsze strony.',
 ];

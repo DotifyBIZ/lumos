@@ -94,6 +94,7 @@ final class PagesController extends Controller
                     'render' => $this->app->url('/admin/pages/' . $entry->id . '/render'),
                     'preview' => $this->previewUrl($entry),
                     'library' => $this->app->url('/admin/media/library'),
+                    'revisions' => $this->app->url('/admin/pages/' . $entry->id . '/revisions'),
                 ],
             ],
             'language' => count($locales) > 1 ? strtoupper($entry->locale) : '',
@@ -151,7 +152,7 @@ final class PagesController extends Controller
                 'parent_id' => $parentId,
                 'status' => $status,
                 'body' => $this->clean($input['body'] ?? null, $entry),
-            ], $guard);
+            ], $guard, $user->id);
         } catch (ValidationException $exception) {
             return $this->invalid($exception);
         }
@@ -187,6 +188,28 @@ final class PagesController extends Controller
         $page = Layout::render($document, $this->app->view([$this->app->root . '/themes/' . $this->app->theme()]), true);
 
         return Response::json(['html' => $page['html'], 'css' => $page['css']]);
+    }
+
+    /**
+     * The page's saved versions, newest first, for the editor's history.
+     *
+     * @param array<string, string> $params
+     */
+    public function revisions(Request $request, array $params): Response
+    {
+        return Response::json(['revisions' => $this->app->entries()->revisions($this->entry($params))]);
+    }
+
+    /**
+     * One saved version: its title and layout, which the editor loads as an unsaved change.
+     *
+     * @param array<string, string> $params
+     */
+    public function revision(Request $request, array $params): Response
+    {
+        $revision = $this->app->entries()->revision($this->entry($params), (int) ($params['revision'] ?? 0));
+
+        return $revision === null ? throw HttpException::notFound() : Response::json($revision);
     }
 
     /** @param array<string, string> $params */
