@@ -318,6 +318,23 @@ a.tabs__tab{display:inline-flex;align-items:center;text-decoration:none}
 .tabs__tab[aria-selected="true"],.tabs__tab[aria-current="page"]{color:var(--color-accent-text);border-bottom-color:var(--color-accent)}
 .tabs__panel{padding-top:var(--space-5)}
 
+/* --- article editor --- */
+.post-editor{display:grid;grid-template-columns:minmax(0,1fr) 20rem;gap:var(--space-5);align-items:start}
+.post-editor__main{display:flex;flex-direction:column;gap:var(--space-3);min-width:0}
+.post-editor__title{width:100%;padding:0;border:0;background:transparent;color:var(--color-text);font-family:var(--font-display);font-size:var(--text-3xl);font-weight:540;line-height:1.2}
+.post-editor__toolbar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:var(--space-1);padding:var(--space-1);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md)}
+.post-editor__glyph{font-size:var(--text-sm);font-weight:700}
+.post-editor__glyph--italic{font-family:Georgia,serif;font-style:italic}
+.post-editor__text{min-height:24rem;padding:var(--space-2) 0;line-height:1.7}
+.post-editor__text>*+*{margin-top:1em}
+.post-editor__text h2,.post-editor__text h3{font-family:var(--font-display);font-weight:540;line-height:1.25}
+.post-editor__text blockquote{margin-left:0;padding-left:var(--space-4);border-left:3px solid var(--color-accent)}
+.post-editor__side{position:sticky;top:var(--space-5)}
+.post-editor__image{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:var(--radius-md)}
+.post-picker{width:min(56rem,calc(100vw - 2rem))}
+.post-picker__grid{max-height:60vh;overflow:auto}
+@media (max-width:1100px){.post-editor{grid-template-columns:minmax(0,1fr)}.post-editor__side{position:static}}
+
 /* --- menu editor --- */
 .menu-editor{display:flex;flex-direction:column;gap:var(--space-2);margin:0;padding:0;list-style:none}
 .menu-editor__item{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-3);background:var(--color-surface-sunken);border:1px solid var(--color-border);border-radius:var(--radius-md)}

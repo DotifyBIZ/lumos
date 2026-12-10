@@ -9,6 +9,7 @@ use Dotify\Lumos\Auth\Passkeys;
 use Dotify\Lumos\Auth\Throttle;
 use Dotify\Lumos\Auth\TwoFactor;
 use Dotify\Lumos\Auth\User;
+use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
@@ -46,6 +47,18 @@ abstract class Controller
     protected function translateErrors(array $errors): array
     {
         return array_map(fn (string $error): string => $this->t($error), $errors);
+    }
+
+    /**
+     * Whether the signed-in user may change an entry: with content.edit_own one they wrote, with
+     * content.edit_any any; a published one only if they may also publish, as it changes in public at once.
+     */
+    protected function mayEdit(?int $authorId, string $status): bool
+    {
+        $user = $this->user();
+        $allowed = $user->can('content.edit_any') || ($user->can('content.edit_own') && $authorId === $user->id);
+
+        return $allowed && ($status !== Entries::PUBLISHED || $user->can('content.publish'));
     }
 
     /** Shows a message on the next page and goes there. The message is already translated. */

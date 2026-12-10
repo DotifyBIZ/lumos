@@ -15,7 +15,8 @@ use Dotify\Lumos\Utils\Slug;
  * moving an entry moves everything below it too.
  *
  * Input for create() and update(), the body already cleaned by Layout::clean():
- * @phpstan-type EntryInput array{title?: string, slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string}
+ * @phpstan-type EntryInput array{title?: string, slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string,
+ *                                 excerpt?: string, image_id?: int|null, published_at?: string|null}
  */
 final class Entries
 {
@@ -80,6 +81,37 @@ final class Entries
         );
 
         return $row === null ? null : Entry::fromRow($row);
+    }
+
+    /**
+     * Entries of a type, newest first by their publishing date (or, for drafts never published, creation), a page at a time.
+     *
+     * @return array{items: list<array{id: int, locale: string, title: string, status: string, author_id: int|null, author: string|null,
+     *                                  published_at: string|null, updated_at: string}>, more: bool}
+     */
+    public function newest(string $type, int $page, int $perPage): array
+    {
+        $rows = $this->db->all(
+            'SELECT c.id, c.locale, c.title, c.status, c.author_id, u.name, c.published_at, c.updated_at
+             FROM content c LEFT JOIN users u ON u.id = c.author_id WHERE c.type = :type
+             ORDER BY COALESCE(c.published_at, c.created_at) DESC, c.id DESC
+             LIMIT ' . ($perPage + 1) . ' OFFSET ' . (($page - 1) * $perPage),
+            ['type' => $type],
+        );
+
+        return [
+            'items' => array_map(static fn (array $row): array => [
+                'id' => (int) $row['id'],
+                'locale' => (string) $row['locale'],
+                'title' => (string) $row['title'],
+                'status' => (string) $row['status'],
+                'author_id' => $row['author_id'] === null ? null : (int) $row['author_id'],
+                'author' => $row['name'] === null ? null : (string) $row['name'],
+                'published_at' => $row['published_at'] === null ? null : (string) $row['published_at'],
+                'updated_at' => (string) $row['updated_at'],
+            ], array_slice($rows, 0, $perPage)),
+            'more' => count($rows) > $perPage,
+        ];
     }
 
     /**
@@ -350,7 +382,7 @@ final class Entries
      *
      * @param EntryInput $input
      * @return array{parent_id: int|null, slug: string, path: string, title: string, body: string, status: string,
-     *               published_at: string|null}
+     *               published_at: string|null, excerpt: string, image_id: int|null}
      */
     private function values(string $type, string $locale, array $input, ?Entry $current): array
     {
@@ -407,6 +439,16 @@ final class Entries
             throw new ValidationException(['body' => 'The page is too large to save. Split it into smaller pages.']);
         }
 
+        $excerpt = trim((string) preg_replace('/\s+/u', ' ', $input['excerpt'] ?? $current->excerpt ?? ''));
+        if (mb_strlen($excerpt) > 1000) {
+            throw new ValidationException(['excerpt' => 'Keep the summary to 1000 characters.']);
+        }
+        $publishedAt = array_key_exists('published_at', $input) ? $input['published_at'] : $current?->publishedAt;
+        $parsed = $publishedAt === null ? null : \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $publishedAt);
+        if ($parsed === false || $parsed?->format('Y-m-d H:i:s') !== $publishedAt) {
+            throw new ValidationException(['published_at' => 'Enter a valid date and time.']);
+        }
+
         return [
             'parent_id' => $parent?->id,
             'slug' => $slug,
@@ -414,8 +456,10 @@ final class Entries
             'title' => $title,
             'body' => $body,
             'status' => $status,
-            // The first publishing sets the date; unpublishing and publishing again keeps it.
-            'published_at' => $status === self::PUBLISHED ? ($current->publishedAt ?? Database::now()) : $current?->publishedAt,
+            // The first publishing sets the date unless one is given; unpublishing and publishing again keeps it.
+            'published_at' => $status === self::PUBLISHED ? ($publishedAt ?? Database::now()) : $publishedAt,
+            'excerpt' => $excerpt,
+            'image_id' => array_key_exists('image_id', $input) ? $input['image_id'] : $current?->imageId,
         ];
     }
 }
