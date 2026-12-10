@@ -54,7 +54,6 @@ final class PagesController extends Controller
         } catch (ValidationException $exception) {
             return $this->form($this->translateErrors($exception->errors), $request->body, 422);
         }
-        $this->app->entries()->keepRevision($entry, $this->user()->id);
         $this->audit('page.created', 'content:' . $entry->id, ['path' => $entry->path]);
 
         return $this->app->redirect('/admin/pages/' . $entry->id);
@@ -153,7 +152,7 @@ final class PagesController extends Controller
                 'parent_id' => $parentId,
                 'status' => $status,
                 'body' => $this->clean($input['body'] ?? null, $entry),
-            ], $guard);
+            ], $guard, $user->id);
         } catch (ValidationException $exception) {
             return $this->invalid($exception);
         }
@@ -162,7 +161,6 @@ final class PagesController extends Controller
             $saved->status === Entries::PUBLISHED => 'page.published',
             default => 'page.unpublished',
         };
-        $this->app->entries()->keepRevision($saved, $user->id);
         $this->audit($action, 'content:' . $saved->id, ['path' => $saved->path]);
 
         return Response::json([

@@ -305,7 +305,7 @@ final class PagesTest extends DatabaseTestCase
     {
         $page = $this->page('Kariera');
         for ($i = 1; $i <= Entries::KEEP + 2; $i++) {
-            $this->entries()->keepRevision($this->entries()->update($page, ['title' => 'Wersja ' . $i]), null);
+            $this->entries()->update($page, ['title' => 'Wersja ' . $i]);
         }
         $titles = array_column($this->entries()->revisions($page), 'title');
         self::assertCount(Entries::KEEP, $titles);
@@ -314,6 +314,41 @@ final class PagesTest extends DatabaseTestCase
 
         $this->entries()->delete($page);
         self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM content_revisions'), 'They go with the page.');
+    }
+
+    public function testAVersionComesOnlyWithASave(): void
+    {
+        $page = $this->page('Kariera');
+        $theirs = $this->page('Oferta');
+        $this->signIn('editor');
+        self::assertSame(409, $this->save($page, ['title' => 'Praca', 'updated_at' => '2000-01-01 00:00:00'])->status);
+        self::assertCount(1, $this->entries()->revisions($page), 'A refused save keeps no version.');
+
+        $html = '<p>' . str_repeat('a', Entries::MAX_BODY) . '</p>';
+        $huge = self::body([['id' => 'x1', 'type' => 'text', 'content' => ['html' => $html]]]);
+        $tooLarge = $this->save($page, ['body' => $huge]);
+        self::assertSame(422, $tooLarge->status, 'Fifty copies of it would fill the database.');
+        self::assertArrayHasKey('body', $this->json($tooLarge)['error']['details']['errors']);
+
+        $this->signIn('author');
+        $version = $this->entries()->revisions($theirs)[0]['id'];
+        self::assertSame(403, $this->get('/admin/pages/' . $theirs->id . '/revisions/' . $version)->status, 'Not their draft.');
+    }
+
+    public function testPagesFromBeforeTheHistoryKeepWhatTheyHeld(): void
+    {
+        $page = $this->page('Kariera');
+        $author = $this->signIn('editor');
+        $this->save($page, ['title' => 'Praca']);
+        self::$db->run('DROP TABLE content_revisions');
+        self::$db->delete('schema_migrations', ['version' => '20261210000100_create_content_revisions']);
+
+        (new Migrator(self::$db))->migrate(['' => LUMOS_ROOT . '/database/migrations']);
+        self::assertSame(['Praca'], array_column($this->entries()->revisions($page), 'title'), 'What the page holds is its first version.');
+
+        $this->save($this->reload($page), ['title' => 'Kariera']);
+        self::$db->delete('users', ['id' => $author]);
+        self::assertSame([null, null], array_column($this->entries()->revisions($page), 'saved_by'), 'Shown as someone.');
     }
 
     /** @param array{slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string} $input */

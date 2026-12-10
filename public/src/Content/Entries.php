@@ -26,6 +26,9 @@ final class Entries
     /** How many revisions each entry keeps. */
     public const KEEP = 50;
 
+    /** The largest layout an entry may store, in bytes of JSON. */
+    public const MAX_BODY = 1_000_000;
+
     /** First path segments that belong to Lumos itself, so no top-level entry can take them. */
     public const RESERVED = [
         'admin', 'api', 'install', 'assets', 'uploads', 'modules', 'themes', 'config', 'storage', 'src', 'views', 'lang', 'database',
@@ -133,22 +136,25 @@ final class Entries
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
+            $entry = $this->find($id) ?? throw new \LogicException('The new entry could not be read back.');
+            $this->keepRevision($entry, $authorId);
 
-            return $this->find($id) ?? throw new \LogicException('The new entry could not be read back.');
+            return $entry;
         });
     }
 
     /**
      * A field left out of $input keeps its current value. $guard sees the
      * stored entry while it is locked, before anything changes, and refuses
-     * the change by throwing.
+     * the change by throwing. The saved title and layout become a revision
+     * by $savedBy, while the entry is still locked.
      *
      * @param EntryInput                   $input
      * @param (\Closure(Entry): void)|null $guard
      */
-    public function update(Entry $entry, array $input, ?\Closure $guard = null): Entry
+    public function update(Entry $entry, array $input, ?\Closure $guard = null, ?int $savedBy = null): Entry
     {
-        return $this->db->transaction(function (Database $db) use ($entry, $input, $guard): Entry {
+        return $this->db->transaction(function (Database $db) use ($entry, $input, $guard, $savedBy): Entry {
             // The caller's copy may be stale: work from the stored row.
             $current = $this->lock($entry->id) ?? throw new \LogicException('The entry is gone: ' . $entry->id);
             if ($guard !== null) {
@@ -167,7 +173,10 @@ final class Entries
                 ]);
             }
 
-            return $this->find($current->id) ?? throw new \LogicException('The entry could not be read back.');
+            $saved = $this->find($current->id) ?? throw new \LogicException('The entry could not be read back.');
+            $this->keepRevision($saved, $savedBy);
+
+            return $saved;
         });
     }
 
@@ -201,7 +210,7 @@ final class Entries
      * Keeps the entry's title and layout as a revision, unless the newest
      * revision already holds them, and lets the oldest go past KEEP.
      */
-    public function keepRevision(Entry $entry, ?int $savedBy): void
+    private function keepRevision(Entry $entry, ?int $savedBy): void
     {
         $body = json_encode($entry->body, self::JSON);
         $newest = $this->db->one(
@@ -351,12 +360,18 @@ final class Entries
             throw new ValidationException(['status' => 'Choose draft or published.']);
         }
 
+        // Each save is also kept as a revision, so a page may not grow without bound.
+        $body = json_encode($input['body'] ?? $current->body ?? Layout::EMPTY, self::JSON);
+        if (strlen($body) > self::MAX_BODY) {
+            throw new ValidationException(['body' => 'The page is too large to save. Split it into smaller pages.']);
+        }
+
         return [
             'parent_id' => $parent?->id,
             'slug' => $slug,
             'path' => $path,
             'title' => $title,
-            'body' => json_encode($input['body'] ?? $current->body ?? Layout::EMPTY, self::JSON),
+            'body' => $body,
             'status' => $status,
             // The first publishing sets the date; unpublishing and publishing again keeps it.
             'published_at' => $status === self::PUBLISHED ? ($current->publishedAt ?? Database::now()) : $current?->publishedAt,

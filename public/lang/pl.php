@@ -635,4 +635,6 @@ return [
     'Someone' => 'Ktoś',
     'The front page has no version in %s. Add one, or choose another front page.' => 'Strona główna nie ma wersji w języku %s. Dodaj ją albo wybierz inną stronę główną.',
     'Choose a published page as the front page.' => 'Wybierz opublikowaną stronę jako stronę główną.',
+    'Pages keep their earlier versions, which can be brought back in the editor.' => 'Strony zachowują swoje wcześniejsze wersje, które można przywrócić w edytorze.',
+    'The page is too large to save. Split it into smaller pages.' => 'Strona jest za duża, aby ją zapisać. Podziel ją na mniejsze strony.',
 ];

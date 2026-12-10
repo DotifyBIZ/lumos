@@ -723,6 +723,9 @@
   const restore = async (id) => {
     try {
       const revision = await request(`${config.urls.revisions}/${id}`);
+      // Checked as saving would check it first: an older version may hold styles this person may not set,
+      // or an image deleted since. Then it is not loaded at all, rather than left as a change that cannot be saved.
+      await post(config.urls.render, { body: revision.body });
       remember();
       body = revision.body;
       page.title = revision.title;
@@ -1057,7 +1060,8 @@ text-align:center;cursor:pointer}`;
         preview = result.preview;
         frame.src = preview;
       }
-      if (view === 'page') renderPanel();
+      // The address may have changed, and the history has a new current version.
+      if (view === 'page' || view === 'history') renderPanel();
     } catch (error) {
       toast(error.message, 'danger');
     } finally {
