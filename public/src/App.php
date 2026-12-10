@@ -425,6 +425,7 @@ final class App
         $r->post('/admin/pages/{id:\d+}/editing', [Admin\PagesController::class, 'editing'], $pages);
         $r->get('/admin/posts', [Admin\PostsController::class, 'index'], $pages);
         $r->get('/admin/posts/new', [Admin\PostsController::class, 'create'], $admin + ['permission' => 'content.create']);
+        $r->get('/admin/posts/template', [Admin\PostsController::class, 'template'], $admin + ['permission' => 'content.design']);
         $r->post('/admin/posts', [Admin\PostsController::class, 'store'], $admin + ['permission' => 'content.create']);
         $r->get('/admin/posts/{id:\d+}', [Admin\PostsController::class, 'edit'], $pages);
         $r->post('/admin/posts/{id:\d+}', [Admin\PostsController::class, 'update'], $pages);

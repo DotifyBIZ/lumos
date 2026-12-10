@@ -20,6 +20,9 @@ use Dotify\Lumos\Utils\Slug;
  */
 final class Entries
 {
+    /** Where a language's post template is kept: entries of type template are never shown on their own. */
+    public const POST_TEMPLATE = '/lumos-post-template';
+
     public const DRAFT = 'draft';
 
     public const PUBLISHED = 'published';

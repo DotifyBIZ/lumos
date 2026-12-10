@@ -30,7 +30,9 @@ in `content.body`:
   whose columns hold blocks: one level of nesting, as in Elementor.
 - Blocks are the leaves: heading, text, image, button, spacer, divider,
   counter, html and posts (the newest posts) so far. A post is a layout with
-  one section, one column and one text block.
+  one section, one column and one text block. The post template, a layout
+  edited like a page, draws every post once it is published: its post-title,
+  post-content, post-image, post-date and post-terms blocks show the post.
 - Styles are per device. Desktop is the base; tablet and phone hold only what
   differs below 1025 px and 768 px, Elementor's breakpoints. A key is
   `[part][:hover].property`, such as `title.color` or `:hover.background-color`.

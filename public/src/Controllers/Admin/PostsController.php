@@ -37,6 +37,7 @@ final class PostsController extends Controller
             'more' => $posts['more'],
             'languages' => count($this->app->contentLocales()) > 1,
             'canCreate' => $this->user()->can('content.create'),
+            'canDesign' => $this->user()->can('content.design'),
         ]);
     }
 
@@ -63,6 +64,32 @@ final class PostsController extends Controller
         $message = $entry->status === Entries::PUBLISHED ? 'The post is published.' : 'The post is saved.';
 
         return $this->redirectWith('/admin/posts/' . $entry->id, 'success', $this->t($message));
+    }
+
+    /**
+     * The post template of the site's first language, made the first time: posts are drawn with it once it is
+     * published. It opens in the page editor.
+     */
+    public function template(): Response
+    {
+        $locale = $this->app->contentLocales()[0];
+        $entry = $this->app->entries()->findByPath($locale, Entries::POST_TEMPLATE);
+        if ($entry === null) {
+            $parts = array_map(
+                static fn (string $type): array => ['id' => str_replace('-', '', $type), 'type' => $type, 'content' => []],
+                ['post-title', 'post-date', 'post-image', 'post-content', 'post-terms'],
+            );
+            $body = ['v' => 1, 'sections' => [['id' => 'post', 'type' => 'section', 'children' => [
+                ['id' => 'column', 'type' => 'column', 'children' => $parts],
+            ]]]];
+            $entry = $this->app->entries()->create('template', $locale, [
+                'title' => $this->t('Post template'),
+                'slug' => ltrim(Entries::POST_TEMPLATE, '/'),
+                'body' => Layout::clean($body, null, false, false, static fn (int $id): ?array => null),
+            ], $this->user()->id);
+        }
+
+        return $this->app->redirect('/admin/pages/' . $entry->id);
     }
 
     /** @param array<string, string> $params */

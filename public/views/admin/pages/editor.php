@@ -15,6 +15,7 @@ declare(strict_types=1);
 /** @var \Dotify\Lumos\App $app */
 $app = $this->get('app');
 $t = $this->translator();
+$isTemplate = $entry->type === 'template';
 $theme = $app->request()->cookies['lumos_theme'] ?? '';
 $strings = [
     'types' => [
@@ -30,6 +31,11 @@ $strings = [
         'counter' => $t->t('Counter'),
         'html' => $t->t('HTML code'),
         'posts' => $t->t('Posts'),
+        'post-title' => $t->t('Post title'),
+        'post-content' => $t->t('Post text'),
+        'post-image' => $t->t('Main image'),
+        'post-date' => $t->t('Date'),
+        'post-terms' => $t->t('Categories and tags'),
     ],
     'layouts' => array_map(static fn (int $count): string => $t->plural('A section with %d column', 'A section with %d columns', $count, $count), [1, 2, 3, 4]),
     'devices' => ['desktop' => $t->t('Desktop'), 'tablet' => $t->t('Tablet'), 'mobile' => $t->t('Mobile')],
@@ -160,12 +166,12 @@ $strings = [
     'previewFailed' => $t->t('The preview could not be loaded. Save the page and reload the editor.'),
     'publish' => $t->t('Publish'),
     'published' => $t->t('Published'),
-    'publishedMessage' => $t->t('The page is published.'),
+    'publishedMessage' => $isTemplate ? $t->t('The template is published: posts are drawn with it.') : $t->t('The page is published.'),
     'remove' => $t->t('Delete'),
     'restored' => $t->t('The saved version is in the editor. Save to keep it.'),
     'save' => $t->t('Save'),
     'saved' => $t->t('Saved'),
-    'savedMessage' => $t->t('The page is saved.'),
+    'savedMessage' => $isTemplate ? $t->t('The template is saved.') : $t->t('The page is saved.'),
     'separator' => $t->t('Thousands separator'),
     'someone' => $t->t('Someone'),
     'stale' => $t->t('Someone else saved this page after it was opened here, so your save will be refused. Copy anything you want to keep, then reload the page.'),
@@ -174,7 +180,7 @@ $strings = [
     'tabAdvanced' => $t->t('Advanced'),
     'tabContent' => $t->t('Contents'),
     'tabHistory' => $t->t('History'),
-    'tabPage' => $t->t('Page settings'),
+    'tabPage' => $isTemplate ? $t->t('Template settings') : $t->t('Page settings'),
     'tabStyle' => $t->t('Style'),
     'tabWidgets' => $t->t('Widgets'),
     'tag' => $t->t('HTML tag'),
@@ -183,7 +189,8 @@ $strings = [
     'treeEmpty' => $t->t('Nothing on the page yet.'),
     'unit' => $t->t('Unit'),
     'unpublish' => $t->t('Unpublish'),
-    'unpublishedMessage' => $t->t('The page is a draft again: visitors no longer see it.'),
+    'unpublishedMessage' => $isTemplate ? $t->t('The template is a draft again: posts are drawn as before.')
+        : $t->t('The page is a draft again: visitors no longer see it.'),
     'untitled' => $t->t('Untitled'),
     'widgets' => $t->t('Widgets'),
 ];
@@ -207,7 +214,11 @@ $data = $config + [
 </head>
 <body class="admin ed">
 <header class="ed__bar">
+    <?php if ($isTemplate) : ?>
+    <a class="button button--ghost button--small" href="<?= $this->url('/admin/posts') ?>"><?= $this->icon('arrow-left') ?> <?= $this->t('Posts') ?></a>
+    <?php else : ?>
     <a class="button button--ghost button--small" href="<?= $this->url('/admin/pages') ?>"><?= $this->icon('arrow-left') ?> <?= $this->t('Pages') ?></a>
+    <?php endif; ?>
     <span class="ed__name" data-ed-name><?= $this->e($entry->title) ?></span>
     <span class="badge" data-ed-status></span>
     <?php if ($language !== '') : ?><span class="badge badge--neutral"><?= $this->e($language) ?></span><?php endif; ?>

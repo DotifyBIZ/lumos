@@ -20,6 +20,10 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   html     html, written only by people with content.html
  *   posts    count: how many of the newest posts it lists, 1 to 12
  *
+ * A post template (see SiteController) also holds the post's own parts,
+ * drawn from the post the view shares: post-title (tag), post-content,
+ * post-image, post-date and post-terms.
+ *
  * content() keeps only these shapes, so what is stored is safe to draw. The
  * template blocks/<type>.php draws a block; a theme overrides one by shipping
  * its own.
@@ -37,6 +41,11 @@ final class Blocks
         'counter' => ['number', 'title'],
         'html' => [],
         'posts' => ['card', 'title'],
+        'post-title' => ['title'],
+        'post-content' => [],
+        'post-image' => ['img'],
+        'post-date' => [],
+        'post-terms' => ['link'],
     ];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
@@ -63,6 +72,11 @@ final class Blocks
         ],
         'html' => ['html' => ['string']],
         'posts' => ['count' => ['int']],
+        'post-title' => ['tag' => ['string']],
+        'post-content' => [],
+        'post-image' => [],
+        'post-date' => [],
+        'post-terms' => [],
     ];
 
     /**
@@ -108,7 +122,8 @@ final class Blocks
             'counter' => self::counter($content),
             'html' => self::html($content, $keptHtml),
             'posts' => self::posts($content),
-            'spacer', 'divider' => [],
+            'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
+            'spacer', 'divider', 'post-content', 'post-image', 'post-date', 'post-terms' => [],
             default => throw new \LogicException('Unknown block type: ' . $type),
         };
     }
