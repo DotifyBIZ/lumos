@@ -39,6 +39,11 @@ final class UpdateTest extends DatabaseTestCase
         $refused = $this->get('/admin');
         self::assertSame(503, $refused->status, 'Only an administrator can update.');
         self::assertStringContainsString('administrator', $refused->body);
+        $roles = new Roles(self::$db);
+        $this->signIn('settings', $roles->create('Settings', '', ['content.view', 'settings.manage']));
+        self::assertSame(503, $this->get('/admin')->status, 'Changing settings is not applying updates.');
+        $this->signIn('updates', $roles->create('Updates', '', ['content.view', 'system.update']));
+        self::assertSame('/admin/update', $this->get('/admin')->header('Location'), 'Applying updates is.');
 
         $this->signIn('admin');
         $redirect = $this->get('/admin/pages');
@@ -96,9 +101,9 @@ final class UpdateTest extends DatabaseTestCase
         self::$db->delete('schema_migrations', ['version' => self::LAST]);
     }
 
-    private function signIn(string $role): void
+    private function signIn(string $role, ?int $roleId = null): void
     {
-        $roleId = (int) (new Roles(self::$db))->idOf($role);
+        $roleId ??= (int) (new Roles(self::$db))->idOf($role);
         $id = $this->app->users()->create($role . '@example.com', ucfirst($role), $roleId, 'correct horse battery staple');
         $this->get('/admin/login');
         $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');
