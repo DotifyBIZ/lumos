@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Content;
 
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Translator;
 use Dotify\Lumos\Utils\Slug;
 
 /**
@@ -30,7 +31,7 @@ final class Entries
 
     private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
 
-    /** @param list<string> $locales the site's content languages, the default first */
+    /** @param list<string> $locales the site's content languages, the default first, until the settings name them */
     public function __construct(
         private readonly Database $db,
         private readonly array $locales,
@@ -117,10 +118,10 @@ final class Entries
         if (preg_match('/^[a-z][a-z0-9_-]{0,59}$/', $type) !== 1) {
             throw new \InvalidArgumentException('Invalid content type: ' . $type);
         }
-        if (!in_array($locale, $this->locales, true)) {
-            throw new ValidationException(['locale' => 'Choose one of the site languages.']);
-        }
         return $this->db->transaction(function (Database $db) use ($type, $locale, $input, $authorId): Entry {
+            if (!in_array($locale, $this->languages(), true)) {
+                throw new ValidationException(['locale' => 'Choose one of the site languages.']);
+            }
             $now = Database::now();
             $id = $db->insert('content', $this->values($type, $locale, $input, null) + [
                 'type' => $type,
@@ -194,6 +195,23 @@ final class Entries
     }
 
     /**
+     * The site's languages as stored now, read with a shared lock: saving the
+     * languages waits for this transaction, and this one for a save already
+     * under way, so neither checks against what the other is changing.
+     *
+     * @return list<string>
+     */
+    private function languages(): array
+    {
+        $stored = $this->db->value("SELECT value FROM settings WHERE name = 'content.locales' LOCK IN SHARE MODE");
+        $locales = is_string($stored) ? json_decode($stored, true) : null;
+        $valid = static fn (mixed $code): bool => is_string($code) && Translator::isLocaleCode($code);
+        $locales = is_array($locales) ? array_values(array_filter($locales, $valid)) : [];
+
+        return $locales === [] ? $this->locales : $locales;
+    }
+
+    /**
      * The stored entry, locked until the transaction ends, so two saves that
      * touch the same entries take turns and each sees the other's result.
      *
@@ -243,7 +261,7 @@ final class Entries
             if ($current !== null && str_starts_with($parent->path . '/', $current->path . '/')) {
                 throw new ValidationException(['parent_id' => 'An entry cannot be placed under itself or anything below it.']);
             }
-        } elseif (in_array($slug, [...self::RESERVED, ...$this->locales], true)) {
+        } elseif (in_array($slug, [...self::RESERVED, ...$this->languages()], true)) {
             throw new ValidationException(['slug' => 'This address is used by the system. Choose another one.']);
         }
 

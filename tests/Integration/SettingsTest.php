@@ -9,6 +9,7 @@ use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Database\Migrator;
+use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
@@ -107,6 +108,62 @@ final class SettingsTest extends DatabaseTestCase
         self::assertSame(['pl', 'en', 'pt-BR'], $this->app->settings()->list('content.locales'));
     }
 
+    public function testTheFrontPageIsAPublishedPageInTheMainLanguage(): void
+    {
+        $this->app->settings()->set('content.locales', ['pl', 'en']);
+        $entries = $this->app->entries();
+        $draft = $entries->create('page', 'pl', ['title' => 'Szkic'], null);
+        $start = $entries->create('page', 'pl', ['title' => 'Start', 'status' => Entries::PUBLISHED], null);
+        $home = $entries->create('page', 'en', ['title' => 'Home', 'status' => Entries::PUBLISHED], null);
+        $contact = $entries->create('page', 'pl', ['title' => 'Kontakt', 'status' => Entries::PUBLISHED], null);
+        self::$db->run('UPDATE content SET translation_group = :group WHERE id IN (:a, :b)', [
+            'group' => $start->id,
+            'a' => $start->id,
+            'b' => $home->id,
+        ]);
+        $this->signIn('admin');
+
+        $refused = $this->post(['languages' => 'pl, en', 'front_page' => (string) $draft->id] + $this->valid());
+        self::assertSame(422, $refused->status, 'Visitors would get a 404 at the home page.');
+        self::assertStringContainsString('id="front_page-error"', $refused->body);
+
+        $untranslated = $this->post(['languages' => 'en, pl', 'front_page' => (string) $contact->id] + $this->valid());
+        self::assertSame(422, $untranslated->status, 'No English version.');
+
+        self::assertSame(302, $this->post(['languages' => 'en, pl', 'front_page' => (string) $start->id] + $this->valid())->status);
+        self::assertSame($home->id, $this->app->settings()->int('site.front_page'), 'The main language\'s version is kept.');
+        $selected = 'value="' . $home->id . '" selected';
+        self::assertStringContainsString($selected, $this->get('/admin/settings')->body, 'So the next save keeps it.');
+
+        $this->app->settings()->set('site.front_page', $start->id);
+        self::assertStringContainsString($selected, $this->get('/admin/settings')->body, 'Shown in the main language.');
+    }
+
+    public function testEntriesCheckTheLanguagesAsStoredNow(): void
+    {
+        $entries = $this->app->entries();
+        $this->app->settings()->set('content.locales', ['pl', 'en']);
+        self::assertSame('en', $entries->create('page', 'en', ['title' => 'About'], null)->locale, 'Saved after this began.');
+        $this->app->settings()->set('content.locales', ['pl', 'en', 'de']);
+        try {
+            $entries->create('page', 'pl', ['title' => 'De', 'slug' => 'de'], null);
+            self::fail('/de now belongs to German.');
+        } catch (ValidationException $exception) {
+            self::assertArrayHasKey('slug', $exception->errors);
+        }
+
+        $this->app->db()->run('SET SESSION innodb_lock_wait_timeout = 1');
+        self::$db->pdo()->beginTransaction();
+        self::$db->run("SELECT value FROM settings WHERE name = 'content.locales' FOR UPDATE");
+        try {
+            $entries->create('page', 'pl', ['title' => 'Kontakt'], null);
+            self::fail('The entry was checked against languages that were being saved.');
+        } catch (\PDOException $exception) {
+            self::assertSame(1205, $exception->errorInfo[1] ?? null, 'Lock wait timeout exceeded.');
+        } finally {
+            self::$db->pdo()->rollBack();
+        }
+    }
     /** @return array<string, string> a form that saves */
     private function valid(): array
     {

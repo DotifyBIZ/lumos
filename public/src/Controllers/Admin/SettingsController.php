@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Controllers\Admin;
 
 use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Translator;
@@ -14,6 +15,7 @@ use Dotify\Lumos\Translator;
  * The first language is the main one, with addresses that have no prefix; the
  * others start with their code. A language that still has content cannot be
  * removed, and a new prefix cannot hide a page that already has that address.
+ * The front page is a published page, kept in the main language's version.
  */
 final class SettingsController extends Controller
 {
@@ -40,27 +42,53 @@ final class SettingsController extends Controller
         if (!in_array($theme, $this->themes(), true)) {
             $errors['theme'] = $this->t('Choose a theme from the list.');
         }
-        $front = $frontId > 0 ? $this->app->entries()->find($frontId) : null;
-        if ($frontId > 0 && $front?->type !== 'page') {
-            $errors['front_page'] = $this->t('Choose a page from the list.');
-        }
-        $language = $this->languageError($locales);
-        if ($language !== null) {
-            $errors['languages'] = $language;
-        }
-        if ($errors !== []) {
-            return $this->form($errors, $request->body, 422);
-        }
 
-        $settings = $this->app->settings();
-        $settings->set('site.name', $name);
-        $settings->set('content.locales', $locales);
-        $settings->set('site.front_page', $frontId > 0 ? $frontId : null);
-        $settings->set('site.theme', $theme);
-        $settings->set('site.timezone', $timezone);
-        $this->audit('settings.updated', 'settings', ['languages' => implode(', ', $locales), 'front_page' => $frontId, 'theme' => $theme]);
+        // Checked and saved while the languages are locked: an entry saved meanwhile either
+        // finished first and is seen here, or waits and sees the new languages (Entries::languages()).
+        $save = function (Database $db) use ($request, $name, $timezone, $theme, $frontId, $locales, $errors): Response {
+            $db->run("SELECT value FROM settings WHERE name = 'content.locales' FOR UPDATE");
+            $language = $this->languageError($locales);
+            if ($language !== null) {
+                $errors['languages'] = $language;
+            }
+            $front = null;
+            if ($frontId > 0 && $language === null) {
+                $chosen = $this->app->entries()->find($frontId);
+                // The main language may have changed: its version of the page is the one kept.
+                $front = $chosen?->type === 'page' ? $this->app->entries()->translation($chosen, $locales[0]) : null;
+                $error = match (true) {
+                    $chosen?->type !== 'page' => $this->t('Choose a page from the list.'),
+                    $front === null => $this->t(
+                        'The front page has no version in %s. Add one, or choose another front page.',
+                        strtoupper($locales[0]),
+                    ),
+                    !$front->isLive(Database::now()) => $this->t('Choose a published page as the front page.'),
+                    default => null,
+                };
+                if ($error !== null) {
+                    $errors['front_page'] = $error;
+                }
+            }
+            if ($errors !== []) {
+                return $this->form($errors, $request->body, 422);
+            }
 
-        return $this->redirectWith('/admin/settings', 'success', $this->t('Settings saved.'));
+            $settings = $this->app->settings();
+            $settings->set('site.name', $name);
+            $settings->set('content.locales', $locales);
+            $settings->set('site.front_page', $front?->id);
+            $settings->set('site.theme', $theme);
+            $settings->set('site.timezone', $timezone);
+            $this->audit('settings.updated', 'settings', [
+                'languages' => implode(', ', $locales),
+                'front_page' => $front?->id,
+                'theme' => $theme,
+            ]);
+
+            return $this->redirectWith('/admin/settings', 'success', $this->t('Settings saved.'));
+        };
+
+        return $this->app->db()->transaction($save);
     }
 
     /**
@@ -77,14 +105,14 @@ final class SettingsController extends Controller
             'values' => [
                 'site_name' => $settings->string('site.name'),
                 'languages' => implode(', ', $locales),
-                'front_page' => (string) $settings->int('site.front_page'),
+                'front_page' => (string) $this->frontInMainLanguage($locales[0]),
                 'theme' => $this->app->theme(),
                 'timezone' => $settings->string('site.timezone', 'UTC'),
             ],
             'old' => $old,
             'pages' => array_values(array_filter(
                 $this->app->entries()->listing('page'),
-                static fn (array $page): bool => $page['locale'] === $locales[0],
+                static fn (array $page): bool => $page['locale'] === $locales[0] && $page['status'] === Entries::PUBLISHED,
             )),
             'themes' => $this->themes(),
             'timezones' => \DateTimeZone::listIdentifiers(),
@@ -118,6 +146,17 @@ final class SettingsController extends Controller
         }
 
         return null;
+    }
+
+    /** The id of the front page's version in this language, or 0. */
+    private function frontInMainLanguage(string $locale): int
+    {
+        $id = $this->app->settings()->int('site.front_page');
+        $front = $id > 0 ? $this->app->entries()->find($id) : null;
+
+        $version = $front === null ? null : $this->app->entries()->translation($front, $locale);
+
+        return $version === null ? 0 : $version->id;
     }
 
     /** @return list<string> the folders in themes/ that App::theme() accepts */

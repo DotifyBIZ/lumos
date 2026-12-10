@@ -626,4 +626,6 @@ return [
     'Published pages below this one would move with it. Someone who may publish can move it.'
         => 'Opublikowane strony pod tą stroną przeniosłyby się razem z nią. Może ją przenieść ktoś, kto ma prawo publikować.',
     'This is the front page. Choose another front page before you delete it.' => 'To jest strona główna. Zanim ją usuniesz, wybierz inną stronę główną.',
+    'The front page has no version in %s. Add one, or choose another front page.' => 'Strona główna nie ma wersji w języku %s. Dodaj ją albo wybierz inną stronę główną.',
+    'Choose a published page as the front page.' => 'Wybierz opublikowaną stronę jako stronę główną.',
 ];
