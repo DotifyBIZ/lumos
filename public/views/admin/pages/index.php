@@ -20,7 +20,6 @@ $languages = count($locales) > 1;
 <header class="page__header">
     <div>
         <h1 class="page__title"><?= $this->t('Pages') ?></h1>
-        <p class="page__subtitle"><?= $this->t('Each page is built from sections, columns and blocks in the page editor.') ?></p>
     </div>
     <?php if ($canCreate) : ?>
     <div class="page__actions">
@@ -31,7 +30,6 @@ $languages = count($locales) > 1;
 <?php if ($pages === []) : ?>
 <div class="empty">
     <p class="empty__title"><?= $this->t('No pages yet') ?></p>
-    <p class="empty__text"><?= $this->t('Add the first page, then build it in the page editor.') ?></p>
 </div>
 <?php else : ?>
 <div class="table-wrap">

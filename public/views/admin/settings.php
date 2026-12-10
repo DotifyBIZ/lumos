@@ -34,12 +34,9 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
             </div>
             <div class="field">
                 <label class="field__label" for="languages"><?= $this->t('Languages') ?></label>
-                <input class="input" id="languages" name="languages" required autocomplete="off" spellcheck="false"
-                    aria-describedby="languages-hint<?= isset($errors['languages']) ? ' languages-error' : '' ?>"
-                    value="<?= $this->e($value('languages')) ?>"<?= isset($errors['languages']) ? ' aria-invalid="true"' : '' ?>>
-                <span class="field__hint" id="languages-hint"><?= $this->t(
-                    'Codes separated by commas, such as pl, en. The first is the main language: its addresses have no prefix; the others start with their code, such as /en/.',
-                ) ?></span>
+                <input class="input" id="languages" name="languages" required autocomplete="off" spellcheck="false" placeholder="pl, en"
+                    title="<?= $this->t('First is the main language; the others get /code/ addresses') ?>"
+                    value="<?= $this->e($value('languages')) ?>"<?= $invalid('languages') ?>>
                 <?= $this->insert('partials/error', ['message' => $errors['languages'] ?? null, 'id' => 'languages-error']) ?>
             </div>
             <div class="grid grid--2">
@@ -59,7 +56,7 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                     <label class="field__label" for="theme"><?= $this->t('Theme') ?></label>
                     <select class="select" id="theme" name="theme"<?= $invalid('theme') ?>>
                         <?php foreach ($themes as $theme) : ?>
-                        <option value="<?= $this->e($theme) ?>"<?= $value('theme') === $theme ? ' selected' : '' ?>><?= $this->e($theme) ?></option>
+                        <option value="<?= $this->e($theme) ?>"<?= $value('theme') === $theme ? ' selected' : '' ?>><?= $this->e(ucfirst(strtr($theme, '-_', '  '))) ?></option>
                         <?php endforeach; ?>
                     </select>
                     <?= $this->insert('partials/error', ['message' => $errors['theme'] ?? null, 'id' => 'theme-error']) ?>

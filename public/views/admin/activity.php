@@ -50,7 +50,6 @@ $filters = ['' => $t->t('Everything'), 'auth.' => $t->t('Signing in'), 'user.' =
 <header class="page__header">
     <div>
         <h1 class="page__title"><?= $this->t('Activity') ?></h1>
-        <p class="page__subtitle"><?= $this->t('Who did what, and when. Times are in the site’s time zone.') ?></p>
     </div>
     <form class="page__actions" method="get" action="<?= $this->url('/admin/activity') ?>">
         <label class="visually-hidden" for="action"><?= $this->t('Show') ?></label>
@@ -65,14 +64,13 @@ $filters = ['' => $t->t('Everything'), 'auth.' => $t->t('Signing in'), 'user.' =
 <?php if ($entries === []) : ?>
 <div class="empty">
     <p class="empty__title"><?= $this->t('Nothing here yet') ?></p>
-    <p class="empty__text"><?= $this->t('Changes and sign-ins show up here as they happen.') ?></p>
 </div>
 <?php else : ?>
 <div class="table-wrap">
     <table class="table">
         <thead>
             <tr>
-                <th scope="col"><?= $this->t('When') ?></th>
+                <th scope="col" title="<?= $this->t('Site time zone') ?>"><?= $this->t('When') ?></th>
                 <th scope="col"><?= $this->t('Who') ?></th>
                 <th scope="col"><?= $this->t('What') ?></th>
                 <th scope="col"><?= $this->t('Details') ?></th>

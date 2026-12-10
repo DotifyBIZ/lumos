@@ -10,17 +10,20 @@ declare(strict_types=1);
 $app = $this->get('app');
 $user = $app->auth()->user();
 $this->layout('admin/layout', ['title' => $this->translator()->t('Dashboard')]);
+$t = $this->translator();
 $links = [
-    ['/admin/account', 'user-circle', $this->translator()->t('Your account'), $this->translator()->t('Your name, password, passkeys and sign-ins.'), null],
-    ['/admin/users', 'users', $this->translator()->t('Users'), $this->translator()->t('Invite people and choose what they can do.'), 'users.manage'],
-    ['/admin/roles', 'key', $this->translator()->t('Roles'), $this->translator()->t('Decide what each role may do.'), 'roles.manage'],
-    ['/admin/activity', 'clock', $this->translator()->t('Activity'), $this->translator()->t('Who changed what, and when.'), 'audit.view'],
+    ['/admin/pages', 'document-text', $t->t('Pages'), 'content.view'],
+    ['/admin/media', 'photo', $t->t('Media'), 'media.upload'],
+    ['/admin/menus', 'queue-list', $t->t('Menus'), 'menus.manage'],
+    ['/admin/users', 'users', $t->t('Users'), 'users.manage'],
+    ['/admin/roles', 'key', $t->t('Roles'), 'roles.manage'],
+    ['/admin/activity', 'clock', $t->t('Activity'), 'audit.view'],
+    ['/admin/account', 'user-circle', $t->t('Your account'), null],
 ];
 ?>
 <header class="page__header">
     <div>
         <h1 class="page__title"><?= $this->t('Hello, %s', $user?->name ?? '') ?></h1>
-        <p class="page__subtitle"><?= $this->t('Everything for your site starts here.') ?></p>
     </div>
 </header>
 <div class="page__body">
@@ -35,17 +38,14 @@ $links = [
     </div>
     <?php endif; ?>
     <div class="grid grid--2">
-        <?php foreach ($links as [$href, $icon, $label, $text, $permission]) :
+        <?php foreach ($links as [$href, $icon, $label, $permission]) :
             if ($permission !== null && !$user?->can($permission)) {
                 continue;
             }
             ?>
         <a class="card card--interactive card__body cluster" href="<?= $this->url($href) ?>">
             <?= $this->icon($icon, 'icon icon--lg') ?>
-            <span class="stack stack--sm">
-                <span class="card__title"><?= $this->e($label) ?></span>
-                <span class="muted"><?= $this->e($text) ?></span>
-            </span>
+            <span class="card__title"><?= $this->e($label) ?></span>
         </a>
         <?php endforeach; ?>
     </div>

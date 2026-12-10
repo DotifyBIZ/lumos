@@ -15,16 +15,15 @@ $this->layout('admin/layout', ['title' => $this->translator()->t('Set up an auth
 <header class="page__header">
     <div>
         <h1 class="page__title"><?= $this->t('Set up an authenticator app') ?></h1>
-        <p class="page__subtitle"><?= $this->t('Any authenticator app works, such as Microsoft Authenticator, Google Authenticator or 1Password.') ?></p>
     </div>
 </header>
 <div class="page__body">
     <section class="card" aria-labelledby="key-title">
         <div class="card__header"><h2 class="card__title" id="key-title"><?= $this->t('1. Add this key to the app') ?></h2></div>
         <div class="card__body stack">
-            <p class="muted"><?= $this->t('In the app, add an account and enter the key by hand. If you are on your phone, the button below opens the app.') ?></p>
             <div class="input-group">
-                <input class="input mono" id="totp-secret" value="<?= $this->e(trim(chunk_split($secret, 4, ' '))) ?>" readonly aria-label="<?= $this->t('Key') ?>">
+                <input class="input mono" id="totp-secret" value="<?= $this->e(trim(chunk_split($secret, 4, ' '))) ?>" readonly aria-label="<?= $this->t('Key') ?>"
+                    title="<?= $this->t('Any authenticator app, such as 1Password') ?>">
                 <button class="button button--secondary" type="button" data-copy="totp-secret" data-copied="<?= $this->t('Copied') ?>">
                     <?= $this->icon('clipboard', 'icon icon--sm') ?> <?= $this->t('Copy') ?>
                 </button>

@@ -23,7 +23,7 @@ $this->layout('auth/layout', ['title' => $this->translator()->t('Set your passwo
             <label class="field__label" for="password"><?= $this->t('New password') ?></label>
             <input class="input" id="password" name="password" type="password" autocomplete="new-password" minlength="12" required
                 <?= $error !== null ? 'aria-invalid="true" aria-describedby="password-error"' : 'aria-describedby="password-hint"' ?>>
-            <span class="field__hint" id="password-hint"><?= $this->t('At least 12 characters. A few unrelated words are easy to remember and hard to guess.') ?></span>
+            <span class="field__hint" id="password-hint"><?= $this->t('At least 12 characters') ?></span>
             <?= $this->insert('partials/error', ['message' => $error, 'id' => 'password-error']) ?>
         </div>
         <button class="button button--primary button--block" type="submit"><?= $this->t('Save password') ?></button>

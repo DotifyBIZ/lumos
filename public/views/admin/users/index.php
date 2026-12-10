@@ -13,7 +13,6 @@ $this->layout('admin/layout', ['title' => $this->translator()->t('Users')]);
 <header class="page__header">
     <div>
         <h1 class="page__title"><?= $this->t('Users') ?></h1>
-        <p class="page__subtitle"><?= $this->t('Everyone who can sign in to this admin, and what their role lets them do.') ?></p>
     </div>
     <div class="page__actions">
         <a class="button button--primary" href="<?= $this->url('/admin/users/new') ?>"><?= $this->icon('plus') ?> <?= $this->t('Invite someone') ?></a>

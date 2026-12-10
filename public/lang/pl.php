@@ -71,7 +71,6 @@ return [
 
     // Signing in
     'Sign in' => 'Zaloguj się',
-    'Welcome back. Sign in to manage your site.' => 'Witaj ponownie. Zaloguj się, aby zarządzać stroną.',
     'Signing in with a passkey was cancelled.' => 'Logowanie kluczem dostępu zostało anulowane.',
     'Sign in with a passkey' => 'Zaloguj się kluczem dostępu',
     'or use your email' => 'lub użyj adresu e-mail',
@@ -82,8 +81,6 @@ return [
     'Recovery code' => 'Kod zapasowy',
     'Set your password' => 'Ustaw hasło',
     'Hello %s. Choose the password you will sign in with.' => 'Cześć, %s. Wybierz hasło, którym będziesz się logować.',
-    'At least 12 characters. A few unrelated words are easy to remember and hard to guess.'
-        => 'Co najmniej 12 znaków. Kilka niepowiązanych słów łatwo zapamiętać i trudno odgadnąć.',
     'Save password' => 'Zapisz hasło',
     'Confirm it is you' => 'Potwierdź, że to ty',
     'This change needs a fresh confirmation. You will not be asked again for 15 minutes.'
@@ -123,19 +120,13 @@ return [
     'Switch between light and dark' => 'Przełącz jasny i ciemny motyw',
     'Sign out' => 'Wyloguj',
     'Hello, %s' => 'Cześć, %s',
-    'Everything for your site starts here.' => 'Tu zaczyna się wszystko dla twojej strony.',
     'Protect your account' => 'Zabezpiecz konto',
     'Add a passkey or an authenticator app, so a password alone cannot open your account.'
         => 'Dodaj klucz dostępu lub aplikację uwierzytelniającą, aby samo hasło nie otwierało twojego konta.',
     'Set it up' => 'Skonfiguruj',
-    'Your name, password, passkeys and sign-ins.' => 'Twoje dane, hasło, klucze dostępu i logowania.',
-    'Invite people and choose what they can do.' => 'Zapraszaj osoby i decyduj, co mogą robić.',
-    'Decide what each role may do.' => 'Zdecyduj, co może każda rola.',
-    'Who changed what, and when.' => 'Kto, co i kiedy zmienił.',
 
     // Your account
     'Your account' => 'Twoje konto',
-    'How you appear, how you sign in and where you are signed in.' => 'Twój profil, sposoby logowania i aktywne sesje.',
     'Profile' => 'Profil',
     'Name' => 'Imię i nazwisko',
     'Email' => 'E-mail',
@@ -144,14 +135,11 @@ return [
     'Password' => 'Hasło',
     'Current password' => 'Obecne hasło',
     'New password' => 'Nowe hasło',
-    'At least 12 characters. A few unrelated words work well.' => 'Co najmniej 12 znaków. Dobrze sprawdza się kilka niepowiązanych słów.',
     'Change password' => 'Zmień hasło',
     'Other browsers will be signed out.' => 'Inne przeglądarki zostaną wylogowane.',
     'Sign-in protection' => 'Ochrona logowania',
     'On' => 'Włączona',
     'Off' => 'Wyłączona',
-    'A passkey signs you in with your fingerprint, face or device PIN, and nobody can phish it. An authenticator app adds a code after your password.'
-        => 'Klucz dostępu loguje cię odciskiem palca, twarzą lub PIN-em urządzenia i nie da się go wyłudzić. Aplikacja uwierzytelniająca dodaje kod po haśle.',
     'Passkey' => 'Klucz dostępu',
     'Passkeys' => 'Klucze dostępu',
     'Added' => 'Dodano',
@@ -203,11 +191,7 @@ return [
     'That browser is signed out.' => 'Ta przeglądarka została wylogowana.',
 
     // Authenticator app and recovery codes
-    'Any authenticator app works, such as Microsoft Authenticator, Google Authenticator or 1Password.'
-        => 'Zadziała każda aplikacja uwierzytelniająca, na przykład Microsoft Authenticator, Google Authenticator lub 1Password.',
     '1. Add this key to the app' => '1. Dodaj ten klucz do aplikacji',
-    'In the app, add an account and enter the key by hand. If you are on your phone, the button below opens the app.'
-        => 'W aplikacji dodaj konto i wpisz klucz ręcznie. Jeśli korzystasz z telefonu, przycisk poniżej otworzy aplikację.',
     'Key' => 'Klucz',
     'Copy' => 'Kopiuj',
     'Copied' => 'Skopiowano',
@@ -227,18 +211,12 @@ return [
 
     // Users
     'Users' => 'Użytkownicy',
-    'Everyone who can sign in to this admin, and what their role lets them do.'
-        => 'Wszyscy, którzy mogą logować się do panelu, i co pozwala im robić ich rola.',
     'Invite someone' => 'Zaproś kogoś',
     'Role' => 'Rola',
     'Last sign-in' => 'Ostatnie logowanie',
     'Disabled' => 'Wyłączone',
     'Invited' => 'Zaproszenie',
     'Password only' => 'Tylko hasło',
-    'You get a link to send them. With it they choose their own password.'
-        => 'Dostaniesz link do wysłania tej osobie. Dzięki niemu sama ustawi hasło.',
-    '%s. You cannot change your own role; another administrator can.'
-        => '%s. Nie możesz zmienić własnej roli; może to zrobić inny administrator.',
     'Can sign in' => 'Może się logować',
     'Invite' => 'Zaproś',
     'Signing in' => 'Logowanie',
@@ -255,8 +233,6 @@ return [
     'Sign-in link' => 'Link logowania',
     '%s is invited' => 'Zaproszenie dla: %s',
     'A new link for %s' => 'Nowy link dla: %s',
-    'Send this link to %s yourself, by email or chat. With it they choose a password and sign in.'
-        => 'Wyślij ten link na adres %s, e-mailem lub na czacie. Dzięki niemu ta osoba ustawi hasło i się zaloguje.',
     'The link works once and for 7 days. Anyone who has it can set the password, so send it only to them.'
         => 'Link działa raz, przez 7 dni. Każdy, kto go ma, może ustawić hasło, więc wyślij go tylko tej osobie.',
     'Done' => 'Gotowe',
@@ -278,7 +254,6 @@ return [
 
     // Roles and permissions
     'Roles' => 'Role',
-    'Each user has one role. Tick what a role may do, then save.' => 'Każdy użytkownik ma jedną rolę. Zaznacz, co rola może robić, i zapisz.',
     'Permission' => 'Uprawnienie',
     'The owner can always do everything. Locked boxes are permissions you do not have yourself.'
         => 'Właściciel zawsze może wszystko. Zablokowane pola to uprawnienia, których nie masz.',
@@ -333,11 +308,9 @@ return [
 
     // Activity
     'Activity' => 'Aktywność',
-    'Who did what, and when. Times are in the site’s time zone.' => 'Kto, co i kiedy zrobił. Godziny są w strefie czasowej strony.',
     'Show' => 'Pokaż',
     'Everything' => 'Wszystko',
     'Nothing here yet' => 'Na razie nic tu nie ma',
-    'Changes and sign-ins show up here as they happen.' => 'Zmiany i logowania pojawiają się tu na bieżąco.',
     'When' => 'Kiedy',
     'Who' => 'Kto',
     'What' => 'Co',
@@ -369,7 +342,6 @@ return [
     'Deleted a file' => 'Usunięcie pliku',
 
     // Media
-    'Images and PDF files for your pages.' => 'Obrazy i pliki PDF do Twoich stron.',
     'Search files' => 'Szukaj plików',
     'File name or description' => 'Nazwa pliku lub opis',
     'Search' => 'Szukaj',
@@ -379,9 +351,7 @@ return [
     'Upload' => 'Prześlij',
     'The upload failed.' => 'Przesyłanie się nie powiodło.',
     'Nothing found' => 'Nic nie znaleziono',
-    'No file matches “%s”.' => 'Żaden plik nie pasuje do „%s”.',
     'No files yet' => 'Nie ma jeszcze plików',
-    'Upload an image or a PDF and it shows up here.' => 'Prześlij obraz lub plik PDF, a pojawi się tutaj.',
     'Description of %s' => 'Opis pliku %s',
     '%d file uploaded.' => ['Przesłano %d plik.', 'Przesłano %d pliki.', 'Przesłano %d plików.'],
     'The description is saved.' => 'Opis został zapisany.',
@@ -519,7 +489,6 @@ return [
     'Add a column' => 'Dodaj kolumnę',
     'Add a section' => 'Dodaj sekcję',
     'Address' => 'Adres',
-    'Letters, digits and hyphens. Left empty, it is made from the title.' => 'Litery, cyfry i łączniki. Pusty adres zostanie utworzony z tytułu.',
     'Description for people who cannot see the image' => 'Opis dla osób, które nie widzą obrazu',
     'Bulleted list' => 'Lista punktowana',
     'Change' => 'Zmień',
@@ -544,7 +513,6 @@ return [
     'Italic' => 'Kursywa',
     'Label' => 'Etykieta',
     'Link' => 'Odnośnik',
-    'A web address, an email link or a path on this site, such as /contact.' => 'Adres internetowy, odnośnik e-mail albo ścieżka w tej witrynie, na przykład /kontakt.',
     'Link address' => 'Adres odnośnika',
     'Move down' => 'Przenieś niżej',
     'Move up' => 'Przenieś wyżej',
@@ -581,7 +549,6 @@ return [
     'Unpublish' => 'Cofnij publikację',
     'The page is a draft again: visitors no longer see it.' => 'Strona jest znowu szkicem: odwiedzający już jej nie widzą.',
     'Untitled' => 'Bez tytułu',
-    'A widget goes into the selected column, or after the selected widget.' => 'Widżet trafi do zaznaczonej kolumny albo za zaznaczony widżet.',
     'Page editor' => 'Edytor strony',
     'Device' => 'Urządzenie',
     'Undo' => 'Cofnij',
@@ -594,19 +561,14 @@ return [
     'Upload in the media library' => 'Prześlij w bibliotece mediów',
     'Show more' => 'Pokaż więcej',
     'A section with %d column' => ['Sekcja z %d kolumną', 'Sekcja z %d kolumnami', 'Sekcja z %d kolumnami'],
-    'Each page is built from sections, columns and blocks in the page editor.' => 'Każdą stronę buduje się z sekcji, kolumn i bloków w edytorze strony.',
     'New page' => 'Nowa strona',
     'No pages yet' => 'Nie ma jeszcze stron',
-    'Add the first page, then build it in the page editor.' => 'Dodaj pierwszą stronę, a potem zbuduj ją w edytorze strony.',
     'Status' => 'Stan',
     'Changed' => 'Zmieniono',
     'Delete the page “%s”? This cannot be undone.' => 'Usunąć stronę „%s”? Tego nie można cofnąć.',
     'Delete the page “%s”' => 'Usuń stronę „%s”',
-    'It starts as a draft: nobody sees it until you publish it.' => 'Zaczyna się jako szkic: nikt jej nie zobaczy, dopóki jej nie opublikujesz.',
     'Create and open the editor' => 'Utwórz i otwórz edytor',
     'Languages' => 'Języki',
-    'Codes separated by commas, such as pl, en. The first is the main language: its addresses have no prefix; the others start with their code, such as /en/.'
-        => 'Kody rozdzielone przecinkami, np. pl, en. Pierwszy to język główny: jego adresy nie mają przedrostka, pozostałe zaczynają się od swojego kodu, np. /en/.',
     'Front page' => 'Strona główna',
     'None: the welcome page' => 'Brak: strona powitalna',
     'Theme' => 'Motyw',
@@ -628,14 +590,11 @@ return [
     'This is the front page. Choose another front page before you delete it.' => 'To jest strona główna. Zanim ją usuniesz, wybierz inną stronę główną.',
     'History' => 'Historia',
     'current' => 'obecna',
-    'A saved version opens as a change: save to keep it, or undo it.' => 'Zapisana wersja otwiera się jako zmiana: zapisz, aby ją zachować, albo cofnij.',
     'Loading…' => 'Wczytywanie…',
     'No saved versions yet.' => 'Nie ma jeszcze zapisanych wersji.',
     'The saved version is in the editor. Save to keep it.' => 'Zapisana wersja jest w edytorze. Zapisz, aby ją zachować.',
     'Someone' => 'Ktoś',
     'Update the database' => 'Zaktualizuj bazę danych',
-    'Lumos was updated. Before you carry on, its database needs these changes:' => 'Lumos został zaktualizowany. Zanim przejdziesz dalej, jego baza danych potrzebuje tych zmian:',
-    'It takes a moment. Make a backup of the database first if you can.' => 'To potrwa chwilę. Jeśli możesz, najpierw zrób kopię zapasową bazy danych.',
     'Changes to how Lumos stores its data.' => 'Zmiany w sposobie, w jaki Lumos przechowuje dane.',
     'The update is already running. Wait a moment, then reload the page.' => 'Aktualizacja już trwa. Poczekaj chwilę, a potem odśwież stronę.',
     'The update stopped. Nothing after the failed change was applied; the details are in the log.'
@@ -676,4 +635,15 @@ return [
     'A link needs a label.' => 'Link musi mieć etykietę.',
     'Someone else saved this menu after you opened it. Reload the page to see their version; your changes are not saved.'
         => 'Ktoś inny zapisał to menu, gdy było otwarte tutaj. Odśwież stronę, aby zobaczyć zapisaną wersję; Twoje zmiany nie zostały zapisane.',
+    'At least 12 characters' => 'Co najmniej 12 znaków',
+    'Fingerprint, face or device PIN instead of a password' => 'Odcisk palca, twarz lub PIN urządzenia zamiast hasła',
+    'A code from the app after the password' => 'Kod z aplikacji po wpisaniu hasła',
+    'Site time zone' => 'Strefa czasowa strony',
+    'Any authenticator app, such as 1Password' => 'Dowolna aplikacja uwierzytelniająca, np. 1Password',
+    'Back up the database first' => 'Najpierw zrób kopię zapasową bazy danych',
+    'Gives you a link to send; they choose a password with it' => 'Dostaniesz link do wysłania; dzięki niemu ta osoba ustawi hasło',
+    'Another administrator can change your role' => 'Twoją rolę może zmienić inny administrator',
+    'Send this link to %s yourself' => 'Wyślij ten link na adres %s',
+    'First is the main language; the others get /code/ addresses' => 'Pierwszy to język główny; pozostałe mają adresy /kod/',
+    'Letters, digits and hyphens; empty: made from the title' => 'Litery, cyfry i myślniki; puste: z tytułu',
 ];

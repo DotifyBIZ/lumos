@@ -120,7 +120,7 @@ $position = array_search($step, array_keys($steps), true);
         <div class="field">
             <label class="field__label" for="password"><?= $this->t('Password') ?></label>
             <input class="input" id="password" name="password" type="password" minlength="12" required autocomplete="new-password" <?= $invalid('password') ?: 'aria-describedby="password-hint"' ?>>
-            <span class="field__hint" id="password-hint"><?= $this->t('At least 12 characters. A few unrelated words are easy to remember and hard to guess.') ?></span>
+            <span class="field__hint" id="password-hint"><?= $this->t('At least 12 characters') ?></span>
             <?= $this->insert('partials/error', ['message' => $errors['password'] ?? null, 'id' => 'password-error']) ?>
         </div>
         <button class="button button--primary button--block" type="submit"><?= $this->t('Install Lumos') ?></button>

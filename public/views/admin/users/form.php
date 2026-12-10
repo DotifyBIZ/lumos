@@ -24,9 +24,6 @@ $roleId = $value('role_id', (string) ($target->roleId ?? ''));
     <div>
         <p class="text-sm"><a href="<?= $this->url('/admin/users') ?>"><?= $this->icon('arrow-left', 'icon icon--sm') ?> <?= $this->t('Users') ?></a></p>
         <h1 class="page__title"><?= $this->e($title) ?></h1>
-        <?php if ($target === null) : ?>
-        <p class="page__subtitle"><?= $this->t('You get a link to send them. With it they choose their own password.') ?></p>
-        <?php endif; ?>
     </div>
 </header>
 <div class="page__body">
@@ -50,7 +47,7 @@ $roleId = $value('role_id', (string) ($target->roleId ?? ''));
             <fieldset class="fieldset">
                 <legend class="fieldset__legend"><?= $this->t('Role') ?></legend>
                 <?php if ($self) : ?>
-                <p class="muted"><?= $this->t('%s. You cannot change your own role; another administrator can.', $this->translator()->t($target->roleName)) ?></p>
+                <p title="<?= $this->t('Another administrator can change your role') ?>"><?= $this->icon('lock-closed', 'icon icon--sm') ?> <?= $this->t($target->roleName) ?></p>
                 <?php else : ?>
                 <div class="stack stack--sm">
                     <?php foreach ($roles as $role) : ?>
@@ -74,7 +71,7 @@ $roleId = $value('role_id', (string) ($target->roleId ?? ''));
             </label>
             <?php endif; ?>
             <div class="form-actions">
-                <button class="button button--primary" type="submit"><?= $target === null ? $this->t('Invite') : $this->t('Save') ?></button>
+                <button class="button button--primary" type="submit"<?= $target === null ? ' title="' . $this->t('Gives you a link to send; they choose a password with it') . '"' : '' ?>><?= $target === null ? $this->t('Invite') : $this->t('Save') ?></button>
                 <a class="button button--ghost" href="<?= $this->url('/admin/users') ?>"><?= $this->t('Cancel') ?></a>
             </div>
         </form>
