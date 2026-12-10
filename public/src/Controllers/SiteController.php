@@ -70,7 +70,8 @@ final class SiteController
         }
 
         if ($entry === null) {
-            return $this->notFound($request, $locale, $home);
+            // Below any page at that address.
+            return $path === '/feed' ? $this->feed($locale, $home) : $this->notFound($request, $locale, $home);
         }
         if ($entry->isLive($now) && !$editor) {
             return $this->render('page', ['entry' => $entry], $locale, $home);
@@ -92,6 +93,20 @@ final class SiteController
         }
 
         return $this->render('404', [], $locale, $home, 404);
+    }
+
+    /** The newest posts in this language, for feed readers. */
+    private function feed(string $locale, string $home): Response
+    {
+        $base = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/') . ($home === '/' ? '' : $home);
+        $xml = $this->app->view()->render('feed', [
+            'title' => $this->app->settings()->string('site.name', 'Lumos'),
+            'base' => $base,
+            'locale' => $locale,
+            'posts' => $this->app->entries()->latest('post', $locale, 20),
+        ]);
+
+        return Response::text($xml, 200, 'application/rss+xml');
     }
 
     /** The front page in this language: the one chosen in the settings, or its translation. */
@@ -126,7 +141,7 @@ final class SiteController
             $menus[$location] = ['label' => $label, 'items' => $trees[$location] ?? []];
         }
         $view->share('menus', $menus);
-        $head = '';
+        $head = '<link rel="alternate" type="application/rss+xml" href="' . $view->e($view->url(rtrim($home, '/') . '/feed')) . '">';
         $csp = [];
         if (($data['entry'] ?? null) instanceof Entry) {
             if ($data['entry']->type === 'post') {

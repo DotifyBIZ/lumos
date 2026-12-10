@@ -158,6 +158,33 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('No posts yet', $drawn->body, 'In the page\'s language.');
     }
 
+    public function testEachLanguageHasAFeedOfItsNewestPosts(): void
+    {
+        $this->app->settings()->set('content.locales', ['pl', 'en']);
+        $this->app->settings()->set('site.url', 'https://example.com/');
+        $entries = $this->app->entries();
+        $entries->create('post', 'pl', ['title' => 'Kawa & herbata', 'excerpt' => 'O <napojach>', 'status' => Entries::PUBLISHED], null);
+        $entries->create('post', 'pl', ['title' => 'Szkic'], null);
+        $entries->create('post', 'en', ['title' => 'Coffee', 'status' => Entries::PUBLISHED], null);
+
+        $feed = $this->get('/feed');
+        self::assertSame('application/rss+xml; charset=utf-8', $feed->header('Content-Type'));
+        $xml = simplexml_load_string($feed->body) ?: self::fail('Not XML: ' . $feed->body);
+        $channel = $xml->channel;
+        $fields = array_map(strval(...), [$channel->title, $channel->link, $channel->language]);
+        self::assertSame(['Dotify', 'https://example.com/', 'pl'], $fields);
+        self::assertCount(1, $xml->channel->item);
+        self::assertSame('Kawa & herbata', (string) $xml->channel->item[0]->title);
+        self::assertSame('https://example.com/kawa-herbata', (string) $xml->channel->item[0]->link);
+        self::assertSame('O <napojach>', (string) $xml->channel->item[0]->description);
+
+        $english = simplexml_load_string($this->get('/en/feed')->body) ?: self::fail();
+        self::assertSame('https://example.com/en/coffee', (string) $english->channel->item[0]->link);
+        $page = $this->get('/kawa-herbata')->body;
+        self::assertStringContainsString('<link rel="alternate" type="application/rss+xml" href="/feed">', $page);
+        self::assertSame(404, $this->get('/de/feed')->status);
+    }
+
     private function image(): int
     {
         return self::$db->insert('media', [
