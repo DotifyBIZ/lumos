@@ -122,6 +122,27 @@ final class Layout
         return ['html' => $html, 'css' => $css, 'scripts' => $scripts];
     }
 
+    /**
+     * The HTML of a layout that is one section, one column and one text block with no styles, as a post
+     * keeps its text: printed as it is, it needs none of the layout's markup or CSS. Null for any other layout.
+     *
+     * @param array<mixed> $document as clean() keeps it
+     */
+    public static function onlyText(array $document): ?string
+    {
+        $node = ['children' => $document['sections'] ?? null];
+        foreach (['section', 'column', 'text'] as $type) {
+            $children = $node['children'] ?? null;
+            $node = is_array($children) && count($children) === 1 ? ($children[0] ?? null) : null;
+            if (!is_array($node) || ($node['type'] ?? null) !== $type || ($node['style'] ?? []) !== []) {
+                return null;
+            }
+        }
+        $html = $node['content']['html'] ?? null;
+
+        return is_string($html) ? $html : null;
+    }
+
     public static function unreadable(): ValidationException
     {
         return new ValidationException(['body' => 'The content could not be read. Reload the page and try again.']);

@@ -41,6 +41,22 @@ final class LayoutTest extends TestCase
         ]], $document);
     }
 
+    public function testOnlyPlainTextAloneSkipsTheLayout(): void
+    {
+        $text = ['id' => 't', 'type' => 'text', 'content' => ['html' => '<p>Hi</p>']];
+        $document = static fn (array $section): array => ['v' => 1, 'sections' => [$section]];
+        self::assertSame('<p>Hi</p>', Layout::onlyText($document(self::section('s', [self::column('c', [$text])]))));
+
+        $styled = ['desktop' => ['padding' => '4px']];
+        self::assertNull(Layout::onlyText($document(self::section('s', [self::column('c', [$text])], $styled))));
+        self::assertNull(Layout::onlyText($document(self::section('s', [self::column('c', [$text], $styled)]))));
+        self::assertNull(Layout::onlyText($document(self::section('s', [self::column('c', [$text + ['style' => $styled]])]))));
+        self::assertNull(Layout::onlyText($document(self::section('s', [self::column('c', [$text, $text])]))));
+        self::assertNull(Layout::onlyText($document(self::section('s', [self::column('c', [$text]), self::column('d', [])]))));
+        self::assertNull(Layout::onlyText($document(self::section('s', [self::column('c', [['type' => 'heading'] + $text])]))));
+        self::assertNull(Layout::onlyText(['v' => 1, 'sections' => []]));
+    }
+
     public function testRefusesABrokenTree(): void
     {
         $heading = ['id' => 'h1', 'type' => 'heading'];

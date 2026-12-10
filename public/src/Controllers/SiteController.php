@@ -129,7 +129,13 @@ final class SiteController
         $head = '';
         $csp = [];
         if (($data['entry'] ?? null) instanceof Entry) {
-            $page = Layout::render($data['entry']->body, $view, $editor);
+            if ($data['entry']->type === 'post') {
+                // A theme draws posts with its own template if it has one.
+                $template = $view->exists('post') ? 'post' : $template;
+                $data['image'] = $data['entry']->imageId === null ? null : $this->app->media()->image($data['entry']->imageId);
+            }
+            $text = $data['entry']->type === 'post' ? Layout::onlyText($data['entry']->body) : null;
+            $page = $text === null ? Layout::render($data['entry']->body, $view, $editor) : ['html' => $text, 'css' => '', 'scripts' => []];
             // The editor finds the layout and its CSS by these attributes, and replaces both as the page changes.
             $data['body'] = $editor ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
             if ($page['css'] !== '') {

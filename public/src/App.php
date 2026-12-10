@@ -415,6 +415,17 @@ final class App
         $r->get('/admin/pages/{id:\d+}/revisions', [Admin\PagesController::class, 'revisions'], $pages);
         $r->get('/admin/pages/{id:\d+}/revisions/{revision:\d+}', [Admin\PagesController::class, 'revision'], $pages);
         $r->post('/admin/pages/{id:\d+}/editing', [Admin\PagesController::class, 'editing'], $pages);
+        $r->get('/admin/posts', [Admin\PostsController::class, 'index'], $pages);
+        $r->get('/admin/posts/new', [Admin\PostsController::class, 'create'], $admin + ['permission' => 'content.create']);
+        $r->post('/admin/posts', [Admin\PostsController::class, 'store'], $admin + ['permission' => 'content.create']);
+        $r->get('/admin/posts/{id:\d+}', [Admin\PostsController::class, 'edit'], $pages);
+        $r->post('/admin/posts/{id:\d+}', [Admin\PostsController::class, 'update'], $pages);
+        $r->post('/admin/posts/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages);
+        $r->post(
+            '/admin/posts/{id:\d+}/delete',
+            [Admin\PostsController::class, 'delete'],
+            $admin + ['permission' => 'content.delete', 'confirm' => true],
+        );
         $r->post(
             '/admin/pages/{id:\d+}/delete',
             [Admin\PagesController::class, 'delete'],

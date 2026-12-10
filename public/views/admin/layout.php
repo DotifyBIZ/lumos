@@ -24,6 +24,7 @@ $items = [
     ['group' => $t->t('People'), 'label' => $t->t('Users'), 'path' => '/admin/users', 'icon' => 'users', 'permission' => 'users.manage'],
     ['group' => $t->t('People'), 'label' => $t->t('Roles'), 'path' => '/admin/roles', 'icon' => 'key', 'permission' => 'roles.manage'],
     ['group' => $t->t('Content'), 'label' => $t->t('Pages'), 'path' => '/admin/pages', 'icon' => 'document-text', 'permission' => 'content.view'],
+    ['group' => $t->t('Content'), 'label' => $t->t('Posts'), 'path' => '/admin/posts', 'icon' => 'newspaper', 'permission' => 'content.view'],
     ['group' => $t->t('Content'), 'label' => $t->t('Media'), 'path' => '/admin/media', 'icon' => 'photo', 'permission' => 'media.upload'],
     ['group' => $t->t('Content'), 'label' => $t->t('Menus'), 'path' => '/admin/menus', 'icon' => 'queue-list', 'permission' => 'menus.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Settings'), 'path' => '/admin/settings', 'icon' => 'cog-6-tooth', 'permission' => 'settings.manage'],

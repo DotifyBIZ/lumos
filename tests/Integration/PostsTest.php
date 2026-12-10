@@ -1,0 +1,184 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Tests\Integration;
+
+use Dotify\Lumos\App;
+use Dotify\Lumos\Auth\Permissions;
+use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Database\Database;
+use Dotify\Lumos\Database\Migrator;
+use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Http\Request;
+use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Security\Csrf;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+/** Posts: the article editor, publishing and scheduling, and a post on the site. */
+#[RunTestsInSeparateProcesses]
+final class PostsTest extends DatabaseTestCase
+{
+    private App $app;
+
+    protected function setUp(): void
+    {
+        (new Migrator(self::$db))->migrate(['' => LUMOS_ROOT . '/database/migrations']);
+        $this->app = new App(LUMOS_ROOT, self::config());
+        (new Roles(self::$db))->seedDefaults(Permissions::keys($this->app->events));
+        $this->app->settings()->set('site.name', 'Dotify');
+        $this->app->settings()->set('site.locale', 'pl');
+        $this->app->settings()->set('content.locales', ['pl']);
+        $this->app->settings()->set('site.timezone', 'Europe/Warsaw');
+    }
+
+    public function testAnEditorWritesAndPublishesAPost(): void
+    {
+        $this->signIn('editor');
+        self::assertSame(200, $this->get('/admin/posts/new')->status);
+        $image = $this->image();
+
+        $created = $this->post('/admin/posts', [
+            'title' => 'Nowa usługa',
+            'body' => '<p>Mamy <b>nową</b> usługę.<script>alert(1)</script></p><h2>Szczegóły</h2>',
+            'excerpt' => "Krótko\no usłudze",
+            'image_id' => (string) $image,
+            'published_at' => '',
+            'status' => 'published',
+        ]);
+        self::assertSame(302, $created->status);
+        $post = $this->app->entries()->findByPath('pl', '/nowa-usluga') ?? self::fail('Not created');
+        self::assertStringEndsWith('/admin/posts/' . $post->id, (string) $created->header('Location'));
+        self::assertSame(
+            ['post', Entries::PUBLISHED, 'Krótko o usłudze', $image],
+            [$post->type, $post->status, $post->excerpt, $post->imageId],
+        );
+        self::assertSame('post.published', self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
+
+        $page = $this->get('/nowa-usluga')->body;
+        self::assertStringContainsString('<p>Mamy <strong>nową</strong> usługę.</p><h2>Szczegóły</h2>', $page, 'The text, cleaned.');
+        self::assertStringNotContainsString('l-section', $page, 'Text alone needs no layout.');
+        self::assertStringNotContainsString('alert(1)', $page);
+        self::assertStringContainsString('class="entry__date"', $page, 'The theme\'s post template.');
+        self::assertStringContainsString('src="/uploads/2026/12/kawa.jpg"', $page);
+
+        $editor = $this->get('/admin/posts/' . $post->id)->body;
+        self::assertStringContainsString('Mamy <strong>nową</strong> usługę.', $editor);
+        self::assertStringContainsString('Nowa usługa', $this->get('/admin/posts')->body);
+    }
+
+    public function testTheFirstSaveWinsAndALaterDateWaits(): void
+    {
+        $post = $this->app->entries()->create('post', 'pl', ['title' => 'Kariera'], null);
+        $this->signIn('editor');
+        $stale = $this->save($post, ['title' => 'Praca', 'body' => '<script>alert(2)</script>', 'updated_at' => '2000-01-01 00:00:00']);
+        self::assertSame(409, $stale->status);
+        self::assertStringContainsString('value="Praca"', $stale->body, 'What was sent is shown again.');
+        self::assertStringNotContainsString('alert(2)', $stale->body, 'Shown again cleaned.');
+        self::assertSame('Kariera', $this->reload($post)->title);
+
+        self::assertSame(422, $this->save($post, ['published_at' => '2026-13-01T10:00'])->status);
+        self::assertSame(422, $this->save($post, ['image_id' => '999'])->status, 'Only an image from the library.');
+        self::assertSame(422, $this->save($post, ['excerpt' => str_repeat('a', 1001)])->status);
+        try {
+            $this->app->entries()->update($post, ['published_at' => '2026-02-30 10:00:00'], null, null);
+            self::fail('A date that does not exist is stored.');
+        } catch (ValidationException) {
+        }
+
+        self::assertSame(302, $this->save($post, ['published_at' => '2099-06-01T12:00', 'status' => 'published'])->status);
+        $scheduled = $this->reload($post);
+        self::assertSame('2099-06-01 10:00:00', $scheduled->publishedAt, 'Warsaw summer time is two hours ahead of UTC.');
+        self::assertSame(404, $this->get('/kariera')->status, 'Not before its date.');
+        self::assertStringContainsString('Zaplanowano', $this->get('/admin/posts')->body);
+        $editor = $this->get('/admin/posts/' . $post->id)->body;
+        self::assertStringContainsString('value="2099-06-01T12:00"', $editor, 'Shown in the site\'s time.');
+
+        self::assertSame(302, $this->save($scheduled, ['status' => 'draft'])->status);
+        self::assertSame(Entries::DRAFT, $this->reload($post)->status);
+        self::assertSame('post.unpublished', self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
+    }
+
+    public function testAnAuthorWritesDraftsOnly(): void
+    {
+        $theirs = $this->app->entries()->create('post', 'pl', ['title' => 'Cudzy'], null);
+        $this->signIn('author');
+        self::assertSame(403, $this->post('/admin/posts', ['title' => 'Mój', 'status' => 'published'])->status);
+        self::assertSame(302, $this->post('/admin/posts', ['title' => 'Mój'])->status);
+        self::assertSame(Entries::DRAFT, ($this->app->entries()->findByPath('pl', '/moj') ?? self::fail())->status);
+        self::assertSame(403, $this->get('/admin/posts/' . $theirs->id)->status);
+        self::assertSame(403, $this->save($theirs, ['title' => 'Mój teraz'])->status);
+        self::assertSame(403, $this->postJson('/admin/posts/' . $theirs->id . '/editing', [])->status);
+
+        $page = $this->app->entries()->create('page', 'pl', ['title' => 'Strona'], null);
+        $this->signIn('editor');
+        self::assertSame(404, $this->get('/admin/posts/' . $page->id)->status, 'A page is not a post.');
+        self::assertSame(302, $this->post('/admin/posts/' . $theirs->id . '/delete', [])->status);
+        self::assertNull($this->app->entries()->find($theirs->id));
+    }
+
+    private function image(): int
+    {
+        return self::$db->insert('media', [
+            'path' => '2026/12/kawa.jpg', 'filename' => 'kawa.jpg', 'mime' => 'image/jpeg', 'size' => 100,
+            'width' => 800, 'height' => 600, 'created_at' => Database::now(),
+        ]);
+    }
+
+    /**
+     * Sends the article editor's form with these fields changed.
+     *
+     * @param array<string, string> $changes
+     */
+    private function save(Entry $post, array $changes): Response
+    {
+        return $this->post('/admin/posts/' . $post->id, $changes + [
+            'title' => $post->title,
+            'slug' => $post->slug,
+            'excerpt' => $post->excerpt,
+            'body' => '',
+            'image_id' => '',
+            'published_at' => '',
+            'updated_at' => $post->updatedAt,
+        ]);
+    }
+
+    private function reload(Entry $entry): Entry
+    {
+        return $this->app->entries()->find($entry->id) ?? self::fail('Gone: ' . $entry->id);
+    }
+
+    private function signIn(string $role): void
+    {
+        $roleId = (int) (new Roles(self::$db))->idOf($role);
+        $id = $this->app->users()->create($role . '@example.com', ucfirst($role), $roleId, 'correct horse battery staple');
+        $this->get('/admin/login');
+        $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');
+    }
+
+    private function get(string $path): Response
+    {
+        $session = session_status() === PHP_SESSION_ACTIVE ? $this->app->session() : null;
+        $cookies = $session === null ? [] : [$session->cookieName() => $session->id()];
+
+        return $this->app->handle(new Request('GET', $path, '', cookies: $cookies));
+    }
+
+    /** @param array<string, mixed> $body */
+    private function post(string $path, array $body): Response
+    {
+        return $this->app->handle(new Request('POST', $path, '', body: [Csrf::FIELD => $this->app->csrf()->token()] + $body));
+    }
+
+    /** @param array<string, mixed> $body */
+    private function postJson(string $path, array $body): Response
+    {
+        return $this->app->handle(new Request('POST', $path, '', body: $body, headers: [
+            'accept' => 'application/json',
+            'content-type' => 'application/json',
+            'x-csrf-token' => $this->app->csrf()->token(),
+        ]));
+    }
+}

@@ -35,6 +35,8 @@ a:hover{color:var(--accent)}
 .entry--centred{text-align:center}
 .entry__title,.entry h2,.entry h3,.entry h4{font-family:var(--font-display);font-weight:540;line-height:1.2;letter-spacing:-.01em}
 .entry__title{font-size:clamp(2rem,5vw,2.75rem);margin:0 0 .6em}
+.entry__title+.entry__date{margin-top:-1.2em;color:var(--muted);font-size:.9375rem}
+.entry__image{display:block;width:100%;height:auto;border-radius:12px}
 .entry h2{font-size:1.75rem}
 .entry h3{font-size:1.375rem}
 .entry h4{font-size:1.125rem}

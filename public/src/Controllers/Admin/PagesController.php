@@ -281,14 +281,6 @@ final class PagesController extends Controller
         return $entry;
     }
 
-    private function mayEdit(?int $authorId, string $status): bool
-    {
-        $user = $this->user();
-        $allowed = $user->can('content.edit_any') || ($user->can('content.edit_own') && $authorId === $user->id);
-
-        return $allowed && ($status !== Entries::PUBLISHED || $user->can('content.publish'));
-    }
-
     /**
      * @return array{v: int, sections: list<array<string, mixed>>}
      * @throws ValidationException

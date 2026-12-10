@@ -23,6 +23,8 @@ final class Entry
         public readonly ?string $publishedAt,
         public readonly string $createdAt,
         public readonly string $updatedAt,
+        public readonly string $excerpt = '',
+        public readonly ?int $imageId = null,
     ) {
     }
 
@@ -46,6 +48,8 @@ final class Entry
             $row['published_at'] === null ? null : (string) $row['published_at'],
             (string) $row['created_at'],
             (string) $row['updated_at'],
+            (string) ($row['excerpt'] ?? ''),
+            isset($row['image_id']) ? (int) $row['image_id'] : null,
         );
     }
 
