@@ -79,6 +79,15 @@ final class Migrator
     }
 
     /**
+     * What a migration changes, in a line an administrator understands: its
+     * "-- Summary:" comment, which public/lang translates. Null without one.
+     */
+    public static function summary(string $file): ?string
+    {
+        return preg_match('/^-- Summary: (.+)$/m', (string) file_get_contents($file), $match) === 1 ? trim($match[1]) : null;
+    }
+
+    /**
      * Splits a file into statements on semicolons outside quoted strings and
      * comments. Line comments ("-- " and "#") are dropped; block comments are
      * kept as they are, so MySQL still sees its "/*!" version hints.

@@ -608,4 +608,15 @@ return [
     'Published pages below this one would move with it. Someone who may publish can move it.'
         => 'Opublikowane strony pod tą stroną przeniosłyby się razem z nią. Może ją przenieść ktoś, kto ma prawo publikować.',
     'This is the front page. Choose another front page before you delete it.' => 'To jest strona główna. Zanim ją usuniesz, wybierz inną stronę główną.',
+    'Update the database' => 'Zaktualizuj bazę danych',
+    'Lumos was updated. Before you carry on, its database needs these changes:' => 'Lumos został zaktualizowany. Zanim przejdziesz dalej, jego baza danych potrzebuje tych zmian:',
+    'It takes a moment. Make a backup of the database first if you can.' => 'To potrwa chwilę. Jeśli możesz, najpierw zrób kopię zapasową bazy danych.',
+    'Changes to how Lumos stores its data.' => 'Zmiany w sposobie, w jaki Lumos przechowuje dane.',
+    'The update is already running. Wait a moment, then reload the page.' => 'Aktualizacja już trwa. Poczekaj chwilę, a potem odśwież stronę.',
+    'The update stopped. Nothing after the failed change was applied; the details are in the log.'
+        => 'Aktualizacja się zatrzymała. Nic po nieudanej zmianie nie zostało wprowadzone; szczegóły są w dzienniku.',
+    'The database is up to date.' => 'Baza danych jest aktualna.',
+    'Lumos was updated and its database needs updating too. Ask an administrator to sign in.'
+        => 'Lumos został zaktualizowany i jego baza danych też wymaga aktualizacji. Poproś administratora, aby się zalogował.',
+    'Updated the database' => 'Aktualizacja bazy danych',
 ];
