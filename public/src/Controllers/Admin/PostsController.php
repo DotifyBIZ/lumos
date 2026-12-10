@@ -51,10 +51,12 @@ final class PostsController extends Controller
         try {
             $input = $this->input($request, Entries::DRAFT);
             $locale = $request->input('locale', $this->app->contentLocales()[0]);
+            $terms = $this->terms($request, $locale);
             $entry = $this->app->entries()->create(self::TYPE, $locale, $input, $user->id);
         } catch (ValidationException $exception) {
             return $this->form(null, $request->body, $this->translateErrors($exception->errors), 422);
         }
+        $this->file($entry, $terms);
         $action = $entry->status === Entries::PUBLISHED ? 'post.published' : 'post.created';
         $this->audit($action, 'content:' . $entry->id, ['path' => $entry->path]);
 
@@ -84,6 +86,7 @@ final class PostsController extends Controller
             }
         };
         try {
+            $terms = $this->terms($request, $entry->locale);
             $saved = $this->app->entries()->update($entry, $this->input($request, $entry->status), $guard, $user->id);
         } catch (ValidationException $exception) {
             return $this->form($entry, $request->body, $this->translateErrors($exception->errors), 422);
@@ -94,6 +97,7 @@ final class PostsController extends Controller
 
             return $this->form($entry, $request->body, ['form' => $this->t($exception->getMessage())], 409);
         }
+        $this->file($saved, $terms);
         $action = match (true) {
             $saved->status === $entry->status => 'post.updated',
             $saved->status === Entries::PUBLISHED => 'post.published',
@@ -173,6 +177,31 @@ final class PostsController extends Controller
         ];
     }
 
+    /**
+     * The categories ticked or typed, and the tags typed, checked before the post is saved.
+     *
+     * @return array<string, array{ids: list<int>, names: list<string>}>
+     * @throws ValidationException
+     */
+    private function terms(Request $request, string $locale): array
+    {
+        $ids = $request->body['categories'] ?? [];
+        $ids = is_array($ids) ? array_values($ids) : [];
+
+        return [
+            'category' => $this->app->terms()->check('category', $locale, $ids, [$request->input('category')]),
+            'tag' => $this->app->terms()->check('tag', $locale, [], explode(',', $request->input('tags'))),
+        ];
+    }
+
+    /** @param array<string, array{ids: list<int>, names: list<string>}> $terms */
+    private function file(Entry $entry, array $terms): void
+    {
+        foreach ($terms as $taxonomy => $checked) {
+            $this->app->terms()->file($entry->id, $entry->locale, $taxonomy, $checked);
+        }
+    }
+
     /** A date and time from the form, in the site's time zone, as UTC for the database; null when empty. */
     private function utc(string $local): ?string
     {
@@ -236,6 +265,12 @@ final class PostsController extends Controller
         $imageId = (int) ($old['image_id'] ?? $entry->imageId ?? 0);
         $image = $imageId > 0 ? $this->app->media()->image($imageId) : null;
         $user = $this->user();
+        $locale = is_string($old['locale'] ?? null) ? $old['locale'] : $entry->locale ?? $this->app->contentLocales()[0];
+        $filed = $entry === null ? [] : $this->app->terms()->of($entry->id);
+        $tags = array_column(array_filter($filed, static fn (array $term): bool => $term['taxonomy'] === 'tag'), 'name');
+        $chosen = is_array($old['categories'] ?? null)
+            ? array_map(intval(...), $old['categories'])
+            : array_column(array_filter($filed, static fn (array $term): bool => $term['taxonomy'] === 'category'), 'id');
 
         return $this->page('admin/posts/edit', [
             'entry' => $entry,
@@ -246,8 +281,12 @@ final class PostsController extends Controller
                 'published_at' => is_string($old['published_at'] ?? null) ? $old['published_at'] : $date,
                 // Cleaned again: what was sent is shown, never run.
                 'body' => Html::rich(is_string($old['body'] ?? null) ? $old['body'] : ($entry === null ? '' : self::html($entry))),
-                'locale' => is_string($old['locale'] ?? null) ? $old['locale'] : $entry->locale ?? $this->app->contentLocales()[0],
+                'locale' => $locale,
+                'category' => is_string($old['category'] ?? null) ? $old['category'] : '',
+                'tags' => is_string($old['tags'] ?? null) ? $old['tags'] : implode(', ', $tags),
             ],
+            'categories' => $this->app->terms()->all('category', $locale),
+            'chosen' => $chosen,
             'image' => $image === null ? null : $image + ['id' => $imageId],
             'updatedAt' => $entry->updatedAt ?? '',
             'locales' => $this->app->contentLocales(),

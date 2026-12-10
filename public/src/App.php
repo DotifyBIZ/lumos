@@ -8,6 +8,7 @@ use Dotify\Lumos\Auth\Auth;
 use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Menus;
+use Dotify\Lumos\Content\Terms;
 use Dotify\Lumos\Controllers\Admin;
 use Dotify\Lumos\Controllers\HealthController;
 use Dotify\Lumos\Controllers\InstallController;
@@ -67,6 +68,8 @@ final class App
     private ?Entries $entries = null;
 
     private ?Menus $menus = null;
+
+    private ?Terms $terms = null;
 
     private string $locale = 'en';
 
@@ -205,6 +208,11 @@ final class App
     public function menus(): Menus
     {
         return $this->menus ??= new Menus($this->db(), $this->settings());
+    }
+
+    public function terms(): Terms
+    {
+        return $this->terms ??= new Terms($this->db());
     }
 
     /**

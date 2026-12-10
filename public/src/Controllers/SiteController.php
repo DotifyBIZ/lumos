@@ -20,6 +20,9 @@ use Dotify\Lumos\Http\Response;
  */
 final class SiteController
 {
+    /** Posts on one page of a category's or a tag's archive. */
+    private const PER_PAGE = 12;
+
     public function __construct(private readonly App $app)
     {
     }
@@ -71,6 +74,10 @@ final class SiteController
 
         if ($entry === null) {
             // Below any page at that address.
+            if (preg_match('#^/(category|tag)/([a-z0-9-]{1,100})$#D', $path, $match) === 1) {
+                return $this->archive($request, $match[1], $match[2], $locale, $home);
+            }
+
             return $path === '/feed' ? $this->feed($locale, $home) : $this->notFound($request, $locale, $home);
         }
         if ($entry->isLive($now) && !$editor) {
@@ -93,6 +100,25 @@ final class SiteController
         }
 
         return $this->render('404', [], $locale, $home, 404);
+    }
+
+    /** A category's or a tag's live posts, newest first, a page at a time. */
+    private function archive(Request $request, string $taxonomy, string $slug, string $locale, string $home): Response
+    {
+        $term = $this->app->terms()->find($taxonomy, $locale, $slug);
+        $page = max(1, (int) $request->queryString('page', '1'));
+        $offset = ($page - 1) * self::PER_PAGE;
+        $posts = $term === null ? [] : $this->app->entries()->latest('post', $locale, self::PER_PAGE + 1, $term['id'], $offset);
+        if ($term === null || ($posts === [] && $page > 1)) {
+            return $this->notFound($request, $locale, $home);
+        }
+
+        return $this->render('archive', [
+            'term' => $term,
+            'posts' => array_slice($posts, 0, self::PER_PAGE),
+            'page' => $page,
+            'more' => count($posts) > self::PER_PAGE,
+        ], $locale, $home);
     }
 
     /** The newest posts in this language, for feed readers. */
@@ -141,18 +167,25 @@ final class SiteController
             $menus[$location] = ['label' => $label, 'items' => $trees[$location] ?? []];
         }
         $view->share('menus', $menus);
-        $head = '<link rel="alternate" type="application/rss+xml" href="' . $view->e($view->url(rtrim($home, '/') . '/feed')) . '">';
+        $head = '<link rel="alternate" type="application/rss+xml" href="' . $view->url(rtrim($home, '/') . '/feed') . '">';
         $csp = [];
+        $page = null;
         if (($data['entry'] ?? null) instanceof Entry) {
             if ($data['entry']->type === 'post') {
                 // A theme draws posts with its own template if it has one.
                 $template = $view->exists('post') ? 'post' : $template;
                 $data['image'] = $data['entry']->imageId === null ? null : $this->app->media()->image($data['entry']->imageId);
+                $data['terms'] = $this->app->terms()->of($data['entry']->id);
             }
             $text = $data['entry']->type === 'post' ? Layout::onlyText($data['entry']->body) : null;
             $page = $text === null ? Layout::render($data['entry']->body, $view, $editor) : ['html' => $text, 'css' => '', 'scripts' => []];
             // The editor finds the layout and its CSS by these attributes, and replaces both as the page changes.
             $data['body'] = $editor ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
+        } elseif ($template === 'archive') {
+            // Its cards are the posts block's.
+            $page = ['html' => '', 'css' => Layout::baseCss('posts'), 'scripts' => []];
+        }
+        if ($page !== null) {
             if ($page['css'] !== '') {
                 // Allowed by its hash: the policy still refuses every other inline style.
                 $head .= '<style' . ($editor ? ' data-l-css' : '') . '>' . $page['css'] . '</style>';

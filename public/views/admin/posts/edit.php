@@ -9,7 +9,9 @@ declare(strict_types=1);
  *
  * @var \Dotify\Lumos\View $this
  * @var \Dotify\Lumos\Content\Entry|null $entry null for a new post
- * @var array{title: string, slug: string, excerpt: string, published_at: string, body: string, locale: string} $values
+ * @var array{title: string, slug: string, excerpt: string, published_at: string, body: string, locale: string, category: string, tags: string} $values
+ * @var list<array{id: int, taxonomy: string, name: string, slug: string}> $categories in the post's language
+ * @var list<int> $chosen ids of the ticked categories
  * @var array{src: string, width: int|null, height: int|null, id: int}|null $image
  * @var string $updatedAt
  * @var list<string> $locales
@@ -114,10 +116,26 @@ $action = $entry === null ? '/admin/posts' : '/admin/posts/' . $entry->id;
                 title="<?= $this->t('Shown in lists of posts') ?>"<?= $invalid('excerpt') ?>><?= $this->e($values['excerpt']) ?></textarea>
             <?= $this->insert('partials/error', ['message' => $errors['excerpt'] ?? null, 'id' => 'excerpt-error']) ?>
         </div>
+        <fieldset class="field post-editor__terms">
+            <legend class="field__label"><?= $this->t('Categories') ?></legend>
+            <?php foreach ($categories as $category) : ?>
+            <label class="check"><input class="checkbox" type="checkbox" name="categories[]" value="<?= $category['id'] ?>"<?= in_array($category['id'], $chosen, true) ? ' checked' : '' ?>>
+                <?= $this->e($category['name']) ?></label>
+            <?php endforeach; ?>
+            <input class="input" name="category" maxlength="100" autocomplete="off" placeholder="<?= $this->t('New category') ?>"
+                aria-label="<?= $this->t('New category') ?>" value="<?= $this->e($values['category']) ?>"<?= $invalid('categories') ?>>
+            <?= $this->insert('partials/error', ['message' => $errors['categories'] ?? null, 'id' => 'categories-error']) ?>
+        </fieldset>
+        <div class="field">
+            <label class="field__label" for="tags"><?= $this->t('Tags') ?></label>
+            <input class="input" id="tags" name="tags" autocomplete="off" value="<?= $this->e($values['tags']) ?>"
+                title="<?= $this->t('Separated by commas') ?>"<?= $invalid('tags') ?>>
+            <?= $this->insert('partials/error', ['message' => $errors['tags'] ?? null, 'id' => 'tags-error']) ?>
+        </div>
         <div class="field">
             <span class="field__label" id="image-label"><?= $this->t('Main image') ?></span>
             <input type="hidden" name="image_id" value="<?= $image['id'] ?? '' ?>" data-post-image>
-            <img class="post-editor__image" alt="" data-post-preview<?= $image === null ? ' hidden' : ' src="' . $this->e($this->url($image['src'])) . '"' ?>>
+            <img class="post-editor__image" alt="" data-post-preview<?= $image === null ? ' hidden' : ' src="' . $this->url($image['src']) . '"' ?>>
             <div class="cluster">
                 <button class="button button--secondary button--small" type="button" aria-describedby="image-label" data-post-choose>
                     <?= $this->icon('photo', 'icon icon--sm') ?> <?= $this->t('Choose an image') ?>

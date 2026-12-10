@@ -325,6 +325,8 @@ a.tabs__tab{display:inline-flex;align-items:center;text-decoration:none}
 .post-editor__toolbar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:var(--space-1);padding:var(--space-1);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md)}
 .post-editor__glyph{font-size:var(--text-sm);font-weight:700}
 .post-editor__glyph--italic{font-family:Georgia,serif;font-style:italic}
+.post-editor__terms{min-width:0;margin:0;padding:0;border:0}
+.post-editor__terms legend{padding:0}
 .post-editor__text{min-height:24rem;padding:var(--space-2) 0;line-height:1.7}
 .post-editor__text>*+*{margin-top:1em}
 .post-editor__text h2,.post-editor__text h3{font-family:var(--font-display);font-weight:540;line-height:1.25}
