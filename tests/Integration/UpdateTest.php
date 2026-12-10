@@ -82,7 +82,7 @@ final class UpdateTest extends DatabaseTestCase
     public function testAMigrationSaysWhatItChanges(): void
     {
         $file = tempnam(sys_get_temp_dir(), 'lumos');
-        file_put_contents($file, "-- Pages keep their history.\n-- Summary: Each saved version of a page is kept.\nCREATE TABLE x (id INT);\n");
+        file_put_contents($file, "-- History.\n-- Summary: Each saved version of a page is kept.\nCREATE TABLE x (id INT);\n");
         self::assertSame('Each saved version of a page is kept.', Migrator::summary($file));
         file_put_contents($file, "CREATE TABLE x (id INT);\n");
         self::assertNull(Migrator::summary($file));
