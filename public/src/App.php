@@ -406,6 +406,7 @@ final class App
         $r->post('/admin/pages/{id:\d+}/render', [Admin\PagesController::class, 'render'], $pages);
         $r->get('/admin/pages/{id:\d+}/revisions', [Admin\PagesController::class, 'revisions'], $pages);
         $r->get('/admin/pages/{id:\d+}/revisions/{revision:\d+}', [Admin\PagesController::class, 'revision'], $pages);
+        $r->post('/admin/pages/{id:\d+}/editing', [Admin\PagesController::class, 'editing'], $pages);
         $r->post(
             '/admin/pages/{id:\d+}/delete',
             [Admin\PagesController::class, 'delete'],

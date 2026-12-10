@@ -351,6 +351,33 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame([null, null], array_column($this->entries()->revisions($page), 'saved_by'), 'Shown as someone.');
     }
 
+    public function testEditorsSeeWhoElseHasThePageOpen(): void
+    {
+        $page = $this->page('Kariera');
+        $editing = '/admin/pages/' . $page->id . '/editing';
+        $this->signIn('editor', null, 'anna');
+        self::assertSame(['editors' => [], 'updatedAt' => $page->updatedAt], $this->json($this->postJson($editing, [])), 'Not themselves.');
+
+        $piotr = $this->signIn('editor', null, 'piotr');
+        self::$db->update('content', ['updated_at' => '2026-01-01 10:00:00'], ['id' => $page->id]);
+        self::assertSame(
+            ['editors' => ['Anna'], 'updatedAt' => '2026-01-01 10:00:00'],
+            $this->json($this->postJson($editing, [])),
+            'The time of the last save, so the editor can tell that it lost the race.',
+        );
+        self::assertStringContainsString('Edytuje: Anna', $this->get('/admin/pages')->body);
+
+        self::$db->run('UPDATE content_editors SET seen_at = :old', ['old' => gmdate('Y-m-d H:i:s', time() - Entries::EDITING_FOR - 1)]);
+        self::assertSame([], $this->json($this->postJson($editing, []))['editors'], 'An editor that stopped checking in has left.');
+        self::assertStringNotContainsString('Edytuje: Anna', $this->get('/admin/pages')->body);
+
+        $this->postJson($editing, ['leave' => true]);
+        self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM content_editors WHERE user_id = ?', [$piotr]));
+
+        $this->signIn('author');
+        self::assertSame(403, $this->postJson($editing, [])->status, 'Only someone who may change the page.');
+    }
+
     /** @param array{slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string} $input */
     private function page(string $title, array $input = []): Entry
     {

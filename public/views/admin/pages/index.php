@@ -8,6 +8,7 @@ declare(strict_types=1);
  * @var \Dotify\Lumos\View $this
  * @var list<array{id: int, locale: string, parent_id: int|null, path: string, title: string, status: string,
  *                 author_id: int|null, updated_at: string}> $pages
+ * @var array<int, list<string>> $editors by page id, who else has it open in the editor now
  * @var list<bool> $editable whether the signed-in user may change each one
  * @var list<string> $locales
  * @var bool $canCreate
@@ -59,6 +60,11 @@ $languages = count($locales) > 1;
                         <span class="table__primary"><?= $this->e($page['title']) ?></span>
                         <?php endif; ?>
                         <?php if ($languages) : ?><span class="badge badge--neutral"><?= $this->e(strtoupper($page['locale'])) ?></span><?php endif; ?>
+                        <?php if (isset($editors[$page['id']])) : ?>
+                        <span class="badge badge--warning" title="<?= $this->t('The first save wins: a later save is refused.') ?>">
+                            <?= $this->icon('users') ?> <?= $this->t('Editing: %s', implode(', ', $editors[$page['id']])) ?>
+                        </span>
+                        <?php endif; ?>
                     </span>
                 </td>
                 <td><a href="<?= $this->url($address, $page['status'] === 'published' ? [] : ['preview' => '1']) ?>" target="_blank" rel="noopener"><?= $this->e($address) ?></a></td>
