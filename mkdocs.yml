@@ -12,6 +12,8 @@ nav:
       - Overview: adr/README.md
       - 0001 No framework, no runtime dependencies: adr/0001-no-framework-no-runtime-dependencies.md
       - 0002 Structure inside the document root: adr/0002-structure-inside-the-document-root.md
+      - 0003 Page bodies are layouts: adr/0003-page-bodies-are-layouts.md
+      - 0004 WordPress sites move in through an exporter: adr/0004-wordpress-sites-move-in-through-an-exporter.md
 
 plugins:
   - techdocs-core
