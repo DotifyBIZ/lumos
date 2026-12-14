@@ -232,6 +232,24 @@ final class MediaTest extends DatabaseTestCase
         self::assertSame('Mine', $this->app->media()->find($item['id'])['alt'] ?? null);
     }
 
+    public function testADescriptionChangedMeanwhileIsNotOverwritten(): void
+    {
+        $item = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'a.png', null);
+        $this->signIn('admin');
+        $alt = fn (): ?string => $this->app->media()->find($item['id'])['alt'] ?? null;
+        self::assertSame(302, $this->post('/admin/media/' . $item['id'] . '/alt', ['alt' => 'Ich', 'base' => ''])->status);
+
+        $held = $this->post('/admin/media/' . $item['id'] . '/alt', ['alt' => 'Mój', 'base' => '']);
+        self::assertSame(302, $held->status);
+        self::assertSame('Ich', $alt(), 'Both changed it: theirs stays.');
+        self::assertStringContainsString('“Ich”', (string) json_encode($this->app->session()->get('_flash', []), JSON_UNESCAPED_UNICODE));
+
+        self::assertSame(302, $this->post('/admin/media/' . $item['id'] . '/alt', ['alt' => '', 'base' => ''])->status);
+        self::assertSame('Ich', $alt(), 'Left as it was opened: theirs stays.');
+        self::assertSame(302, $this->post('/admin/media/' . $item['id'] . '/alt', ['alt' => 'Nowy', 'base' => 'Ich'])->status);
+        self::assertSame('Nowy', $alt());
+    }
+
     public function testOnlyManagersDeleteAndTheyConfirmFirst(): void
     {
         $item = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'a.png', null);

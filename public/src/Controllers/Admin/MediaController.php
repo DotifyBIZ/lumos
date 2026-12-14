@@ -116,7 +116,20 @@ final class MediaController extends Controller
         if (!$this->user()->can('media.manage') && $item['uploaded_by'] !== $this->user()->id) {
             throw HttpException::forbidden('You can only change the files you uploaded.');
         }
-        $this->app->media()->updateAlt($item['id'], $request->input('alt'));
+        $base = $request->body['base'] ?? null;
+        $theirs = $this->app->media()->updateAlt($item['id'], $request->input('alt'), is_string($base) ? $base : null);
+        if ($theirs !== null) {
+            $message = $this->t(
+                'Not saved: someone else changed the description of %s to “%s” meanwhile. Yours was “%s”.',
+                $item['filename'],
+                $theirs,
+                $request->input('alt'),
+            );
+
+            return $request->wantsJson()
+                ? Response::jsonError(409, 'conflict', $message)
+                : $this->redirectWith('/admin/media', 'danger', $message);
+        }
         if ($request->wantsJson()) {
             return Response::json(['saved' => true]);
         }

@@ -71,6 +71,7 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
         <form class="input-group" method="post" action="<?= $this->url('/admin/media/' . $item['id'] . '/alt') ?>">
             <?= $this->insert('partials/csrf') ?>
             <label class="visually-hidden" for="alt-<?= $item['id'] ?>"><?= $this->t('Description of %s', $item['filename']) ?></label>
+            <input type="hidden" name="base" value="<?= $this->e($item['alt']) ?>">
             <input class="input" id="alt-<?= $item['id'] ?>" name="alt" maxlength="500" value="<?= $this->e($item['alt']) ?>" placeholder="<?= $this->t('Description') ?>">
             <button class="button button--secondary button--small" type="submit"><?= $this->t('Save') ?></button>
         </form>
