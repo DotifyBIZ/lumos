@@ -430,8 +430,10 @@ final class Importer
             try {
                 $mapped = $this->mapped($state['site'], $single ? 'single' : 'part', $id);
                 $current = $mapped === null ? null : $entries->find($mapped);
-                $current ??= $single ? $entries->findByPath($locale, Entries::POST_TEMPLATE) : null;
                 $slug = $single ? ltrim(Entries::POST_TEMPLATE, '/') : 'lumos-' . $kind . '-' . $id;
+                // Not kept yet, as when a run stopped between making it and mapping it: the template at its address.
+                $found = $current === null ? $entries->findByPath($locale, '/' . $slug) : null;
+                $current ??= $found?->type === 'template' ? $found : null;
                 $entry = $current === null
                     ? $entries->create('template', $locale, $input + ['slug' => $slug], $this->userId)
                     : $entries->update($current, $input, null, $this->userId);

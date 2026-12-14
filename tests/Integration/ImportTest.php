@@ -126,6 +126,8 @@ final class ImportTest extends DatabaseTestCase
     {
         $this->import();
         Importer::clear($this->app);
+        // As when a run stopped between making a part and keeping it: found at its address.
+        self::$db->run("DELETE FROM import_map WHERE kind = 'part'");
         $state = $this->import(['Witaj' => 'Witaj ponownie']);
 
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $state['counts']['post']);
