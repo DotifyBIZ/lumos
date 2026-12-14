@@ -752,4 +752,8 @@ return [
     'Import again' => 'Importuj ponownie',
     'Stop' => 'Zatrzymaj',
     'Try again' => 'Spróbuj ponownie',
+    'Templates' => 'Szablony',
+    'Widgets not converted yet' => 'Widżety jeszcze nieprzeniesione',
+    'Not converted yet' => 'Jeszcze nieprzeniesione',
+    'Its Elementor layout could not be read; its text came in instead.' => 'Nie udało się odczytać jego układu z Elementora; zamiast niego wszedł tekst.',
 ];

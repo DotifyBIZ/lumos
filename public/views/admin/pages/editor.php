@@ -36,6 +36,7 @@ $strings = [
         'post-image' => $t->t('Main image'),
         'post-date' => $t->t('Date'),
         'post-terms' => $t->t('Categories and tags'),
+        'missing' => $t->t('Not converted yet'),
     ],
     'layouts' => array_map(static fn (int $count): string => $t->plural('A section with %d column', 'A section with %d columns', $count, $count), [1, 2, 3, 4]),
     'devices' => ['desktop' => $t->t('Desktop'), 'tablet' => $t->t('Tablet'), 'mobile' => $t->t('Mobile')],

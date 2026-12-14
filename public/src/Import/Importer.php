@@ -22,13 +22,15 @@ use Dotify\Lumos\Utils\Slug;
  * second import updates instead of copying, and links are rewritten at the end,
  * once everything they may point at is in.
  *
- * Pages and posts come in as their text for now; their Elementor layouts are
- * kept in import_map for the converter (#30).
+ * Pages and posts built with Elementor come in as Lumos layouts (Elementor);
+ * the rest as their text. Elementor's templates and kit come in first, kept in
+ * import_map, so the kit's global colours and fonts can be resolved.
  *
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
- *                           front: array{shows: string, page: int}, started_at: string, finished_at: string|null}
+ *                           front: array{shows: string, page: int}, kit?: int, types?: list<string>,
+ *                           widgets?: array<string, int>, started_at: string, finished_at: string|null}
  */
 final class Importer
 {
@@ -37,7 +39,7 @@ final class Importer
     public const TOKEN = 'import.token';
 
     /** The steps, in order: what entries point at comes in before them, and links are rewritten last. */
-    public const STEPS = ['category', 'tag', 'media', 'page', 'post', 'parents', 'menus', 'links', 'done'];
+    public const STEPS = ['category', 'tag', 'media', 'templates', 'page', 'post', 'parents', 'menus', 'links', 'done'];
 
     /** Media files downloaded in one step. */
     private const FILES_PER_STEP = 5;
@@ -46,6 +48,9 @@ final class Importer
     private const MAX_PROBLEMS = 300;
 
     private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
+
+    /** The converter of this step, made when the first Elementor page needs it. */
+    private ?Elementor $elementor = null;
 
     public function __construct(
         private readonly App $app,
@@ -97,6 +102,9 @@ final class Importer
             'counts' => [],
             'problems' => [],
             'front' => ['shows' => (string) ($front['shows'] ?? ''), 'page' => (int) ($front['page'] ?? 0)],
+            'kit' => (int) ($manifest['kit'] ?? 0),
+            'types' => array_map(strval(...), array_keys($counts)),
+            'widgets' => [],
             'started_at' => Database::now(),
             'finished_at' => null,
         ];
@@ -117,6 +125,7 @@ final class Importer
         $more = match ($state['step']) {
             'category', 'tag' => $this->terms($state),
             'media' => $this->media($state),
+            'templates' => $this->templates($state),
             'page', 'post' => $this->entries($state),
             'parents' => $this->parents($state),
             'menus' => $this->menus($state),
@@ -210,6 +219,25 @@ final class Importer
         return $this->next($state, $list);
     }
 
+    /**
+     * Elementor's templates and kit, kept as the site sent them: the kit's colours and fonts for the pages that
+     * follow, the templates for the Theme Builder to place.
+     *
+     * @param State $state
+     */
+    private function templates(array &$state): bool
+    {
+        if (!in_array('elementor_library', $state['types'] ?? [], true)) {
+            return false;
+        }
+        $list = $this->client->get('entries', ['type' => 'elementor_library', 'page' => $state['page']]);
+        foreach (self::items($list) as $item) {
+            $this->map($state['site'], 'template', $item, 0);
+        }
+
+        return $this->next($state, $list);
+    }
+
     /** @param State $state */
     private function entries(array &$state): bool
     {
@@ -226,7 +254,7 @@ final class Importer
                 'title' => mb_substr($title === '' ? ($slug === '' ? '#' . $id : $slug) : $title, 0, 300),
                 'slug' => $slug,
                 'status' => $status,
-                'body' => self::body(self::html((string) ($item['content'] ?? ''))),
+                'body' => $this->layout($state, $item),
                 'image_id' => $this->mapped($state['site'], 'media', (int) ($item['image'] ?? 0)),
             ];
             if ($type === 'post') {
@@ -258,14 +286,71 @@ final class Importer
                     $this->app->terms()->file($entry->id, $entry->locale, $taxonomy, ['ids' => $ids, 'names' => []]);
                 }
             }
-            if (preg_match('/<img\\b/i', (string) ($item['content'] ?? '')) === 1) {
-                // ponytail: text cannot hold images yet (#57); the report says so instead of dropping them unseen.
-                $this->note($state, $type, $item, 'Its text has images, which are left out until text can hold them.');
-            }
             $this->map($state['site'], $type, $item, $entry->id);
         }
 
         return $this->next($state, $list);
+    }
+
+    /**
+     * An entry's body: its Elementor layout converted, or else its text. Widgets that could not be converted are counted.
+     *
+     * @param State                $state
+     * @param array<string, mixed> $item
+     * @return array{v: int, sections: list<array<string, mixed>>}
+     */
+    private function layout(array &$state, array $item): array
+    {
+        $elementor = is_array($item['elementor'] ?? null) ? $item['elementor'] : [];
+        $data = $elementor['data'] ?? null;
+        if (($elementor['mode'] ?? null) === 'builder' && is_array($data) && $data !== []) {
+            $this->elementor ??= $this->converter($state);
+            try {
+                $body = Layout::clean($this->elementor->layout($data), null, true, true, $this->image(...));
+                foreach ($this->elementor->missing as $widget => $count) {
+                    $state['widgets'][$widget] = ($state['widgets'][$widget] ?? 0) + $count;
+                }
+
+                return $body;
+            } catch (ValidationException) {
+                $type = (string) ($item['type'] ?? 'page');
+                $this->note($state, $type, $item, 'Its Elementor layout could not be read; its text came in instead.');
+            }
+        }
+
+        $content = (string) ($item['content'] ?? '');
+        if (preg_match('/<img\\b/i', $content) === 1) {
+            // ponytail: text cannot hold images yet (#57); the report says so instead of dropping them unseen.
+            $reason = 'Its text has images, which are left out until text can hold them.';
+            $this->note($state, (string) ($item['type'] ?? 'page'), $item, $reason);
+        }
+
+        return $this->body(self::html($content));
+    }
+
+    /**
+     * The converter, with the images that came in and the kit's colours and fonts.
+     *
+     * @param State $state
+     */
+    private function converter(array $state): Elementor
+    {
+        $kit = ['colors' => [], 'fonts' => []];
+        foreach ($this->maps($state['site'], 'template') as $row) {
+            $settings = $row['item']['elementor']['settings'] ?? null;
+            if ((int) ($row['item']['id'] ?? 0) === ($state['kit'] ?? 0) && is_array($settings)) {
+                $kit = Elementor::kit($settings);
+            }
+        }
+        $media = function (int $sourceId) use ($state): ?array {
+            $id = $this->mapped($state['site'], 'media', $sourceId);
+            $item = $id === null ? null : $this->app->media()->find($id);
+            $image = $id === null ? null : $this->app->media()->image($id);
+
+            return $item === null || $image === null ? null : ['id' => $id, 'alt' => (string) $item['alt']] + $image;
+        };
+
+        return new Elementor($media, $kit['colors'], $kit['fonts']);
     }
 
     /**

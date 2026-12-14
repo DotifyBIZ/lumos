@@ -18,6 +18,7 @@ $labels = [
     'category' => $t->t('Categories'),
     'tag' => $t->t('Tags'),
     'media' => $t->t('Media'),
+    'templates' => $t->t('Templates'),
     'page' => $t->t('Pages'),
     'post' => $t->t('Posts'),
     'parents' => $t->t('Page order'),
@@ -98,6 +99,19 @@ $finished = $state !== null && $state['finished_at'] !== null;
                     </tbody>
                 </table>
             </div>
+            <?php $widgets = $state['widgets'] ?? []; arsort($widgets); ?>
+            <?php if ($finished && $widgets !== []) : ?>
+            <h3 class="card__title"><?= $this->t('Widgets not converted yet') ?></h3>
+            <div class="table-wrap">
+                <table class="table">
+                    <tbody>
+                        <?php foreach ($widgets as $widget => $count) : ?>
+                        <tr><td><code><?= $this->e((string) $widget) ?></code></td><td><?= (int) $count ?></td></tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php endif; ?>
             <?php if ($finished && $state['problems'] !== []) : ?>
             <h3 class="card__title"><?= $this->t('Not imported') ?></h3>
             <div class="table-wrap">

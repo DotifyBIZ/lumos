@@ -82,8 +82,15 @@ final class ImportTest extends DatabaseTestCase
             static fn (array $item): array => [$item['label'], $item['entry'], $item['url'], $item['depth']],
             $menu,
         ));
+        self::assertSame(['s1', 'c1'], [$about->body['sections'][0]['id'], $about->body['sections'][0]['children'][0]['id']]);
+        self::assertSame(
+            ['heading', 'text', 'missing'],
+            array_column($about->body['sections'][0]['children'][0]['children'], 'type'),
+            'Its Elementor layout, converted.',
+        );
+        self::assertSame(['eael-adv-accordion' => 1], $state['widgets']);
         $raw = self::$db->value("SELECT data FROM import_map WHERE kind = 'page' AND source_id = 10");
-        self::assertStringContainsString('"widgetType":"heading"', (string) $raw, 'The Elementor layout is kept for the converter.');
+        self::assertStringContainsString('"widgetType":"heading"', (string) $raw, 'The Elementor layout is kept, to convert again.');
     }
 
     public function testASecondImportUpdatesWhatTheFirstMade(): void
@@ -164,12 +171,21 @@ final class ImportTest extends DatabaseTestCase
                     'address' => $old . '/o-nas/',
                     'content' => '<h2>Kim jesteśmy</h2><p>Poznaj <a href="' . $old . '/o-nas/zespol/">zespół</a>.</p>'
                         . '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo.png" alt="Logo"></p>',
-                    'elementor' => ['mode' => 'builder', 'data' => [['id' => 'a1', 'elType' => 'widget', 'widgetType' => 'heading']]],
+                    'elementor' => ['mode' => 'builder', 'data' => [['id' => 's1', 'elType' => 'section', 'settings' => [], 'elements' => [
+                        ['id' => 'c1', 'elType' => 'column', 'settings' => ['_column_size' => 100], 'elements' => [
+                            ['id' => 'h1', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => 'Kim jesteśmy']],
+                            ['id' => 't1', 'elType' => 'widget', 'widgetType' => 'text-editor', 'settings' => [
+                                'editor' => '<p>Poznaj <a href="' . $old . '/o-nas/zespol/">zespół</a>.</p>',
+                            ]],
+                            ['id' => 'x1', 'elType' => 'widget', 'widgetType' => 'eael-adv-accordion', 'settings' => []],
+                        ]],
+                    ]]]],
                 ],
                 // A draft below its parent.
                 [
                     'id' => 11, 'status' => 'draft', 'slug' => 'zespol', 'parent' => 10, 'title' => 'Zespół',
-                    'address' => $old . '/o-nas/zespol/', 'content' => '',
+                    'address' => $old . '/o-nas/zespol/',
+                    'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo.png"></p>',
                 ],
             ]],
             'entries:post' => ['items' => [[
