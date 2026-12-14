@@ -690,10 +690,13 @@ return [
     'Remove the image' => 'Usuń obraz',
     'Delete the post “%s”? This cannot be undone.' => 'Usunąć wpis „%s”? Tego nie da się cofnąć.',
     'Delete the post' => 'Usuń wpis',
-    'Also editing this post: %s. The first save wins: a later save is refused, so agree who saves.'
-        => 'Ten wpis edytuje też: %s. Wygrywa pierwszy zapis: późniejszy zostanie odrzucony, więc ustalcie, kto zapisuje.',
-    'Someone else saved this post after it was opened here, so your save will be refused. Copy anything you want to keep, then reload the page.'
-        => 'Ktoś inny zapisał ten wpis po jego otwarciu w tym edytorze, więc Twój zapis zostanie odrzucony. Skopiuj to, co chcesz zachować, i odśwież stronę.',
+    'Also editing this post: %s. Your saves merge; if you both change the same thing, the later save waits to be checked.'
+        => 'Ten wpis edytuje też: %s. Zapisy się łączą; jeśli po obu stronach zmieni się to samo, późniejszy zapis czeka na sprawdzenie.',
+    'Someone else saved this post since it was opened here. Saving merges your changes with theirs.'
+        => 'Ktoś inny zapisał ten wpis, odkąd jest tu otwarty. Zapis połączy twoje zmiany z tamtymi.',
+    'Not saved: someone else changed the same things. Theirs is kept and marked; your version is shown beside it.'
+        => 'Nie zapisano: ktoś inny zmienił to samo. Zostaje tamta wersja, oznaczona; twoja jest pokazana obok.',
+    'Your version' => 'Twoja wersja',
     'The post is published.' => 'Wpis jest opublikowany.',
     'The post is saved.' => 'Wpis jest zapisany.',
     'The post is a draft again: visitors no longer see it.' => 'Wpis jest znowu szkicem: odwiedzający już go nie widzą.',

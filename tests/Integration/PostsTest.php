@@ -69,7 +69,36 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('Nowa usługa', $this->get('/admin/posts')->body);
     }
 
-    public function testTheFirstSaveWinsAndALaterDateWaits(): void
+    public function testASaveMadeMeanwhileMerges(): void
+    {
+        [$post, $opened] = $this->opened();
+        $theirs = $this->save($post, ['excerpt' => 'Krótko', 'tags' => 'kawa'] + $opened);
+        self::assertSame(302, $theirs->status);
+
+        $mine = $this->save($post, ['title' => 'Praca', 'body' => '<p>Mój tekst</p>'] + $opened);
+        self::assertSame(302, $mine->status);
+        $post = $this->reload($post);
+        self::assertSame(['Praca', 'Krótko'], [$post->title, $post->excerpt]);
+        self::assertStringContainsString('Mój tekst', $this->get('/admin/posts/' . $post->id)->body);
+        self::assertSame(['kawa'], array_column($this->app->terms()->of($post->id), 'name'), 'Their tags stay.');
+    }
+
+    public function testAClashKeepsTheirsAndShowsYours(): void
+    {
+        [$post, $opened] = $this->opened();
+        self::assertSame(302, $this->save($post, ['title' => 'Ich tytuł'] + $opened)->status);
+
+        $held = $this->save($post, ['title' => 'Mój tytuł', 'excerpt' => 'Mój opis'] + $opened);
+        self::assertSame(409, $held->status);
+        self::assertStringContainsString('value="Ich tytuł"', $held->body);
+        self::assertStringContainsString('Mój opis</textarea>', $held->body, 'What did not clash is kept.');
+        self::assertMatchesRegularExpression('/post-editor__yours.*Mój tytuł/s', $held->body);
+        $post = $this->reload($post);
+        self::assertSame(['Ich tytuł', ''], [$post->title, $post->excerpt], 'Nothing is saved.');
+        self::assertStringContainsString('value="' . $post->updatedAt . '"', $held->body, 'Built on their save now.');
+    }
+
+    public function testASaveWithoutItsBaseIsRefusedAndALaterDateWaits(): void
     {
         $post = $this->app->entries()->create('post', 'pl', ['title' => 'Kariera'], null);
         $this->signIn('editor');
@@ -217,7 +246,7 @@ final class PostsTest extends DatabaseTestCase
         self::assertCount(4, $filed($post), 'Nothing changed by a refused save.');
         self::assertSame(302, $this->save($post, ['tags' => implode(',', [...range(1, 20), '20'])])->status, 'Twenty, once each.');
 
-        self::assertSame(302, $this->save($post, ['categories' => [(string) $news], 'tags' => ''])->status);
+        self::assertSame(302, $this->save($this->reload($post), ['categories' => [(string) $news], 'tags' => ''])->status);
         self::assertSame(['category:Aktualności'], $filed($post), 'What is not sent again is taken off.');
     }
 
@@ -336,6 +365,27 @@ final class PostsTest extends DatabaseTestCase
             'published_at' => '',
             'updated_at' => $post->updatedAt,
         ]);
+    }
+
+    /**
+     * A post as an editor opened it a while ago, signed in as that editor: the post, and what its form sends unchanged.
+     *
+     * @return array{0: Entry, 1: array<string, string>}
+     */
+    private function opened(): array
+    {
+        $post = $this->app->entries()->create('post', 'pl', ['title' => 'Kariera', 'body' => self::text('<p>Tekst</p>')], null);
+        // Earlier than any save in the test, whose times have whole seconds.
+        self::$db->update('content', ['updated_at' => '2026-01-01 10:00:00'], ['id' => $post->id]);
+        $this->signIn('editor');
+        $form = $this->get('/admin/posts/' . $post->id)->body;
+        preg_match('/name="base" value="([^"]*)"/', $form, $base) || self::fail('No base in the form.');
+
+        return [$this->reload($post), [
+            'body' => '<p>Tekst</p>',
+            'updated_at' => '2026-01-01 10:00:00',
+            'base' => html_entity_decode($base[1], ENT_QUOTES | ENT_HTML5),
+        ]];
     }
 
     private function reload(Entry $entry): Entry

@@ -8,6 +8,7 @@ use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Html;
 use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\Merge;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
@@ -17,7 +18,7 @@ use Dotify\Lumos\Http\Response;
  * Posts: the list, newest first, and the article editor: a title, rich text,
  * a main image, a summary and a date. The text is stored as a layout of one
  * text block, so a post draws like a page and a theme's post template can
- * place it. Saving works as for pages: the first save wins.
+ * place it. Saves made at the same time merge field by field, as pages do.
  */
 final class PostsController extends Controller
 {
@@ -50,9 +51,9 @@ final class PostsController extends Controller
     {
         $user = $this->user();
         try {
-            $input = $this->input($request, Entries::DRAFT);
+            $input = $this->input($request->body, Entries::DRAFT);
             $locale = $request->input('locale', $this->app->contentLocales()[0]);
-            $terms = $this->terms($request, $locale);
+            $terms = $this->terms($request->body, $locale);
             $entry = $this->app->entries()->create(self::TYPE, $locale, $input, $user->id);
         } catch (ValidationException $exception) {
             return $this->form(null, $request->body, $this->translateErrors($exception->errors), 422);
@@ -103,28 +104,54 @@ final class PostsController extends Controller
     {
         $entry = $this->entry($params);
         $user = $this->user();
-        // Who may edit was checked on $entry; any change since then moves updated_at.
-        $guard = function (Entry $current) use ($request): ?array {
-            if ($request->input('updated_at') !== $current->updatedAt) {
+        $form = $request->body;
+        $terms = [];
+        $merged = false;
+        $held = null;
+        // Who may edit was checked on $entry; any change since then moves updated_at. Then the form carries base,
+        // the post as it was opened, and the two saves merge field by field, as pages do.
+        $guard = function (Entry $current) use (&$form, &$terms, &$merged, &$held): array {
+            $stale = self::text($form, 'updated_at') !== $current->updatedAt;
+            $base = $stale ? json_decode(self::text($form, 'base'), true) : null;
+            if ($stale && !is_array($base)) {
                 throw new HttpException(
                     409,
                     'Someone else saved this post after you opened it. Reload the page to see their version; your changes are not saved.',
                 );
             }
+            if (is_array($base)) {
+                $theirs = $this->values($current);
+                $mine = self::comparable($form);
+                $merge = Merge::fields(array_intersect_key(self::comparable($base), $theirs), $mine, $theirs);
+                $form = $merge['values'] + $form;
+                if ($merge['conflicts'] !== []) {
+                    $held = ['entry' => $current, 'mine' => array_intersect_key($mine, array_flip($merge['conflicts']))];
+                    throw new HttpException(
+                        409,
+                        'Not saved: someone else changed the same things. Theirs is kept and marked; your version is shown beside it.',
+                    );
+                }
+                $merged = true;
+            }
+            $terms = $this->terms($form, $current->locale);
 
-            return null;
+            return $this->input($form, $current->status);
         };
         try {
-            $terms = $this->terms($request, $entry->locale);
-            $saved = $this->app->entries()->update($entry, $this->input($request, $entry->status), $guard, $user->id);
+            $saved = $this->app->entries()->update($entry, [], $guard, $user->id);
         } catch (ValidationException $exception) {
-            return $this->form($entry, $request->body, $this->translateErrors($exception->errors), 422);
+            return $this->form($entry, $form, $this->translateErrors($exception->errors), 422);
         } catch (HttpException $exception) {
             if ($exception->status !== 409) {
                 throw $exception;
             }
+            if ($held === null) {
+                return $this->form($entry, $form, ['form' => $this->t($exception->getMessage())], 409);
+            }
+            $clash = $this->t('Changed on both sides: theirs is kept');
+            $errors = ['form' => $this->t($exception->getMessage())] + array_map(static fn (): string => $clash, $held['mine']);
 
-            return $this->form($entry, $request->body, ['form' => $this->t($exception->getMessage())], 409);
+            return $this->form($held['entry'], $form, $errors, 409, $this->yours($held['entry'], $held['mine']));
         }
         $this->file($saved, $terms);
         $action = match (true) {
@@ -133,9 +160,10 @@ final class PostsController extends Controller
             default => 'post.unpublished',
         };
         $this->audit($action, 'content:' . $saved->id, ['path' => $saved->path]);
-        $message = match ($action) {
-            'post.published' => 'The post is published.',
-            'post.unpublished' => 'The post is a draft again: visitors no longer see it.',
+        $message = match (true) {
+            $action === 'post.published' => 'The post is published.',
+            $action === 'post.unpublished' => 'The post is a draft again: visitors no longer see it.',
+            $merged => 'Saved, together with changes someone else saved meanwhile.',
             default => 'The post is saved.',
         };
 
@@ -175,14 +203,15 @@ final class PostsController extends Controller
      * The form's fields as an entry: the text cleaned, the image checked, the date turned to UTC.
      * The status comes from the button: publish, unpublish, or keep as it is.
      *
+     * @param array<mixed> $form
      * @return array{title: string, slug: string, excerpt: string, image_id: int|null, published_at: string|null,
      *               body: array<string, mixed>, status: string}
      * @throws ValidationException
      */
-    private function input(Request $request, string $status): array
+    private function input(array $form, string $status): array
     {
         $user = $this->user();
-        $status = match ($request->input('status')) {
+        $status = match (self::text($form, 'status')) {
             Entries::PUBLISHED => Entries::PUBLISHED,
             Entries::DRAFT => Entries::DRAFT,
             default => $status,
@@ -190,18 +219,18 @@ final class PostsController extends Controller
         if ($status === Entries::PUBLISHED && !$user->can('content.publish')) {
             throw HttpException::forbidden('You do not have permission to publish.');
         }
-        $imageId = (int) $request->input('image_id');
+        $imageId = (int) self::text($form, 'image_id');
         if ($imageId > 0 && $this->app->media()->image($imageId) === null) {
             throw new ValidationException(['image_id' => 'Choose an image from the media library.']);
         }
 
         return [
-            'title' => $request->input('title'),
-            'slug' => $request->input('slug'),
-            'excerpt' => $request->input('excerpt'),
+            'title' => self::text($form, 'title'),
+            'slug' => self::text($form, 'slug'),
+            'excerpt' => self::text($form, 'excerpt'),
             'image_id' => $imageId > 0 ? $imageId : null,
-            'published_at' => $this->utc($request->input('published_at')),
-            'body' => self::body($request->input('body')),
+            'published_at' => $this->utc(self::text($form, 'published_at')),
+            'body' => self::body(self::text($form, 'body')),
             'status' => $status,
         ];
     }
@@ -209,18 +238,105 @@ final class PostsController extends Controller
     /**
      * The categories ticked or typed, and the tags typed, checked before the post is saved.
      *
+     * @param array<mixed> $form
      * @return array<string, array{ids: list<int>, names: list<string>}>
      * @throws ValidationException
      */
-    private function terms(Request $request, string $locale): array
+    private function terms(array $form, string $locale): array
     {
-        $ids = $request->body['categories'] ?? [];
-        $ids = is_array($ids) ? array_values($ids) : [];
+        $ids = is_array($form['categories'] ?? null) ? array_values($form['categories']) : [];
 
         return [
-            'category' => $this->app->terms()->check('category', $locale, $ids, [$request->input('category')]),
-            'tag' => $this->app->terms()->check('tag', $locale, [], explode(',', $request->input('tags'))),
+            'category' => $this->app->terms()->check('category', $locale, $ids, [self::text($form, 'category')]),
+            'tag' => $this->app->terms()->check('tag', $locale, [], explode(',', self::text($form, 'tags'))),
         ];
+    }
+
+    /** @param array<mixed> $form */
+    private static function text(array $form, string $key): string
+    {
+        $value = $form[$key] ?? '';
+
+        return is_scalar($value) ? (string) $value : '';
+    }
+
+    /**
+     * The fields two saves merge, written alike whoever sent them: the text cleaned as it is stored,
+     * categories as sorted ids, tags as one list.
+     *
+     * @param array<mixed> $form
+     * @return array{title: string, slug: string, excerpt: string, published_at: string, body: string, image_id: string,
+     *               categories: list<string>, tags: string}
+     */
+    private static function comparable(array $form): array
+    {
+        $categories = is_array($form['categories'] ?? null) ? $form['categories'] : [];
+        $categories = array_map(strval(...), array_filter($categories, is_scalar(...)));
+        sort($categories);
+        $tags = array_filter(array_map(
+            static fn (string $tag): string => trim((string) preg_replace('/\s+/u', ' ', $tag)),
+            explode(',', self::text($form, 'tags')),
+        ), static fn (string $tag): bool => $tag !== '');
+        $imageId = (int) self::text($form, 'image_id');
+
+        return [
+            'title' => self::text($form, 'title'),
+            'slug' => self::text($form, 'slug'),
+            'excerpt' => self::text($form, 'excerpt'),
+            'published_at' => self::text($form, 'published_at'),
+            'body' => Layout::onlyText(self::body(self::text($form, 'body'))) ?? '',
+            'image_id' => $imageId > 0 ? (string) $imageId : '',
+            'categories' => array_values(array_unique($categories)),
+            'tags' => implode(', ', $tags),
+        ];
+    }
+
+    /**
+     * The stored post as its form shows it, the date in the site's time zone.
+     *
+     * @return array{title: string, slug: string, excerpt: string, published_at: string, body: string, image_id: string,
+     *               categories: list<string>, tags: string}
+     */
+    private function values(Entry $entry): array
+    {
+        $zone = new \DateTimeZone($this->app->settings()->string('site.timezone', 'UTC'));
+        $date = $entry->publishedAt === null
+            ? ''
+            : (new \DateTimeImmutable($entry->publishedAt, new \DateTimeZone('UTC')))->setTimezone($zone)->format('Y-m-d\TH:i');
+        $filed = $this->app->terms()->of($entry->id);
+        $of = static fn (string $taxonomy): array => array_filter($filed, static fn (array $term): bool => $term['taxonomy'] === $taxonomy);
+
+        return self::comparable([
+            'title' => $entry->title,
+            'slug' => $entry->slug,
+            'excerpt' => $entry->excerpt,
+            'published_at' => $date,
+            'body' => self::html($entry),
+            'image_id' => (string) ($entry->imageId ?? ''),
+            'categories' => array_column($of('category'), 'id'),
+            'tags' => implode(', ', array_column($of('tag'), 'name')),
+        ]);
+    }
+
+    /**
+     * What this person had in the fields that clashed, to show beside them: the text as HTML, the rest as plain text.
+     *
+     * @param array<string, string|list<string>> $mine
+     * @return array<string, string>
+     */
+    private function yours(Entry $entry, array $mine): array
+    {
+        $names = array_column($this->app->terms()->all('category', $entry->locale), 'name', 'id');
+        $shown = [];
+        foreach ($mine as $key => $value) {
+            $shown[$key] = match (true) {
+                is_array($value) => implode(', ', array_map(static fn (string $id): string => (string) ($names[(int) $id] ?? ''), $value)),
+                $key === 'image_id' => basename($this->app->media()->image((int) $value)['src'] ?? ''),
+                default => $value,
+            };
+        }
+
+        return $shown;
     }
 
     /** @param array<string, array{ids: list<int>, names: list<string>}> $terms */
@@ -282,10 +398,11 @@ final class PostsController extends Controller
     }
 
     /**
-     * @param array<string, mixed>  $old what was sent, shown again after a refused save
+     * @param array<mixed>          $old what was sent, shown again after a refused save
      * @param array<string, string> $errors already translated
+     * @param array<string, string> $yours what this person had in fields that clashed with someone else's save
      */
-    private function form(?Entry $entry, array $old, array $errors, int $status = 200): Response
+    private function form(?Entry $entry, array $old, array $errors, int $status = 200, array $yours = []): Response
     {
         $zone = new \DateTimeZone($this->app->settings()->string('site.timezone', 'UTC'));
         $date = $entry?->publishedAt === null
@@ -318,6 +435,8 @@ final class PostsController extends Controller
             'chosen' => $chosen,
             'image' => $image === null ? null : $image + ['id' => $imageId],
             'updatedAt' => $entry->updatedAt ?? '',
+            'base' => $entry === null ? null : $this->values($entry),
+            'yours' => $yours,
             'locales' => $this->app->contentLocales(),
             'errors' => $errors,
             'canPublish' => $user->can('content.publish'),
