@@ -138,6 +138,23 @@ final class ElementorTest extends TestCase
         self::assertSame($expected, $image['style']['desktop']);
     }
 
+    public function testThePostsWidgetCountsByItsSkin(): void
+    {
+        $posts = static fn (array $settings): array
+            => ['id' => 'p', 'elType' => 'widget', 'widgetType' => 'posts', 'settings' => $settings];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $posts(['_skin' => 'cards', 'cards_posts_per_page' => 4, 'classic_posts_per_page' => 9]),
+                $posts(['classic_posts_per_page' => 2]),
+                $posts([]),
+            ]],
+        ]]]);
+
+        $blocks = $layout['sections'][0]['children'][0]['children'];
+        $counts = array_map(static fn (array $block): int => $block['content']['count'], $blocks);
+        self::assertSame([4, 2, 6], $counts, 'The count of the skin in use, else Elementor\'s 6.');
+    }
+
     public function testValuesLumosCannotDrawAreLeftOut(): void
     {
         $layout = self::converter()->layout([[

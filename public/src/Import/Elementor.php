@@ -707,7 +707,10 @@ final class Elementor
      */
     private static function count(array $settings): int
     {
-        return max(1, min(12, (int) ($settings['posts_per_page'] ?? $settings['classic_posts_per_page'] ?? 3)));
+        // Kept per skin, as classic_posts_per_page or cards_posts_per_page; Elementor shows 6 when it is not set.
+        $skin = is_string($settings['_skin'] ?? null) && $settings['_skin'] !== '' ? $settings['_skin'] : 'classic';
+
+        return max(1, min(12, (int) ($settings[$skin . '_posts_per_page'] ?? $settings['posts_per_page'] ?? 6)));
     }
 
     /** A setting that names a CSS keyword as it is, such as an alignment. */

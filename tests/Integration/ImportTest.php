@@ -104,6 +104,12 @@ final class ImportTest extends DatabaseTestCase
         );
         $template = $entries->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('No post template.');
         self::assertSame(['post-title', 'post-content'], array_column($template->body['sections'][0]['children'][0]['children'], 'type'));
+        $reasons = array_column(array_filter($state['problems'], static fn (array $problem): bool => $problem['id'] === 51), 'reason');
+        self::assertSame(
+            ['Lumos has one post template: this one was shown in some categories only, and now every post uses it.'],
+            $reasons,
+            'Shown in the category that holds the post, so it is the post template.',
+        );
         self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 0], $state['counts']['part']);
         $raw = self::$db->value("SELECT data FROM import_map WHERE kind = 'page' AND source_id = 10");
         self::assertStringContainsString('"widgetType":"heading"', (string) $raw, 'The Elementor layout is kept, to convert again.');
@@ -196,7 +202,7 @@ final class ImportTest extends DatabaseTestCase
                 [
                     'id' => 51, 'status' => 'publish', 'title' => 'Wpis',
                     'elementor' => [
-                        'mode' => 'builder', 'type' => 'single-post', 'conditions' => ['include/singular/post'],
+                        'mode' => 'builder', 'type' => 'single-post', 'conditions' => ['include/singular/in_category/5'],
                         'data' => [
                         ['id' => 'sd', 'elType' => 'section', 'settings' => [], 'elements' => [
                             ['id' => 'sc', 'elType' => 'column', 'settings' => [], 'elements' => [
