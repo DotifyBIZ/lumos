@@ -22,6 +22,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   site-logo  nothing: it shows the logo of the site's settings, or its name
  *   menu     menu: the key of a menu (Menus), the theme's or the site's own; layout: horizontal or
  *            vertical; toggle: the width below which it folds behind a button, tablet, mobile or none
+ *   anchor   anchor: the name a link to #name scrolls to; it draws nothing visible
+ *   social   items: at most 20 links to the site's profiles, each a network (NETWORKS) and a url
  *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
  *            shows in the editor and draws nothing on the site
  *
@@ -48,6 +50,8 @@ final class Blocks
         'posts' => ['card', 'title'],
         'menu' => ['list', 'link', 'dropdown', 'toggle'],
         'site-logo' => ['img', 'name'],
+        'anchor' => [],
+        'social' => ['list', 'icon'],
         'post-title' => ['title'],
         'post-content' => [],
         'post-image' => ['img'],
@@ -58,6 +62,9 @@ final class Blocks
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
     public const SCRIPTS = ['counter', 'menu'];
+
+    /** The networks a social block draws an icon for; link is any other address. */
+    public const NETWORKS = ['facebook', 'instagram', 'x', 'linkedin', 'youtube', 'tiktok', 'email', 'phone', 'link'];
 
     public const TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span'];
 
@@ -82,6 +89,8 @@ final class Blocks
         'posts' => ['count' => ['int']],
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'site-logo' => [],
+        'anchor' => ['anchor' => ['string']],
+        'social' => ['items' => ['array']],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -139,6 +148,9 @@ final class Blocks
                 'layout' => in_array($content['layout'] ?? null, ['horizontal', 'vertical'], true) ? $content['layout'] : 'horizontal',
                 'toggle' => in_array($content['toggle'] ?? null, ['tablet', 'mobile', 'none'], true) ? $content['toggle'] : 'tablet',
             ],
+            // As WordPress keeps a class name: letters, digits, _ and -.
+            'anchor' => ['anchor' => substr((string) preg_replace('/[^A-Za-z0-9_-]/', '', self::raw($content['anchor'] ?? '')), 0, 64)],
+            'social' => ['items' => self::social($content['items'] ?? [])],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'spacer', 'divider', 'site-logo', 'post-content', 'post-image', 'post-date', 'post-terms' => [],
             'missing' => ['widget' => self::widget($content['widget'] ?? '')],
@@ -207,6 +219,23 @@ final class Blocks
         }
 
         return ['count' => max(1, min(12, $count))];
+    }
+
+    /** @return list<array{network: string, url: string}> */
+    private static function social(mixed $items): array
+    {
+        if (!is_array($items) || !array_is_list($items) || count($items) > 20) {
+            throw Layout::unreadable();
+        }
+        $kept = [];
+        foreach ($items as $item) {
+            if (!is_array($item) || !in_array($item['network'] ?? null, self::NETWORKS, true)) {
+                throw Layout::unreadable();
+            }
+            $kept[] = ['network' => $item['network'], 'url' => self::link($item['url'] ?? '')];
+        }
+
+        return $kept;
     }
 
     /**

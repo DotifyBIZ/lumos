@@ -1,0 +1,12 @@
+/* A social block: a row of icons in the networks' own colours, until a style sets one. */
+.l-social__list{display:flex;flex-wrap:wrap;gap:5px;margin:0;padding:0;list-style:none}
+.l-social__icon{display:flex;align-items:center;justify-content:center;box-sizing:content-box;width:1em;height:1em;padding:.5em;border-radius:10%;
+background-color:#69727d;color:#fff;font-size:25px;line-height:1;text-decoration:none;transition:opacity .2s}
+.l-social__icon svg{width:1em;height:1em}
+a.l-social__icon[href]:hover{opacity:.9}
+.l-social__icon--facebook{background-color:#3b5998}
+.l-social__icon--instagram{background-color:#262626}
+.l-social__icon--x,.l-social__icon--tiktok{background-color:#000}
+.l-social__icon--linkedin{background-color:#0077b5}
+.l-social__icon--youtube{background-color:#cd201f}
+.l-social__icon--email{background-color:#ea4335}

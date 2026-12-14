@@ -198,6 +198,55 @@ final class ElementorTest extends TestCase
         self::assertSame(['img.width' => '180px', 'text-align' => 'left'], $logo['style']['desktop']);
     }
 
+    public function testSocialIconsKeepTheirNetworksAndColours(): void
+    {
+        $icon = static fn (string $icon, string $url, array $more = []): array => [
+            'social_icon' => ['value' => $icon, 'library' => 'fa-brands'], 'link' => ['url' => $url, 'is_external' => 'true'],
+        ] + $more;
+        $own = ['item_icon_color' => 'custom', '__globals__' => ['item_icon_primary_color' => 'globals/colors?id=secondary']];
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'social-icons', 'settings' => $settings,
+        ];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', ['shape' => 'circle', 'align' => 'left', 'social_icon_list' => [
+                    $icon('fab fa-facebook', 'https://www.facebook.com/groups/asatru', $own),
+                    $icon('fas fa-link', 'discord.gg/C5fez7nu', $own),
+                    $icon('fas fa-star', 'https://youtu.be/abc', $own),
+                    $icon('fas fa-envelope', 'javascript:alert(1)', $own),
+                ]]),
+                $widget('b', [
+                    'icon_color' => 'custom', '__globals__' => ['icon_primary_color' => 'globals/colors?id=accent'],
+                    'icon_size' => ['unit' => 'px', 'size' => 18], 'social_icon_list' => [
+                        $icon('fab fa-x-twitter', 'https://x.com/lumos', $own), $icon('fab fa-instagram', 'https://instagram.com/lumos'),
+                    ],
+                ]),
+                ['id' => 'm', 'elType' => 'widget', 'widgetType' => 'menu-anchor', 'settings' => ['anchor' => 'etyka']],
+            ]],
+        ]]]);
+
+        [$first, $second, $anchor] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['social', ['items' => [
+            ['network' => 'facebook', 'url' => 'https://www.facebook.com/groups/asatru'],
+            ['network' => 'link', 'url' => 'http://discord.gg/C5fez7nu'],
+            ['network' => 'youtube', 'url' => 'https://youtu.be/abc'],
+            ['network' => 'email', 'url' => ''],
+        ]]], [$first['type'], $first['content']], 'An address without a scheme is one on the web, as WordPress printed it.');
+        self::assertSame(
+            ['icon.background-color' => '#54595F', 'icon.border-radius' => '50%', 'list.justify-content' => 'flex-start'],
+            $first['style']['desktop'],
+            'The colour every icon sets for itself.',
+        );
+        self::assertSame(['x', 'instagram'], array_column($second['content']['items'], 'network'));
+        self::assertSame(
+            ['icon.background-color' => '#61CE70', 'icon.font-size' => '18px', 'list.justify-content' => 'center'],
+            $second['style']['desktop'],
+            'Icons that differ take the widget\'s colour; Elementor centres them.',
+        );
+        self::assertSame(['anchor', ['anchor' => 'etyka']], [$anchor['type'], $anchor['content']]);
+        self::assertSame($layout, Layout::clean($layout, null, true, true, self::images(...)));
+    }
+
     public function testValuesLumosCannotDrawAreLeftOut(): void
     {
         $layout = self::converter()->layout([[

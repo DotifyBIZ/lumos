@@ -148,6 +148,8 @@
     posts: () => ({ count: 3 }),
     menu: () => ({ menu: Object.keys(config.menus)[0] || '', layout: 'horizontal', toggle: 'tablet' }),
     'site-logo': () => ({}),
+    anchor: () => ({ anchor: '' }),
+    social: () => ({ items: [{ network: 'facebook', url: '' }] }),
     'post-title': () => ({ tag: 'h1' }),
     'post-content': () => ({}),
     'post-image': () => ({}),
@@ -446,6 +448,18 @@
       ['dropdownBackground', 'dropdown.background-color', 'color'],
       ['toggleColor', 'toggle.color', 'color'],
     ],
+    anchor: [],
+    social: [
+      ['align', 'list.justify-content', 'select', [['flex-start', 'left'], ['center', 'center'], ['flex-end', 'right']]],
+      ['iconSize', 'icon.font-size', 'length'],
+      ['iconColor', 'icon.color', 'color'],
+      ['backgroundColor', 'icon.background-color', 'color'],
+      ['hoverIconColor', 'icon:hover.color', 'color'],
+      ['hoverBackgroundColor', 'icon:hover.background-color', 'color'],
+      ['padding', 'icon.padding', 'length'],
+      ['spacing', 'list.gap', 'length'],
+      ['radius', 'icon.border-radius', 'box'],
+    ],
     'post-content': [
       ['align', 'text-align', 'select', ALIGN],
       ['color', 'color', 'color'],
@@ -645,7 +659,7 @@
     }, text)));
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
-    ['inner', 'squares-2x2'],
+    ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
   // A post template also places the parts of the post it draws.
   if (config.template) {
@@ -768,6 +782,39 @@
           menus.length === 0 ? hint(S.noMenus) : null,
           field(S.menuLayout, layout, layout),
           field(S.fold, toggle, toggle),
+        ];
+      }
+      case 'anchor': {
+        const input = h('input', {
+          class: 'input', value: content.anchor, spellcheck: 'false', maxlength: '64', title: S.anchorHint,
+          oninput: () => {
+            // Kept as the site keeps it: letters, digits, _ and -.
+            const clean = input.value.replace(/[^A-Za-z0-9_-]/g, '');
+            if (clean !== input.value) input.value = clean;
+            set('anchor')(clean);
+          },
+        });
+        return [field(S.anchorName, input, input)];
+      }
+      case 'social': {
+        const items = content.items;
+        const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
+        return [
+          ...items.map((item, index) => {
+            const network = h('select', { class: 'select', 'aria-label': S.network, onchange: () => edit(() => { item.network = network.value; }) },
+              Object.entries(S.networks).map(([value, text]) => h('option', { value, selected: value === item.network }, text)));
+            const url = h('input', {
+              class: 'input', value: item.url, spellcheck: 'false', 'aria-label': S.link, title: S.linkHint,
+              oninput: () => edit(() => { item.url = url.value; }, `${node.id}:url:${index}`),
+            });
+            return h('div', { class: 'ed__social' },
+              h('div', { class: 'ed__row' }, network, tool('trash', S.remove, () => edit(() => items.splice(index, 1)))),
+              url);
+          }),
+          items.length < 20 ? h('button', {
+            type: 'button', class: 'button button--secondary button--small',
+            onclick: () => edit(() => items.push({ network: 'facebook', url: '' })),
+          }, icon('plus'), S.addIcon) : null,
         ];
       }
       case 'html': {
@@ -918,6 +965,8 @@
 html:not([data-ed-preview]) [data-l-id]:hover{outline:1px dashed #d89412;outline-offset:-1px}
 html:not([data-ed-preview]) .l-missing{min-height:56px;display:flex;align-items:center;justify-content:center;outline:1px dashed #b8ad9c;outline-offset:-1px;color:#6b6257;font:600 13px/1.4 system-ui,sans-serif}
 html:not([data-ed-preview]) .l-missing::before{content:'Elementor: ' attr(data-widget)}
+html:not([data-ed-preview]) .l-anchor__target{padding:2px 8px;outline:1px dashed #b8ad9c;outline-offset:-1px;color:#6b6257;font:600 12px/1.4 system-ui,sans-serif}
+html:not([data-ed-preview]) .l-anchor__target::before{content:'#' attr(id)}
 html:not([data-ed-preview]) [data-ed-clash]{outline:2px dashed #c2410c;outline-offset:-2px}
 html:not([data-ed-preview]) [data-ed-selected]{outline:2px solid #f2a81d;outline-offset:-2px}
 html:not([data-ed-preview]) .l-wrap:empty{min-height:80px;outline:1px dashed #b8ad9c;outline-offset:-8px}
