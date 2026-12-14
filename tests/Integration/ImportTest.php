@@ -1,0 +1,191 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Tests\Integration;
+
+use Dotify\Lumos\App;
+use Dotify\Lumos\Auth\Permissions;
+use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Database\Migrator;
+use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Import\Client;
+use Dotify\Lumos\Import\Importer;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+/** A whole import from a WordPress site, read through an exporter that answers from memory. */
+#[RunTestsInSeparateProcesses]
+final class ImportTest extends DatabaseTestCase
+{
+    private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    private App $app;
+
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        (new Migrator(self::$db))->migrate(['' => LUMOS_ROOT . '/database/migrations']);
+        $this->dir = sys_get_temp_dir() . '/lumos-import-test-' . bin2hex(random_bytes(4));
+        mkdir($this->dir . '/uploads', 0777, true);
+        $this->app = new App(LUMOS_ROOT, self::config(), $this->dir . '/uploads');
+        (new Roles(self::$db))->seedDefaults(Permissions::keys($this->app->events));
+        $this->app->settings()->set('site.locale', 'pl');
+        $this->app->settings()->set('content.locales', ['pl']);
+    }
+
+    protected function tearDown(): void
+    {
+        $files = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($files as $file) {
+            $file->isDir() ? rmdir((string) $file) : unlink((string) $file);
+        }
+        rmdir($this->dir);
+    }
+
+    public function testASiteComesInWithItsLinksRewritten(): void
+    {
+        $state = $this->import();
+
+        self::assertNotNull($state['finished_at']);
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['media']);
+        self::assertSame('This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.', $state['problems'][0]['reason']);
+
+        $entries = $this->app->entries();
+        $about = $entries->findByPath('pl', '/o-nas') ?? self::fail('The page did not come in.');
+        $team = $entries->findByPath('pl', '/o-nas/zespol') ?? self::fail('The child page is not below its parent.');
+        self::assertSame($about->id, $team->parentId);
+        self::assertSame('draft', $team->status);
+        self::assertSame($about->id, $this->app->settings()->int('site.front_page'), 'The front page is the same page.');
+
+        self::assertNotNull($this->app->media()->image((int) $about->imageId), 'The featured image came in.');
+        self::assertSame('Its text has images, which are left out until text can hold them.', $state['problems'][1]['reason']);
+        $html = json_encode($about->body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        self::assertStringContainsString('href=\"/o-nas/zespol\"', (string) $html, 'A link to another page points here.');
+        self::assertStringNotContainsString('old.example.com', (string) $html);
+
+        $post = $entries->findByPath('pl', '/witaj') ?? self::fail('The post did not come in.');
+        self::assertSame('2025-03-01 10:00:00', $post->publishedAt);
+        $text = $post->body['sections'][0]['children'][0]['children'][0]['content']['html'];
+        self::assertSame('<p>Pierwszy akapit.</p><p>Drugi<br>wiersz.</p>', $text, 'Paragraphs, as WordPress adds them.');
+        self::assertSame(
+            ['category:Aktualności', 'tag:kawa'],
+            array_map(static fn (array $term): string => $term['taxonomy'] . ':' . $term['name'], $this->app->terms()->of($post->id)),
+        );
+
+        $menu = $this->app->menus()->items('primary', 'pl');
+        $expected = [['', $about->id, null, 0], ['Blog', null, 'https://blog.example.com', 1], ['Kontakt', null, '/kontakt/', 0]];
+        self::assertSame($expected, array_map(
+            static fn (array $item): array => [$item['label'], $item['entry'], $item['url'], $item['depth']],
+            $menu,
+        ));
+        $raw = self::$db->value("SELECT data FROM import_map WHERE kind = 'page' AND source_id = 10");
+        self::assertStringContainsString('"widgetType":"heading"', (string) $raw, 'The Elementor layout is kept for the converter.');
+    }
+
+    public function testASecondImportUpdatesWhatTheFirstMade(): void
+    {
+        $this->import();
+        Importer::clear($this->app);
+        $state = $this->import(['Witaj' => 'Witaj ponownie']);
+
+        self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $state['counts']['post']);
+        self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 1], $state['counts']['media']);
+        self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'post'"));
+        self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
+    }
+
+    /**
+     * Runs an import from the site below to the end.
+     *
+     * @param array<string, string> $renamed titles changed on the old site since
+     * @return array<string, mixed> the finished state
+     */
+    private function import(array $renamed = []): array
+    {
+        $client = new class (self::site($renamed), base64_decode(self::PNG)) extends Client {
+            /** @param array<string, mixed> $site */
+            public function __construct(private readonly array $site, private readonly string $png)
+            {
+                parent::__construct('https://old.example.com/', 'token');
+            }
+
+            public function get(string $route, array $query = []): array
+            {
+                $key = implode(':', [$route, ...array_values(array_intersect_key($query, ['type' => 1, 'taxonomy' => 1]))]);
+                $answer = $this->site[$key] ?? throw new \LogicException('Not on the site: ' . $key);
+
+                return ['v' => 1] + (isset($answer['items']) ? $answer + ['more' => false] : $answer);
+            }
+
+            public function download(string $url, string $path, int $maxBytes): void
+            {
+                file_put_contents($path, str_ends_with($url, '.png') ? $this->png : 'MZ not an image');
+            }
+        };
+        $importer = new Importer($this->app, $client, null);
+        $state = $importer->start('https://old.example.com/');
+        for ($steps = 0; $state['finished_at'] === null; $steps++) {
+            self::assertLessThan(50, $steps, 'The import never finished.');
+            $state = $importer->step();
+        }
+
+        return $state;
+    }
+
+    /**
+     * The old site, route by route.
+     *
+     * @param array<string, string> $renamed
+     * @return array<string, mixed>
+     */
+    private static function site(array $renamed): array
+    {
+        $old = 'https://old.example.com';
+
+        return [
+            'manifest' => [
+                'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0]],
+                'counts' => ['page' => 2, 'post' => 1],
+                'media' => 2,
+            ],
+            'terms:category' => ['items' => [['id' => 5, 'name' => 'Aktualności', 'slug' => 'aktualnosci', 'language' => null]]],
+            'terms:post_tag' => ['items' => [['id' => 6, 'name' => 'kawa', 'slug' => 'kawa', 'language' => null]]],
+            'media' => ['items' => [
+                ['id' => 30, 'address' => $old . '/wp-content/uploads/2025/03/logo.png', 'alt' => 'Logo', 'title' => 'Logo'],
+                ['id' => 31, 'address' => $old . '/wp-content/uploads/2025/03/program.exe', 'alt' => '', 'title' => 'Program'],
+            ]],
+            'entries:page' => ['items' => [
+                [
+                    'id' => 10, 'status' => 'publish', 'slug' => 'o-nas', 'parent' => 0, 'title' => 'O nas', 'image' => 30,
+                    'address' => $old . '/o-nas/',
+                    'content' => '<h2>Kim jesteśmy</h2><p>Poznaj <a href="' . $old . '/o-nas/zespol/">zespół</a>.</p>'
+                        . '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo.png" alt="Logo"></p>',
+                    'elementor' => ['mode' => 'builder', 'data' => [['id' => 'a1', 'elType' => 'widget', 'widgetType' => 'heading']]],
+                ],
+                // A draft below its parent.
+                [
+                    'id' => 11, 'status' => 'draft', 'slug' => 'zespol', 'parent' => 10, 'title' => 'Zespół',
+                    'address' => $old . '/o-nas/zespol/', 'content' => '',
+                ],
+            ]],
+            'entries:post' => ['items' => [[
+                'id' => 20, 'status' => 'publish', 'slug' => 'witaj', 'title' => $renamed['Witaj'] ?? 'Witaj',
+                'date' => '2025-03-01 10:00:00',
+                'address' => $old . '/witaj/', 'content' => "Pierwszy akapit.\n\nDrugi\nwiersz.",
+                'terms' => ['category' => [5], 'post_tag' => [6]],
+            ]]],
+            'menus' => [
+                'locations' => [['location' => 'primary', 'name' => 'Main', 'menu' => 2]],
+                'menus' => [['id' => 2, 'name' => 'Główne', 'items' => [
+                    ['id' => 40, 'parent' => 0, 'order' => 1, 'title' => 'O nas', 'object' => 'page', 'object_id' => 10],
+                    ['id' => 41, 'parent' => 40, 'order' => 2, 'title' => 'Blog', 'url' => 'https://blog.example.com'],
+                    ['id' => 42, 'parent' => 0, 'order' => 3, 'title' => 'Kontakt', 'url' => $old . '/kontakt/'],
+                ]]],
+            ],
+        ];
+    }
+}

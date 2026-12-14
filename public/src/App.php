@@ -444,6 +444,11 @@ final class App
         $media = $admin + ['permission' => 'media.upload'];
         $r->get('/admin/menus', [Admin\MenusController::class, 'edit'], $admin + ['permission' => 'menus.manage']);
         $r->post('/admin/menus', [Admin\MenusController::class, 'update'], $admin + ['permission' => 'menus.manage']);
+        $import = $admin + ['permission' => 'import.run'];
+        $r->get('/admin/import', [Admin\ImportController::class, 'show'], $import);
+        $r->post('/admin/import', [Admin\ImportController::class, 'start'], $import + ['confirm' => true]);
+        $r->post('/admin/import/step', [Admin\ImportController::class, 'step'], $import);
+        $r->post('/admin/import/clear', [Admin\ImportController::class, 'clear'], $import);
         $r->get('/admin/media', [Admin\MediaController::class, 'index'], $admin);
         // Uploading needs media.upload; looking at the library needs either permission, which the controller checks.
         // An upload larger than post_max_size arrives empty, with no token: the controller checks it itself.

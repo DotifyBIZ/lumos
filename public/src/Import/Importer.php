@@ -1,0 +1,624 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Import;
+
+use Dotify\Lumos\App;
+use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\Menus;
+use Dotify\Lumos\Database\Database;
+use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Media\Media;
+use Dotify\Lumos\Utils\Slug;
+
+/**
+ * Imports a WordPress site through its exporter (ADR 0004), one short step at a
+ * time, so that each request of the admin's browser ends well within a shared
+ * host's time limit. The state of a running import is kept in the settings and
+ * its token as a secret. What each old item became is kept in import_map, so a
+ * second import updates instead of copying, and links are rewritten at the end,
+ * once everything they may point at is in.
+ *
+ * Pages and posts come in as their text for now; their Elementor layouts are
+ * kept in import_map for the converter (#30).
+ *
+ * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
+ *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
+ *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
+ *                           front: array{shows: string, page: int}, started_at: string, finished_at: string|null}
+ */
+final class Importer
+{
+    public const STATE = 'import.state';
+
+    public const TOKEN = 'import.token';
+
+    /** The steps, in order: what entries point at comes in before them, and links are rewritten last. */
+    public const STEPS = ['category', 'tag', 'media', 'page', 'post', 'parents', 'menus', 'links', 'done'];
+
+    /** Media files downloaded in one step. */
+    private const FILES_PER_STEP = 5;
+
+    /** Problems kept for the report; the count of the rest is still kept. */
+    private const MAX_PROBLEMS = 300;
+
+    private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
+
+    public function __construct(
+        private readonly App $app,
+        private readonly Client $client,
+        private readonly ?int $userId,
+    ) {
+    }
+
+    /** @return State|null the import that is running or finished, if there is one */
+    public static function state(App $app): ?array
+    {
+        $state = $app->settings()->get(self::STATE);
+
+        /** @var State|null */
+        return is_array($state) ? $state : null;
+    }
+
+    /** Forgets the import's state and token; what it brought in stays, and so does import_map. */
+    public static function clear(App $app): void
+    {
+        $app->settings()->set(self::STATE, null);
+        $app->settings()->setSecret(self::TOKEN, '');
+    }
+
+    /**
+     * Reads the site's manifest and starts the import.
+     *
+     * @return State
+     * @throws ValidationException
+     */
+    public function start(string $address): array
+    {
+        $manifest = $this->client->get('manifest');
+        $site = is_array($manifest['site'] ?? null) ? $manifest['site'] : [];
+        $counts = is_array($manifest['counts'] ?? null) ? $manifest['counts'] : [];
+        $front = is_array($site['front'] ?? null) ? $site['front'] : [];
+        $state = [
+            'site' => $this->client->site(),
+            'address' => $address,
+            'name' => mb_substr(is_string($site['name'] ?? null) ? $site['name'] : $address, 0, 200),
+            'step' => self::STEPS[0],
+            'page' => 1,
+            'offset' => 0,
+            'totals' => [
+                'media' => (int) ($manifest['media'] ?? 0),
+                'page' => (int) ($counts['page'] ?? 0),
+                'post' => (int) ($counts['post'] ?? 0),
+            ],
+            'counts' => [],
+            'problems' => [],
+            'front' => ['shows' => (string) ($front['shows'] ?? ''), 'page' => (int) ($front['page'] ?? 0)],
+            'started_at' => Database::now(),
+            'finished_at' => null,
+        ];
+        $this->app->settings()->set(self::STATE, $state);
+
+        return $state;
+    }
+
+    /**
+     * Runs one step of the import and keeps where it got to.
+     *
+     * @return State
+     * @throws ValidationException when the site cannot be read; the step runs again next time
+     */
+    public function step(): array
+    {
+        $state = self::state($this->app) ?? throw new \LogicException('No import is running.');
+        $more = match ($state['step']) {
+            'category', 'tag' => $this->terms($state),
+            'media' => $this->media($state),
+            'page', 'post' => $this->entries($state),
+            'parents' => $this->parents($state),
+            'menus' => $this->menus($state),
+            'links' => $this->links($state),
+            default => false,
+        };
+        if (!$more && $state['step'] !== 'done') {
+            $state['step'] = self::STEPS[(int) array_search($state['step'], self::STEPS, true) + 1] ?? 'done';
+            $state['page'] = 1;
+            $state['offset'] = 0;
+            if ($state['step'] === 'done') {
+                $state['finished_at'] = Database::now();
+                $this->app->settings()->setSecret(self::TOKEN, '');
+            }
+        }
+        $this->app->settings()->set(self::STATE, $state);
+
+        return $state;
+    }
+
+    // ---- The steps: each returns whether there is more of it ----------------------------------------
+
+    /** @param State $state */
+    private function terms(array &$state): bool
+    {
+        $taxonomy = $state['step'];
+        $list = $this->client->get('terms', ['taxonomy' => $taxonomy === 'tag' ? 'post_tag' : 'category', 'page' => $state['page']]);
+        foreach (self::items($list) as $item) {
+            $locale = $this->locale($item['language'] ?? null);
+            $name = trim((string) preg_replace('/\s+/u', ' ', (string) ($item['name'] ?? '')));
+            $slug = Slug::make(rawurldecode((string) ($item['slug'] ?? '')), 100) ?: Slug::make($name, 100);
+            if ($name === '' || $slug === '') {
+                $this->problem($state, $taxonomy, $item, 'It has no name.');
+                continue;
+            }
+            $name = mb_substr($name, 0, 100);
+            $db = $this->app->db();
+            $mapped = $this->mapped($state['site'], $taxonomy, (int) ($item['id'] ?? 0));
+            if ($mapped !== null && $db->value('SELECT id FROM terms WHERE id = ?', [$mapped]) !== null) {
+                $db->run('UPDATE IGNORE terms SET name = ?, slug = ? WHERE id = ?', [$name, $slug, $mapped]);
+                $this->count($state, $taxonomy, 'updated');
+            } else {
+                $db->run('INSERT IGNORE INTO terms (taxonomy, locale, slug, name) VALUES (?, ?, ?, ?)', [$taxonomy, $locale, $slug, $name]);
+                $address = [$taxonomy, $locale, $slug];
+                $mapped = (int) $db->value('SELECT id FROM terms WHERE taxonomy = ? AND locale = ? AND slug = ?', $address);
+                $this->count($state, $taxonomy, 'created');
+            }
+            $this->map($state['site'], $taxonomy, $item, $mapped);
+        }
+
+        return $this->next($state, $list);
+    }
+
+    /** @param State $state */
+    private function media(array &$state): bool
+    {
+        $list = $this->client->get('media', ['page' => $state['page']]);
+        $items = self::items($list);
+        $media = $this->app->media();
+        foreach (array_slice($items, $state['offset'], self::FILES_PER_STEP) as $item) {
+            $state['offset']++;
+            $id = (int) ($item['id'] ?? 0);
+            $alt = (string) ($item['alt'] ?? '');
+            $mapped = $this->mapped($state['site'], 'media', $id);
+            if ($mapped !== null && $media->find($mapped) !== null) {
+                $media->updateAlt($mapped, $alt);
+                $this->map($state['site'], 'media', $item, $mapped);
+                $this->count($state, 'media', 'updated');
+                continue;
+            }
+            $address = (string) ($item['address'] ?? '');
+            $name = basename((string) (parse_url($address, PHP_URL_PATH) ?? '')) ?: 'file';
+            $path = (string) tempnam(sys_get_temp_dir(), 'lumos-import-');
+            try {
+                $this->client->download($address, $path, $media->maxBytes());
+                $stored = $media->storeFile($path, rawurldecode($name), $this->userId);
+                $media->updateAlt($stored['id'], $alt);
+                $this->map($state['site'], 'media', $item, $stored['id']);
+                $this->count($state, 'media', 'created');
+            } catch (ValidationException $exception) {
+                $this->problem($state, 'media', $item + ['title' => $name], $exception->first());
+            } finally {
+                @unlink($path);
+            }
+        }
+        if ($state['offset'] < count($items)) {
+            return true;
+        }
+        $state['offset'] = 0;
+
+        return $this->next($state, $list);
+    }
+
+    /** @param State $state */
+    private function entries(array &$state): bool
+    {
+        $type = $state['step'];
+        $list = $this->client->get('entries', ['type' => $type, 'page' => $state['page']]);
+        $entries = $this->app->entries();
+        foreach (self::items($list) as $item) {
+            $id = (int) ($item['id'] ?? 0);
+            $locale = $this->locale(is_array($item['language'] ?? null) ? ($item['language']['code'] ?? null) : null);
+            $title = trim((string) ($item['title'] ?? ''));
+            $slug = rawurldecode((string) ($item['slug'] ?? ''));
+            $status = in_array($item['status'] ?? '', ['publish', 'future'], true) ? Entries::PUBLISHED : Entries::DRAFT;
+            $input = [
+                'title' => mb_substr($title === '' ? ($slug === '' ? '#' . $id : $slug) : $title, 0, 300),
+                'slug' => $slug,
+                'status' => $status,
+                'body' => self::body(self::html((string) ($item['content'] ?? ''))),
+                'image_id' => $this->mapped($state['site'], 'media', (int) ($item['image'] ?? 0)),
+            ];
+            if ($type === 'post') {
+                $input['excerpt'] = mb_substr(trim(strip_tags((string) ($item['excerpt'] ?? ''))), 0, 1000);
+                $input['published_at'] = is_string($item['date'] ?? null) ? $item['date'] : null;
+            }
+            try {
+                $mapped = $this->mapped($state['site'], $type, $id);
+                $current = $mapped === null ? null : $entries->find($mapped);
+                if ($current !== null) {
+                    $entry = $entries->update($current, $input, null, $this->userId);
+                    $this->count($state, $type, 'updated');
+                } else {
+                    $entry = $entries->create($type, $locale, $input, $this->userId);
+                    $this->count($state, $type, 'created');
+                }
+            } catch (ValidationException $exception) {
+                $this->problem($state, $type, $item, $exception->first());
+                continue;
+            }
+            if ($type === 'post') {
+                $terms = is_array($item['terms'] ?? null) ? $item['terms'] : [];
+                foreach (['category' => 'category', 'tag' => 'post_tag'] as $taxonomy => $source) {
+                    $ids = [];
+                    foreach (is_array($terms[$source] ?? null) ? $terms[$source] : [] as $termId) {
+                        $ids[] = $this->mapped($state['site'], $taxonomy, (int) $termId);
+                    }
+                    $ids = array_values(array_unique(array_filter($ids, is_int(...))));
+                    $this->app->terms()->file($entry->id, $entry->locale, $taxonomy, ['ids' => $ids, 'names' => []]);
+                }
+            }
+            if (preg_match('/<img\\b/i', (string) ($item['content'] ?? '')) === 1) {
+                // ponytail: text cannot hold images yet (#57); the report says so instead of dropping them unseen.
+                $this->note($state, $type, $item, 'Its text has images, which are left out until text can hold them.');
+            }
+            $this->map($state['site'], $type, $item, $entry->id);
+        }
+
+        return $this->next($state, $list);
+    }
+
+    /**
+     * Places each imported page below the one it was below, now that all are in.
+     *
+     * @param State $state
+     */
+    private function parents(array &$state): bool
+    {
+        $entries = $this->app->entries();
+        foreach ($this->maps($state['site'], 'page') as $row) {
+            $parent = (int) ($row['item']['parent'] ?? 0);
+            $entry = $entries->find($row['target']);
+            $parentId = $parent === 0 ? null : $this->mapped($state['site'], 'page', $parent);
+            if ($entry === null || $entry->parentId === $parentId) {
+                continue;
+            }
+            try {
+                $entries->update($entry, ['parent_id' => $parentId], null, $this->userId);
+            } catch (ValidationException $exception) {
+                $this->problem($state, 'page', $row['item'], $exception->first());
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The site's menus, in the theme's places of the same name; a site whose theme names other places gives its
+     * first menu to the first place here. Every menu is kept in import_map for the converter as well.
+     *
+     * @param State $state
+     */
+    private function menus(array &$state): bool
+    {
+        $data = $this->client->get('menus');
+        $menus = [];
+        foreach (is_array($data['menus'] ?? null) ? $data['menus'] : [] as $menu) {
+            if (is_array($menu)) {
+                $menus[(int) ($menu['id'] ?? 0)] = $menu;
+                $this->map($state['site'], 'menu', $menu, 0);
+            }
+        }
+        $places = array_keys(Menus::locations($this->app->root . '/themes/' . $this->app->theme(), 'en'));
+        $chosen = [];
+        foreach (is_array($data['locations'] ?? null) ? $data['locations'] : [] as $location) {
+            $key = (string) ($location['location'] ?? '');
+            if (in_array($key, $places, true) && isset($menus[(int) ($location['menu'] ?? 0)])) {
+                $chosen[$key] = $menus[(int) $location['menu']];
+            }
+        }
+        // ponytail: Elementor sites pick menus in their widgets, not theme places; the converter places those.
+        if ($chosen === [] && $places !== [] && $menus !== []) {
+            $chosen[$places[0]] = reset($menus);
+        }
+        $locale = $this->app->contentLocales()[0];
+        $menusHere = $this->app->menus();
+        foreach ($chosen as $place => $menu) {
+            try {
+                $menusHere->save($place, $locale, $this->menuItems($state, $menu), $menusHere->version($place, $locale));
+                $this->count($state, 'menu', 'created');
+            } catch (ValidationException $exception) {
+                $this->problem($state, 'menu', $menu + ['title' => (string) ($menu['name'] ?? '')], $exception->first());
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A WordPress menu as a Lumos menu: a flat list in order, each item one level below its parent, at most three levels.
+     *
+     * @param State                $state
+     * @param array<string, mixed> $menu
+     * @return list<array{id: string, label: string, entry: int|null, url: string|null, depth: int}>
+     */
+    private function menuItems(array $state, array $menu): array
+    {
+        $items = array_values(array_filter(is_array($menu['items'] ?? null) ? $menu['items'] : [], 'is_array'));
+        usort($items, static fn (array $a, array $b): int => (int) ($a['order'] ?? 0) <=> (int) ($b['order'] ?? 0));
+        $children = [];
+        foreach ($items as $item) {
+            $children[(int) ($item['parent'] ?? 0)][] = $item;
+        }
+        $entries = $this->app->entries();
+        $list = [];
+        $walk = function (int $parent, int $depth) use (&$walk, &$list, $children, $state, $entries): void {
+            foreach ($children[$parent] ?? [] as $item) {
+                $object = (string) ($item['object'] ?? '');
+                $objectId = (int) ($item['object_id'] ?? 0);
+                $entryId = in_array($object, ['page', 'post'], true) ? $this->mapped($state['site'], $object, $objectId) : null;
+                $entry = $entryId === null ? null : $entries->find($entryId);
+                $label = trim((string) ($item['title'] ?? ''));
+                $list[] = [
+                    'id' => 'w' . (int) ($item['id'] ?? 0),
+                    // A page's own title is left out, so the menu follows the page when it is renamed.
+                    'label' => mb_substr($entry !== null && $label === $entry->title ? '' : $label, 0, 100),
+                    'entry' => $entry?->id,
+                    'url' => $entry === null ? $this->localUrl($state, (string) ($item['url'] ?? '')) : null,
+                    'depth' => min($depth, Menus::MAX_DEPTH),
+                ];
+                $walk((int) ($item['id'] ?? 0), $depth + 1);
+            }
+        };
+        $walk(0, 0);
+
+        return array_slice($list, 0, Menus::MAX_ITEMS);
+    }
+
+    /**
+     * Rewrites links in imported entries: addresses on the old site that became entries or media here point
+     * here, a page at a time. The last of them also sets the front page.
+     *
+     * @param State $state
+     */
+    private function links(array &$state): bool
+    {
+        $rows = $this->maps($state['site'], null, ['page', 'post'], $state['offset'], 50);
+        $replace = $this->linkMap($state);
+        $entries = $this->app->entries();
+        foreach ($rows as $row) {
+            $state['offset']++;
+            $entry = $entries->find($row['target']);
+            if ($entry === null) {
+                continue;
+            }
+            $body = json_encode($entry->body, self::JSON);
+            $rewritten = strtr($body, $replace);
+            if ($rewritten !== $body) {
+                try {
+                    $body = Layout::clean(json_decode($rewritten, true), $entry->body, true, true, $this->image(...));
+                    $entries->update($entry, ['body' => $body], null, $this->userId);
+                } catch (ValidationException $exception) {
+                    $this->problem($state, $entry->type, $row['item'], $exception->first());
+                }
+            }
+        }
+        if (count($rows) === 50) {
+            return true;
+        }
+        if ($state['front']['shows'] === 'page' && $state['front']['page'] > 0) {
+            $front = $this->mapped($state['site'], 'page', $state['front']['page']);
+            if ($front !== null) {
+                $this->app->settings()->set('site.front_page', $front);
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Old addresses and what they became, longest first so a longer address is never cut by a shorter one,
+     * as they appear inside JSON: with their slashes as they are.
+     *
+     * @param State $state
+     * @return array<string, string>
+     */
+    private function linkMap(array $state): array
+    {
+        $map = [];
+        $locales = $this->app->contentLocales();
+        foreach ($this->maps($state['site'], null, ['page', 'post']) as $row) {
+            $entry = $this->app->entries()->find($row['target']);
+            $old = (string) ($row['item']['address'] ?? '');
+            if ($entry !== null && $old !== '') {
+                $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
+                $map[$old] = $home . $entry->path;
+                $map[rtrim($old, '/')] = $home . $entry->path;
+            }
+        }
+        foreach ($this->maps($state['site'], 'media') as $row) {
+            $item = $this->app->media()->find($row['target']);
+            $old = (string) ($row['item']['address'] ?? '');
+            if ($item !== null && $old !== '') {
+                $map[$old] = Media::urlPath($item);
+            }
+        }
+        unset($map['']);
+        uksort($map, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+        return $map;
+    }
+
+    // ---- Helpers -----------------------------------------------------------------------------------
+
+    /**
+     * An address on the old site as a path here; any other address as it was.
+     *
+     * @param State $state
+     */
+    private function localUrl(array $state, string $url): string
+    {
+        return str_starts_with($url, $state['address']) ? '/' . ltrim(substr($url, strlen($state['address'])), '/') : $url;
+    }
+
+    /** The language of an item, if it is one of the site's; else the site's main one. */
+    private function locale(mixed $code): string
+    {
+        $locales = $this->app->contentLocales();
+        $code = is_string($code) ? strtolower(substr($code, 0, 2)) : '';
+
+        return in_array($code, $locales, true) ? $code : $locales[0];
+    }
+
+    /**
+     * WordPress text as HTML: block markers go, and text written without paragraphs gets them, as WordPress
+     * itself adds them when it shows the text.
+     */
+    private static function html(string $content): string
+    {
+        $content = (string) preg_replace('/<!--\s*\/?wp:.*?-->/s', '', $content);
+        if (preg_match('/<(p|div|h[1-6]|ul|ol|table|blockquote|figure)[\s>]/i', $content) === 1) {
+            return trim($content);
+        }
+        // ponytail: wpautop's simplest case, paragraphs and line breaks; shortcodes stay as text.
+        $paragraphs = preg_split('/\n\s*\n/', str_replace("\r\n", "\n", trim($content))) ?: [];
+
+        return implode('', array_map(
+            static fn (string $paragraph): string => '<p>' . str_replace("\n", '<br>', trim($paragraph)) . '</p>',
+            array_filter($paragraphs, static fn (string $paragraph): bool => trim($paragraph) !== ''),
+        ));
+    }
+
+    /**
+     * Text as a layout of one text block, as the article editor keeps a post.
+     *
+     * @return array{v: int, sections: list<array<string, mixed>>}
+     */
+    private function body(string $html): array
+    {
+        $text = ['id' => 'text', 'type' => 'text', 'content' => ['html' => $html]];
+        $document = ['v' => 1, 'sections' => [['id' => 'post', 'type' => 'section', 'children' => [
+            ['id' => 'column', 'type' => 'column', 'children' => [$text]],
+        ]]]];
+
+        return Layout::clean($document, null, true, true, $this->image(...));
+    }
+
+    /** @return array{src: string, width: int|null, height: int|null}|null */
+    private function image(int $id): ?array
+    {
+        return $this->app->media()->image($id);
+    }
+
+    /**
+     * @param array<string, mixed> $list
+     * @return list<array<string, mixed>>
+     */
+    private static function items(array $list): array
+    {
+        return array_values(array_filter(is_array($list['items'] ?? null) ? $list['items'] : [], 'is_array'));
+    }
+
+    /**
+     * Moves to the next page of a list; false when it was the last.
+     *
+     * @param State                $state
+     * @param array<string, mixed> $list
+     */
+    private function next(array &$state, array $list): bool
+    {
+        if (($list['more'] ?? false) !== true) {
+            return false;
+        }
+        $state['page']++;
+
+        return true;
+    }
+
+    private function mapped(string $site, string $kind, int $sourceId): ?int
+    {
+        if ($sourceId <= 0) {
+            return null;
+        }
+        $target = $this->app->db()->value(
+            'SELECT target_id FROM import_map WHERE site = ? AND kind = ? AND source_id = ?',
+            [$site, $kind, $sourceId],
+        );
+
+        return $target === null ? null : (int) $target;
+    }
+
+    /** @param array<string, mixed> $item */
+    private function map(string $site, string $kind, array $item, int $targetId): void
+    {
+        $this->app->db()->run(
+            'INSERT INTO import_map (site, kind, source_id, target_id, data, imported_at) VALUES (?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE target_id = VALUES(target_id), data = VALUES(data), imported_at = VALUES(imported_at)',
+            [$site, $kind, (int) ($item['id'] ?? 0), $targetId, json_encode($item, self::JSON), Database::now()],
+        );
+    }
+
+    /**
+     * What earlier steps brought in, with the items as the old site sent them.
+     *
+     * @param list<string> $kinds used when $kind is null
+     * @return list<array{target: int, item: array<string, mixed>}>
+     */
+    private function maps(string $site, ?string $kind, array $kinds = [], int $offset = 0, ?int $limit = null): array
+    {
+        $kinds = $kind === null ? $kinds : [$kind];
+        $rows = $this->app->db()->all(
+            'SELECT target_id, data FROM import_map WHERE site = ? AND kind IN (' . implode(', ', array_fill(0, count($kinds), '?')) . ')
+             ORDER BY id' . ($limit === null ? '' : ' LIMIT ' . $limit . ' OFFSET ' . $offset),
+            [$site, ...$kinds],
+        );
+
+        return array_map(static function (array $row): array {
+            $item = json_decode((string) $row['data'], true);
+
+            return ['target' => (int) $row['target_id'], 'item' => is_array($item) ? $item : []];
+        }, $rows);
+    }
+
+    /**
+     * @param State                          $state
+     * @param 'created'|'updated'|'skipped' $what
+     */
+    private function count(array &$state, string $kind, string $what): void
+    {
+        $counts = $state['counts'][$kind] ?? ['created' => 0, 'updated' => 0, 'skipped' => 0];
+        $state['counts'][$kind] = [
+            'created' => $counts['created'] + ($what === 'created' ? 1 : 0),
+            'updated' => $counts['updated'] + ($what === 'updated' ? 1 : 0),
+            'skipped' => $counts['skipped'] + ($what === 'skipped' ? 1 : 0),
+        ];
+    }
+
+    /**
+     * @param State                $state
+     * @param array<string, mixed> $item
+     */
+    private function problem(array &$state, string $kind, array $item, string $reason): void
+    {
+        $this->count($state, $kind, 'skipped');
+        $this->note($state, $kind, $item, $reason);
+    }
+
+    /**
+     * Something the report shows about an item that did come in.
+     *
+     * @param State                $state
+     * @param array<string, mixed> $item
+     */
+    private function note(array &$state, string $kind, array $item, string $reason): void
+    {
+        if (count($state['problems']) < self::MAX_PROBLEMS) {
+            $state['problems'][] = [
+                'kind' => $kind,
+                'id' => (int) ($item['id'] ?? 0),
+                'title' => mb_substr((string) ($item['title'] ?? $item['name'] ?? ''), 0, 200),
+                'reason' => $reason,
+            ];
+        }
+    }
+}
