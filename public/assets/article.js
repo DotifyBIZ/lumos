@@ -129,8 +129,8 @@
     const names = result.editors ?? [];
     badge.hidden = !names.length;
     badge.textContent = S.editing.replace('%s', names.join(', '));
-    if (result.updatedAt !== config.updatedAt) say(S.stale, 'danger');
-    else if (names.length) say(S.firstSaveWins.replace('%s', names.join(', ')), 'warning');
+    if (result.updatedAt !== config.updatedAt) say(S.stale, 'warning');
+    else if (names.length) say(S.alsoEditing.replace('%s', names.join(', ')), 'warning');
     else warning.hidden = true;
   };
   const touch = () => {

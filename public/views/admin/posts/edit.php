@@ -14,6 +14,8 @@ declare(strict_types=1);
  * @var list<int> $chosen ids of the ticked categories
  * @var array{src: string, width: int|null, height: int|null, id: int}|null $image
  * @var string $updatedAt
+ * @var array<string, mixed>|null $base the stored post as this form shows it, so a later save can merge with one made meanwhile
+ * @var array<string, string> $yours what this person had in fields that clashed with someone else's save
  * @var list<string> $locales
  * @var array<string, string> $errors already translated
  * @var bool $canPublish
@@ -25,6 +27,17 @@ $t = $this->translator();
 $this->layout('admin/layout', ['title' => $entry === null ? $t->t('New post') : $entry->title]);
 $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-invalid="true" aria-describedby="' . $key . '-error"' : '';
 $action = $entry === null ? '/admin/posts' : '/admin/posts/' . $entry->id;
+// A field's error and, where it clashed with someone else's save, what this person had there: the text as cleaned HTML, the rest as plain text.
+$error = function (string $key) use ($errors, $yours): string {
+    $html = $this->insert('partials/error', ['message' => $errors[$key] ?? null, 'id' => $key . '-error']);
+    if (!isset($yours[$key])) {
+        return $html;
+    }
+    $value = $yours[$key] === '' ? '—' : ($key === 'body' ? $yours[$key] : $this->e($yours[$key]));
+
+    return $html . '<details class="post-editor__yours"><summary>' . $this->t('Your version') . '</summary>'
+        . '<div' . ($key === 'body' ? ' class="entry"' : '') . '>' . $value . '</div></details>';
+};
 ?>
 <header class="page__header">
     <div>
@@ -40,10 +53,13 @@ $action = $entry === null ? '/admin/posts' : '/admin/posts/' . $entry->id;
 <form class="post-editor" method="post" action="<?= $this->url($action) ?>" data-post-form>
     <?= $this->insert('partials/csrf') ?>
     <input type="hidden" name="updated_at" value="<?= $this->e($updatedAt) ?>">
+    <?php if ($base !== null) : ?>
+    <input type="hidden" name="base" value="<?= $this->e((string) json_encode($base, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
+    <?php endif; ?>
     <section class="card card__body post-editor__main">
         <input class="post-editor__title" name="title" required maxlength="300" autocomplete="off" placeholder="<?= $this->t('Title') ?>"
             aria-label="<?= $this->t('Title') ?>" value="<?= $this->e($values['title']) ?>"<?= $invalid('title') ?>>
-        <?= $this->insert('partials/error', ['message' => $errors['title'] ?? null, 'id' => 'title-error']) ?>
+        <?= $error('title') ?>
         <div class="post-editor__toolbar" role="toolbar" aria-label="<?= $this->t('Formatting') ?>">
             <?php foreach ([
                 ['formatBlock', 'p', $t->t('Paragraph'), '¶'],
@@ -68,7 +84,7 @@ $action = $entry === null ? '/admin/posts' : '/admin/posts/' . $entry->id;
         <div class="post-editor__text entry" contenteditable="true" role="textbox" aria-multiline="true" aria-label="<?= $this->t('Text') ?>"
             data-post-text><?= $values['body'] ?></div>
         <input type="hidden" name="body" data-post-body>
-        <?= $this->insert('partials/error', ['message' => $errors['body'] ?? null, 'id' => 'body-error']) ?>
+        <?= $error('body') ?>
     </section>
     <aside class="card card__body post-editor__side stack">
         <div class="cluster">
@@ -102,19 +118,19 @@ $action = $entry === null ? '/admin/posts' : '/admin/posts/' . $entry->id;
             <label class="field__label" for="published_at"><?= $this->t('Date') ?></label>
             <input class="input" id="published_at" name="published_at" type="datetime-local" value="<?= $this->e($values['published_at']) ?>"
                 title="<?= $this->t('A later date publishes it then') ?>"<?= $invalid('published_at') ?>>
-            <?= $this->insert('partials/error', ['message' => $errors['published_at'] ?? null, 'id' => 'published_at-error']) ?>
+            <?= $error('published_at') ?>
         </div>
         <div class="field">
             <label class="field__label" for="slug"><?= $this->t('Address') ?></label>
             <input class="input" id="slug" name="slug" maxlength="190" autocomplete="off" spellcheck="false" value="<?= $this->e($values['slug']) ?>"
                 title="<?= $this->t('Letters, digits and hyphens; empty: made from the title') ?>"<?= $invalid('slug') ?>>
-            <?= $this->insert('partials/error', ['message' => $errors['slug'] ?? null, 'id' => 'slug-error']) ?>
+            <?= $error('slug') ?>
         </div>
         <div class="field">
             <label class="field__label" for="excerpt"><?= $this->t('Summary') ?></label>
             <textarea class="input" id="excerpt" name="excerpt" rows="3" maxlength="1000"
                 title="<?= $this->t('Shown in lists of posts') ?>"<?= $invalid('excerpt') ?>><?= $this->e($values['excerpt']) ?></textarea>
-            <?= $this->insert('partials/error', ['message' => $errors['excerpt'] ?? null, 'id' => 'excerpt-error']) ?>
+            <?= $error('excerpt') ?>
         </div>
         <fieldset class="field post-editor__terms">
             <legend class="field__label"><?= $this->t('Categories') ?></legend>
@@ -124,13 +140,13 @@ $action = $entry === null ? '/admin/posts' : '/admin/posts/' . $entry->id;
             <?php endforeach; ?>
             <input class="input" name="category" maxlength="100" autocomplete="off" placeholder="<?= $this->t('New category') ?>"
                 aria-label="<?= $this->t('New category') ?>" value="<?= $this->e($values['category']) ?>"<?= $invalid('categories') ?>>
-            <?= $this->insert('partials/error', ['message' => $errors['categories'] ?? null, 'id' => 'categories-error']) ?>
+            <?= $error('categories') ?>
         </fieldset>
         <div class="field">
             <label class="field__label" for="tags"><?= $this->t('Tags') ?></label>
             <input class="input" id="tags" name="tags" autocomplete="off" value="<?= $this->e($values['tags']) ?>"
                 title="<?= $this->t('Separated by commas') ?>"<?= $invalid('tags') ?>>
-            <?= $this->insert('partials/error', ['message' => $errors['tags'] ?? null, 'id' => 'tags-error']) ?>
+            <?= $error('tags') ?>
         </div>
         <div class="field">
             <span class="field__label" id="image-label"><?= $this->t('Main image') ?></span>
@@ -143,7 +159,7 @@ $action = $entry === null ? '/admin/posts' : '/admin/posts/' . $entry->id;
                 <button class="button button--ghost button--small button--icon" type="button" aria-label="<?= $this->t('Remove the image') ?>"
                     title="<?= $this->t('Remove the image') ?>" data-post-unset<?= $image === null ? ' hidden' : '' ?>><?= $this->icon('x-mark') ?></button>
             </div>
-            <?= $this->insert('partials/error', ['message' => $errors['image_id'] ?? null, 'id' => 'image_id-error']) ?>
+            <?= $error('image_id') ?>
         </div>
     </aside>
 </form>
@@ -172,8 +188,8 @@ $action = $entry === null ? '/admin/posts' : '/admin/posts/' . $entry->id;
     'sprite' => $this->asset('assets/icons.svg'),
     'strings' => [
         'editing' => $t->t('Editing: %s'),
-        'firstSaveWins' => $t->t('Also editing this post: %s. The first save wins: a later save is refused, so agree who saves.'),
-        'stale' => $t->t('Someone else saved this post after it was opened here, so your save will be refused. Copy anything you want to keep, then reload the page.'),
+        'alsoEditing' => $t->t('Also editing this post: %s. Your saves merge; if you both change the same thing, the later save waits to be checked.'),
+        'stale' => $t->t('Someone else saved this post since it was opened here. Saving merges your changes with theirs.'),
         'linkPrompt' => $t->t('Link address'),
         'noImages' => $t->t('No images yet. Upload them in the media library.'),
     ],
