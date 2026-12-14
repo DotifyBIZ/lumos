@@ -279,6 +279,12 @@ final class Layout
         if ($type === 'column') {
             return '<div class="l-column' . $class . '"' . $mark . '><div class="l-wrap">' . $inside . '</div></div>';
         }
+        if ($type === 'missing') {
+            // Only the editor shows it, with the widget's name.
+            $widget = htmlspecialchars((string) $node['content']['widget'], ENT_QUOTES);
+
+            return $editor ? '<div class="l-w l-missing"' . $mark . ' data-widget="' . $widget . '"></div>' : '';
+        }
         $used[$type] = true;
 
         return '<div class="l-w l-' . $type . $class . '"' . $mark . '>'

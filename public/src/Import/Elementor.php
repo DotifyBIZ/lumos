@@ -1,0 +1,799 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Import;
+
+use Dotify\Lumos\Content\Blocks;
+use Dotify\Lumos\Content\Styles;
+use Dotify\Lumos\Exceptions\ValidationException;
+
+/**
+ * Turns an Elementor layout (_elementor_data, as the exporter sends it) into a
+ * Lumos layout (ADR 0003). Sections, columns, inner sections and the widgets
+ * Lumos has come across with their styles per device: spacing, backgrounds,
+ * borders, shadows, colours and type, the kit's global colours and fonts
+ * resolved. Flexbox containers become sections and columns until Lumos has
+ * containers of its own. A widget Lumos lacks becomes a "missing" block that
+ * keeps its place and name, and is counted, so the report says what to build.
+ *
+ * Every style value is checked against Styles before it is kept, so a value
+ * Lumos cannot draw is left out rather than making the page unreadable.
+ *
+ * @phpstan-type Node array<string, mixed>
+ * @phpstan-type Image array{id: int, src: string, width: int|null, height: int|null, alt: string}
+ */
+final class Elementor
+{
+    /** Elementor's column gaps, drawn as padding inside each column. */
+    private const GAPS = ['no' => '0px', 'narrow' => '5px', 'default' => '10px', 'extended' => '15px', 'wide' => '20px', 'wider' => '30px'];
+
+    /** A setting's name per device: the base name, then its tablet and phone variants. */
+    private const DEVICES = ['desktop' => '', 'tablet' => '_tablet', 'mobile' => '_mobile'];
+
+    private const UNITS = ['px', '%', 'em', 'rem', 'vh', 'vw'];
+
+    /** Elementor's vertical positions, as flex alignment. */
+    private const POSITIONS = [
+        'top' => 'flex-start', 'middle' => 'center', 'center' => 'center', 'bottom' => 'flex-end',
+        'stretch' => 'stretch', 'flex-start' => 'flex-start', 'flex-end' => 'flex-end',
+    ];
+
+    /** Button sizes, as Elementor pads them when the button sets no padding of its own. */
+    private const BUTTON_SIZES = ['xs' => '10px 20px', 'sm' => '12px 24px', 'md' => '15px 30px', 'lg' => '20px 40px', 'xl' => '25px 50px'];
+
+    /** @var array<string, int> widgets without a Lumos block yet, by Elementor's name, with how many there were */
+    public array $missing = [];
+
+    /** @var array<string, true> */
+    private array $ids = [];
+
+    /**
+     * @param \Closure(int): (Image|null) $media an image of the old site, by its id there, as it came in here
+     * @param array<string, string>               $colors the kit's global colours, by id
+     * @param array<string, array<string, mixed>> $fonts  the kit's global typography, by id, as Elementor keeps it
+     */
+    public function __construct(
+        private readonly \Closure $media,
+        private readonly array $colors = [],
+        private readonly array $fonts = [],
+    ) {
+    }
+
+    /**
+     * The kit's global colours and fonts, from the kit's page settings.
+     *
+     * @param array<mixed> $settings
+     * @return array{colors: array<string, string>, fonts: array<string, array<string, mixed>>}
+     */
+    public static function kit(array $settings): array
+    {
+        $colors = [];
+        $fonts = [];
+        foreach (['system_colors', 'custom_colors'] as $list) {
+            foreach (is_array($settings[$list] ?? null) ? $settings[$list] : [] as $color) {
+                if (is_array($color) && is_string($color['_id'] ?? null) && is_string($color['color'] ?? null)) {
+                    $colors[$color['_id']] = $color['color'];
+                }
+            }
+        }
+        foreach (['system_typography', 'custom_typography'] as $list) {
+            foreach (is_array($settings[$list] ?? null) ? $settings[$list] : [] as $font) {
+                if (is_array($font) && is_string($font['_id'] ?? null)) {
+                    $fonts[$font['_id']] = $font;
+                }
+            }
+        }
+
+        return ['colors' => $colors, 'fonts' => $fonts];
+    }
+
+    /**
+     * @param array<mixed> $elements
+     * @return array{v: int, sections: list<Node>}
+     */
+    public function layout(array $elements): array
+    {
+        $this->ids = [];
+        $this->missing = [];
+        $sections = [];
+        foreach ($elements as $element) {
+            if (!is_array($element)) {
+                continue;
+            }
+            $section = match ($element['elType'] ?? null) {
+                'section' => $this->section($element),
+                'container' => $this->container($element, false),
+                // A widget at the top, as some imports leave them: a section of its own.
+                'widget' => $this->wrap($this->widgets([$element])),
+                default => null,
+            };
+            if ($section !== null) {
+                $sections[] = $section;
+            }
+        }
+
+        return ['v' => 1, 'sections' => $sections];
+    }
+
+    // ---- Sections, columns and containers -----------------------------------------------------------
+
+    /**
+     * @param array<mixed> $element
+     * @return Node|null
+     */
+    private function section(array $element, bool $inner = false): ?array
+    {
+        $settings = self::settings($element);
+        $columns = [];
+        foreach (self::children($element) as $child) {
+            if (($child['elType'] ?? null) === 'column') {
+                $columns[] = $this->column($child, $inner);
+            }
+        }
+        if ($columns === []) {
+            return null;
+        }
+        $style = $this->box($settings, 'section');
+        if (($settings['layout'] ?? 'boxed') === 'full_width') {
+            $this->put($style, 'desktop', 'max-width', 'none', 'section');
+        } else {
+            $this->each($settings, 'content_width', $style, 'max-width', 'section', fn (mixed $value): ?string => self::slider($value));
+        }
+        // Elementor's default gap is Lumos's own, so only another one is kept.
+        $gap = $settings['gap'] ?? 'default';
+        $gap = match ($gap) {
+            'custom' => self::slider($settings['gap_columns_custom'] ?? null),
+            'default' => null,
+            default => self::GAPS[$gap] ?? null,
+        };
+        $this->put($style, 'desktop', 'gap', $gap, 'section');
+        $height = $settings['height'] ?? 'default';
+        if ($height === 'full') {
+            $this->put($style, 'desktop', 'min-height', '100vh', 'section');
+        } elseif ($height === 'min-height') {
+            $this->each($settings, 'custom_height', $style, 'min-height', 'section', fn (mixed $value): ?string => self::slider($value));
+        }
+        $this->put($style, 'desktop', 'align-items', self::POSITIONS[$settings['column_position'] ?? ''] ?? null, 'section');
+
+        return $this->node($element, 'section', $style, ['children' => $columns]);
+    }
+
+    /**
+     * @param array<mixed> $element
+     * @return Node
+     */
+    private function column(array $element, bool $inner): array
+    {
+        $settings = self::settings($element);
+        $children = [];
+        $widgets = [];
+        foreach (self::children($element) as $child) {
+            if (($child['elType'] ?? null) === 'section' && !$inner) {
+                // An inner section among the widgets: what came before it is a run of blocks of its own.
+                array_push($children, ...$this->widgets($widgets));
+                $widgets = [];
+                $section = $this->section($child, true);
+                if ($section !== null) {
+                    $children[] = $section;
+                }
+            } else {
+                $widgets[] = $child;
+            }
+        }
+        array_push($children, ...$this->widgets($widgets));
+
+        $style = $this->box($settings, 'column');
+        $size = is_numeric($settings['_inline_size'] ?? null) ? (float) $settings['_inline_size'] : null;
+        $size ??= is_numeric($settings['_column_size'] ?? null) ? (float) $settings['_column_size'] : null;
+        $this->put($style, 'desktop', 'width', $size === null ? null : self::number($size) . '%', 'column');
+        foreach (['tablet', 'mobile'] as $device) {
+            $value = $settings['_inline_size_' . $device] ?? null;
+            $this->put($style, $device, 'width', is_numeric($value) ? self::number((float) $value) . '%' : null, 'column');
+        }
+        $this->put($style, 'desktop', 'align-content', self::POSITIONS[$settings['content_position'] ?? ''] ?? null, 'column');
+        $this->each($settings, 'align', $style, 'justify-content', 'column', self::keyword(...));
+
+        return $this->node($element, 'column', $style, ['children' => $children]);
+    }
+
+    /**
+     * A flexbox container: a row of containers becomes a section of columns; anything else, a section with one column.
+     * Containers within a column become an inner section, and deeper ones give up their widgets to it.
+     *
+     * @param array<mixed> $element
+     * @return Node|null
+     */
+    private function container(array $element, bool $inner): ?array
+    {
+        $settings = self::settings($element);
+        $children = self::children($element);
+        $row = ($settings['flex_direction'] ?? 'column') === 'row' || ($settings['container_type'] ?? '') === 'grid';
+        $columns = [];
+        if ($row) {
+            foreach ($children as $child) {
+                $columns[] = ($child['elType'] ?? null) === 'container'
+                    ? $this->containerColumn($child, $inner)
+                    : $this->node([], 'column', [], ['children' => $this->widgets([$child])]);
+            }
+        } else {
+            $columns[] = $this->node([], 'column', [], ['children' => $this->blocks($children, $inner)]);
+        }
+        if ($columns === []) {
+            return null;
+        }
+        $style = $this->box($settings, 'section');
+        if (($settings['content_width'] ?? 'boxed') === 'full') {
+            $this->put($style, 'desktop', 'max-width', 'none', 'section');
+        } else {
+            $this->each($settings, 'boxed_width', $style, 'max-width', 'section', fn (mixed $value): ?string => self::slider($value));
+        }
+        $this->each($settings, 'min_height', $style, 'min-height', 'section', fn (mixed $value): ?string => self::slider($value));
+        // Elementor's gap is the space between items; Lumos pads each column by half of it, as sections do.
+        $gap = is_array($settings['flex_gap'] ?? null) ? ($settings['flex_gap']['column'] ?? $settings['flex_gap']['size'] ?? '') : '';
+        $this->put($style, 'desktop', 'gap', is_numeric($gap) ? self::number((float) $gap / 2) . 'px' : null, 'section');
+        $this->put($style, 'desktop', 'align-items', self::POSITIONS[$settings['flex_align_items'] ?? ''] ?? null, 'section');
+
+        return $this->node($element, 'section', $style, ['children' => $columns]);
+    }
+
+    /**
+     * A container in a row: a column with its width.
+     *
+     * @param array<mixed> $element
+     * @return Node
+     */
+    private function containerColumn(array $element, bool $inner): array
+    {
+        $settings = self::settings($element);
+        $style = $this->box($settings, 'column');
+        $this->each($settings, 'width', $style, 'width', 'column', fn (mixed $value): ?string => self::slider($value));
+        $this->put($style, 'desktop', 'justify-content', self::POSITIONS[$settings['flex_justify_content'] ?? ''] ?? null, 'column');
+
+        return $this->node($element, 'column', $style, ['children' => $this->blocks(self::children($element), $inner)]);
+    }
+
+    /**
+     * What a column made of a container holds: widgets as blocks, containers as an inner section, or their widgets when already inside one.
+     *
+     * @param list<array<mixed>> $children
+     * @return list<Node>
+     */
+    private function blocks(array $children, bool $inner): array
+    {
+        $nodes = [];
+        $widgets = [];
+        foreach ($children as $child) {
+            if (($child['elType'] ?? null) !== 'container') {
+                $widgets[] = $child;
+                continue;
+            }
+            array_push($nodes, ...$this->widgets($widgets));
+            $widgets = [];
+            if ($inner) {
+                array_push($nodes, ...$this->blocks(self::children($child), true));
+            } else {
+                $section = $this->container($child, true);
+                if ($section !== null) {
+                    $nodes[] = $section;
+                }
+            }
+        }
+
+        return [...$nodes, ...$this->widgets($widgets)];
+    }
+
+    /**
+     * @param list<Node> $blocks
+     * @return Node|null
+     */
+    private function wrap(array $blocks): ?array
+    {
+        if ($blocks === []) {
+            return null;
+        }
+
+        return $this->node([], 'section', [], ['children' => [$this->node([], 'column', [], ['children' => $blocks])]]);
+    }
+
+    // ---- Widgets ------------------------------------------------------------------------------------
+
+    /**
+     * @param list<array<mixed>> $elements
+     * @return list<Node>
+     */
+    private function widgets(array $elements): array
+    {
+        $blocks = [];
+        foreach ($elements as $element) {
+            if (($element['elType'] ?? null) === 'widget') {
+                $blocks[] = $this->widget($element);
+            }
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * @param array<mixed> $element
+     * @return Node
+     */
+    private function widget(array $element): array
+    {
+        $settings = self::settings($element);
+        $widget = is_string($element['widgetType'] ?? null) ? $element['widgetType'] : '';
+        $style = $this->box($settings, 'widget', '_');
+        [$type, $content] = match ($widget) {
+            'heading' => $this->heading($settings, $style),
+            'text-editor' => $this->text($settings, $style),
+            'image' => $this->image($settings, $style),
+            'button' => $this->button($settings, $style),
+            'spacer' => $this->spacer($settings, $style),
+            'divider' => $this->divider($settings, $style),
+            'counter' => $this->counter($settings, $style),
+            'html' => ['html', ['html' => self::string($settings['html'] ?? '')]],
+            'posts' => ['posts', ['count' => self::count($settings)]],
+            'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
+            'theme-post-content' => ['post-content', []],
+            'theme-post-featured-image' => ['post-image', []],
+            default => ['missing', ['widget' => $widget]],
+        };
+        if ($type === 'missing') {
+            $this->missing[$widget] = ($this->missing[$widget] ?? 0) + 1;
+            $style = [];
+        }
+
+        return $this->node($element, $type, $style, ['content' => $content]);
+    }
+
+    /**
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function heading(array $settings, array &$style): array
+    {
+        $html = self::string($settings['title'] ?? '');
+        $url = self::url($settings['link'] ?? null);
+        if ($url !== '') {
+            $html = '<a href="' . htmlspecialchars($url, ENT_QUOTES) . '">' . $html . '</a>';
+        }
+        $this->put($style, 'desktop', 'title.color', $this->color($settings, 'title_color'), 'heading');
+        $this->typography($settings, 'typography', 'title.', $style, 'heading');
+        $this->align($settings, 'align', $style, 'heading');
+
+        return ['heading', ['html' => $html, 'tag' => self::tag($settings['header_size'] ?? 'h2')]];
+    }
+
+    /**
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function text(array $settings, array &$style): array
+    {
+        $this->put($style, 'desktop', 'color', $this->color($settings, 'text_color'), 'text');
+        $this->typography($settings, 'typography', '', $style, 'text');
+        $this->align($settings, 'align', $style, 'text');
+
+        return ['text', ['html' => self::string($settings['editor'] ?? '')]];
+    }
+
+    /**
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function image(array $settings, array &$style): array
+    {
+        $source = is_array($settings['image'] ?? null) ? $settings['image'] : [];
+        $image = is_numeric($source['id'] ?? null) ? ($this->media)((int) $source['id']) : null;
+        $link = match ($settings['link_to'] ?? 'none') {
+            'custom' => self::url($settings['link'] ?? null),
+            'file' => $image['src'] ?? '',
+            default => '',
+        };
+        $this->align($settings, 'align', $style, 'image');
+        foreach (['width' => 'img.width', 'space' => 'img.max-width', 'height' => 'img.height'] as $setting => $key) {
+            $this->each($settings, $setting, $style, $key, 'image', fn (mixed $value): ?string => self::slider($value));
+        }
+        $this->put($style, 'desktop', 'img.border-radius', self::dimensions($settings['image_border_radius'] ?? null), 'image');
+        $opacity = is_array($settings['opacity'] ?? null) ? ($settings['opacity']['size'] ?? '') : '';
+        $this->put($style, 'desktop', 'img.opacity', is_numeric($opacity) ? self::number((float) $opacity) : null, 'image');
+
+        $found = $image === null ? [] : ['src' => $image['src'], 'width' => $image['width'], 'height' => $image['height']];
+
+        return ['image', ['media' => $image['id'] ?? null] + $found + [
+            'alt' => mb_substr(is_string($source['alt'] ?? null) && $source['alt'] !== '' ? $source['alt'] : ($image['alt'] ?? ''), 0, 300),
+            'url' => $link,
+        ]];
+    }
+
+    /**
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function button(array $settings, array &$style): array
+    {
+        $this->align($settings, 'align', $style, 'button');
+        $this->put($style, 'desktop', 'link.color', $this->color($settings, 'button_text_color'), 'button');
+        $background = $this->color($settings, 'background_color') ?? $this->color($settings, 'button_background_color');
+        $background ??= $this->colors['accent'] ?? null;
+        $this->put($style, 'desktop', 'link.background-color', $background, 'button');
+        $this->put($style, 'desktop', 'link:hover.color', $this->color($settings, 'hover_color'), 'button');
+        $this->put($style, 'desktop', 'link:hover.background-color', $this->color($settings, 'button_background_hover_color'), 'button');
+        $this->put($style, 'desktop', 'link.border-radius', self::dimensions($settings['border_radius'] ?? null), 'button');
+        $this->put($style, 'desktop', 'link.border-style', self::border($settings['border_border'] ?? null), 'button');
+        $this->put($style, 'desktop', 'link.border-width', self::dimensions($settings['border_width'] ?? null), 'button');
+        $this->put($style, 'desktop', 'link.border-color', $this->color($settings, 'border_color'), 'button');
+        $this->each($settings, 'text_padding', $style, 'link.padding', 'button', self::dimensions(...));
+        if (!isset($style['desktop']['link.padding'])) {
+            $size = self::BUTTON_SIZES[$settings['size'] ?? 'sm'] ?? self::BUTTON_SIZES['sm'];
+            $this->put($style, 'desktop', 'link.padding', $size, 'button');
+        }
+        $this->typography($settings, 'typography', 'link.', $style, 'button');
+
+        $label = mb_substr(self::string($settings['text'] ?? ''), 0, 200);
+
+        return ['button', ['label' => $label, 'url' => self::url($settings['link'] ?? null)]];
+    }
+
+    /**
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function spacer(array $settings, array &$style): array
+    {
+        $this->each($settings, 'space', $style, 'height', 'spacer', fn (mixed $value): ?string => self::slider($value));
+        if (!isset($style['desktop']['height'])) {
+            $this->put($style, 'desktop', 'height', '50px', 'spacer');
+        }
+
+        return ['spacer', []];
+    }
+
+    /**
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function divider(array $settings, array &$style): array
+    {
+        $this->put($style, 'desktop', 'line.border-top-style', self::border($settings['style'] ?? 'solid'), 'divider');
+        $this->put($style, 'desktop', 'line.border-top-width', self::slider($settings['weight'] ?? null) ?? '1px', 'divider');
+        $this->put($style, 'desktop', 'line.border-top-color', $this->color($settings, 'color') ?? '#000000', 'divider');
+        $this->each($settings, 'width', $style, 'line.width', 'divider', fn (mixed $value): ?string => self::slider($value));
+        $this->each($settings, 'gap', $style, 'padding', 'divider', static function (mixed $value): ?string {
+            $gap = self::slider($value);
+
+            return $gap === null ? null : $gap . ' 0px ' . $gap . ' 0px';
+        });
+
+        return ['divider', []];
+    }
+
+    /**
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function counter(array $settings, array &$style): array
+    {
+        $number = static fn (mixed $value, int $default): int|float => is_numeric($value) ? $value + 0 : $default;
+        $separator = ($settings['thousand_separator'] ?? '') === 'yes' ? ($settings['thousand_separator_char'] ?? ',') : '';
+        $this->put($style, 'desktop', 'number.color', $this->color($settings, 'number_color'), 'counter');
+        $this->put($style, 'desktop', 'title.color', $this->color($settings, 'title_color'), 'counter');
+        $this->typography($settings, 'typography_number', 'number.', $style, 'counter');
+        $this->typography($settings, 'typography_title', 'title.', $style, 'counter');
+
+        return ['counter', [
+            'start' => $number($settings['starting_number'] ?? 0, 0),
+            'end' => $number($settings['ending_number'] ?? 100, 100),
+            'prefix' => mb_substr(self::string($settings['prefix'] ?? ''), 0, 50),
+            'suffix' => mb_substr(self::string($settings['suffix'] ?? ''), 0, 50),
+            'duration' => max(0, min(60000, (int) ($settings['duration'] ?? 2000))),
+            'separator' => in_array($separator, [',', '.', ' ', "'"], true) ? $separator : '',
+            'title' => mb_substr(self::string($settings['title'] ?? ''), 0, 200),
+        ]];
+    }
+
+    // ---- Styles -------------------------------------------------------------------------------------
+
+    /**
+     * What every element has: spacing, background, border, shadow and visibility per device. Widgets keep theirs
+     * under names that start with an underscore.
+     *
+     * @param array<string, mixed> $settings
+     * @return array<string, array<string, string>>
+     */
+    private function box(array $settings, string $type, string $prefix = ''): array
+    {
+        $style = [];
+        foreach (['padding', 'margin'] as $property) {
+            $this->each($settings, $prefix . $property, $style, $property, $type, self::dimensions(...));
+        }
+        if (($settings[$prefix . 'background_background'] ?? '') === 'classic') {
+            $this->put($style, 'desktop', 'background-color', $this->color($settings, $prefix . 'background_color'), $type);
+            $image = is_array($settings[$prefix . 'background_image'] ?? null) ? $settings[$prefix . 'background_image'] : [];
+            $found = is_numeric($image['id'] ?? null) ? ($this->media)((int) $image['id']) : null;
+            if ($found !== null) {
+                $this->put($style, 'desktop', 'background-image', 'url(' . $found['src'] . ')', $type);
+                foreach (['position', 'repeat', 'size', 'attachment'] as $property) {
+                    $value = $settings[$prefix . 'background_' . $property] ?? null;
+                    $this->put($style, 'desktop', 'background-' . $property, is_string($value) && $value !== '' ? $value : null, $type);
+                }
+            }
+        }
+        $this->put($style, 'desktop', 'border-style', self::border($settings[$prefix . 'border_border'] ?? null), $type);
+        $this->put($style, 'desktop', 'border-width', self::dimensions($settings[$prefix . 'border_width'] ?? null), $type);
+        $this->put($style, 'desktop', 'border-color', $this->color($settings, $prefix . 'border_color'), $type);
+        $this->put($style, 'desktop', 'border-radius', self::dimensions($settings[$prefix . 'border_radius'] ?? null), $type);
+        $shadow = $settings[$prefix . 'box_shadow_box_shadow'] ?? null;
+        if (($settings[$prefix . 'box_shadow_box_shadow_type'] ?? '') === 'yes' && is_array($shadow)) {
+            $value = implode(' ', array_map(
+                static fn (string $part): string => self::number((float) ($shadow[$part] ?? 0)) . 'px',
+                ['horizontal', 'vertical', 'blur', 'spread'],
+            )) . ' ' . (is_string($shadow['color'] ?? null) ? $shadow['color'] : 'rgba(0,0,0,0.5)');
+            $this->put($style, 'desktop', 'box-shadow', $value, $type);
+        }
+        $z = $settings[$prefix . 'z_index'] ?? null;
+        $this->put($style, 'desktop', 'z-index', is_numeric($z) ? (string) (int) $z : null, $type);
+        foreach (self::DEVICES as $device => $suffix) {
+            if (($settings['hide_' . $device] ?? '') !== '') {
+                $this->put($style, $device, 'display', 'none', $type);
+            }
+        }
+        if (isset($style['desktop']['display'])) {
+            // Shown again on the devices that do not hide it, as the desktop value reaches them too.
+            foreach (['tablet', 'mobile'] as $device) {
+                if (!isset($style[$device]['display'])) {
+                    $this->put($style, $device, 'display', $type === 'section' || $type === 'column' ? 'flex' : 'block', $type);
+                }
+            }
+        }
+
+        return $style;
+    }
+
+    /**
+     * Elementor typography under $group (typography, typography_title, …), custom or from the kit, on the part $part.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     */
+    private function typography(array $settings, string $group, string $part, array &$style, string $type): void
+    {
+        $global = $settings['__globals__'][$group . '_typography'] ?? null;
+        $id = is_string($global) && preg_match('/[?&]id=([A-Za-z0-9_-]+)/', $global, $match) === 1 ? $match[1] : null;
+        if ($id !== null && isset($this->fonts[$id])) {
+            $settings = self::rename($this->fonts[$id], 'typography', $group) + $settings;
+        } elseif (($settings[$group . '_typography'] ?? '') !== 'custom') {
+            return;
+        }
+        $family = $settings[$group . '_font_family'] ?? '';
+        $this->put($style, 'desktop', $part . 'font-family', is_string($family) && $family !== '' ? '"' . $family . '"' : null, $type);
+        $keywords = [
+            'font_weight' => 'font-weight', 'font_style' => 'font-style',
+            'text_transform' => 'text-transform', 'text_decoration' => 'text-decoration',
+        ];
+        foreach ($keywords as $key => $property) {
+            $value = $settings[$group . '_' . $key] ?? '';
+            $this->put($style, 'desktop', $part . $property, is_scalar($value) && $value !== '' ? (string) $value : null, $type);
+        }
+        foreach (['font_size' => 'font-size', 'letter_spacing' => 'letter-spacing', 'line_height' => 'line-height'] as $key => $property) {
+            // A line height without a unit is a multiple of the font size.
+            $this->each($settings, $group . '_' . $key, $style, $part . $property, $type, static fn (mixed $value): ?string
+                => is_array($value) && ($value['unit'] ?? '') === '' ? self::plain($value) : self::slider($value));
+        }
+    }
+
+    /**
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     */
+    private function align(array $settings, string $key, array &$style, string $type): void
+    {
+        $this->each($settings, $key, $style, 'text-align', $type, self::keyword(...));
+    }
+
+    /**
+     * A colour, or the kit's global colour the element points at instead.
+     *
+     * @param array<string, mixed> $settings
+     */
+    private function color(array $settings, string $key): ?string
+    {
+        $global = $settings['__globals__'][$key] ?? null;
+        if (is_string($global) && preg_match('/[?&]id=([A-Za-z0-9_-]+)/', $global, $match) === 1 && isset($this->colors[$match[1]])) {
+            return $this->colors[$match[1]];
+        }
+        $value = $settings[$key] ?? null;
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * Keeps a setting as $property on each device that has a value of its own, converted by $convert.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     * @param \Closure(mixed): ?string             $convert
+     */
+    private function each(array $settings, string $key, array &$style, string $property, string $type, \Closure $convert): void
+    {
+        foreach (self::DEVICES as $device => $suffix) {
+            if (isset($settings[$key . $suffix])) {
+                $this->put($style, $device, $property, $convert($settings[$key . $suffix]), $type);
+            }
+        }
+    }
+
+    /**
+     * Keeps a style value if Lumos can draw it; leaves it out if not.
+     *
+     * @param array<string, array<string, string>> $style
+     */
+    private function put(array &$style, string $device, string $key, ?string $value, string $type): void
+    {
+        if ($value === null || $value === '') {
+            return;
+        }
+        try {
+            Styles::clean([$device => [$key => $value]], Blocks::TYPES[$type] ?? []);
+        } catch (ValidationException) {
+            return;
+        }
+        $style[$device][$key] = $value;
+    }
+
+    // ---- Values -------------------------------------------------------------------------------------
+
+    /**
+     * Elementor's four sides, as a box: "10px 0px 10px 0px".
+     */
+    private static function dimensions(mixed $value): ?string
+    {
+        if (!is_array($value)) {
+            return null;
+        }
+        $unit = in_array($value['unit'] ?? 'px', self::UNITS, true) ? (string) ($value['unit'] ?? 'px') : 'px';
+        $sides = [];
+        $any = false;
+        foreach (['top', 'right', 'bottom', 'left'] as $side) {
+            $number = $value[$side] ?? '';
+            $any = $any || is_numeric($number);
+            $sides[] = is_numeric($number) ? self::number((float) $number) . $unit : '0px';
+        }
+
+        return $any ? implode(' ', $sides) : null;
+    }
+
+    /** Elementor's size with a unit, {"unit": "px", "size": 20}, as "20px". */
+    private static function slider(mixed $value): ?string
+    {
+        if (!is_array($value) || !is_numeric($value['size'] ?? null)) {
+            return null;
+        }
+        $unit = $value['unit'] ?? 'px';
+
+        return in_array($unit, self::UNITS, true) ? self::number((float) $value['size']) . $unit : null;
+    }
+
+    /** A size without its unit, for a line height given as a multiple. */
+    private static function plain(mixed $value): ?string
+    {
+        return is_array($value) && is_numeric($value['size'] ?? null) ? self::number((float) $value['size']) : null;
+    }
+
+    private static function number(float $number): string
+    {
+        return rtrim(rtrim(number_format($number, 4, '.', ''), '0'), '.') ?: '0';
+    }
+
+    /**
+     * How many posts a posts widget lists, as Lumos lists them: 1 to 12.
+     *
+     * @param array<string, mixed> $settings
+     */
+    private static function count(array $settings): int
+    {
+        return max(1, min(12, (int) ($settings['posts_per_page'] ?? $settings['classic_posts_per_page'] ?? 3)));
+    }
+
+    /** A setting that names a CSS keyword as it is, such as an alignment. */
+    private static function keyword(mixed $value): ?string
+    {
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    private static function border(mixed $value): ?string
+    {
+        return is_string($value) && in_array($value, ['solid', 'double', 'dotted', 'dashed', 'groove', 'none'], true) ? $value : null;
+    }
+
+    private static function url(mixed $link): string
+    {
+        return is_array($link) && is_string($link['url'] ?? null) ? trim($link['url']) : '';
+    }
+
+    private static function tag(mixed $tag): string
+    {
+        return is_string($tag) && in_array($tag, Blocks::TAGS, true) ? $tag : 'h2';
+    }
+
+    private static function string(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
+    }
+
+    /**
+     * The kit's typography keys under another group's name: typography_font_size as typography_title_font_size.
+     *
+     * @param array<string, mixed> $font
+     * @return array<string, mixed>
+     */
+    private static function rename(array $font, string $from, string $to): array
+    {
+        $renamed = [];
+        foreach ($font as $key => $value) {
+            if (str_starts_with($key, $from . '_')) {
+                $renamed[$to . substr($key, strlen($from))] = $value;
+            }
+        }
+        $renamed[$to . '_typography'] = 'custom';
+
+        return $renamed;
+    }
+
+    /**
+     * @param array<mixed> $element
+     * @return array<string, mixed>
+     */
+    private static function settings(array $element): array
+    {
+        return is_array($element['settings'] ?? null) ? $element['settings'] : [];
+    }
+
+    /**
+     * @param array<mixed> $element
+     * @return list<array<mixed>>
+     */
+    private static function children(array $element): array
+    {
+        return array_values(array_filter(is_array($element['elements'] ?? null) ? $element['elements'] : [], 'is_array'));
+    }
+
+    /**
+     * A Lumos node with Elementor's id when it is a usable one, so a second import keeps the same ids.
+     *
+     * @param array<mixed>                         $element
+     * @param array<string, array<string, string>> $style
+     * @param array<string, mixed>                 $more
+     * @return Node
+     */
+    private function node(array $element, string $type, array $style, array $more): array
+    {
+        $id = is_string($element['id'] ?? null) ? strtolower($element['id']) : '';
+        if (preg_match('/^[a-z0-9]{1,16}$/D', $id) !== 1 || isset($this->ids[$id])) {
+            do {
+                $id = bin2hex(random_bytes(4));
+            } while (isset($this->ids[$id]));
+        }
+        $this->ids[$id] = true;
+        // In the order Layout::clean keeps: devices in order, properties sorted.
+        $sorted = [];
+        foreach (array_keys(self::DEVICES) as $device) {
+            if (isset($style[$device])) {
+                ksort($style[$device]);
+                $sorted[$device] = $style[$device];
+            }
+        }
+
+        return ['id' => $id, 'type' => $type]
+            + (isset($more['content']) ? ['content' => $more['content']] : [])
+            + ($sorted === [] ? [] : ['style' => $sorted])
+            + (isset($more['children']) ? ['children' => $more['children']] : []);
+    }
+}

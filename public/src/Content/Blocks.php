@@ -19,6 +19,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   counter  start, end, prefix, suffix, duration in ms, separator, title
  *   html     html, written only by people with content.html
  *   posts    count: how many of the newest posts it lists, 1 to 12
+ *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
+ *            shows in the editor and draws nothing on the site
  *
  * A post template (see SiteController) also holds the post's own parts,
  * drawn from the post the view shares: post-title (tag), post-content,
@@ -46,6 +48,7 @@ final class Blocks
         'post-image' => ['img'],
         'post-date' => [],
         'post-terms' => ['link'],
+        'missing' => [],
     ];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
@@ -77,6 +80,7 @@ final class Blocks
         'post-image' => [],
         'post-date' => [],
         'post-terms' => [],
+        'missing' => ['widget' => ['string']],
     ];
 
     /**
@@ -124,6 +128,7 @@ final class Blocks
             'posts' => self::posts($content),
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'spacer', 'divider', 'post-content', 'post-image', 'post-date', 'post-terms' => [],
+            'missing' => ['widget' => self::widget($content['widget'] ?? '')],
             default => throw new \LogicException('Unknown block type: ' . $type),
         };
     }
@@ -240,5 +245,11 @@ final class Blocks
     private static function raw(mixed $value): string
     {
         return is_string($value) ? $value : '';
+    }
+
+    /** An Elementor widget's name, as Elementor writes them: a-z, 0-9, _ and -. */
+    private static function widget(mixed $value): string
+    {
+        return substr((string) preg_replace('/[^a-z0-9_-]/', '', strtolower(self::raw($value))), 0, 60);
     }
 }

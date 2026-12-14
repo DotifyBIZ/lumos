@@ -161,7 +161,7 @@
   const snippet = (node) => {
     const content = node.content || {};
     if (node.type === 'heading' || node.type === 'text') return plainText(content.html || '');
-    return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : '';
+    return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
   };
 
   // ---- Changes and history ------------------------------------------------------------------
@@ -864,6 +864,8 @@
   const FRAME_CSS = `
 [data-l-body]{display:contents}
 html:not([data-ed-preview]) [data-l-id]:hover{outline:1px dashed #d89412;outline-offset:-1px}
+html:not([data-ed-preview]) .l-missing{min-height:56px;display:flex;align-items:center;justify-content:center;outline:1px dashed #b8ad9c;outline-offset:-1px;color:#6b6257;font:600 13px/1.4 system-ui,sans-serif}
+html:not([data-ed-preview]) .l-missing::before{content:'Elementor: ' attr(data-widget)}
 html:not([data-ed-preview]) [data-ed-clash]{outline:2px dashed #c2410c;outline-offset:-2px}
 html:not([data-ed-preview]) [data-ed-selected]{outline:2px solid #f2a81d;outline-offset:-2px}
 html:not([data-ed-preview]) .l-wrap:empty{min-height:80px;outline:1px dashed #b8ad9c;outline-offset:-8px}
