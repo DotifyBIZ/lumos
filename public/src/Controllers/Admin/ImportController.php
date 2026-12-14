@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Controllers\Admin;
+
+use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Http\Request;
+use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Import\Client;
+use Dotify\Lumos\Import\Importer;
+
+/**
+ * Importing a WordPress site (ADR 0004): the address and token of its Lumos
+ * exporter start an import, which the browser then runs one step at a time
+ * (assets/import.js), and the screen ends on a report of what came in.
+ */
+final class ImportController extends Controller
+{
+    public function show(): Response
+    {
+        return $this->form(Importer::state($this->app), '', []);
+    }
+
+    public function start(Request $request): Response
+    {
+        $running = Importer::state($this->app);
+        if ($running !== null) {
+            return $this->redirectWith('/admin/import', 'warning', $this->t('An import is open already. Clear it to start another.'));
+        }
+        $settings = $this->app->settings();
+        try {
+            $local = self::local($request);
+            $address = Client::address($request->input('address'), $local);
+            $token = trim($request->input('token'));
+            if ($token === '') {
+                throw new ValidationException(['token' => 'Paste the token from Tools → Lumos export on the WordPress site.']);
+            }
+            $settings->setSecret(Importer::TOKEN, $token);
+            $state = (new Importer($this->app, new Client($address, $token, $local), $this->user()->id))->start($address);
+        } catch (ValidationException $exception) {
+            $settings->setSecret(Importer::TOKEN, '');
+
+            return $this->form(null, $request->input('address'), $this->translateErrors($exception->errors), 422);
+        }
+        $this->audit('import.started', 'import:' . $state['site']);
+
+        return $this->app->redirect('/admin/import');
+    }
+
+    /** One step of the running import, for assets/import.js: what it got to, or why it stopped. */
+    public function step(Request $request): Response
+    {
+        $state = Importer::state($this->app);
+        if ($state === null || $state['finished_at'] !== null) {
+            return Response::json(['state' => $state]);
+        }
+        $db = $this->app->db();
+        // One step at a time, even with the import open in two tabs.
+        if ((int) $db->value("SELECT GET_LOCK('lumos_import', 0)") !== 1) {
+            return Response::jsonError(409, 'busy', $this->t('Another step is running. It goes on in a moment.'));
+        }
+        try {
+            $client = new Client($state['address'], (string) $this->app->settings()->secret(Importer::TOKEN), self::local($request));
+            $state = (new Importer($this->app, $client, $this->user()->id))->step();
+        } catch (ValidationException $exception) {
+            return Response::jsonError(502, 'import', $this->t($exception->first()));
+        } finally {
+            $db->value("SELECT RELEASE_LOCK('lumos_import')");
+        }
+        if ($state['finished_at'] !== null) {
+            $this->audit('import.finished', 'import:' . $state['site']);
+        }
+
+        return Response::json(['state' => $state]);
+    }
+
+    /** Forgets the import and its token; what it brought in stays. */
+    public function clear(): Response
+    {
+        Importer::clear($this->app);
+
+        return $this->redirectWith('/admin/import', 'success', $this->t('The import is cleared. What it brought in stays.'));
+    }
+
+    /** Whether Lumos runs on this computer, so it may read a WordPress site on it too. */
+    private static function local(Request $request): bool
+    {
+        return in_array(strtolower(explode(':', $request->host)[0]), ['localhost', '127.0.0.1'], true);
+    }
+
+    /**
+     * @param array<string, mixed>|null $state
+     * @param array<string, string>     $errors already translated
+     */
+    private function form(?array $state, string $address, array $errors, int $status = 200): Response
+    {
+        return $this->page('admin/import', [
+            'state' => $state,
+            'steps' => Importer::STEPS,
+            'address' => $address,
+            'errors' => $errors,
+        ], $status);
+    }
+}

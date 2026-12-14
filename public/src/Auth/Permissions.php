@@ -42,6 +42,7 @@ final class Permissions
             'tokens.manage' => 'Manage API tokens',
             'audit.view' => 'See the activity log',
             'system.update' => 'Apply updates',
+            'import.run' => 'Import a WordPress site',
         ],
     ];
 

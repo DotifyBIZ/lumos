@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Importing a WordPress site: the exporter's address and token, then the steps as they run
+ * (assets/import.js), then the report of what came in and what did not.
+ *
+ * @var \Dotify\Lumos\View $this
+ * @var array<string, mixed>|null $state the import that is open, as Importer keeps it
+ * @var list<string> $steps
+ * @var string $address
+ * @var array<string, string> $errors already translated
+ */
+$t = $this->translator();
+$this->layout('admin/layout', ['title' => $t->t('Import')]);
+$labels = [
+    'category' => $t->t('Categories'),
+    'tag' => $t->t('Tags'),
+    'media' => $t->t('Media'),
+    'page' => $t->t('Pages'),
+    'post' => $t->t('Posts'),
+    'parents' => $t->t('Page order'),
+    'menus' => $t->t('Menus'),
+    'links' => $t->t('Links'),
+    'menu' => $t->t('Menus'),
+];
+$invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-invalid="true" aria-describedby="' . $key . '-error"' : '';
+$finished = $state !== null && $state['finished_at'] !== null;
+?>
+<header class="page__header">
+    <div>
+        <h1 class="page__title"><?= $this->t('Import') ?></h1>
+    </div>
+</header>
+<div class="page__body stack">
+    <?php if (isset($errors['import'])) : ?>
+    <div class="alert alert--danger" role="alert"><?= $this->icon('x-circle') ?><div><p class="alert__text"><?= $this->e($errors['import']) ?></p></div></div>
+    <?php endif; ?>
+
+    <?php if ($state === null) : ?>
+    <section class="card">
+        <form class="card__body form" method="post" action="<?= $this->url('/admin/import') ?>">
+            <?= $this->insert('partials/csrf') ?>
+            <div class="field">
+                <label class="field__label" for="address"><?= $this->t('WordPress site address') ?></label>
+                <input class="input" id="address" name="address" type="url" required autocomplete="off" spellcheck="false" placeholder="https://"
+                    value="<?= $this->e($address) ?>"<?= $invalid('address') ?>>
+                <?= $this->insert('partials/error', ['message' => $errors['address'] ?? null, 'id' => 'address-error']) ?>
+            </div>
+            <div class="field">
+                <label class="field__label" for="token"><?= $this->t('Token') ?></label>
+                <input class="input" id="token" name="token" type="password" required autocomplete="off" spellcheck="false"
+                    title="<?= $this->t('From Tools → Lumos export on the WordPress site') ?>"<?= $invalid('token') ?>>
+                <?= $this->insert('partials/error', ['message' => $errors['token'] ?? null, 'id' => 'token-error']) ?>
+            </div>
+            <div class="form-actions">
+                <button class="button button--primary" type="submit"><?= $this->icon('arrow-down-tray') ?> <?= $this->t('Import the site') ?></button>
+            </div>
+        </form>
+    </section>
+
+    <?php else : ?>
+    <section class="card">
+        <div class="card__body stack">
+            <div class="cluster">
+                <h2 class="card__title"><?= $this->e($state['name']) ?></h2>
+                <span class="badge badge--neutral"><?= $this->e($state['site']) ?></span>
+                <?php if ($finished) : ?>
+                <span class="badge badge--success"><?= $this->t('Done') ?></span>
+                <?php endif; ?>
+            </div>
+            <?php if (!$finished) : ?>
+            <progress class="progress" max="<?= count($steps) - 1 ?>" value="<?= (int) array_search($state['step'], $steps, true) ?>" data-import-progress></progress>
+            <p class="text-sm" data-import-status aria-live="polite"><?= $this->e($labels[$state['step']] ?? '') ?></p>
+            <div class="alert alert--danger" role="alert" data-import-error hidden><?= $this->icon('x-circle') ?><div><p class="alert__text"></p></div></div>
+            <?php endif; ?>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th scope="col"></th>
+                            <th scope="col"><?= $this->t('New') ?></th>
+                            <th scope="col"><?= $this->t('Updated') ?></th>
+                            <th scope="col"><?= $this->t('Skipped') ?></th>
+                        </tr>
+                    </thead>
+                    <tbody data-import-counts>
+                        <?php foreach (['category', 'tag', 'media', 'page', 'post', 'menu'] as $kind) : ?>
+                        <?php $count = $state['counts'][$kind] ?? ['created' => 0, 'updated' => 0, 'skipped' => 0]; ?>
+                        <tr data-kind="<?= $kind ?>">
+                            <th scope="row"><?= $this->e($labels[$kind]) ?><?= isset($state['totals'][$kind]) ? ' <span class="text-sm">/ ' . (int) $state['totals'][$kind] . '</span>' : '' ?></th>
+                            <td data-count="created"><?= (int) $count['created'] ?></td>
+                            <td data-count="updated"><?= (int) $count['updated'] ?></td>
+                            <td data-count="skipped"><?= (int) $count['skipped'] ?></td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php if ($finished && $state['problems'] !== []) : ?>
+            <h3 class="card__title"><?= $this->t('Not imported') ?></h3>
+            <div class="table-wrap">
+                <table class="table">
+                    <tbody>
+                        <?php foreach ($state['problems'] as $problem) : ?>
+                        <tr>
+                            <td><?= $this->e($labels[$problem['kind']] ?? $problem['kind']) ?></td>
+                            <td><?= $this->e($problem['title'] !== '' ? $problem['title'] : '#' . $problem['id']) ?></td>
+                            <td><?= $this->e($t->t($problem['reason'])) ?></td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php endif; ?>
+            <form method="post" action="<?= $this->url('/admin/import/clear') ?>"
+                <?= $finished ? '' : 'data-confirm="' . $this->t('Stop the import? What came in so far stays.') . '"' ?>>
+                <?= $this->insert('partials/csrf') ?>
+                <button class="button <?= $finished ? 'button--secondary' : 'button--ghost' ?>" type="submit">
+                    <?= $finished ? $this->t('Import again') : $this->t('Stop') ?>
+                </button>
+            </form>
+        </div>
+    </section>
+    <?php if (!$finished) : ?>
+    <script type="application/json" id="import-config"><?= json_encode([
+        'step' => $this->url('/admin/import/step'),
+        'steps' => $steps,
+        'labels' => $labels,
+        'strings' => ['retry' => $t->t('Try again')],
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) ?></script>
+    <script src="<?= $this->asset('assets/import.js') ?>" defer></script>
+    <?php endif; ?>
+    <?php endif; ?>
+</div>
