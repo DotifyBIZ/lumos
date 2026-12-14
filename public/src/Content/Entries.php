@@ -218,12 +218,13 @@ final class Entries
 
     /**
      * A field left out of $input keeps its current value. $guard sees the
-     * stored entry while it is locked, before anything changes, and refuses
-     * the change by throwing. The saved title and layout become a revision
-     * by $savedBy, while the entry is still locked.
+     * stored entry while it is locked, before anything changes: it refuses
+     * the change by throwing, or returns the input to store instead, such as
+     * one merged with the stored entry. The saved title and layout become a
+     * revision by $savedBy, while the entry is still locked.
      *
-     * @param EntryInput                   $input
-     * @param (\Closure(Entry): void)|null $guard
+     * @param EntryInput                                 $input
+     * @param (\Closure(Entry): (EntryInput|null))|null $guard
      */
     public function update(Entry $entry, array $input, ?\Closure $guard = null, ?int $savedBy = null): Entry
     {
@@ -231,7 +232,7 @@ final class Entries
             // The caller's copy may be stale: work from the stored row.
             $current = $this->lock($entry->id) ?? throw new \LogicException('The entry is gone: ' . $entry->id);
             if ($guard !== null) {
-                $guard($current);
+                $input = $guard($current) ?? $input;
             }
             $values = $this->values($current->type, $current->locale, $input, $current);
             $db->update('content', $values + ['updated_at' => Database::now()], ['id' => $current->id]);

@@ -19,6 +19,11 @@
   let body = config.body;
   const page = { title: config.title, slug: config.slug, parent_id: config.parentId, status: config.status };
   let updatedAt = config.updatedAt;
+  // The page as it was stored when this editor last loaded or saved it. A save sends it along, so that if someone
+  // else saved meanwhile, the server can tell what each of you changed and merge the two.
+  let base = structuredClone({ ...page, body });
+  // The parts both of you changed in a merge that came back to check, until the next save.
+  let clashes = new Set();
   let preview = config.urls.preview;
   let selected = null;
   let device = 'desktop';
@@ -82,7 +87,7 @@
       throw new Error(S.offline);
     }
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(result?.error?.message || S.failed), { status: response.status });
+    if (!response.ok) throw Object.assign(new Error(result?.error?.message || S.failed), { status: response.status, details: result?.error?.details });
     return result;
   };
   const post = (url, data) => request(url, {
@@ -822,6 +827,7 @@
     const items = (nodes) => nodes.map((node) => h('li', {},
       h('button', {
         type: 'button', class: 'ed__node', 'aria-current': node.id === selected ? 'true' : null, onclick: () => { select(node.id); reveal(); },
+        'data-clash': clashes.has(node.id), title: clashes.has(node.id) ? S.clash : null,
         draggable: 'true',
         ondragstart: (event) => {
           dragging = node.id;
@@ -858,6 +864,7 @@
   const FRAME_CSS = `
 [data-l-body]{display:contents}
 html:not([data-ed-preview]) [data-l-id]:hover{outline:1px dashed #d89412;outline-offset:-1px}
+html:not([data-ed-preview]) [data-ed-clash]{outline:2px dashed #c2410c;outline-offset:-2px}
 html:not([data-ed-preview]) [data-ed-selected]{outline:2px solid #f2a81d;outline-offset:-2px}
 html:not([data-ed-preview]) .l-wrap:empty{min-height:80px;outline:1px dashed #b8ad9c;outline-offset:-8px}
 [contenteditable]{cursor:text}
@@ -878,6 +885,7 @@ text-align:center;cursor:pointer}`;
     if (!frameDocument) return;
     frameDocument.querySelectorAll('[data-ed-selected]').forEach((element) => element.removeAttribute('data-ed-selected'));
     frameDocument.querySelectorAll('[contenteditable]').forEach((element) => element.removeAttribute('contenteditable'));
+    frameDocument.querySelectorAll('[data-l-id]').forEach((element) => element.toggleAttribute('data-ed-clash', clashes.has(element.dataset.lId)));
     const element = selected ? frameDocument.querySelector(`[data-l-id="${selected}"]`) : null;
     if (!element) return;
     element.setAttribute('data-ed-selected', '');
@@ -1094,14 +1102,27 @@ text-align:center;cursor:pointer}`;
     const at = version;
     try {
       const result = await post(config.urls.save, {
-        title: page.title, slug: page.slug, parent_id: page.parent_id, status, body, updated_at: updatedAt,
+        title: page.title, slug: page.slug, parent_id: page.parent_id, status, body, updated_at: updatedAt, base,
       });
       const before = page.status;
+      const { saved } = result;
       updatedAt = result.updatedAt;
-      page.status = result.status;
-      page.slug = result.slug;
-      savedVersion = at;
-      toast(before === page.status ? S.savedMessage : page.status === 'published' ? S.publishedMessage : S.unpublishedMessage, 'success');
+      base = saved;
+      stale = false;
+      clashes = new Set();
+      page.status = saved.status;
+      page.slug = saved.slug;
+      if (result.merged) {
+        // Someone else saved meanwhile: the page now holds both saves, and undo goes back to yours.
+        load(saved, saved.body);
+        savedVersion = version;
+        toast(S.merged, 'success');
+      } else {
+        savedVersion = at;
+        renderTree();
+        mark();
+        toast(before === page.status ? S.savedMessage : page.status === 'published' ? S.publishedMessage : S.unpublishedMessage, 'success');
+      }
       if (result.preview !== preview) {
         preview = result.preview;
         frame.src = preview;
@@ -1109,10 +1130,39 @@ text-align:center;cursor:pointer}`;
       // The address may have changed, and the history has a new current version.
       if (view === 'page' || view === 'history') renderPanel();
     } catch (error) {
-      toast(error.message, 'danger');
+      const merge = error.details?.merge;
+      if (merge) hold(merge);
+      toast(error.message, merge ? 'warning' : 'danger', true);
     } finally {
       saving = false;
       updateBar();
+    }
+  };
+  // Takes in a page that came from the server as a change undo can take back.
+  const load = (fields, layout) => {
+    remember();
+    body = structuredClone(layout);
+    page.title = fields.title;
+    page.slug = fields.slug;
+    page.parent_id = fields.parent_id;
+    if (selected && !find(selected)) selected = null;
+    changed(true);
+  };
+  // Someone else saved meanwhile and you both changed the same things, so nothing was saved. The merge comes
+  // back with theirs in those places and marked; it is now built on their save, and saving it keeps it.
+  const hold = (merge) => {
+    const mine = { ...page };
+    updatedAt = merge.updatedAt;
+    base = merge.saved;
+    stale = false;
+    page.status = merge.saved.status;
+    clashes = new Set(merge.conflicts.nodes);
+    load(merge.page, merge.body);
+    // Undo does not reach the page settings, so what you had there is shown instead.
+    const parent = (id) => config.parents.find((item) => item.id === id)?.title ?? S.noParent;
+    const labels = { title: [S.title, (value) => value], slug: [S.address, (value) => value], parent_id: [S.parent, parent] };
+    for (const key of merge.conflicts.fields) {
+      if (labels[key]) toast(format(S.yours, labels[key][0], labels[key][1](mine[key])), 'warning', true);
     }
   };
   saveButton.addEventListener('click', () => save());
@@ -1120,9 +1170,9 @@ text-align:center;cursor:pointer}`;
   // ---- Who else is editing ------------------------------------------------------------------
 
   // While someone works here, the editor checks in every half minute and the server names who
-  // else has the page open, and when it was last saved: the first save wins, so both are worth
-  // knowing before saving. An editor left alone stops checking in, so it no longer shows as
-  // editing and does not keep the sign-in alive.
+  // else has the page open, and when it was last saved: saves merge, but where two people change
+  // the same thing one of them has to choose, so both are worth knowing. An editor left alone
+  // stops checking in, so it no longer shows as editing and does not keep the sign-in alive.
   const IDLE = 10 * 60 * 1000;
   const editorsBadge = $('[data-ed-editors]');
   let active = Date.now();
@@ -1140,7 +1190,7 @@ text-align:center;cursor:pointer}`;
     // A save of ours went out meanwhile: its time is the one to compare, at the next check.
     if (saving || at !== saves) return;
     const names = result.editors;
-    const warning = S.firstSaveWins.replace('%s', names.join(', '));
+    const warning = S.alsoEditing.replace('%s', names.join(', '));
     if (names.some((name) => !others.includes(name))) toast(warning, 'warning', true);
     others = names;
     editorsBadge.hidden = !names.length;
@@ -1148,7 +1198,7 @@ text-align:center;cursor:pointer}`;
     editorsBadge.replaceChildren(icon('users'), ` ${S.editing.replace('%s', names.join(', '))}`);
     if (!stale && result.updatedAt !== updatedAt) {
       stale = true;
-      toast(S.stale, 'danger');
+      toast(S.stale);
     }
   };
   function touch() {

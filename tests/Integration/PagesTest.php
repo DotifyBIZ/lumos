@@ -97,8 +97,10 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame('Praca', $this->reload($page)->title);
 
         $seen = null;
-        $this->entries()->update($page, ['title' => 'Inna'], function (Entry $current) use (&$seen): void {
+        $this->entries()->update($page, ['title' => 'Inna'], function (Entry $current) use (&$seen): ?array {
             $seen = $current;
+
+            return null;
         });
         self::assertSame(['Praca', '2030-01-01 00:00:00'], [$seen?->title, $seen?->updatedAt], 'Not the stale copy the caller had.');
     }
@@ -172,6 +174,58 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame(409, $stale->status);
         self::assertSame('conflict', $this->json($stale)['error']['code']);
         self::assertSame('Kariera', $this->reload($page)->title);
+    }
+
+    public function testASaveMadeMeanwhileMerges(): void
+    {
+        $opened = $this->opened(['h1' => 'Witaj', 'h2' => 'Oferta']);
+        $page = $this->entries()->find($opened['id']) ?? self::fail('Not created');
+        $this->signIn('admin');
+        $theirs = $opened['input']['body'];
+        $theirs['sections'][0]['children'][0]['children'][1]['style'] = ['desktop' => ['title.color' => '#b4610e']];
+        $theirs['sections'][0]['children'][0]['children'][] = ['id' => 'h3', 'type' => 'heading', 'content' => ['html' => 'Kontakt']];
+        self::assertSame(200, $this->save($page, ['body' => $theirs])->status);
+
+        // Someone who may not design changes the text of the widget whose style was just set.
+        $this->signIn('editor');
+        $mine = $opened['input']['body'];
+        $mine['sections'][0]['children'][0]['children'][0]['content']['html'] = 'Dzień dobry';
+        $mine['sections'][0]['children'][0]['children'][1]['content']['html'] = 'Oferta dla firm';
+        $saved = $this->postJson('/admin/pages/' . $page->id, ['title' => 'Praca', 'body' => $mine] + $opened['input']);
+
+        self::assertSame(200, $saved->status);
+        self::assertTrue($this->json($saved)['merged']);
+        $page = $this->reload($page);
+        self::assertSame(
+            ['Praca', 'Dzień dobry', 'Oferta dla firm', 'Kontakt'],
+            [$page->title, self::html($page->body, 0), self::html($page->body, 1), self::html($page->body, 2)],
+        );
+        self::assertSame('#b4610e', $page->body['sections'][0]['children'][0]['children'][1]['style']['desktop']['title.color']);
+        self::assertSame($page->body, $this->json($saved)['saved']['body'], 'The editor takes in the merge.');
+    }
+
+    public function testAClashIsHeldToBeChecked(): void
+    {
+        $opened = $this->opened(['h1' => 'Witaj']);
+        $page = $this->entries()->find($opened['id']) ?? self::fail('Not created');
+        $this->signIn('editor');
+        $theirs = $opened['input']['body'];
+        $theirs['sections'][0]['children'][0]['children'][0]['content']['html'] = 'Ich';
+        self::assertSame(200, $this->save($page, ['title' => 'Ich tytuł', 'body' => $theirs])->status);
+
+        $mine = $opened['input']['body'];
+        $mine['sections'][0]['children'][0]['children'][0]['content']['html'] = 'Moje';
+        $held = $this->postJson('/admin/pages/' . $page->id, ['title' => 'Mój tytuł', 'body' => $mine] + $opened['input']);
+
+        self::assertSame(409, $held->status);
+        $merge = $this->json($held)['error']['details']['merge'];
+        self::assertSame(['fields' => ['title'], 'nodes' => ['h1']], $merge['conflicts']);
+        self::assertSame(['Ich tytuł', 'Ich'], [$merge['page']['title'], self::html($merge['body'], 0)]);
+        $page = $this->reload($page);
+        self::assertSame(['Ich tytuł', 'Ich'], [$page->title, self::html($page->body, 0)], 'Nothing is saved.');
+
+        $checked = $merge['page'] + ['body' => $merge['body'], 'updated_at' => $merge['updatedAt'], 'base' => $merge['saved']];
+        self::assertSame(200, $this->postJson('/admin/pages/' . $page->id, $checked)->status, 'Saving the merge it got back goes through.');
     }
 
     public function testAnUnreadableSaveIsRefused(): void
@@ -392,6 +446,36 @@ final class PagesTest extends DatabaseTestCase
     private function save(Entry $entry, array $changes): Response
     {
         return $this->postJson('/admin/pages/' . $entry->id, $changes + $this->input($entry));
+    }
+
+    /**
+     * A page of these headings, as an editor opened it a while ago: what it sends unchanged, with that version as the base.
+     *
+     * @param array<string, string> $headings id => text
+     * @return array{id: int, input: array<string, mixed>}
+     */
+    private function opened(array $headings): array
+    {
+        $blocks = [];
+        foreach ($headings as $id => $html) {
+            $blocks[] = ['id' => $id, 'type' => 'heading', 'content' => ['html' => $html]];
+        }
+        $page = $this->page('Kariera', ['body' => self::body($blocks)]);
+        // Earlier than any save in the test, whose times have whole seconds.
+        self::$db->update('content', ['updated_at' => '2026-01-01 10:00:00'], ['id' => $page->id]);
+        $input = $this->input($this->reload($page));
+
+        return ['id' => $page->id, 'input' => $input + ['base' => $input]];
+    }
+
+    /**
+     * The text of a heading in the first column.
+     *
+     * @param array<mixed> $body
+     */
+    private static function html(array $body, int $index): string
+    {
+        return $body['sections'][0]['children'][0]['children'][$index]['content']['html'];
     }
 
     /** @return array<string, mixed> what the editor sends for this page unchanged */
