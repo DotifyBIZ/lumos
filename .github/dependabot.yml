@@ -1,21 +1,38 @@
 version: 2
-# Monthly, one grouped pull request per ecosystem, into staging. Security
-# updates still arrive when they are published.
-updates:
-  - package-ecosystem: github-actions
-    directory: /
-    target-branch: staging
-    schedule:
-      interval: monthly
-    groups:
-      all:
-        patterns: ["*"]
 
-  - package-ecosystem: composer
-    directory: /
+# Monthly, into staging, one grouped pull request per ecosystem (1ES git workflow).
+# Each one runs the full CI before it is merged, like any other pull request.
+# Security updates are raised whenever an advisory is published and open against
+# main; their base is changed to staging before they are merged.
+updates:
+  # PHPUnit, PHPStan and PHP_CodeSniffer: development tools only, Lumos has no runtime dependencies.
+  - package-ecosystem: "composer"
+    directory: "/"
     target-branch: staging
     schedule:
-      interval: monthly
+      interval: "monthly"
     groups:
       all:
         patterns: ["*"]
+    labels:
+      - "chore"
+      - "dependencies"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
+  # The actions the workflows pin by commit.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: staging
+    schedule:
+      interval: "monthly"
+    groups:
+      all:
+        patterns: ["*"]
+    labels:
+      - "chore"
+      - "dependencies"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
