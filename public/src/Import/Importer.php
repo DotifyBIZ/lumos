@@ -257,6 +257,18 @@ final class Importer
                 'body' => $this->layout($state, $item),
                 'image_id' => $this->mapped($state['site'], 'media', (int) ($item['image'] ?? 0)),
             ];
+            // Elementor's page templates and its "hide title": a page built with Elementor takes the whole width, as the
+            // old themes gave it Elementor's own; Canvas leaves out the header and footer too.
+            $elementor = is_array($item['elementor'] ?? null) ? $item['elementor'] : [];
+            $template = (string) ($item['template'] ?? '');
+            $builder = ($elementor['mode'] ?? null) === 'builder';
+            $input['frame'] = match (true) {
+                $template === 'elementor_canvas' => 'canvas',
+                $builder || $template === 'elementor_header_footer' => 'full',
+                default => 'theme',
+            };
+            $input['show_title'] = !in_array($template, ['elementor_canvas', 'elementor_header_footer'], true)
+                && (($elementor['settings']['hide_title'] ?? '') !== 'yes');
             if ($type === 'post') {
                 $input['excerpt'] = mb_substr(trim(strip_tags((string) ($item['excerpt'] ?? ''))), 0, 1000);
                 $input['published_at'] = is_string($item['date'] ?? null) ? $item['date'] : null;

@@ -17,7 +17,9 @@
   const UNITS = ['px', '%', 'em', 'rem', 'vh', 'vw'];
 
   let body = config.body;
-  const page = { title: config.title, slug: config.slug, parent_id: config.parentId, status: config.status };
+  const page = {
+    title: config.title, slug: config.slug, parent_id: config.parentId, status: config.status, frame: config.frame, show_title: config.showTitle,
+  };
   let updatedAt = config.updatedAt;
   // The page as it was stored when this editor last loaded or saved it. A save sends it along, so that if someone
   // else saved meanwhile, the server can tell what each of you changed and merge the two.
@@ -650,7 +652,17 @@
       textInput(S.title, page.title, (value) => { page.title = value; settings(); }),
       // A template has no address of its own.
       config.template ? null : textInput(S.address, page.slug, (value) => { page.slug = value; settings(); }, S.addressHint),
-      config.template ? null : field(S.parent, parent, parent));
+      config.template ? null : field(S.parent, parent, parent),
+      config.template ? null : (() => {
+        const select = h('select', { class: 'select', onchange: () => { page.frame = select.value; settings(); } },
+          [['theme', S.frameTheme], ['full', S.frameFull], ['canvas', S.frameCanvas]].map(([value, text]) => h('option', {
+            value, selected: page.frame === value,
+          }, text)));
+        return field(S.frame, select, select);
+      })(),
+      config.template ? null : h('label', { class: 'check' }, h('input', {
+        class: 'checkbox', type: 'checkbox', checked: page.show_title, onchange: (event) => { page.show_title = event.target.checked; settings(); },
+      }), S.showTitle));
   };
   const textTools = () => h('div', { class: 'ed__toolbar', role: 'toolbar', 'aria-label': S.formatting },
     [['bold', S.bold, h('strong', {}, 'B')], ['italic', S.italic, h('em', {}, 'I')], ['insertUnorderedList', S.bulletList, icon('list-bullet')],
@@ -1104,9 +1116,12 @@ text-align:center;cursor:pointer}`;
     const at = version;
     try {
       const result = await post(config.urls.save, {
-        title: page.title, slug: page.slug, parent_id: page.parent_id, status, body, updated_at: updatedAt, base,
+        title: page.title, slug: page.slug, parent_id: page.parent_id, status, frame: page.frame, show_title: page.show_title,
+        body, updated_at: updatedAt, base,
       });
       const before = page.status;
+      // The frame and the title are drawn by the theme around the layout: the page shows them once saved.
+      const framed = page.frame !== base.frame || page.show_title !== base.show_title;
       const { saved } = result;
       updatedAt = result.updatedAt;
       base = saved;
@@ -1125,7 +1140,7 @@ text-align:center;cursor:pointer}`;
         mark();
         toast(before === page.status ? S.savedMessage : page.status === 'published' ? S.publishedMessage : S.unpublishedMessage, 'success');
       }
-      if (result.preview !== preview) {
+      if (result.preview !== preview || framed) {
         preview = result.preview;
         frame.src = preview;
       }
@@ -1147,6 +1162,8 @@ text-align:center;cursor:pointer}`;
     page.title = fields.title;
     page.slug = fields.slug;
     page.parent_id = fields.parent_id;
+    page.frame = fields.frame ?? page.frame;
+    page.show_title = fields.show_title ?? page.show_title;
     if (selected && !find(selected)) selected = null;
     changed(true);
   };

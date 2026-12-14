@@ -16,7 +16,8 @@ use Dotify\Lumos\Utils\Slug;
  *
  * Input for create() and update(), the body already cleaned by Layout::clean():
  * @phpstan-type EntryInput array{title?: string, slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string,
- *                                 excerpt?: string, image_id?: int|null, published_at?: string|null}
+ *                                 excerpt?: string, image_id?: int|null, published_at?: string|null, frame?: string,
+ *                                 show_title?: bool}
  */
 final class Entries
 {
@@ -26,6 +27,12 @@ final class Entries
     public const DRAFT = 'draft';
 
     public const PUBLISHED = 'published';
+
+    /**
+     * How the theme frames an entry: in its own column with its header and footer (theme), across the whole width
+     * (full), or alone, without its header and footer (canvas). As Elementor's default, Full Width and Canvas.
+     */
+    public const FRAMES = ['theme', 'full', 'canvas'];
 
     /** How many revisions each entry keeps. */
     public const KEEP = 50;
@@ -488,6 +495,11 @@ final class Entries
             throw new ValidationException(['published_at' => 'Enter a valid date and time.']);
         }
 
+        $frame = $input['frame'] ?? $current->frame ?? 'theme';
+        if (!in_array($frame, self::FRAMES, true)) {
+            throw new ValidationException(['frame' => 'Choose how the theme frames the page.']);
+        }
+
         return [
             'parent_id' => $parent?->id,
             'slug' => $slug,
@@ -499,6 +511,8 @@ final class Entries
             'published_at' => $status === self::PUBLISHED ? ($publishedAt ?? Database::now()) : $publishedAt,
             'excerpt' => $excerpt,
             'image_id' => array_key_exists('image_id', $input) ? $input['image_id'] : $current?->imageId,
+            'frame' => $frame,
+            'show_title' => ($input['show_title'] ?? $current->showTitle ?? true) ? 1 : 0,
         ];
     }
 }

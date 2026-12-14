@@ -228,6 +228,25 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame(200, $this->postJson('/admin/pages/' . $page->id, $checked)->status, 'Saving the merge it got back goes through.');
     }
 
+    public function testAPageIsFramedFullWidthOrAloneAndMayHideItsTitle(): void
+    {
+        $page = $this->page('Kariera', ['status' => Entries::PUBLISHED]);
+        $this->signIn('editor');
+        self::assertSame(422, $this->save($page, ['frame' => 'wide'])->status, 'Only the frames there are.');
+        self::assertSame(200, $this->save($page, ['frame' => 'full', 'show_title' => false])->status);
+        $page = $this->reload($page);
+        self::assertSame(['full', false], [$page->frame, $page->showTitle]);
+
+        $html = $this->get('/kariera')->body;
+        self::assertStringContainsString('site-main--full', $html);
+        self::assertStringNotContainsString('entry__title', $html);
+        self::assertStringContainsString('site-header', $html);
+
+        self::assertSame(200, $this->save($page, ['frame' => 'canvas'])->status);
+        self::assertStringNotContainsString('site-header', $this->get('/kariera')->body, 'Alone: no header.');
+        self::assertSame('canvas', $this->json($this->save($this->reload($page), []))['saved']['frame']);
+    }
+
     public function testAnUnreadableSaveIsRefused(): void
     {
         $page = $this->page('Kariera');

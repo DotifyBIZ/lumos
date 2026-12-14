@@ -199,6 +199,8 @@ final class SiteController
         $csp = [];
         $page = null;
         if (($data['entry'] ?? null) instanceof Entry) {
+            // How the theme frames the entry: in its column, full width, or without its header and footer.
+            $view->share('frame', $data['entry']->frame);
             $design = $data['design'] ?? null;
             $text = null;
             if ($design instanceof Entry) {

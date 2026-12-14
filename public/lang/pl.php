@@ -757,4 +757,14 @@ return [
     'Widgets not converted yet' => 'Widżety jeszcze nieprzeniesione',
     'Not converted yet' => 'Jeszcze nieprzeniesione',
     'Its Elementor layout could not be read; its text came in instead.' => 'Nie udało się odczytać jego układu z Elementora; zamiast niego wszedł tekst.',
+
+    // Page layout options
+    'Pages can be shown full width or without the header and footer, and without their title.'
+        => 'Strony mogą być wyświetlane na całą szerokość lub bez nagłówka i stopki, a także bez tytułu.',
+    'Choose how the theme frames the page.' => 'Wybierz, jak motyw ma obramować stronę.',
+    'Layout' => 'Układ',
+    'In the theme\'s column' => 'W kolumnie motywu',
+    'Full width' => 'Na całą szerokość',
+    'Full width, without header and footer' => 'Na całą szerokość, bez nagłówka i stopki',
+    'Show the title' => 'Pokaż tytuł',
 ];

@@ -87,6 +87,8 @@ final class PagesController extends Controller
                 'slug' => $entry->slug,
                 'parentId' => $entry->parentId,
                 'status' => $entry->status,
+                'frame' => $entry->frame,
+                'showTitle' => $entry->showTitle,
                 'updatedAt' => $entry->updatedAt,
                 'body' => $entry->body,
                 'parents' => $parents,
@@ -127,8 +129,11 @@ final class PagesController extends Controller
         $parentId = $input['parent_id'] ?? null;
         $status = $input['status'] ?? null;
         $base = $input['base'] ?? null;
+        // An editor from before these settings sends neither: the page keeps its own.
+        $frame = $input['frame'] ?? $entry->frame;
+        $showTitle = $input['show_title'] ?? $entry->showTitle;
         if (
-            !is_string($title) || !is_string($slug) || !is_string($status)
+            !is_string($title) || !is_string($slug) || !is_string($status) || !is_string($frame) || !is_bool($showTitle)
             || !array_key_exists('parent_id', $input) || !(is_int($parentId) || $parentId === null)
         ) {
             return $this->invalid(Layout::unreadable());
@@ -137,7 +142,10 @@ final class PagesController extends Controller
         if ($status === Entries::PUBLISHED && !$user->can('content.publish')) {
             throw HttpException::forbidden('You do not have permission to publish.');
         }
-        $mine = ['title' => $title, 'slug' => $slug, 'parent_id' => $parentId, 'status' => $status];
+        $mine = [
+            'title' => $title, 'slug' => $slug, 'parent_id' => $parentId, 'status' => $status,
+            'frame' => $frame, 'show_title' => $showTitle,
+        ];
         $merged = false;
         $held = null;
         // Checked and merged on the stored page while it is locked, so a save that came in between is never overwritten.
@@ -216,10 +224,16 @@ final class PagesController extends Controller
         ]);
     }
 
-    /** @return array{title: string, slug: string, parent_id: int|null, status: string} what the editor's page settings change */
+    /**
+     * @return array{title: string, slug: string, parent_id: int|null, status: string, frame: string, show_title: bool}
+     *         what the editor's page settings change
+     */
     private static function fields(Entry $entry): array
     {
-        return ['title' => $entry->title, 'slug' => $entry->slug, 'parent_id' => $entry->parentId, 'status' => $entry->status];
+        return [
+            'title' => $entry->title, 'slug' => $entry->slug, 'parent_id' => $entry->parentId, 'status' => $entry->status,
+            'frame' => $entry->frame, 'show_title' => $entry->showTitle,
+        ];
     }
 
     /**
