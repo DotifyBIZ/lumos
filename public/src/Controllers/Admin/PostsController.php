@@ -104,13 +104,15 @@ final class PostsController extends Controller
         $entry = $this->entry($params);
         $user = $this->user();
         // Who may edit was checked on $entry; any change since then moves updated_at.
-        $guard = function (Entry $current) use ($request): void {
+        $guard = function (Entry $current) use ($request): ?array {
             if ($request->input('updated_at') !== $current->updatedAt) {
                 throw new HttpException(
                     409,
                     'Someone else saved this post after you opened it. Reload the page to see their version; your changes are not saved.',
                 );
             }
+
+            return null;
         };
         try {
             $terms = $this->terms($request, $entry->locale);

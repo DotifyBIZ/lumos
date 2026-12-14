@@ -59,7 +59,7 @@ $languages = count($locales) > 1;
                         <?php endif; ?>
                         <?php if ($languages) : ?><span class="badge badge--neutral"><?= $this->e(strtoupper($page['locale'])) ?></span><?php endif; ?>
                         <?php if (isset($editors[$page['id']])) : ?>
-                        <span class="badge badge--warning" title="<?= $this->t('The first save wins: a later save is refused.') ?>">
+                        <span class="badge badge--warning" title="<?= $this->t('Saves merge; a clash waits to be checked.') ?>">
                             <?= $this->icon('users') ?> <?= $this->t('Editing: %s', implode(', ', $editors[$page['id']])) ?>
                         </span>
                         <?php endif; ?>

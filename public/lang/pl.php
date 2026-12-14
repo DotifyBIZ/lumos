@@ -609,11 +609,16 @@ return [
     'The page is too large to save. Split it into smaller pages.' => 'Strona jest za duża, aby ją zapisać. Podziel ją na mniejsze strony.',
     'The page list and the editor show who else is editing a page.' => 'Lista stron i edytor pokazują, kto jeszcze edytuje stronę.',
     'Editing: %s' => 'Edytuje: %s',
-    'The first save wins: a later save is refused.' => 'Wygrywa pierwszy zapis: późniejszy zostanie odrzucony.',
-    'Also editing this page: %s. The first save wins: a later save is refused, so agree who saves.'
-        => 'Tę stronę edytuje też: %s. Wygrywa pierwszy zapis: późniejszy zostanie odrzucony, więc ustalcie, kto zapisuje.',
-    'Someone else saved this page after it was opened here, so your save will be refused. Copy anything you want to keep, then reload the page.'
-        => 'Ktoś inny zapisał tę stronę po jej otwarciu w tym edytorze, więc Twój zapis zostanie odrzucony. Skopiuj to, co chcesz zachować, i odśwież stronę.',
+    'Saves merge; a clash waits to be checked.' => 'Zapisy się łączą; konflikt czeka na sprawdzenie.',
+    'Also editing this page: %s. Your saves merge; if you both change the same thing, the later save waits to be checked.'
+        => 'Tę stronę edytuje też: %s. Zapisy się łączą; jeśli po obu stronach zmieni się to samo, późniejszy zapis czeka na sprawdzenie.',
+    'Someone else saved this page since it was opened here. Saving merges your changes with theirs.'
+        => 'Ktoś inny zapisał tę stronę, odkąd jest tu otwarta. Zapis połączy twoje zmiany z tamtymi.',
+    'Saved, together with changes someone else saved meanwhile.' => 'Zapisano razem ze zmianami, które w międzyczasie zapisał ktoś inny.',
+    'Changed on both sides: theirs is kept' => 'Zmienione po obu stronach: zostaje tamta wersja',
+    '%s: you had “%s”.' => '%s: u ciebie było „%s”.',
+    'Not saved: someone else changed the same things. Theirs is kept and marked; undo brings yours back.'
+        => 'Nie zapisano: ktoś inny zmienił to samo. Zostaje tamta wersja, oznaczona; Cofnij przywraca twoją.',
     'Menus' => 'Menu',
     'This theme shows no menus' => 'Ten motyw nie pokazuje menu',
     'Places in the theme' => 'Miejsca w motywie',

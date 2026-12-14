@@ -7,6 +7,7 @@ namespace Dotify\Lumos\Controllers\Admin;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\Merge;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
@@ -109,8 +110,11 @@ final class PagesController extends Controller
     }
 
     /**
-     * Saves the editor's JSON: title, slug, parent_id, status, body and the
-     * updated_at the editor started from, which must still be the stored one.
+     * Saves the editor's JSON: title, slug, parent_id, status, body, the
+     * updated_at the editor started from and base, the page as it was then.
+     * If someone else saved since, the two saves merge (Merge). Where both
+     * changed the same thing, nothing is saved: the merge, with theirs in
+     * those places, goes back to the editor to look over and save again.
      *
      * @param array<string, string> $params
      */
@@ -122,6 +126,7 @@ final class PagesController extends Controller
         $slug = $input['slug'] ?? null;
         $parentId = $input['parent_id'] ?? null;
         $status = $input['status'] ?? null;
+        $base = $input['base'] ?? null;
         if (
             !is_string($title) || !is_string($slug) || !is_string($status)
             || !array_key_exists('parent_id', $input) || !(is_int($parentId) || $parentId === null)
@@ -132,36 +137,69 @@ final class PagesController extends Controller
         if ($status === Entries::PUBLISHED && !$user->can('content.publish')) {
             throw HttpException::forbidden('You do not have permission to publish.');
         }
-        // Checked on the stored page while it is locked, so a save that came in between is never overwritten.
-        $guard = function (Entry $current) use ($input, $slug, $parentId, $user): void {
+        $mine = ['title' => $title, 'slug' => $slug, 'parent_id' => $parentId, 'status' => $status];
+        $merged = false;
+        $held = null;
+        // Checked and merged on the stored page while it is locked, so a save that came in between is never overwritten.
+        $guard = function (Entry $current) use ($input, $mine, $base, $user, &$merged, &$held): array {
+            if (!$this->mayEdit($current->authorId, $current->status)) {
+                throw HttpException::forbidden('You do not have permission to change this page.');
+            }
+            $fields = $mine;
+            $body = $input['body'] ?? null;
+            $conflicts = ['fields' => [], 'nodes' => []];
             // ponytail: the time has whole seconds, so two saves in the same second miss each other;
             // add a version column if that ever matters.
-            if (($input['updated_at'] ?? null) !== $current->updatedAt) {
+            $stale = ($input['updated_at'] ?? null) !== $current->updatedAt;
+            if ($stale && !(is_array($base) && is_array($base['body'] ?? null))) {
                 throw new HttpException(
                     409,
                     'Someone else saved this page after you opened it. Reload the page to see their version; your changes are not saved.',
                 );
             }
-            if (!$this->mayEdit($current->authorId, $current->status)) {
-                throw HttpException::forbidden('You do not have permission to change this page.');
+            if ($stale) {
+                $theirs = self::fields($current);
+                $byField = Merge::fields(array_intersect_key($base, $theirs), $mine, $theirs);
+                // Checked against the page it was edited from; the merge is checked against the stored page below.
+                $byNode = Merge::layout($base['body'], $this->clean($body, $base['body']), $current->body);
+                $fields = $byField['values'] + ['parent_id' => null];
+                $body = $byNode['document'];
+                $conflicts = ['fields' => $byField['conflicts'], 'nodes' => $byNode['conflicts']];
+                $merged = true;
             }
-            $moves = $slug !== $current->slug || $parentId !== $current->parentId;
+            $moves = $fields['slug'] !== $current->slug || $fields['parent_id'] !== $current->parentId;
             if ($moves && !$user->can('content.publish') && $this->app->entries()->hasPublishedBelow($current)) {
                 throw new ValidationException([
                     'slug' => 'Published pages below this one would move with it. Someone who may publish can move it.',
                 ]);
             }
+            $body = $this->clean($body, $current->body);
+            if ($conflicts['fields'] !== [] || $conflicts['nodes'] !== []) {
+                $held = [
+                    'updatedAt' => $current->updatedAt,
+                    'saved' => self::fields($current) + ['body' => $current->body],
+                    'page' => $fields,
+                    'body' => $body,
+                    'conflicts' => $conflicts,
+                ];
+                throw new HttpException(
+                    409,
+                    'Not saved: someone else changed the same things. Theirs is kept and marked; undo brings yours back.',
+                );
+            }
+
+            return $fields + ['body' => $body];
         };
         try {
-            $saved = $this->app->entries()->update($entry, [
-                'title' => $title,
-                'slug' => $slug,
-                'parent_id' => $parentId,
-                'status' => $status,
-                'body' => $this->clean($input['body'] ?? null, $entry),
-            ], $guard, $user->id);
+            $saved = $this->app->entries()->update($entry, $mine, $guard, $user->id);
         } catch (ValidationException $exception) {
             return $this->invalid($exception);
+        } catch (HttpException $exception) {
+            if ($held === null) {
+                throw $exception;
+            }
+
+            return Response::jsonError(409, 'conflict', $this->t($exception->getMessage()), ['merge' => $held]);
         }
         $action = match (true) {
             $saved->status === $entry->status => 'page.updated',
@@ -172,10 +210,16 @@ final class PagesController extends Controller
 
         return Response::json([
             'updatedAt' => $saved->updatedAt,
-            'slug' => $saved->slug,
-            'status' => $saved->status,
             'preview' => $this->previewUrl($saved),
+            'saved' => self::fields($saved) + ['body' => $saved->body],
+            'merged' => $merged,
         ]);
+    }
+
+    /** @return array{title: string, slug: string, parent_id: int|null, status: string} what the editor's page settings change */
+    private static function fields(Entry $entry): array
+    {
+        return ['title' => $entry->title, 'slug' => $entry->slug, 'parent_id' => $entry->parentId, 'status' => $entry->status];
     }
 
     /**
@@ -188,7 +232,7 @@ final class PagesController extends Controller
     {
         $entry = $this->entry($params);
         try {
-            $document = $this->clean($request->body['body'] ?? null, $entry);
+            $document = $this->clean($request->body['body'] ?? null, $entry->body);
         } catch (ValidationException $exception) {
             return $this->invalid($exception);
         }
@@ -296,16 +340,17 @@ final class PagesController extends Controller
     }
 
     /**
+     * @param array<mixed>|null $stored the layout it was edited from
      * @return array{v: int, sections: list<array<string, mixed>>}
      * @throws ValidationException
      */
-    private function clean(mixed $body, Entry $entry): array
+    private function clean(mixed $body, ?array $stored): array
     {
         $user = $this->user();
 
         return Layout::clean(
             $body,
-            $entry->body,
+            $stored,
             $user->can('content.design'),
             $user->can('content.html'),
             fn (int $id): ?array => $this->app->media()->image($id),
