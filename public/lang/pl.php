@@ -749,6 +749,8 @@ return [
     'Skipped' => 'Pominięte',
     'Not imported' => 'Nie zaimportowano',
     'Some of its widgets are not converted yet, so it waits as a draft.' => 'Część jego widżetów nie jest jeszcze przeniesiona, więc czeka jako szkic.',
+    'Lumos has one post template: this one was shown in some categories only, and now every post uses it.'
+        => 'Lumos ma jeden szablon wpisu: ten był pokazywany tylko w niektórych kategoriach, a teraz używa go każdy wpis.',
     'Stop the import? What came in so far stays.' => 'Zatrzymać import? To, co już weszło, zostaje.',
     'Import again' => 'Importuj ponownie',
     'Stop' => 'Zatrzymaj',

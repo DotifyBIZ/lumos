@@ -45,6 +45,9 @@ final class Importer
     /** Media files downloaded in one step. */
     private const FILES_PER_STEP = 5;
 
+    /** Elementor's single templates; one shown on posts becomes the post template. */
+    private const SINGLE = ['single', 'single-post'];
+
     /** Problems kept for the report; the count of the rest is still kept. */
     private const MAX_PROBLEMS = 300;
 
@@ -403,12 +406,14 @@ final class Importer
     {
         $locale = $this->app->contentLocales()[0];
         $entries = $this->app->entries();
-        foreach ($this->maps($state['site'], 'template') as $row) {
+        $templates = $this->maps($state['site'], 'template');
+        $postTemplate = $this->postTemplate($state, $templates);
+        foreach ($templates as $row) {
             $item = $row['item'];
             $kind = (string) ($item['elementor']['type'] ?? '');
             $conditions = $this->conditions($state, $item['elementor']['conditions'] ?? []);
-            $single = in_array($kind, ['single', 'single-post'], true);
-            if (!in_array($kind, ThemeParts::PARTS, true) && !($single && self::forPosts($conditions))) {
+            $single = in_array($kind, self::SINGLE, true);
+            if ($single ? (int) ($item['id'] ?? 0) !== $postTemplate : !in_array($kind, ThemeParts::PARTS, true)) {
                 continue;
             }
             $input = [
@@ -474,6 +479,86 @@ final class Importer
         }
 
         return array_values(array_unique($kept));
+    }
+
+    /**
+     * The id of the single template that becomes the post template, or 0: one shown on every post, else, as Lumos
+     * has one post template, the one whose categories hold the most posts that came in.
+     *
+     * @param State                                                  $state
+     * @param list<array{target: int, item: array<string, mixed>}> $templates
+     */
+    private function postTemplate(array &$state, array $templates): int
+    {
+        $best = null;
+        $most = 0;
+        foreach ($templates as $row) {
+            $item = $row['item'];
+            if (!in_array($item['elementor']['type'] ?? null, self::SINGLE, true)) {
+                continue;
+            }
+            $rules = is_array($item['elementor']['conditions'] ?? null) ? $item['elementor']['conditions'] : [];
+            if (self::forPosts($this->conditions($state, $rules))) {
+                return (int) ($item['id'] ?? 0);
+            }
+            $covered = $this->postsIn($state, $rules);
+            if ($covered > $most) {
+                [$best, $most] = [$item, $covered];
+            }
+        }
+        if ($best === null) {
+            return 0;
+        }
+        $why = 'Lumos has one post template: this one was shown in some categories only, and now every post uses it.';
+        $this->note($state, 'part', $best, $why);
+
+        return (int) ($best['id'] ?? 0);
+    }
+
+    /**
+     * How many of the posts that came in Elementor's category conditions cover: in_category is the category itself,
+     * in_category_children any category below it.
+     *
+     * @param State        $state
+     * @param array<mixed> $rules
+     */
+    private function postsIn(array $state, array $rules): int
+    {
+        $wanted = [];
+        foreach ($rules as $rule) {
+            if (is_string($rule) && preg_match('#^include/singular/in_category(_children)?/(\d+)$#', $rule, $match) === 1) {
+                $wanted[(int) $match[2]] = $match[1] !== '';
+            }
+        }
+        if ($wanted === []) {
+            return 0;
+        }
+        $db = $this->app->db();
+        $parents = [];
+        $sql = "SELECT source_id, JSON_EXTRACT(data, '$.parent') AS parent FROM import_map WHERE site = ? AND kind = 'category'";
+        foreach ($db->all($sql, [$state['site']]) as $row) {
+            $parents[(int) $row['source_id']] = (int) $row['parent'];
+        }
+        $matches = static function (int $category) use ($wanted, $parents): bool {
+            if (($wanted[$category] ?? null) === false) {
+                return true;
+            }
+            for ($id = $parents[$category] ?? 0, $hops = 0; $id > 0 && $hops < 20; $id = $parents[$id] ?? 0, $hops++) {
+                if (($wanted[$id] ?? null) === true) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+        $covered = 0;
+        $sql = "SELECT JSON_EXTRACT(data, '$.terms.category') AS categories FROM import_map WHERE site = ? AND kind = 'post'";
+        foreach ($db->all($sql, [$state['site']]) as $row) {
+            $categories = json_decode((string) $row['categories'], true);
+            $covered += is_array($categories) && array_filter(array_map('intval', $categories), $matches) !== [] ? 1 : 0;
+        }
+
+        return $covered;
     }
 
     /**
