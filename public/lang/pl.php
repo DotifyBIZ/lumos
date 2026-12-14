@@ -767,4 +767,32 @@ return [
     'Full width' => 'Na całą szerokość',
     'Full width, without header and footer' => 'Na całą szerokość, bez nagłówka i stopki',
     'Show the title' => 'Pokaż tytuł',
+
+    // Headers and footers
+    'Headers and footers can be built in the editor and shown where their conditions say.'
+        => 'Nagłówki i stopki można budować w edytorze i pokazywać tam, gdzie wskazują ich warunki.',
+    'A condition could not be read. Reload the page and try again.'
+        => 'Nie udało się odczytać warunku. Wczytaj stronę ponownie i spróbuj jeszcze raz.',
+    'A part has at most 20 conditions.' => 'Część może mieć najwyżej 20 warunków.',
+    '%s is created. It shows once it is published.' => 'Utworzono: %s. Pokaże się po opublikowaniu.',
+    'Where it shows is saved.' => 'Zapisano, gdzie się pokazuje.',
+    'Entire site' => 'Cała witryna',
+    'All pages' => 'Wszystkie strony',
+    'All posts' => 'Wszystkie wpisy',
+    'Category and tag pages' => 'Strony kategorii i tagów',
+    'Page: %s' => 'Strona: %s',
+    'Post: %s' => 'Wpis: %s',
+    'Headers and footers' => 'Nagłówki i stopki',
+    'Header' => 'Nagłówek',
+    'Footer' => 'Stopka',
+    'not: %s' => 'nie: %s',
+    'Nowhere' => 'Nigdzie',
+    'Part' => 'Część',
+    'Create' => 'Utwórz',
+    'Build it and publish it in the editor' => 'Zbuduj i opublikuj w edytorze',
+    'Open in the editor' => 'Otwórz w edytorze',
+    'Where it shows' => 'Gdzie się pokazuje',
+    'Show or hide' => 'Pokaż lub ukryj',
+    'Show on' => 'Pokaż na',
+    'Where' => 'Gdzie',
 ];

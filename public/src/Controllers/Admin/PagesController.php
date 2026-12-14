@@ -66,7 +66,9 @@ final class PagesController extends Controller
     {
         $entry = $this->entry($params);
         $template = $entry->type === 'template';
-        if ($template && $this->sample($entry) === null) {
+        // A header or footer is a template too, but not of posts: it needs no post to be shown on, nor their parts.
+        $postTemplate = $template && $this->app->themeParts()->of($entry->id) === null;
+        if ($postTemplate && $this->sample($entry) === null) {
             return $this->redirectWith('/admin/posts', 'warning', $this->t('Publish a post first: the template is shown on it.'));
         }
         $user = $this->user();
@@ -92,7 +94,7 @@ final class PagesController extends Controller
                 'updatedAt' => $entry->updatedAt,
                 'body' => $entry->body,
                 'parents' => $parents,
-                'template' => $template,
+                'template' => $postTemplate,
                 'can' => [
                     'design' => $user->can('content.design'),
                     'html' => $user->can('content.html'),
@@ -392,7 +394,10 @@ final class PagesController extends Controller
         $locales = $this->app->contentLocales();
         $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
         if ($entry->type === 'template') {
-            return $this->app->url($home . ($this->sample($entry)->path ?? '/'), ['editor' => '1', 'template' => (string) $entry->id]);
+            // A header or footer on the home page; the post template on the newest post.
+            $path = $this->app->themeParts()->of($entry->id) !== null ? ($home === '' ? '/' : '') : ($this->sample($entry)->path ?? '/');
+
+            return $this->app->url($home . $path, ['editor' => '1', 'template' => (string) $entry->id]);
         }
         $frontId = $this->app->settings()->int('site.front_page');
         $front = $frontId > 0 ? $this->app->entries()->find($frontId) : null;

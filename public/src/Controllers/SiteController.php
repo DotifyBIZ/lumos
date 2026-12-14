@@ -9,10 +9,12 @@ use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Menus;
+use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\View;
 
 /**
  * The public site. Entries in the default language live at the root
@@ -23,6 +25,9 @@ final class SiteController
 {
     /** Posts on one page of a category's or a tag's archive. */
     private const PER_PAGE = 12;
+
+    /** The header or footer the page editor is editing on this page; 0 when none is. */
+    private int $editing = 0;
 
     public function __construct(private readonly App $app)
     {
@@ -57,6 +62,10 @@ final class SiteController
             && isset($request->cookies[$this->app->session()->cookieName()])
             && $this->app->auth()->user()?->can('content.view') === true;
         $editor = $editor && $preview;
+        // The page editor edits a header or footer on a page of the site: that part is what it marks, not the page.
+        $part = $editor ? $this->app->themeParts()->of((int) $request->queryString('template', '0')) : null;
+        $this->editing = $part === null ? 0 : (int) $request->queryString('template', '0');
+        $editor = $editor && $part === null;
         $now = Database::now();
 
         $front = $this->frontPage($locale);
@@ -84,7 +93,7 @@ final class SiteController
 
             return $path === '/feed' ? $this->feed($locale, $home) : $this->notFound($request, $locale, $home);
         }
-        $data = ['entry' => $entry];
+        $data = ['entry' => $entry, 'front' => $entry->id === $front?->id];
         if ($entry->type === 'post') {
             // The template editor shows its template, saved or not, on a post.
             $data['design'] = $this->design($locale, $editor ? (int) $request->queryString('template', '0') : 0);
@@ -93,7 +102,7 @@ final class SiteController
             return $this->render('page', $data, $locale, $home);
         }
         if ($preview) {
-            return $this->render('page', $data, $locale, $home, 200, $editor)
+            return $this->render('page', $data, $locale, $home, 200, $editor || $this->editing > 0)
                 ->withHeader('Cache-Control', 'no-store')
                 ->withHeader('X-Robots-Tag', 'noindex');
         }
@@ -172,6 +181,43 @@ final class SiteController
         return $front === null ? null : $this->app->entries()->translation($front, $locale);
     }
 
+    /**
+     * The header and footer built in the editor that show at this place, drawn, with their CSS and scripts added to the
+     * head. In this language, else in the site's first; the part being edited instead of the one that would show.
+     *
+     * @param array{entry: Entry|null, front: bool, archive: bool, missing: bool} $place
+     * @param array<string, list<string>>                                         $csp
+     * @return array<string, string>
+     */
+    private function parts(View $view, string $locale, array $place, string &$head, array &$csp): array
+    {
+        $themeParts = $this->app->themeParts();
+        $editing = $this->editing > 0 ? $themeParts->of($this->editing) : null;
+        $drawn = [];
+        foreach (ThemeParts::PARTS as $part) {
+            $id = $editing !== null && $editing['part'] === $part ? $this->editing : null;
+            foreach (array_unique([$locale, $this->app->contentLocales()[0]]) as $language) {
+                $id ??= $themeParts->pick($part, $language, $place);
+            }
+            $entry = $id === null ? null : $this->app->entries()->find($id);
+            if ($entry === null) {
+                continue;
+            }
+            $marked = $id === $this->editing;
+            $page = Layout::render($entry->body, $view, $marked);
+            $drawn[$part] = $marked ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
+            if ($page['css'] !== '' || $marked) {
+                $head .= '<style' . ($marked ? ' data-l-css' : '') . '>' . $page['css'] . '</style>';
+                $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $page['css'], true)) . "'";
+            }
+            foreach ($page['scripts'] as $script) {
+                $head .= '<script src="' . $view->asset($script) . '" defer></script>';
+            }
+        }
+
+        return $drawn;
+    }
+
     /** @param array<string, mixed> $data */
     private function render(string $template, array $data, string $locale, string $home, int $status = 200, bool $editor = false): Response
     {
@@ -215,9 +261,10 @@ final class SiteController
                 $text = Layout::onlyText($data['entry']->body);
             }
             $layout = $design instanceof Entry ? $design->body : $data['entry']->body;
-            $page = $text === null ? Layout::render($layout, $view, $editor) : ['html' => $text, 'css' => '', 'scripts' => []];
+            $marked = $editor && $this->editing === 0;
+            $page = $text === null ? Layout::render($layout, $view, $marked) : ['html' => $text, 'css' => '', 'scripts' => []];
             // The editor finds the layout and its CSS by these attributes, and replaces both as the page changes.
-            $data['body'] = $editor ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
+            $data['body'] = $marked ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
         } elseif ($template === 'archive') {
             // Its cards are the posts block's.
             $page = ['html' => '', 'css' => Layout::baseCss('posts'), 'scripts' => []];
@@ -225,13 +272,19 @@ final class SiteController
         if ($page !== null) {
             if ($page['css'] !== '') {
                 // Allowed by its hash: the policy still refuses every other inline style.
-                $head .= '<style' . ($editor ? ' data-l-css' : '') . '>' . $page['css'] . '</style>';
-                $csp['style-src'] = ["'sha256-" . base64_encode(hash('sha256', $page['css'], true)) . "'"];
+                $head .= '<style' . ($editor && $this->editing === 0 ? ' data-l-css' : '') . '>' . $page['css'] . '</style>';
+                $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $page['css'], true)) . "'";
             }
             foreach ($page['scripts'] as $script) {
                 $head .= '<script src="' . $view->asset($script) . '" defer></script>';
             }
         }
+        $view->share('parts', $this->parts($view, $locale, [
+            'entry' => ($data['entry'] ?? null) instanceof Entry ? $data['entry'] : null,
+            'front' => ($data['front'] ?? false) === true || $template === 'welcome',
+            'archive' => $template === 'archive',
+            'missing' => $template === '404',
+        ], $head, $csp));
         $view->share('head', $head);
         $response = Response::html($view->render($template, $data), $status);
         $response->csp = $csp;
