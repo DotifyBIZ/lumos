@@ -19,6 +19,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   counter  start, end, prefix, suffix, duration in ms, separator, title
  *   html     html, written only by people with content.html
  *   posts    count: how many of the newest posts it lists, 1 to 12
+ *   menu     menu: the key of a menu (Menus), the theme's or the site's own; layout: horizontal or
+ *            vertical; toggle: the width below which it folds behind a button, tablet, mobile or none
  *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
  *            shows in the editor and draws nothing on the site
  *
@@ -43,6 +45,7 @@ final class Blocks
         'counter' => ['number', 'title'],
         'html' => [],
         'posts' => ['card', 'title'],
+        'menu' => ['list', 'link', 'dropdown', 'toggle'],
         'post-title' => ['title'],
         'post-content' => [],
         'post-image' => ['img'],
@@ -52,7 +55,7 @@ final class Blocks
     ];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
-    public const SCRIPTS = ['counter'];
+    public const SCRIPTS = ['counter', 'menu'];
 
     public const TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span'];
 
@@ -75,6 +78,7 @@ final class Blocks
         ],
         'html' => ['html' => ['string']],
         'posts' => ['count' => ['int']],
+        'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -126,6 +130,12 @@ final class Blocks
             'counter' => self::counter($content),
             'html' => self::html($content, $keptHtml),
             'posts' => self::posts($content),
+            'menu' => [
+                'menu' => is_string($content['menu'] ?? null) && preg_match(Menus::LOCATION, $content['menu']) === 1
+                    ? $content['menu'] : '',
+                'layout' => in_array($content['layout'] ?? null, ['horizontal', 'vertical'], true) ? $content['layout'] : 'horizontal',
+                'toggle' => in_array($content['toggle'] ?? null, ['tablet', 'mobile', 'none'], true) ? $content['toggle'] : 'tablet',
+            ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'spacer', 'divider', 'post-content', 'post-image', 'post-date', 'post-terms' => [],
             'missing' => ['widget' => self::widget($content['widget'] ?? '')],

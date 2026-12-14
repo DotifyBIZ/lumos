@@ -33,6 +33,14 @@ final class BlocksTest extends TestCase
         self::assertSame(['count' => 3], $this->content('posts', []));
         self::assertSame(['count' => 12], $this->content('posts', ['count' => 50]));
         self::assertSame(['count' => 1], $this->content('posts', ['count' => 0]));
+        self::assertSame(['menu' => 'main', 'layout' => 'vertical', 'toggle' => 'none'], $this->content('menu', [
+            'menu' => 'main', 'layout' => 'vertical', 'toggle' => 'none',
+        ]));
+        self::assertSame(
+            ['menu' => '', 'layout' => 'horizontal', 'toggle' => 'tablet'],
+            $this->content('menu', ['menu' => 'Main"><script>', 'layout' => 'diagonal', 'toggle' => 7]),
+            'Only a key a menu can have, and the known ways to show it.',
+        );
     }
 
     public function testAnImageIsCopiedFromTheLibrary(): void

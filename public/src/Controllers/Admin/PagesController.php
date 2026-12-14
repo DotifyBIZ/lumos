@@ -260,6 +260,10 @@ final class PagesController extends Controller
         if ($entry->type === 'template') {
             $view->share('post', $this->sample($entry));
         }
+        $menus = $this->app->menus();
+        $places = $menus->all($this->app->root . '/themes/' . $this->app->theme(), $entry->locale);
+        $prefix = $entry->locale === $this->app->contentLocales()[0] ? '' : '/' . $entry->locale;
+        $view->share('menus', $menus->trees($places, $entry->locale, $prefix, null, '', $view->url(...)));
         $page = Layout::render($document, $view, true);
 
         return Response::json(['html' => $page['html'], 'css' => $page['css']]);

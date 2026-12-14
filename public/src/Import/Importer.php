@@ -587,7 +587,8 @@ final class Importer
                 $this->map($state['site'], 'menu', $menu, 0);
             }
         }
-        $places = array_keys(Menus::locations($this->app->root . '/themes/' . $this->app->theme(), 'en'));
+        $theme = Menus::locations($this->app->root . '/themes/' . $this->app->theme(), 'en');
+        $places = array_keys($theme);
         $chosen = [];
         foreach (is_array($data['locations'] ?? null) ? $data['locations'] : [] as $location) {
             $key = (string) ($location['location'] ?? '');
@@ -595,12 +596,22 @@ final class Importer
                 $chosen[$key] = $menus[(int) $location['menu']];
             }
         }
-        // ponytail: Elementor sites pick menus in their widgets, not theme places; the converter places those.
+        // A theme that shows a menu still gets one when the old site placed none, as Elementor sites pick theirs in widgets.
         if ($chosen === [] && $places !== [] && $menus !== []) {
             $chosen[$places[0]] = reset($menus);
         }
         $locale = $this->app->contentLocales()[0];
         $menusHere = $this->app->menus();
+        // Every menu is one of the site's own as well, under the key its slug gives, which the menu blocks name.
+        foreach ($menus as $menu) {
+            $slug = (string) ($menu['slug'] ?? '');
+            $name = trim((string) ($menu['name'] ?? '')) ?: ($slug ?: 'Menu');
+            try {
+                $chosen[$menusHere->add($name, $theme, Menus::key($slug ?: $name))] = $menu;
+            } catch (ValidationException $exception) {
+                $this->problem($state, 'menu', $menu + ['title' => $name], $exception->first());
+            }
+        }
         foreach ($chosen as $place => $menu) {
             try {
                 $menusHere->save($place, $locale, $this->menuItems($state, $menu), $menusHere->version($place, $locale));

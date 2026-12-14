@@ -453,6 +453,8 @@ final class App
         $media = $admin + ['permission' => 'media.upload'];
         $r->get('/admin/menus', [Admin\MenusController::class, 'edit'], $admin + ['permission' => 'menus.manage']);
         $r->post('/admin/menus', [Admin\MenusController::class, 'update'], $admin + ['permission' => 'menus.manage']);
+        $r->post('/admin/menus/new', [Admin\MenusController::class, 'create'], $admin + ['permission' => 'menus.manage']);
+        $r->post('/admin/menus/delete', [Admin\MenusController::class, 'delete'], $admin + ['permission' => 'menus.manage']);
         $parts = $admin + ['permission' => 'themes.manage'];
         $r->get('/admin/theme-parts', [Admin\ThemePartsController::class, 'index'], $parts);
         $r->post('/admin/theme-parts', [Admin\ThemePartsController::class, 'store'], $parts);

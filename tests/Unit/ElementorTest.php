@@ -155,6 +155,35 @@ final class ElementorTest extends TestCase
         self::assertSame([4, 2, 6], $counts, 'The count of the skin in use, else Elementor\'s 6.');
     }
 
+    public function testANavMenuShowsTheOldSitesMenuAndSectionsForSignedInVisitorsStayOut(): void
+    {
+        $nav = static fn (string $id, string $menu): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'nav-menu',
+            'settings' => ['menu' => $menu, 'align_items' => 'center', 'dropdown' => 'mobile', 'color_menu_item' => '#222222'],
+        ];
+        $section = static fn (string $id, array $logic, array $widgets): array => [
+            'id' => $id, 'elType' => 'section', 'settings' => $logic,
+            'elements' => [['id' => $id . 'c', 'elType' => 'column', 'settings' => [], 'elements' => $widgets]],
+        ];
+        $layout = self::converter()->layout([
+            $section('guests', [
+                'eael_cl_enable' => 'yes', 'eael_cl_logics' => [['_id' => 'a', 'login_status_operand' => 'not_logged_in']],
+            ], [$nav('n1', 'main')]),
+            // Shown to signed-in visitors only, the default logic.
+            $section('members', ['eael_cl_enable' => 'yes', 'eael_cl_logics' => [['_id' => 'b']]], [$nav('n2', 'main-logged')]),
+            $section('always', ['eael_cl_logics' => [['_id' => 'c']]], [$nav('n3', 'Stopka 2025')]),
+        ]);
+
+        self::assertSame(['guests', 'always'], array_column($layout['sections'], 'id'));
+        $menu = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame(['menu' => 'main', 'layout' => 'horizontal', 'toggle' => 'mobile'], $menu['content']);
+        self::assertSame('center', $menu['style']['desktop']['list.justify-content']);
+        self::assertSame('#222222', $menu['style']['desktop']['link.color']);
+        self::assertSame('#61CE70', $menu['style']['desktop']['link:hover.color'], 'Elementor\'s default: the accent.');
+        $other = $layout['sections'][1]['children'][0]['children'][0];
+        self::assertSame('stopka-2025', $other['content']['menu'], 'The key the import gives it.');
+    }
+
     public function testValuesLumosCannotDrawAreLeftOut(): void
     {
         $layout = self::converter()->layout([[
