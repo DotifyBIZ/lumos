@@ -63,6 +63,28 @@ final class ThemePartsTest extends DatabaseTestCase
         self::assertStringContainsString('Cała witryna, nie: Strona: Kontakt', $this->get('/admin/theme-parts')->body);
     }
 
+    public function testAPartLeavesThePagesColumnWidthsAlone(): void
+    {
+        $about = $this->page('O nas');
+        $layout = self::layout('Kim jesteśmy');
+        $layout['sections'][0]['children'][0]['style'] = ['desktop' => ['width' => '30%']];
+        $this->app->entries()->update($about, ['body' => $layout]);
+        $this->signIn('admin');
+        $this->post('/admin/theme-parts', ['title' => 'Stopka', 'part' => 'footer']);
+        $footer = $this->app->entries()->find((int) self::$db->value("SELECT id FROM content WHERE type = 'template'")) ?? self::fail();
+        $this->app->entries()->update($footer, ['status' => Entries::PUBLISHED, 'body' => self::layout('Kontakt z nami')]);
+
+        $html = $this->get('/o-nas')->body;
+        self::assertStringContainsString('Kontakt z nami', $html);
+        $base = '.l-column{position:relative';
+        self::assertSame(1, substr_count($html, $base), 'The layout\'s CSS comes once, for the page and its footer.');
+        self::assertLessThan(
+            (int) strpos($html, '.l-n-c1{width:30%;flex:none}'),
+            (int) strpos($html, $base),
+            'Before the page\'s rules, which it would override.',
+        );
+    }
+
     public function testTheEditorEditsAPartOnAPageOfTheSite(): void
     {
         $this->page('O nas');

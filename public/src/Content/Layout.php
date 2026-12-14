@@ -87,10 +87,13 @@ final class Layout
      * trusted as clean() kept it. For the page editor, $editor marks every
      * node with its id.
      *
-     * @param array<mixed> $document as clean() keeps it
+     * @param array<mixed>        $document as clean() keeps it
+     * @param array<string, true> $printed  the types whose CSS the page already has, which this CSS leaves out; the
+     *                                      types it adds join them. Printed once, before every rule, no layout's base
+     *                                      CSS overrides another's rules.
      * @return array{html: string, css: string, scripts: list<string>}
      */
-    public static function render(array $document, View $view, bool $editor = false): array
+    public static function render(array $document, View $view, bool $editor = false, array &$printed = []): array
     {
         $sections = is_array($document['sections'] ?? null) ? $document['sections'] : [];
         $used = $sections === [] ? [] : ['layout' => true];
@@ -105,7 +108,10 @@ final class Layout
 
         $css = '';
         foreach (array_keys($used) as $type) {
-            $css .= self::baseCss($type);
+            if (!isset($printed[$type])) {
+                $css .= self::baseCss($type);
+                $printed[$type] = true;
+            }
         }
         foreach ($rules as $media => $text) {
             if ($text !== '') {
