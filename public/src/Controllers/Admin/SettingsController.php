@@ -11,7 +11,7 @@ use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Translator;
 
 /**
- * The site's settings: its name, languages, front page, theme and time zone.
+ * The site's settings: its name, logo, languages, front page, theme and time zone.
  * The first language is the main one, with addresses that have no prefix; the
  * others start with their code. A language that still has content cannot be
  * removed, and a new prefix cannot hide a page that already has that address.
@@ -30,6 +30,7 @@ final class SettingsController extends Controller
         $timezone = $request->input('timezone');
         $theme = $request->input('theme');
         $frontId = (int) $request->input('front_page');
+        $logo = (int) $request->input('logo');
         $locales = array_values(array_unique(preg_split('/[\s,]+/', $request->input('languages'), -1, PREG_SPLIT_NO_EMPTY) ?: []));
 
         $errors = [];
@@ -42,10 +43,13 @@ final class SettingsController extends Controller
         if (!in_array($theme, $this->themes(), true)) {
             $errors['theme'] = $this->t('Choose a theme from the list.');
         }
+        if ($logo > 0 && $this->app->media()->image($logo) === null) {
+            $errors['logo'] = $this->t('Choose an image from the media library.');
+        }
 
         // Checked and saved while the languages are locked: an entry saved meanwhile either
         // finished first and is seen here, or waits and sees the new languages (Entries::languages()).
-        $save = function (Database $db) use ($request, $name, $timezone, $theme, $frontId, $locales, $errors): Response {
+        $save = function (Database $db) use ($request, $name, $timezone, $theme, $frontId, $logo, $locales, $errors): Response {
             $db->run("SELECT value FROM settings WHERE name = 'content.locales' FOR UPDATE");
             $language = $this->languageError($locales);
             if ($language !== null) {
@@ -75,6 +79,7 @@ final class SettingsController extends Controller
 
             $settings = $this->app->settings();
             $settings->set('site.name', $name);
+            $settings->set('site.logo', $logo > 0 ? $logo : null);
             $settings->set('content.locales', $locales);
             $settings->set('site.front_page', $front?->id);
             $settings->set('site.theme', $theme);
@@ -99,6 +104,8 @@ final class SettingsController extends Controller
     {
         $settings = $this->app->settings();
         $locales = $this->app->contentLocales();
+        $logo = is_numeric($old['logo'] ?? null) ? (int) $old['logo'] : $settings->int('site.logo');
+        $image = $logo > 0 ? $this->app->media()->image($logo) : null;
 
         return $this->page('admin/settings', [
             'errors' => $errors,
@@ -115,6 +122,7 @@ final class SettingsController extends Controller
                 static fn (array $page): bool => $page['locale'] === $locales[0] && $page['status'] === Entries::PUBLISHED,
             )),
             'themes' => $this->themes(),
+            'logo' => $image === null ? null : $image + ['id' => $logo],
             'timezones' => \DateTimeZone::listIdentifiers(),
         ], $status);
     }

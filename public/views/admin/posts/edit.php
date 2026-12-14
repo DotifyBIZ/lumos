@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 /**
  * The article editor: the text on the left, the post's settings on the right.
- * assets/article.js runs the toolbar, the image picker and the check-ins that
- * show who else has the post open.
+ * assets/article.js runs the toolbar and the check-ins that show who else has
+ * the post open.
  *
  * @var \Dotify\Lumos\View $this
  * @var \Dotify\Lumos\Content\Entry|null $entry null for a new post
@@ -148,19 +148,9 @@ $error = function (string $key) use ($errors, $yours): string {
                 title="<?= $this->t('Separated by commas') ?>"<?= $invalid('tags') ?>>
             <?= $error('tags') ?>
         </div>
-        <div class="field">
-            <span class="field__label" id="image-label"><?= $this->t('Main image') ?></span>
-            <input type="hidden" name="image_id" value="<?= $image['id'] ?? '' ?>" data-post-image>
-            <img class="post-editor__image" alt="" data-post-preview<?= $image === null ? ' hidden' : ' src="' . $this->url($image['src']) . '"' ?>>
-            <div class="cluster">
-                <button class="button button--secondary button--small" type="button" aria-describedby="image-label" data-post-choose>
-                    <?= $this->icon('photo', 'icon icon--sm') ?> <?= $this->t('Choose an image') ?>
-                </button>
-                <button class="button button--ghost button--small button--icon" type="button" aria-label="<?= $this->t('Remove the image') ?>"
-                    title="<?= $this->t('Remove the image') ?>" data-post-unset<?= $image === null ? ' hidden' : '' ?>><?= $this->icon('x-mark') ?></button>
-            </div>
-            <?= $error('image_id') ?>
-        </div>
+        <?= $this->insert('partials/image-field', [
+            'name' => 'image_id', 'label' => $t->t('Main image'), 'image' => $image, 'error' => $error('image_id'),
+        ]) ?>
     </aside>
 </form>
 <?php if ($canDelete && $entry !== null) : ?>
@@ -169,19 +159,7 @@ $error = function (string $key) use ($errors, $yours): string {
     <button class="button button--ghost button--small" type="submit"><?= $this->icon('trash', 'icon icon--sm') ?> <?= $this->t('Delete the post') ?></button>
 </form>
 <?php endif; ?>
-<dialog class="dialog post-picker" data-post-picker aria-labelledby="picker-title">
-    <div class="dialog__header">
-        <h2 class="dialog__title" id="picker-title"><?= $this->t('Choose an image') ?></h2>
-        <form method="dialog"><button class="button button--ghost button--icon" aria-label="<?= $this->t('Close') ?>"><?= $this->icon('x-mark') ?></button></form>
-    </div>
-    <input class="input" type="search" data-post-search placeholder="<?= $this->t('Search') ?>" aria-label="<?= $this->t('Search') ?>">
-    <div class="media-grid post-picker__grid" data-post-grid></div>
-    <div class="dialog__actions">
-        <button class="button button--secondary" type="button" data-post-more hidden><?= $this->t('Show more') ?></button>
-    </div>
-</dialog>
 <script type="application/json" id="post-config"><?= json_encode([
-    'library' => $this->url('/admin/media/library'),
     'editing' => $entry === null ? null : $this->url('/admin/posts/' . $entry->id . '/editing'),
     'updatedAt' => $updatedAt,
     'base' => $this->basePath(),
@@ -191,7 +169,6 @@ $error = function (string $key) use ($errors, $yours): string {
         'alsoEditing' => $t->t('Also editing this post: %s. Your saves merge; if you both change the same thing, the later save waits to be checked.'),
         'stale' => $t->t('Someone else saved this post since it was opened here. Saving merges your changes with theirs.'),
         'linkPrompt' => $t->t('Link address'),
-        'noImages' => $t->t('No images yet. Upload them in the media library.'),
     ],
 ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) ?></script>
 <script src="<?= $this->asset('assets/article.js') ?>" defer></script>

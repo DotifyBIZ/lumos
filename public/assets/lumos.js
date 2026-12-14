@@ -61,6 +61,66 @@
 
   on('select[data-autosubmit]', 'change', (event, select) => select.form?.requestSubmit());
 
+  // An image from the media library (partials/image-field.php): chosen in a dialog, kept as its id.
+  document.querySelectorAll('[data-image-field]').forEach((root) => {
+    const dialog = root.querySelector('[data-image-picker]');
+    const grid = dialog.querySelector('[data-image-grid]');
+    const more = dialog.querySelector('[data-image-more]');
+    const search = dialog.querySelector('[data-image-search]');
+    const field = root.querySelector('[data-image-value]');
+    const preview = root.querySelector('[data-image-preview]');
+    const unset = root.querySelector('[data-image-unset]');
+    let next = 1;
+    let wait = 0;
+    const choose = (item) => {
+      field.value = item ? String(item.id) : '';
+      preview.hidden = !item;
+      if (item) preview.src = item.url;
+      unset.hidden = !item;
+      // A form that notes unsaved changes sees this one too.
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      if (dialog.open) dialog.close();
+    };
+    const load = async (fresh) => {
+      if (fresh) {
+        grid.replaceChildren();
+        next = 1;
+      }
+      const query = new URLSearchParams({ q: search.value.trim(), page: String(next) });
+      const response = await fetch(`${root.dataset.library}?${query}`, { headers: { Accept: 'application/json' } });
+      const result = await response.json();
+      for (const item of result.items.filter((entry) => entry.mime.startsWith('image/'))) {
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'media-tile';
+        tile.title = item.alt || item.filename;
+        const image = document.createElement('img');
+        image.src = item.url;
+        image.alt = '';
+        image.loading = 'lazy';
+        tile.append(image);
+        tile.addEventListener('click', () => choose(item));
+        grid.append(tile);
+      }
+      if (!grid.children.length) grid.textContent = root.dataset.empty;
+      next = result.next_page ?? next;
+      more.hidden = result.next_page === null;
+    };
+    root.querySelector('[data-image-choose]').addEventListener('click', () => {
+      dialog.showModal();
+      load(true);
+    });
+    dialog.querySelector('[data-image-close]').addEventListener('click', () => dialog.close());
+    unset.addEventListener('click', () => choose(null));
+    more.addEventListener('click', () => load(false));
+    // Inside the page's form: Enter searches, it does not send the form.
+    search.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
+    search.addEventListener('input', () => {
+      clearTimeout(wait);
+      wait = setTimeout(() => load(true), 250);
+    });
+  });
+
   // Passkeys: shown only where the browser can use them.
   const webAuthn = window.LumosWebAuthn;
   const passkeys = !!webAuthn?.supported();

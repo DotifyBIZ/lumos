@@ -184,6 +184,20 @@ final class ElementorTest extends TestCase
         self::assertSame('stopka-2025', $other['content']['menu'], 'The key the import gives it.');
     }
 
+    public function testTheSiteLogoKeepsItsSize(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [[
+                'id' => 'l', 'elType' => 'widget', 'widgetType' => 'theme-site-logo',
+                'settings' => ['align' => 'left', 'width' => ['unit' => 'px', 'size' => 180], 'image' => ['id' => 7]],
+            ]]],
+        ]]]);
+
+        $logo = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame(['site-logo', []], [$logo['type'], $logo['content']]);
+        self::assertSame(['img.width' => '180px', 'text-align' => 'left'], $logo['style']['desktop']);
+    }
+
     public function testValuesLumosCannotDrawAreLeftOut(): void
     {
         $layout = self::converter()->layout([[

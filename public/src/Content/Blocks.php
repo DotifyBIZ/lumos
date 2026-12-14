@@ -19,6 +19,7 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   counter  start, end, prefix, suffix, duration in ms, separator, title
  *   html     html, written only by people with content.html
  *   posts    count: how many of the newest posts it lists, 1 to 12
+ *   site-logo  nothing: it shows the logo of the site's settings, or its name
  *   menu     menu: the key of a menu (Menus), the theme's or the site's own; layout: horizontal or
  *            vertical; toggle: the width below which it folds behind a button, tablet, mobile or none
  *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
@@ -46,6 +47,7 @@ final class Blocks
         'html' => [],
         'posts' => ['card', 'title'],
         'menu' => ['list', 'link', 'dropdown', 'toggle'],
+        'site-logo' => ['img', 'name'],
         'post-title' => ['title'],
         'post-content' => [],
         'post-image' => ['img'],
@@ -79,6 +81,7 @@ final class Blocks
         'html' => ['html' => ['string']],
         'posts' => ['count' => ['int']],
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
+        'site-logo' => [],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -137,7 +140,7 @@ final class Blocks
                 'toggle' => in_array($content['toggle'] ?? null, ['tablet', 'mobile', 'none'], true) ? $content['toggle'] : 'tablet',
             ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
-            'spacer', 'divider', 'post-content', 'post-image', 'post-date', 'post-terms' => [],
+            'spacer', 'divider', 'site-logo', 'post-content', 'post-image', 'post-date', 'post-terms' => [],
             'missing' => ['widget' => self::widget($content['widget'] ?? '')],
             default => throw new \LogicException('Unknown block type: ' . $type),
         };
