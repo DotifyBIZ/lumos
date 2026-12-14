@@ -28,6 +28,10 @@ Types: `feat` `fix` `docs` `style` `refactor` `perf` `test` `build` `ci`
 lowercase, imperative, at most 72 characters, with no full stop at the end. A
 pull request title follows the same grammar. CI checks all of it.
 
+The roadmap is the repository's numbered milestones, done in order; each
+issue in them is one pull request. A pull request closes its issue
+(`Closes #24`). Work that has no issue gets one in the right milestone first.
+
 ## Always
 
 - No secrets in the repository: `lumos-config.php` is written on each host.
