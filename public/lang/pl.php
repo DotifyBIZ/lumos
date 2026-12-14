@@ -748,6 +748,7 @@ return [
     'Updated' => 'Zaktualizowane',
     'Skipped' => 'Pominięte',
     'Not imported' => 'Nie zaimportowano',
+    'Some of its widgets are not converted yet, so it waits as a draft.' => 'Część jego widżetów nie jest jeszcze przeniesiona, więc czeka jako szkic.',
     'Stop the import? What came in so far stays.' => 'Zatrzymać import? To, co już weszło, zostaje.',
     'Import again' => 'Importuj ponownie',
     'Stop' => 'Zatrzymaj',

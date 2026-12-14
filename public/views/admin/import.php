@@ -25,6 +25,8 @@ $labels = [
     'menus' => $t->t('Menus'),
     'links' => $t->t('Links'),
     'menu' => $t->t('Menus'),
+    'part' => $t->t('Headers and footers'),
+    'parts' => $t->t('Headers and footers'),
 ];
 $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-invalid="true" aria-describedby="' . $key . '-error"' : '';
 $finished = $state !== null && $state['finished_at'] !== null;
@@ -87,7 +89,7 @@ $finished = $state !== null && $state['finished_at'] !== null;
                         </tr>
                     </thead>
                     <tbody data-import-counts>
-                        <?php foreach (['category', 'tag', 'media', 'page', 'post', 'menu'] as $kind) : ?>
+                        <?php foreach (['category', 'tag', 'media', 'page', 'post', 'part', 'menu'] as $kind) : ?>
                         <?php $count = $state['counts'][$kind] ?? ['created' => 0, 'updated' => 0, 'skipped' => 0]; ?>
                         <tr data-kind="<?= $kind ?>">
                             <th scope="row"><?= $this->e($labels[$kind]) ?><?= isset($state['totals'][$kind]) ? ' <span class="text-sm">/ ' . (int) $state['totals'][$kind] . '</span>' : '' ?></th>

@@ -9,6 +9,7 @@ use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Menus;
+use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Media\Media;
@@ -39,7 +40,7 @@ final class Importer
     public const TOKEN = 'import.token';
 
     /** The steps, in order: what entries point at comes in before them, and links are rewritten last. */
-    public const STEPS = ['category', 'tag', 'media', 'templates', 'page', 'post', 'parents', 'menus', 'links', 'done'];
+    public const STEPS = ['category', 'tag', 'media', 'templates', 'page', 'post', 'parents', 'parts', 'menus', 'links', 'done'];
 
     /** Media files downloaded in one step. */
     private const FILES_PER_STEP = 5;
@@ -128,6 +129,7 @@ final class Importer
             'templates' => $this->templates($state),
             'page', 'post' => $this->entries($state),
             'parents' => $this->parents($state),
+            'parts' => $this->parts($state),
             'menus' => $this->menus($state),
             'links' => $this->links($state),
             default => false,
@@ -391,6 +393,100 @@ final class Importer
     }
 
     /**
+     * Elementor's Theme Builder: each header and footer becomes a theme part, converted, published if it was, and shown
+     * where its conditions say, their pages and posts the ones that came in. A single template for posts becomes the
+     * post template. Kept in import_map as part and single.
+     *
+     * @param State $state
+     */
+    private function parts(array &$state): bool
+    {
+        $locale = $this->app->contentLocales()[0];
+        $entries = $this->app->entries();
+        foreach ($this->maps($state['site'], 'template') as $row) {
+            $item = $row['item'];
+            $kind = (string) ($item['elementor']['type'] ?? '');
+            $conditions = $this->conditions($state, $item['elementor']['conditions'] ?? []);
+            $single = in_array($kind, ['single', 'single-post'], true);
+            if (!in_array($kind, ThemeParts::PARTS, true) && !($single && self::forPosts($conditions))) {
+                continue;
+            }
+            $input = [
+                'title' => mb_substr(trim((string) ($item['title'] ?? '')) ?: $kind, 0, 300),
+                'status' => ($item['status'] ?? '') === 'publish' ? Entries::PUBLISHED : Entries::DRAFT,
+                'body' => $this->layout($state, $item),
+            ];
+            // A part still holding widgets Lumos lacks waits as a draft, so the theme's own keeps showing until it is whole.
+            if (str_contains(json_encode($input['body'], self::JSON), '"type":"missing"')) {
+                $input['status'] = Entries::DRAFT;
+                $this->note($state, 'part', $item, 'Some of its widgets are not converted yet, so it waits as a draft.');
+            }
+            $id = (int) ($item['id'] ?? 0);
+            try {
+                $mapped = $this->mapped($state['site'], $single ? 'single' : 'part', $id);
+                $current = $mapped === null ? null : $entries->find($mapped);
+                $current ??= $single ? $entries->findByPath($locale, Entries::POST_TEMPLATE) : null;
+                $slug = $single ? ltrim(Entries::POST_TEMPLATE, '/') : 'lumos-' . $kind . '-' . $id;
+                $entry = $current === null
+                    ? $entries->create('template', $locale, $input + ['slug' => $slug], $this->userId)
+                    : $entries->update($current, $input, null, $this->userId);
+                $this->count($state, 'part', $current === null ? 'created' : 'updated');
+            } catch (ValidationException $exception) {
+                $this->problem($state, 'part', $item, $exception->first());
+                continue;
+            }
+            if (!$single) {
+                $this->app->themeParts()->save($entry->id, $kind, $conditions);
+            }
+            $this->map($state['site'], $single ? 'single' : 'part', $item, $entry->id);
+        }
+
+        return false;
+    }
+
+    /**
+     * Elementor's conditions with the ids of what came in here; ones Lumos cannot keep (by author, in a category, a
+     * child of) are left out.
+     *
+     * @param State $state
+     * @return list<string>
+     */
+    private function conditions(array $state, mixed $rules): array
+    {
+        $kept = [];
+        foreach (is_array($rules) ? $rules : [] as $rule) {
+            if (!is_string($rule) || preg_match('#^(include|exclude)/(.+)$#', $rule, $match) !== 1) {
+                continue;
+            }
+            $target = $match[2];
+            if (str_starts_with($target, 'archive')) {
+                $target = 'archive';
+            } elseif (preg_match('#^singular/(page|post)/(\d+)$#', $target, $one) === 1) {
+                $id = $this->mapped($state['site'], $one[1], (int) $one[2]);
+                $target = $id === null ? '' : 'singular/' . $one[1] . '/' . $id;
+            }
+            $rule = $match[1] . '/' . $target;
+            try {
+                $kept = [...$kept, ...ThemeParts::clean([$rule])];
+            } catch (ValidationException) {
+                // Not a condition Lumos keeps.
+            }
+        }
+
+        return array_values(array_unique($kept));
+    }
+
+    /**
+     * Whether a single template's conditions show it on posts.
+     *
+     * @param list<string> $conditions
+     */
+    private static function forPosts(array $conditions): bool
+    {
+        return array_intersect($conditions, ['include/general', 'include/singular', 'include/singular/post']) !== [];
+    }
+
+    /**
      * The site's menus, in the theme's places of the same name; a site whose theme names other places gives its
      * first menu to the first place here. Every menu is kept in import_map for the converter as well.
      *
@@ -480,7 +576,7 @@ final class Importer
      */
     private function links(array &$state): bool
     {
-        $rows = $this->maps($state['site'], null, ['page', 'post'], $state['offset'], 50);
+        $rows = $this->maps($state['site'], null, ['page', 'post', 'part', 'single'], $state['offset'], 50);
         $replace = $this->linkMap($state);
         $entries = $this->app->entries();
         foreach ($rows as $row) {
