@@ -69,7 +69,7 @@ final class MenusTest extends DatabaseTestCase
         self::assertStringNotContainsString('menu__link', $this->get('/en')->body, 'Each language has its own menu.');
     }
 
-    public function testAnEditorSavesAMenuAndTheFirstSaveWins(): void
+    public function testAnEditorSavesAMenu(): void
     {
         $offer = $this->page('Oferta', Entries::PUBLISHED);
         $this->signIn('editor');
@@ -79,8 +79,8 @@ final class MenusTest extends DatabaseTestCase
         $version = $this->app->menus()->version('primary', 'pl');
 
         $items = [
-            ['label' => '', 'entry' => $offer->id, 'url' => null, 'depth' => 0],
-            ['label' => 'Blog', 'entry' => null, 'url' => 'https://blog.example.com', 'depth' => 1],
+            ['id' => 'a1', 'label' => '', 'entry' => $offer->id, 'url' => null, 'depth' => 0],
+            ['id' => 'b1', 'label' => 'Blog', 'entry' => null, 'url' => 'https://blog.example.com', 'depth' => 1],
         ];
         $saved = $this->save($items, $version);
         self::assertSame(302, $saved->status);
@@ -89,7 +89,7 @@ final class MenusTest extends DatabaseTestCase
         self::assertSame('menu.updated', self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
 
         $late = $this->save([['label' => 'Moja wersja', 'entry' => null, 'url' => '/moja', 'depth' => 0]], $version);
-        self::assertSame(409, $late->status, 'Someone saved since this copy was opened.');
+        self::assertSame(409, $late->status, 'Someone saved since this copy was opened, and it has no base to merge from.');
         self::assertStringContainsString('Ktoś inny zapisał to menu', $late->body);
         self::assertStringContainsString('Moja wersja', $late->body, 'Shown again, so nothing is lost.');
         self::assertSame($items, $this->app->menus()->items('primary', 'pl'));
@@ -109,10 +109,56 @@ final class MenusTest extends DatabaseTestCase
         self::assertSame(403, $this->get('/admin/menus')->status);
     }
 
+    public function testSavesOfOneMenuMerge(): void
+    {
+        $offer = $this->page('Oferta', Entries::PUBLISHED);
+        // Stored before items had ids: everyone who opens it sees the same ones.
+        $this->app->settings()->set('menu.primary.pl', [
+            ['label' => '', 'entry' => $offer->id, 'url' => null, 'depth' => 0],
+            ['label' => 'Blog', 'entry' => null, 'url' => '/blog', 'depth' => 0],
+        ]);
+        $this->signIn('editor');
+        $opened = $this->app->menus()->items('primary', 'pl');
+        $version = $this->app->menus()->version('primary', 'pl');
+        self::assertSame(['m0', 'm1'], array_column($opened, 'id'));
+
+        $theirs = $opened;
+        $theirs[1]['label'] = 'Blog firmowy';
+        self::assertSame(302, $this->save($theirs, $version, base: $opened)->status);
+
+        $mine = $opened;
+        $mine[] = ['id' => 'new1', 'label' => 'Kontakt', 'entry' => null, 'url' => '/kontakt', 'depth' => 1];
+        self::assertSame(302, $this->save($mine, $version, base: $opened)->status);
+        self::assertSame(
+            [['m0', '', 0], ['m1', 'Blog firmowy', 0], ['new1', 'Kontakt', 1]],
+            array_map(
+                static fn (array $item): array => [$item['id'], $item['label'], $item['depth']],
+                $this->app->menus()->items('primary', 'pl'),
+            ),
+        );
+    }
+
+    public function testAClashIsHeldWithYourVersionBesideIt(): void
+    {
+        $this->signIn('editor');
+        $this->menu([['id' => 'b1', 'label' => 'Blog', 'entry' => null, 'url' => '/blog', 'depth' => 0]]);
+        $opened = $this->app->menus()->items('primary', 'pl');
+        $version = $this->app->menus()->version('primary', 'pl');
+        self::assertSame(302, $this->save([['label' => 'Ich blog'] + $opened[0]], $version, base: $opened)->status);
+
+        $held = $this->save([['label' => 'Mój blog'] + $opened[0]], $version, base: $opened);
+        self::assertSame(409, $held->status);
+        self::assertStringContainsString('Nie zapisano', $held->body);
+        self::assertStringContainsString('"yours":{"b1":"Mój blog → /blog"}', $held->body);
+        self::assertSame('Ich blog', $this->app->menus()->items('primary', 'pl')[0]['label'], 'Nothing is saved.');
+    }
+
     public function testAMenuIsAListWhereEachItemSitsAtMostOneLevelBelowTheOneAbove(): void
     {
-        $item = static fn (int $depth, ?int $entry = 7): array
-            => ['label' => 'A', 'entry' => $entry, 'url' => $entry === null ? '/a' : null, 'depth' => $depth];
+        $ids = 0;
+        $item = static function (int $depth, ?int $entry = 7) use (&$ids): array {
+            return ['id' => 'i' . ++$ids, 'label' => 'A', 'entry' => $entry, 'url' => $entry === null ? '/a' : null, 'depth' => $depth];
+        };
         $valid = [$item(0), $item(1), $item(2, null), $item(1), $item(0)];
         self::assertSame($valid, Menus::clean($valid, [7]));
 
@@ -127,6 +173,8 @@ final class MenusTest extends DatabaseTestCase
                 'two lines' => [['label' => "A\nB", 'entry' => 7, 'url' => null, 'depth' => 0]],
                 'too many' => array_fill(0, Menus::MAX_ITEMS + 1, $item(0)),
                 'not a list' => ['a' => $item(0)],
+                'an id twice' => [['id' => 'x'] + $item(0), ['id' => 'x'] + $item(0)],
+                'an id that is not one' => [['id' => 'X Y'] + $item(0)],
             ] as $case => $items
         ) {
             try {
@@ -164,14 +212,18 @@ final class MenusTest extends DatabaseTestCase
         return $this->app->entries()->create('page', 'pl', ['title' => $title, 'status' => $status], null);
     }
 
-    /** @param list<array{label: string, entry: int|null, url: string|null, depth: int}> $items */
+    /** @param list<array<string, mixed>> $items */
     private function menu(array $items): void
     {
-        $this->app->menus()->save('primary', 'pl', $items, $this->app->menus()->version('primary', 'pl'));
+        $clean = Menus::clean($items, array_values(array_filter(array_column($items, 'entry'), 'is_int')));
+        $this->app->menus()->save('primary', 'pl', $clean, $this->app->menus()->version('primary', 'pl'));
     }
 
-    /** @param list<array<string, mixed>> $items */
-    private function save(array $items, string $version, string $location = 'primary'): Response
+    /**
+     * @param list<array<string, mixed>>      $items
+     * @param list<array<string, mixed>>|null $base the menu as it was opened
+     */
+    private function save(array $items, string $version, string $location = 'primary', ?array $base = null): Response
     {
         return $this->app->handle(new Request('POST', '/admin/menus', '', body: [
             Csrf::FIELD => $this->app->csrf()->token(),
@@ -179,7 +231,7 @@ final class MenusTest extends DatabaseTestCase
             'locale' => 'pl',
             'version' => $version,
             'items' => json_encode($items),
-        ]));
+        ] + ($base === null ? [] : ['base' => json_encode($base)])));
     }
 
     private function signIn(string $role): int

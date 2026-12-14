@@ -13,8 +13,8 @@ use Dotify\Lumos\Http\Response;
 /**
  * The menus: one for each place the theme names, in each language. The list
  * is edited in the browser (assets/menus.js) and sent as JSON in one field;
- * saving checks it again (Menus::clean) and refuses it if someone else saved
- * the menu in the meantime.
+ * saving checks it again (Menus::clean) and merges it with a save someone else
+ * made in the meantime (Menus::save).
  */
 final class MenusController extends Controller
 {
@@ -23,13 +23,9 @@ final class MenusController extends Controller
         [$locations, $location, $locale] = $this->place($request->query);
         $menus = $this->app->menus();
 
-        return $this->form(
-            $locations,
-            $location,
-            $locale,
-            $location === null ? [] : $menus->items($location, $locale),
-            $location === null ? '' : $menus->version($location, $locale),
-        );
+        $items = $location === null ? [] : $menus->items($location, $locale);
+
+        return $this->form($locations, $location, $locale, $items, $location === null ? '' : $menus->version($location, $locale), $items);
     }
 
     public function update(Request $request): Response
@@ -41,24 +37,51 @@ final class MenusController extends Controller
         }
         $input = json_decode((string) $request->input('items'), true);
         $version = (string) $request->input('version');
-        $pages = array_column($this->pages($locale), 'id');
+        $base = json_decode((string) $request->input('base'), true);
+        $pages = $this->pages($locale);
         try {
-            $this->app->menus()->save($location, $locale, Menus::clean($input, $pages), $version);
+            $mine = Menus::clean($input, array_column($pages, 'id'));
+            $saved = $this->app->menus()->save($location, $locale, $mine, $version, $base);
         } catch (ValidationException $exception) {
-            return $this->form($locations, $location, $locale, self::shape($input), $version, $this->t($exception->first()), 422);
+            return $this->form($locations, $location, $locale, self::shape($input), $version, $base, $this->t($exception->first()), 422);
         } catch (HttpException $exception) {
             if ($exception->status !== 409) {
                 throw $exception;
             }
 
-            return $this->form($locations, $location, $locale, self::shape($input), $version, $this->t($exception->getMessage()), 409);
+            $message = $this->t($exception->getMessage());
+
+            return $this->form($locations, $location, $locale, self::shape($input), $version, $base, $message, 409);
+        }
+        if ($saved['conflicts'] !== []) {
+            // Held back: the merge, built on their save, with what this person had in each item that clashed.
+            $titles = array_column($pages, 'title', 'id');
+            $yours = [];
+            foreach ($saved['conflicts'] as $id) {
+                $item = array_column($mine, null, 'id')[$id] ?? null;
+                $yours[$id] = $item === null
+                    ? $this->t('You removed it.')
+                    : trim($item['label'] . ' → ' . ($item['entry'] === null ? $item['url'] : ($titles[$item['entry']] ?? '')), ' →');
+            }
+
+            return $this->form(
+                $locations,
+                $location,
+                $locale,
+                $saved['items'],
+                $this->app->menus()->version($location, $locale),
+                $saved['stored'],
+                $this->t('Not saved: someone else changed the same things. Theirs is kept and marked; your version is shown beside it.'),
+                409,
+                $yours,
+            );
         }
         $this->audit('menu.updated', 'menu:' . $location, ['locale' => $locale]);
 
         return $this->redirectWith(
             '/admin/menus?' . http_build_query(['location' => $location, 'locale' => $locale]),
             'success',
-            $this->t('The menu is saved.'),
+            $saved['merged'] ? $this->t('Saved, together with changes someone else saved meanwhile.') : $this->t('The menu is saved.'),
         );
     }
 
@@ -103,7 +126,7 @@ final class MenusController extends Controller
     /**
      * A menu sent back after a refused save, in the shape the editor reads, so nothing is lost.
      *
-     * @return list<array{label: string, entry: int|null, url: string|null, depth: int}>
+     * @return list<array{id: string|null, label: string, entry: int|null, url: string|null, depth: int}>
      */
     private static function shape(mixed $input): array
     {
@@ -114,6 +137,8 @@ final class MenusController extends Controller
             }
             $entry = is_int($item['entry'] ?? null) ? $item['entry'] : null;
             $items[] = [
+                // The editor gives an item without a usable id a new one.
+                'id' => is_string($item['id'] ?? null) && preg_match('/^[a-z0-9]{1,16}$/D', $item['id']) === 1 ? $item['id'] : null,
                 'label' => is_string($item['label'] ?? null) ? mb_substr($item['label'], 0, 100) : '',
                 'entry' => $entry,
                 'url' => $entry === null ? (is_string($item['url'] ?? null) ? substr($item['url'], 0, 2000) : '') : null,
@@ -126,7 +151,9 @@ final class MenusController extends Controller
 
     /**
      * @param array<string, string> $locations
-     * @param list<array{label: string, entry: int|null, url: string|null, depth: int}> $items
+     * @param list<array{id: string|null, label: string, entry: int|null, url: string|null, depth: int}> $items
+     * @param mixed                 $base the menu as it was opened, which a later save merges from
+     * @param array<string, string> $yours by item id, what this person had in items that clashed with someone else's save
      */
     private function form(
         array $locations,
@@ -134,8 +161,10 @@ final class MenusController extends Controller
         string $locale,
         array $items,
         string $version,
+        mixed $base,
         ?string $error = null,
         int $status = 200,
+        array $yours = [],
     ): Response {
         return $this->page('admin/menus', [
             'locations' => $locations,
@@ -145,7 +174,9 @@ final class MenusController extends Controller
             'items' => $items,
             'pages' => $this->pages($locale),
             'version' => $version,
+            'base' => $base,
             'error' => $error,
+            'yours' => $yours,
         ], $status);
     }
 }
