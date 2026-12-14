@@ -186,9 +186,10 @@ final class SiteController
      *
      * @param array{entry: Entry|null, front: bool, archive: bool, missing: bool} $place
      * @param array<string, list<string>>                                         $csp
+     * @param array<string, true>                                                 $printed see Layout::render()
      * @return array<string, string>
      */
-    private function parts(View $view, string $locale, array $place, string &$head, array &$csp): array
+    private function parts(View $view, string $locale, array $place, string &$head, array &$csp, array &$printed): array
     {
         $themeParts = $this->app->themeParts();
         $editing = $this->editing > 0 ? $themeParts->of($this->editing) : null;
@@ -203,7 +204,9 @@ final class SiteController
                 continue;
             }
             $marked = $id === $this->editing;
-            $page = Layout::render($entry->body, $view, $marked);
+            // The editor replaces the CSS of the part it edits as it changes, so that CSS stands on its own.
+            $own = [];
+            $page = $marked ? Layout::render($entry->body, $view, true, $own) : Layout::render($entry->body, $view, false, $printed);
             $drawn[$part] = $marked ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
             if ($page['css'] !== '' || $marked) {
                 $head .= '<style' . ($marked ? ' data-l-css' : '') . '>' . $page['css'] . '</style>';
@@ -239,6 +242,7 @@ final class SiteController
         $head = '<link rel="alternate" type="application/rss+xml" href="' . $view->url(rtrim($home, '/') . '/feed') . '">';
         $csp = [];
         $page = null;
+        $printed = [];
         if (($data['entry'] ?? null) instanceof Entry) {
             // How the theme frames the entry: in its column, full width, or without its header and footer.
             $view->share('frame', $data['entry']->frame);
@@ -257,12 +261,13 @@ final class SiteController
             }
             $layout = $design instanceof Entry ? $design->body : $data['entry']->body;
             $marked = $editor && $this->editing === 0;
-            $page = $text === null ? Layout::render($layout, $view, $marked) : ['html' => $text, 'css' => '', 'scripts' => []];
+            $page = $text === null ? Layout::render($layout, $view, $marked, $printed) : ['html' => $text, 'css' => '', 'scripts' => []];
             // The editor finds the layout and its CSS by these attributes, and replaces both as the page changes.
             $data['body'] = $marked ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
         } elseif ($template === 'archive') {
             // Its cards are the posts block's.
             $page = ['html' => '', 'css' => Layout::baseCss('posts'), 'scripts' => []];
+            $printed['posts'] = true;
         }
         if ($page !== null) {
             if ($page['css'] !== '') {
@@ -279,7 +284,7 @@ final class SiteController
             'front' => ($data['front'] ?? false) === true || $template === 'welcome',
             'archive' => $template === 'archive',
             'missing' => $template === '404',
-        ], $head, $csp));
+        ], $head, $csp, $printed));
         $view->share('head', $head);
         $response = Response::html($view->render($template, $data), $status);
         $response->csp = $csp;
