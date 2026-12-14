@@ -30,7 +30,7 @@ use Dotify\Lumos\Utils\Slug;
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
- *                           front: array{shows: string, page: int}, kit?: int, types?: list<string>,
+ *                           front: array{shows: string, page: int}, logo?: int, kit?: int, types?: list<string>,
  *                           widgets?: array<string, int>, started_at: string, finished_at: string|null}
  */
 final class Importer
@@ -106,6 +106,7 @@ final class Importer
             'counts' => [],
             'problems' => [],
             'front' => ['shows' => (string) ($front['shows'] ?? ''), 'page' => (int) ($front['page'] ?? 0)],
+            'logo' => (int) ($site['logo'] ?? 0),
             'kit' => (int) ($manifest['kit'] ?? 0),
             'types' => array_map(strval(...), array_keys($counts)),
             'widgets' => [],
@@ -668,7 +669,7 @@ final class Importer
 
     /**
      * Rewrites links in imported entries: addresses on the old site that became entries or media here point
-     * here, a page at a time. The last of them also sets the front page.
+     * here, a page at a time. The last of them also sets the front page and the logo.
      *
      * @param State $state
      */
@@ -702,6 +703,10 @@ final class Importer
             if ($front !== null) {
                 $this->app->settings()->set('site.front_page', $front);
             }
+        }
+        $logo = $this->mapped($state['site'], 'media', $state['logo'] ?? 0);
+        if ($logo !== null && $this->app->media()->image($logo) !== null) {
+            $this->app->settings()->set('site.logo', $logo);
         }
 
         return false;

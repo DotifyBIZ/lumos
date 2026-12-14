@@ -1,4 +1,4 @@
-// Lumos article editor (admin/posts/edit.php): the text toolbar, the main image picker, and the
+// Lumos article editor (admin/posts/edit.php): the text toolbar and the
 // check-ins that show who else has the post open. The text goes back to the form as HTML, which
 // the server cleans as it does every text block.
 (() => {
@@ -41,60 +41,6 @@
     if (!dirty) return;
     event.preventDefault();
     event.returnValue = '';
-  });
-
-  // ---- Main image --------------------------------------------------------------------------
-
-  const picker = document.querySelector('[data-post-picker]');
-  const grid = picker.querySelector('[data-post-grid]');
-  const more = picker.querySelector('[data-post-more]');
-  const search = picker.querySelector('[data-post-search]');
-  const field = form.querySelector('[data-post-image]');
-  const preview = form.querySelector('[data-post-preview]');
-  const unset = form.querySelector('[data-post-unset]');
-  let next = 1;
-  let wait = 0;
-  const choose = (item) => {
-    field.value = item ? String(item.id) : '';
-    preview.hidden = !item;
-    if (item) preview.src = item.url;
-    unset.hidden = !item;
-    dirty = true;
-    if (picker.open) picker.close();
-  };
-  const load = async (fresh) => {
-    if (fresh) {
-      grid.replaceChildren();
-      next = 1;
-    }
-    const response = await fetch(`${config.library}?${new URLSearchParams({ q: search.value.trim(), page: String(next) })}`, { headers: { Accept: 'application/json' } });
-    const result = await response.json();
-    for (const item of result.items.filter((entry) => entry.mime.startsWith('image/'))) {
-      const tile = document.createElement('button');
-      tile.type = 'button';
-      tile.className = 'media-tile';
-      tile.title = item.alt || item.filename;
-      const image = document.createElement('img');
-      image.src = item.url;
-      image.alt = '';
-      image.loading = 'lazy';
-      tile.append(image);
-      tile.addEventListener('click', () => choose(item));
-      grid.append(tile);
-    }
-    if (!grid.children.length) grid.textContent = S.noImages;
-    next = result.next_page ?? next;
-    more.hidden = result.next_page === null;
-  };
-  form.querySelector('[data-post-choose]').addEventListener('click', () => {
-    picker.showModal();
-    load(true);
-  });
-  unset.addEventListener('click', () => choose(null));
-  more.addEventListener('click', () => load(false));
-  search.addEventListener('input', () => {
-    clearTimeout(wait);
-    wait = setTimeout(() => load(true), 250);
   });
 
   // ---- Who else is editing -----------------------------------------------------------------

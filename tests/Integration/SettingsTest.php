@@ -8,6 +8,7 @@ use Dotify\Lumos\App;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
@@ -87,6 +88,41 @@ final class SettingsTest extends DatabaseTestCase
         }
         self::assertSame('Dotify', $this->app->settings()->string('site.name'), 'Nothing was saved.');
         self::assertSame(['pl'], $this->app->settings()->list('content.locales'));
+    }
+
+    public function testTheLogoIsAnImageOfTheLibraryThatALogoBlockShows(): void
+    {
+        $logo = self::$db->insert('media', [
+            'path' => '2026/12/logo.png', 'filename' => 'logo.png', 'mime' => 'image/png', 'size' => 100,
+            'width' => 240, 'height' => 80, 'created_at' => Database::now(),
+        ]);
+        $file = self::$db->insert('media', [
+            'path' => '2026/12/cennik.pdf', 'filename' => 'cennik.pdf', 'mime' => 'application/pdf', 'size' => 100,
+            'created_at' => Database::now(),
+        ]);
+        $block = ['id' => 'l', 'type' => 'site-logo', 'content' => []];
+        $body = ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [$block]],
+        ]]]];
+        $this->app->entries()->create('page', 'pl', ['title' => 'Start', 'body' => $body, 'status' => Entries::PUBLISHED], null);
+        $named = '<a class="l-site-logo__link" href="/" rel="home">';
+        $pattern = '#' . preg_quote($named, '#') . '\s*<span class="l-site-logo__name">Dotify</span>#';
+        self::assertMatchesRegularExpression($pattern, $this->get('/start')->body, 'The name while there is no logo.');
+
+        $this->signIn('admin');
+        $refused = $this->post(['logo' => (string) $file] + $this->valid());
+        self::assertSame(422, $refused->status, 'Only an image.');
+        self::assertStringContainsString('id="logo-error"', $refused->body);
+        self::assertSame(302, $this->post(['logo' => (string) $logo] + $this->valid())->status);
+        self::assertSame($logo, $this->app->settings()->int('site.logo'));
+        self::assertStringContainsString('src="/uploads/2026/12/logo.png"', $this->get('/admin/settings')->body);
+        self::assertStringContainsString(
+            '<img class="l-site-logo__img" src="/uploads/2026/12/logo.png" alt="Dotify" width="240" height="80" decoding="async">',
+            $this->get('/start')->body,
+        );
+
+        self::assertSame(302, $this->post(['logo' => ''] + $this->valid())->status);
+        self::assertSame(0, $this->app->settings()->int('site.logo'), 'Removed.');
     }
 
     public function testALanguageKeepsItsContentAndAddresses(): void

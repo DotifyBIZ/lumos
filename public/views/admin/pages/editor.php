@@ -32,6 +32,7 @@ $strings = [
         'html' => $t->t('HTML code'),
         'posts' => $t->t('Posts'),
         'menu' => $t->t('Menu'),
+        'site-logo' => $t->t('Site logo'),
         'post-title' => $t->t('Post title'),
         'post-content' => $t->t('Post text'),
         'post-image' => $t->t('Main image'),

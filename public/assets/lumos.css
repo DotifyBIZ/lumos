@@ -332,12 +332,12 @@ a.tabs__tab{display:inline-flex;align-items:center;text-decoration:none}
 .post-editor__text h2,.post-editor__text h3{font-family:var(--font-display);font-weight:540;line-height:1.25}
 .post-editor__text blockquote{margin-left:0;padding-left:var(--space-4);border-left:3px solid var(--color-accent)}
 .post-editor__side{position:sticky;top:var(--space-5)}
-.post-editor__image{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:var(--radius-md)}
+.image-field__preview{display:block;align-self:flex-start;width:auto;max-width:100%;height:auto;max-height:12rem;border-radius:var(--radius-md)}
 .post-editor__yours{margin-top:var(--space-2);font-size:var(--text-sm)}
 .post-editor__yours summary{cursor:pointer;font-weight:600}
 .post-editor__yours > div{margin-top:var(--space-2);padding:var(--space-3);border-radius:var(--radius-md);background:var(--color-surface-sunken)}
-.post-picker{width:min(56rem,calc(100vw - 2rem))}
-.post-picker__grid{max-height:60vh;overflow:auto}
+.image-picker{width:min(56rem,calc(100vw - 2rem))}
+.image-picker__grid{max-height:60vh;overflow:auto}
 @media (max-width:1100px){.post-editor{grid-template-columns:minmax(0,1fr)}.post-editor__side{position:static}}
 
 /* --- menu editor --- */

@@ -33,6 +33,7 @@ final class BlocksTest extends TestCase
         self::assertSame(['count' => 3], $this->content('posts', []));
         self::assertSame(['count' => 12], $this->content('posts', ['count' => 50]));
         self::assertSame(['count' => 1], $this->content('posts', ['count' => 0]));
+        self::assertSame([], $this->content('site-logo', ['src' => '/evil.png']), 'Its image is the one in the settings.');
         self::assertSame(['menu' => 'main', 'layout' => 'vertical', 'toggle' => 'none'], $this->content('menu', [
             'menu' => 'main', 'layout' => 'vertical', 'toggle' => 'none',
         ]));

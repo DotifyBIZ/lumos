@@ -11,6 +11,7 @@ declare(strict_types=1);
  * @var array<string, mixed> $old
  * @var list<array{id: int, path: string, title: string, status: string}> $pages in the main language
  * @var list<string> $themes
+ * @var array{id: int, src: string}|null $logo
  * @var list<string> $timezones
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Settings')]);
@@ -32,6 +33,10 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                     value="<?= $this->e($value('site_name')) ?>"<?= $invalid('site_name') ?>>
                 <?= $this->insert('partials/error', ['message' => $errors['site_name'] ?? null, 'id' => 'site_name-error']) ?>
             </div>
+            <?= $this->insert('partials/image-field', [
+                'name' => 'logo', 'label' => $this->translator()->t('Logo'), 'image' => $logo,
+                'error' => $this->insert('partials/error', ['message' => $errors['logo'] ?? null, 'id' => 'logo-error']),
+            ]) ?>
             <div class="field">
                 <label class="field__label" for="languages"><?= $this->t('Languages') ?></label>
                 <input class="input" id="languages" name="languages" required autocomplete="off" spellcheck="false" placeholder="pl, en"

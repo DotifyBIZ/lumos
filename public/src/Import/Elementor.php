@@ -339,6 +339,7 @@ final class Elementor
             'html' => ['html', ['html' => self::string($settings['html'] ?? '')]],
             'posts' => ['posts', ['count' => self::count($settings)]],
             'nav-menu' => $this->menu($settings, $style),
+            'theme-site-logo' => $this->siteLogo($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
             'theme-post-content' => ['post-content', []],
             'theme-post-featured-image' => ['post-image', []],
@@ -448,6 +449,20 @@ final class Elementor
         $label = mb_substr(self::string($settings['text'] ?? ''), 0, 200);
 
         return ['button', ['label' => $label, 'url' => $this->link($settings, 'link')]];
+    }
+
+    /**
+     * Elementor's site logo: an image widget showing the site's logo, whose sizes and border it keeps.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function siteLogo(array $settings, array &$style): array
+    {
+        $this->image(['image' => []] + $settings, $style);
+
+        return ['site-logo', []];
     }
 
     /**

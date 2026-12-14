@@ -147,6 +147,7 @@
     html: () => ({ html: '' }),
     posts: () => ({ count: 3 }),
     menu: () => ({ menu: Object.keys(config.menus)[0] || '', layout: 'horizontal', toggle: 'tablet' }),
+    'site-logo': () => ({}),
     'post-title': () => ({ tag: 'h1' }),
     'post-content': () => ({}),
     'post-image': () => ({}),
@@ -428,6 +429,13 @@
       ['padding', 'card.padding', 'box'],
       ['radius', 'card.border-radius', 'box'],
     ],
+    'site-logo': [
+      ['align', 'text-align', 'select', ALIGN.slice(0, 3)],
+      ['width', 'img.width', 'length'],
+      ['maxWidth', 'img.max-width', 'length'],
+      ['color', 'name.color', 'color'],
+      ['fontSize', 'name.font-size', 'length'],
+    ],
     menu: [
       ['align', 'list.justify-content', 'select', [['flex-start', 'left'], ['center', 'center'], ['flex-end', 'right'], ['space-between', 'justify']]],
       ['textColor', 'link.color', 'color'],
@@ -636,7 +644,8 @@
       class: 'tabs__tab', type: 'button', role: 'tab', 'aria-selected': String(key === current), onclick: () => choose(key),
     }, text)));
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
-    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['menu', 'bars-3'], ['inner', 'squares-2x2'],
+    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
+    ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
   // A post template also places the parts of the post it draws.
   if (config.template) {
@@ -742,6 +751,8 @@
         })())];
       case 'posts':
         return [numberInput(S.postCount, content.count, (count) => set('count')(Math.min(12, Math.max(1, count))), true)];
+      case 'site-logo':
+        return [];
       case 'menu': {
         const choose = (key, options) => {
           const control = h('select', { class: 'select', onchange: () => set(key)(control.value) },

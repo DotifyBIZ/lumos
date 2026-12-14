@@ -708,6 +708,8 @@ return [
     'Summary' => 'Streszczenie',
     'Shown in lists of posts' => 'Widoczne na listach wpisów',
     'Main image' => 'Główny obraz',
+    'Logo' => 'Logo',
+    'Site logo' => 'Logo strony',
     'Remove the image' => 'Usuń obraz',
     'Delete the post “%s”? This cannot be undone.' => 'Usunąć wpis „%s”? Tego nie da się cofnąć.',
     'Delete the post' => 'Usuń wpis',

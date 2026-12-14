@@ -65,6 +65,8 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame($about->id, $this->app->settings()->int('site.front_page'), 'The front page is the same page.');
 
         self::assertNotNull($this->app->media()->image((int) $about->imageId), 'The featured image came in.');
+        $logo = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'media' AND source_id = 30");
+        self::assertSame($logo, $this->app->settings()->int('site.logo'), 'The old site\'s logo is the logo here.');
         self::assertSame('Its text has images, which are left out until text can hold them.', $state['problems'][1]['reason']);
         $html = json_encode($about->body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         self::assertStringContainsString('href=\"/o-nas/zespol\"', (string) $html, 'A link to another page points here.');
@@ -189,7 +191,7 @@ final class ImportTest extends DatabaseTestCase
 
         return [
             'manifest' => [
-                'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0]],
+                'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
                 'counts' => ['page' => 2, 'post' => 1, 'elementor_library' => 2],
                 'media' => 2,
             ],
