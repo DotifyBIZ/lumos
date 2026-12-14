@@ -804,7 +804,7 @@
             const network = h('select', { class: 'select', 'aria-label': S.network, onchange: () => edit(() => { item.network = network.value; }) },
               Object.entries(S.networks).map(([value, text]) => h('option', { value, selected: value === item.network }, text)));
             const url = h('input', {
-              class: 'input', value: item.url, spellcheck: 'false', 'aria-label': S.link, title: S.linkHint,
+              class: 'input', value: item.url, spellcheck: 'false', placeholder: 'https://…', 'aria-label': S.link, title: S.linkHint,
               oninput: () => edit(() => { item.url = url.value; }, `${node.id}:url:${index}`),
             });
             return h('div', { class: 'ed__social' },
