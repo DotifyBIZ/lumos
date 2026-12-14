@@ -100,9 +100,42 @@ final class ElementorTest extends TestCase
         ]]]);
 
         self::assertSame(
-            ['desktop' => ['display' => 'none'], 'tablet' => ['display' => 'block'], 'mobile' => ['display' => 'block']],
+            // Hidden on desktop, shown on the rest; coloured as the kit colours headings by default.
+            [
+                'desktop' => ['display' => 'none', 'title.color' => '#6EC1E4'],
+                'tablet' => ['display' => 'block'],
+                'mobile' => ['display' => 'block'],
+            ],
             $layout['sections'][0]['children'][0]['children'][0]['style'],
         );
+    }
+
+    public function testWhatTheDotifyTrialFoundComesAcross(): void
+    {
+        $converter = new Elementor(static fn (int $id): ?array => null, ['accent' => '#61CE70'], [], 'https://old.example.com/');
+        $tag = '[elementor-tag id="x" name="internal-url" settings="' . rawurlencode('{"type":"post","post_id":"198"}') . '"]';
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => ['content_position' => 'middle'], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => ['text' => 'Więcej', '__dynamic__' => [
+                    'link' => $tag,
+                ]]],
+                ['id' => 'i', 'elType' => 'widget', 'widgetType' => 'image', 'settings' => [
+                    'object-fit' => 'cover', 'image_box_shadow_box_shadow_type' => 'yes',
+                    'image_box_shadow_box_shadow' => [
+                        'horizontal' => 0, 'vertical' => 10, 'blur' => 30, 'spread' => 0, 'color' => 'rgba(0,0,0,0.2)',
+                    ],
+                ]],
+            ]],
+        ]]]);
+
+        $column = $layout['sections'][0]['children'][0];
+        self::assertSame(['align-content' => 'center'], $column['style']['desktop'], 'The section centres what its columns hold.');
+        [$button, $image] = $column['children'];
+        // A dynamic link to an entry, for the import to point here.
+        self::assertSame('https://old.example.com/?p=198', $button['content']['url']);
+        self::assertSame('#ffffff', $button['style']['desktop']['link.color'], 'Elementor\'s default button text.');
+        $expected = ['img.box-shadow' => '0px 10px 30px 0px rgba(0,0,0,0.2)', 'img.object-fit' => 'cover'];
+        self::assertSame($expected, $image['style']['desktop']);
     }
 
     public function testValuesLumosCannotDrawAreLeftOut(): void

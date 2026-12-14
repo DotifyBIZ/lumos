@@ -52,11 +52,13 @@ final class Elementor
      * @param \Closure(int): (Image|null) $media an image of the old site, by its id there, as it came in here
      * @param array<string, string>               $colors the kit's global colours, by id
      * @param array<string, array<string, mixed>> $fonts  the kit's global typography, by id, as Elementor keeps it
+     * @param string                              $address the old site's address, for links to its entries by id
      */
     public function __construct(
         private readonly \Closure $media,
         private readonly array $colors = [],
         private readonly array $fonts = [],
+        private readonly string $address = '',
     ) {
     }
 
@@ -125,10 +127,12 @@ final class Elementor
     private function section(array $element, bool $inner = false): ?array
     {
         $settings = self::settings($element);
+        // The section's vertical alignment of what its columns hold, unless a column sets its own.
+        $content = self::POSITIONS[$settings['content_position'] ?? ''] ?? null;
         $columns = [];
         foreach (self::children($element) as $child) {
             if (($child['elType'] ?? null) === 'column') {
-                $columns[] = $this->column($child, $inner);
+                $columns[] = $this->column($child, $inner, $content);
             }
         }
         if ($columns === []) {
@@ -163,7 +167,7 @@ final class Elementor
      * @param array<mixed> $element
      * @return Node
      */
-    private function column(array $element, bool $inner): array
+    private function column(array $element, bool $inner, ?string $content = null): array
     {
         $settings = self::settings($element);
         $children = [];
@@ -191,7 +195,7 @@ final class Elementor
             $value = $settings['_inline_size_' . $device] ?? null;
             $this->put($style, $device, 'width', is_numeric($value) ? self::number((float) $value) . '%' : null, 'column');
         }
-        $this->put($style, 'desktop', 'align-content', self::POSITIONS[$settings['content_position'] ?? ''] ?? null, 'column');
+        $this->put($style, 'desktop', 'align-content', self::POSITIONS[$settings['content_position'] ?? ''] ?? $content, 'column');
         $this->each($settings, 'align', $style, 'justify-content', 'column', self::keyword(...));
 
         return $this->node($element, 'column', $style, ['children' => $children]);
@@ -354,12 +358,12 @@ final class Elementor
     private function heading(array $settings, array &$style): array
     {
         $html = self::string($settings['title'] ?? '');
-        $url = self::url($settings['link'] ?? null);
+        $url = $this->link($settings, 'link');
         if ($url !== '') {
             $html = '<a href="' . htmlspecialchars($url, ENT_QUOTES) . '">' . $html . '</a>';
         }
-        $this->put($style, 'desktop', 'title.color', $this->color($settings, 'title_color'), 'heading');
-        $this->typography($settings, 'typography', 'title.', $style, 'heading');
+        $this->put($style, 'desktop', 'title.color', $this->color($settings, 'title_color', 'primary'), 'heading');
+        $this->typography($settings, 'typography', 'title.', $style, 'heading', 'primary');
         $this->align($settings, 'align', $style, 'heading');
 
         return ['heading', ['html' => $html, 'tag' => self::tag($settings['header_size'] ?? 'h2')]];
@@ -372,8 +376,8 @@ final class Elementor
      */
     private function text(array $settings, array &$style): array
     {
-        $this->put($style, 'desktop', 'color', $this->color($settings, 'text_color'), 'text');
-        $this->typography($settings, 'typography', '', $style, 'text');
+        $this->put($style, 'desktop', 'color', $this->color($settings, 'text_color', 'text'), 'text');
+        $this->typography($settings, 'typography', '', $style, 'text', 'text');
         $this->align($settings, 'align', $style, 'text');
 
         return ['text', ['html' => self::string($settings['editor'] ?? '')]];
@@ -389,7 +393,7 @@ final class Elementor
         $source = is_array($settings['image'] ?? null) ? $settings['image'] : [];
         $image = is_numeric($source['id'] ?? null) ? ($this->media)((int) $source['id']) : null;
         $link = match ($settings['link_to'] ?? 'none') {
-            'custom' => self::url($settings['link'] ?? null),
+            'custom' => $this->link($settings, 'link'),
             'file' => $image['src'] ?? '',
             default => '',
         };
@@ -398,6 +402,11 @@ final class Elementor
             $this->each($settings, $setting, $style, $key, 'image', fn (mixed $value): ?string => self::slider($value));
         }
         $this->put($style, 'desktop', 'img.border-radius', self::dimensions($settings['image_border_radius'] ?? null), 'image');
+        $this->put($style, 'desktop', 'img.object-fit', self::keyword($settings['object-fit'] ?? null), 'image');
+        $this->put($style, 'desktop', 'img.border-style', self::border($settings['image_border_border'] ?? null), 'image');
+        $this->put($style, 'desktop', 'img.border-width', self::dimensions($settings['image_border_width'] ?? null), 'image');
+        $this->put($style, 'desktop', 'img.border-color', $this->color($settings, 'image_border_color'), 'image');
+        $this->put($style, 'desktop', 'img.box-shadow', self::shadow($settings, 'image_box_shadow'), 'image');
         $opacity = is_array($settings['opacity'] ?? null) ? ($settings['opacity']['size'] ?? '') : '';
         $this->put($style, 'desktop', 'img.opacity', is_numeric($opacity) ? self::number((float) $opacity) : null, 'image');
 
@@ -417,7 +426,7 @@ final class Elementor
     private function button(array $settings, array &$style): array
     {
         $this->align($settings, 'align', $style, 'button');
-        $this->put($style, 'desktop', 'link.color', $this->color($settings, 'button_text_color'), 'button');
+        $this->put($style, 'desktop', 'link.color', $this->color($settings, 'button_text_color') ?? '#ffffff', 'button');
         $background = $this->color($settings, 'background_color') ?? $this->color($settings, 'button_background_color');
         $background ??= $this->colors['accent'] ?? null;
         $this->put($style, 'desktop', 'link.background-color', $background, 'button');
@@ -432,11 +441,11 @@ final class Elementor
             $size = self::BUTTON_SIZES[$settings['size'] ?? 'sm'] ?? self::BUTTON_SIZES['sm'];
             $this->put($style, 'desktop', 'link.padding', $size, 'button');
         }
-        $this->typography($settings, 'typography', 'link.', $style, 'button');
+        $this->typography($settings, 'typography', 'link.', $style, 'button', 'accent');
 
         $label = mb_substr(self::string($settings['text'] ?? ''), 0, 200);
 
-        return ['button', ['label' => $label, 'url' => self::url($settings['link'] ?? null)]];
+        return ['button', ['label' => $label, 'url' => $this->link($settings, 'link')]];
     }
 
     /**
@@ -463,7 +472,7 @@ final class Elementor
     {
         $this->put($style, 'desktop', 'line.border-top-style', self::border($settings['style'] ?? 'solid'), 'divider');
         $this->put($style, 'desktop', 'line.border-top-width', self::slider($settings['weight'] ?? null) ?? '1px', 'divider');
-        $this->put($style, 'desktop', 'line.border-top-color', $this->color($settings, 'color') ?? '#000000', 'divider');
+        $this->put($style, 'desktop', 'line.border-top-color', $this->color($settings, 'color', 'secondary') ?? '#000000', 'divider');
         $this->each($settings, 'width', $style, 'line.width', 'divider', fn (mixed $value): ?string => self::slider($value));
         $this->each($settings, 'gap', $style, 'padding', 'divider', static function (mixed $value): ?string {
             $gap = self::slider($value);
@@ -483,10 +492,10 @@ final class Elementor
     {
         $number = static fn (mixed $value, int $default): int|float => is_numeric($value) ? $value + 0 : $default;
         $separator = ($settings['thousand_separator'] ?? '') === 'yes' ? ($settings['thousand_separator_char'] ?? ',') : '';
-        $this->put($style, 'desktop', 'number.color', $this->color($settings, 'number_color'), 'counter');
-        $this->put($style, 'desktop', 'title.color', $this->color($settings, 'title_color'), 'counter');
-        $this->typography($settings, 'typography_number', 'number.', $style, 'counter');
-        $this->typography($settings, 'typography_title', 'title.', $style, 'counter');
+        $this->put($style, 'desktop', 'number.color', $this->color($settings, 'number_color', 'primary'), 'counter');
+        $this->put($style, 'desktop', 'title.color', $this->color($settings, 'title_color', 'secondary'), 'counter');
+        $this->typography($settings, 'typography_number', 'number.', $style, 'counter', 'primary');
+        $this->typography($settings, 'typography_title', 'title.', $style, 'counter', 'secondary');
 
         return ['counter', [
             'start' => $number($settings['starting_number'] ?? 0, 0),
@@ -530,14 +539,7 @@ final class Elementor
         $this->put($style, 'desktop', 'border-width', self::dimensions($settings[$prefix . 'border_width'] ?? null), $type);
         $this->put($style, 'desktop', 'border-color', $this->color($settings, $prefix . 'border_color'), $type);
         $this->put($style, 'desktop', 'border-radius', self::dimensions($settings[$prefix . 'border_radius'] ?? null), $type);
-        $shadow = $settings[$prefix . 'box_shadow_box_shadow'] ?? null;
-        if (($settings[$prefix . 'box_shadow_box_shadow_type'] ?? '') === 'yes' && is_array($shadow)) {
-            $value = implode(' ', array_map(
-                static fn (string $part): string => self::number((float) ($shadow[$part] ?? 0)) . 'px',
-                ['horizontal', 'vertical', 'blur', 'spread'],
-            )) . ' ' . (is_string($shadow['color'] ?? null) ? $shadow['color'] : 'rgba(0,0,0,0.5)');
-            $this->put($style, 'desktop', 'box-shadow', $value, $type);
-        }
+        $this->put($style, 'desktop', 'box-shadow', self::shadow($settings, $prefix . 'box_shadow'), $type);
         $z = $settings[$prefix . 'z_index'] ?? null;
         $this->put($style, 'desktop', 'z-index', is_numeric($z) ? (string) (int) $z : null, $type);
         foreach (self::DEVICES as $device => $suffix) {
@@ -563,10 +565,12 @@ final class Elementor
      * @param array<string, mixed>                 $settings
      * @param array<string, array<string, string>> $style
      */
-    private function typography(array $settings, string $group, string $part, array &$style, string $type): void
+    private function typography(array $settings, string $group, string $part, array &$style, string $type, ?string $default = null): void
     {
         $global = $settings['__globals__'][$group . '_typography'] ?? null;
         $id = is_string($global) && preg_match('/[?&]id=([A-Za-z0-9_-]+)/', $global, $match) === 1 ? $match[1] : null;
+        // A widget that sets no typography takes its kind's default from the kit, as Elementor does.
+        $id ??= ($settings[$group . '_typography'] ?? '') === 'custom' ? null : $default;
         if ($id !== null && isset($this->fonts[$id])) {
             $settings = self::rename($this->fonts[$id], 'typography', $group) + $settings;
         } elseif (($settings[$group . '_typography'] ?? '') !== 'custom') {
@@ -603,15 +607,19 @@ final class Elementor
      *
      * @param array<string, mixed> $settings
      */
-    private function color(array $settings, string $key): ?string
+    private function color(array $settings, string $key, ?string $default = null): ?string
     {
         $global = $settings['__globals__'][$key] ?? null;
         if (is_string($global) && preg_match('/[?&]id=([A-Za-z0-9_-]+)/', $global, $match) === 1 && isset($this->colors[$match[1]])) {
             return $this->colors[$match[1]];
         }
         $value = $settings[$key] ?? null;
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
 
-        return is_string($value) && $value !== '' ? $value : null;
+        // A widget that sets no colour takes its kind's default from the kit, as Elementor does.
+        return $default === null ? null : ($this->colors[$default] ?? null);
     }
 
     /**
@@ -713,9 +721,50 @@ final class Elementor
         return is_string($value) && in_array($value, ['solid', 'double', 'dotted', 'dashed', 'groove', 'none'], true) ? $value : null;
     }
 
-    private static function url(mixed $link): string
+    /**
+     * A link setting's address; one Elementor fills from a tag is read from the tag: a link to an entry of the old
+     * site becomes its ?p= address there, which the import rewrites to the entry here.
+     *
+     * @param array<string, mixed> $settings
+     */
+    private function link(array $settings, string $key): string
     {
+        $tag = $settings['__dynamic__'][$key] ?? null;
+        if (is_string($tag) && preg_match('/name="([a-z-]+)" settings="([^"]*)"/', $tag, $match) === 1) {
+            $options = json_decode(rawurldecode($match[2]), true);
+            $options = is_array($options) ? $options : [];
+            return match ($match[1]) {
+                'internal-url' => is_numeric($options['post_id'] ?? null) && $this->address !== ''
+                    ? $this->address . '?p=' . (int) $options['post_id'] : '',
+                'contact-url' => match ($options['link_type'] ?? '') {
+                    'email' => 'mailto:' . (string) ($options['mail_to'] ?? ''),
+                    'tel' => 'tel:' . (string) ($options['tel_number'] ?? ''),
+                    default => '',
+                },
+                default => '',
+            };
+        }
+        $link = $settings[$key] ?? null;
+
         return is_array($link) && is_string($link['url'] ?? null) ? trim($link['url']) : '';
+    }
+
+    /**
+     * Elementor's shadow control under $group ({group}_box_shadow_type and {group}_box_shadow) as CSS.
+     *
+     * @param array<string, mixed> $settings
+     */
+    private static function shadow(array $settings, string $group): ?string
+    {
+        $shadow = $settings[$group . '_box_shadow'] ?? null;
+        if (($settings[$group . '_box_shadow_type'] ?? '') !== 'yes' || !is_array($shadow)) {
+            return null;
+        }
+
+        return implode(' ', array_map(
+            static fn (string $part): string => self::number((float) ($shadow[$part] ?? 0)) . 'px',
+            ['horizontal', 'vertical', 'blur', 'spread'],
+        )) . ' ' . (is_string($shadow['color'] ?? null) ? $shadow['color'] : 'rgba(0,0,0,0.5)');
     }
 
     private static function tag(mixed $tag): string

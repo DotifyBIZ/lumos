@@ -752,6 +752,7 @@ return [
     'Import again' => 'Importuj ponownie',
     'Stop' => 'Zatrzymaj',
     'Try again' => 'Spróbuj ponownie',
+    'The site does not answer. Trying again in %d s.' => 'Witryna nie odpowiada. Kolejna próba za %d s.',
     'Templates' => 'Szablony',
     'Widgets not converted yet' => 'Widżety jeszcze nieprzeniesione',
     'Not converted yet' => 'Jeszcze nieprzeniesione',

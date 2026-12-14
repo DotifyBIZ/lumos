@@ -90,6 +90,7 @@ final class Styles
         'justify-content' => self::FLEX,
         'align-self' => self::FLEX,
         'display' => ['none', 'block', 'flex'],
+        'object-fit' => ['fill', 'contain', 'cover', 'none', 'scale-down'],
     ];
 
     /**
