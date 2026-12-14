@@ -11,9 +11,11 @@ declare(strict_types=1);
  * @var string|null $location
  * @var string $locale
  * @var list<string> $locales
- * @var list<array{label: string, entry: int|null, url: string|null, depth: int}> $items
+ * @var list<array{id: string|null, label: string, entry: int|null, url: string|null, depth: int}> $items
  * @var list<array{id: int, title: string, depth: int, draft: bool}> $pages in this language
  * @var string $version
+ * @var mixed $base the menu as it was opened, which a later save merges from
+ * @var array<string, string> $yours by item id, what this person had in items that clashed with someone else's save
  * @var string|null $error already translated
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Menus')]);
@@ -51,6 +53,7 @@ $link = fn (string $place, string $language): string => $this->url('/admin/menus
             <input type="hidden" name="location" value="<?= $this->e($location) ?>">
             <input type="hidden" name="locale" value="<?= $this->e($locale) ?>">
             <input type="hidden" name="version" value="<?= $this->e($version) ?>">
+            <input type="hidden" name="base" value="<?= $this->e((string) json_encode($base, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
             <input type="hidden" name="items" data-menu-items>
             <ol class="menu-editor" data-menu-list></ol>
             <div class="menu-editor__add">
@@ -72,10 +75,13 @@ $link = fn (string $place, string $language): string => $this->url('/admin/menus
 <script type="application/json" id="menu-config"><?= json_encode([
     'items' => $items,
     'changed' => $error !== null,
+    'yours' => (object) $yours,
     'pages' => $pages,
     'sprite' => $this->asset('assets/icons.svg'),
     'strings' => [
         'address' => $t->t('Address'),
+        'clash' => $t->t('Changed on both sides: theirs is kept'),
+        'yours' => $t->t('Your version: %s'),
         'addressExample' => $t->t('https://… or /contact'),
         'draft' => $t->t('Draft'),
         'indent' => $t->t('Move below the item above'),

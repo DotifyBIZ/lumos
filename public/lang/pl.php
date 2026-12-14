@@ -697,6 +697,8 @@ return [
     'Not saved: someone else changed the same things. Theirs is kept and marked; your version is shown beside it.'
         => 'Nie zapisano: ktoś inny zmienił to samo. Zostaje tamta wersja, oznaczona; twoja jest pokazana obok.',
     'Your version' => 'Twoja wersja',
+    'Your version: %s' => 'Twoja wersja: %s',
+    'You removed it.' => 'U ciebie usunięte.',
     'The post is published.' => 'Wpis jest opublikowany.',
     'The post is saved.' => 'Wpis jest zapisany.',
     'The post is a draft again: visitors no longer see it.' => 'Wpis jest znowu szkicem: odwiedzający już go nie widzą.',

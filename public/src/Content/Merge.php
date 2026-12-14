@@ -14,7 +14,7 @@ namespace Dotify\Lumos\Content;
  * content field and each style property is a field. A node one side removed
  * goes, unless the other side changed it. Siblings keep the order of the
  * side that reordered them; when both did, theirs, with my new nodes placed
- * after the sibling they follow in mine.
+ * after the sibling they follow in mine. Menus merge the same way (Merge::tree).
  */
 final class Merge
 {
@@ -50,9 +50,28 @@ final class Merge
      */
     public static function layout(array $base, array $mine, array $theirs): array
     {
-        [$baseNodes, $baseOrder] = self::flatten($base);
-        [$mineNodes, $mineOrder] = self::flatten($mine);
-        [$theirNodes, $theirOrder] = self::flatten($theirs);
+        $merged = self::tree(self::flatten($base), self::flatten($mine), self::flatten($theirs));
+
+        return [
+            'document' => ['v' => 1, 'sections' => self::build('', $merged['nodes'], $merged['order'])],
+            'conflicts' => $merged['conflicts'],
+        ];
+    }
+
+    /**
+     * Trees given flat: each node's fields by id, its parent among them ('' at the top), and each parent's
+     * children in order. Merged as a layout is.
+     *
+     * @param array{0: array<string, array<string, mixed>>, 1: array<string, list<string>>} $base
+     * @param array{0: array<string, array<string, mixed>>, 1: array<string, list<string>>} $mine
+     * @param array{0: array<string, array<string, mixed>>, 1: array<string, list<string>>} $theirs
+     * @return array{nodes: array<string, array<string, mixed>>, order: array<string, list<string>>, conflicts: list<string>}
+     */
+    public static function tree(array $base, array $mine, array $theirs): array
+    {
+        [$baseNodes, $baseOrder] = $base;
+        [$mineNodes, $mineOrder] = $mine;
+        [$theirNodes, $theirOrder] = $theirs;
 
         $nodes = [];
         $conflicts = [];
@@ -116,10 +135,7 @@ final class Merge
             $order[$parent] = self::order($members, $baseOrder[$parent] ?? [], $mineOrder[$parent] ?? [], $theirOrder[$parent] ?? []);
         }
 
-        return [
-            'document' => ['v' => 1, 'sections' => self::build('', $nodes, $order)],
-            'conflicts' => array_values(array_unique($conflicts)),
-        ];
+        return ['nodes' => $nodes, 'order' => $order, 'conflicts' => array_values(array_unique($conflicts))];
     }
 
     /**

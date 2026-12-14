@@ -14,6 +14,9 @@
   let items = config.items.filter((item) => item.entry === null || pages.has(item.entry));
   // A menu sent back by a refused save holds changes that are not saved yet.
   let dirty = config.changed;
+  // Each item keeps its id, so a save can merge with one someone else made meanwhile. A new item gets one here.
+  const uid = () => Math.random().toString(36).slice(2, 10) || '0';
+  items.forEach((item) => { item.id ??= uid(); });
 
   const h = (tag, attributes = {}, ...children) => {
     const element = document.createElement(tag);
@@ -93,8 +96,14 @@
         class: 'input', type: 'text', maxlength: '2000', value: item.url ?? '', 'aria-label': S.address, placeholder: S.addressExample,
         spellcheck: 'false', autocomplete: 'off', oninput: (event) => { item.url = event.target.value; dirty = true; },
       });
-    return h('li', { class: 'menu-editor__item', 'data-depth': String(item.depth), 'data-index': String(index) },
+    // Changed on both sides by a save held back: theirs is shown, and what this person had is noted.
+    const yours = config.yours[item.id];
+    return h('li', {
+      class: 'menu-editor__item', 'data-depth': String(item.depth), 'data-index': String(index),
+      'data-clash': yours !== undefined, title: yours === undefined ? null : S.clash,
+    },
       h('div', { class: 'menu-editor__fields' }, label, target),
+      ...(yours === undefined ? [] : [h('p', { class: 'menu-editor__yours' }, S.yours.replace('%s', yours))]),
       h('div', { class: 'menu-editor__tools' },
         tool('chevron-up', S.moveUp, index > 0, () => moveUp(index)),
         tool('chevron-down', S.moveDown, end(index) < items.length, () => moveDown(index)),
@@ -120,9 +129,9 @@
   };
   form.querySelector('[data-menu-add-page]').addEventListener('click', () => {
     const id = Number(form.querySelector('[data-menu-page]').value);
-    if (pages.has(id)) add({ label: '', entry: id, url: null, depth: 0 });
+    if (pages.has(id)) add({ id: uid(), label: '', entry: id, url: null, depth: 0 });
   });
-  form.querySelector('[data-menu-add-link]').addEventListener('click', () => add({ label: '', entry: null, url: '', depth: 0 }));
+  form.querySelector('[data-menu-add-link]').addEventListener('click', () => add({ id: uid(), label: '', entry: null, url: '', depth: 0 }));
   form.addEventListener('submit', () => {
     form.querySelector('[data-menu-items]').value = JSON.stringify(items);
     dirty = false;
@@ -133,6 +142,9 @@
     event.returnValue = '';
   });
 
+  // Items that clashed and are no longer in the menu: what this person had in them.
+  const gone = Object.keys(config.yours).filter((id) => !items.some((item) => item.id === id));
+  list.before(...gone.map((id) => h('p', { class: 'menu-editor__yours' }, S.yours.replace('%s', config.yours[id]))));
   tidy();
   render();
 })();

@@ -17,7 +17,7 @@ use Dotify\Lumos\Settings;
  * follows the page when it moves and hides while the page is not published,
  * or at an address.
  *
- * @phpstan-type Item array{label: string, entry: int|null, url: string|null, depth: int}
+ * @phpstan-type Item array{id: string, label: string, entry: int|null, url: string|null, depth: int}
  * @phpstan-type Link array{label: string, href: string, current: bool, children: list<mixed>}
  */
 final class Menus
@@ -28,6 +28,8 @@ final class Menus
     public const MAX_DEPTH = 2;
 
     private const LOCATION = '/^[a-z][a-z0-9_-]{0,39}$/';
+
+    private const ID = '/^[a-z0-9]{1,16}$/D';
 
     private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
 
@@ -73,8 +75,8 @@ final class Menus
     }
 
     /**
-     * Checks a menu from the admin: a list of items, each with a label, a depth at most one below the item
-     * before it, and either one of these pages or an address.
+     * Checks a menu from the admin: a list of items, each with its own id (a new item without one gets one),
+     * a label, a depth at most one below the item before it, and either one of these pages or an address.
      *
      * @param list<int> $pages the ids of the pages an item may point at
      * @return list<Item>
@@ -89,14 +91,17 @@ final class Menus
             throw new ValidationException(['items' => 'A menu has at most 200 items.']);
         }
         $clean = [];
+        $ids = [];
         $previous = -1;
         foreach ($items as $item) {
+            $id = is_array($item) ? ($item['id'] ?? bin2hex(random_bytes(4))) : null;
             $label = is_array($item) ? ($item['label'] ?? null) : null;
             $depth = is_array($item) ? ($item['depth'] ?? null) : null;
             $entry = is_array($item) ? ($item['entry'] ?? null) : null;
             $url = is_array($item) ? ($item['url'] ?? null) : null;
             if (
-                !is_string($label) || !is_int($depth) || $depth < 0 || $depth > min(self::MAX_DEPTH, $previous + 1)
+                !is_string($id) || preg_match(self::ID, $id) !== 1 || isset($ids[$id])
+                || !is_string($label) || !is_int($depth) || $depth < 0 || $depth > min(self::MAX_DEPTH, $previous + 1)
                 || !(is_int($entry) xor is_string($url))
             ) {
                 throw new ValidationException(['items' => 'The menu could not be read. Reload the page and try again.']);
@@ -117,7 +122,8 @@ final class Menus
                     throw new ValidationException(['items' => 'A link needs a label.']);
                 }
             }
-            $clean[] = ['label' => $label, 'entry' => is_int($entry) ? $entry : null, 'url' => $url, 'depth' => $depth];
+            $ids[$id] = true;
+            $clean[] = ['id' => $id, 'label' => $label, 'entry' => is_int($entry) ? $entry : null, 'url' => $url, 'depth' => $depth];
             $previous = $depth;
         }
 
@@ -125,23 +131,43 @@ final class Menus
     }
 
     /**
-     * Stores a menu, cleaned, if the stored one is still the version the admin started from: the first save wins.
+     * Stores a menu, cleaned. If someone else saved it since the version the admin started from, the two
+     * saves merge item by item from $base, the menu as the admin opened it: each item's label, link and
+     * place is a field (Merge::tree). Where both changed the same item, nothing is stored.
      *
      * @param list<Item> $items
+     * @return array{items: list<Item>, conflicts: list<string>, merged: bool, stored: list<Item>}
+     *         what is stored now, or the merge held back with the ids of the items that clashed; and the menu as it was stored
+     * @throws ValidationException
      */
-    public function save(string $location, string $locale, array $items, string $version): void
+    public function save(string $location, string $locale, array $items, string $version, mixed $base = null): array
     {
         $name = self::name($location, $locale);
-        $this->db->transaction(function (Database $db) use ($name, $items, $version): void {
+
+        return $this->db->transaction(function (Database $db) use ($name, $items, $version, $base): array {
             $row = $db->one('SELECT value FROM settings WHERE name = :name FOR UPDATE', ['name' => $name]);
             $current = $row === null ? [] : self::stored(json_decode((string) $row['value'], true));
-            if (!hash_equals(self::hash($current), $version)) {
+            $conflicts = [];
+            $merged = !hash_equals(self::hash($current), $version);
+            try {
+                $opened = $merged ? self::clean($base, self::pages($base)) : [];
+            } catch (ValidationException) {
                 throw new HttpException(
                     409,
                     'Someone else saved this menu after you opened it. Reload the page to see their version; your changes are not saved.',
                 );
             }
-            $this->settings->set($name, $items);
+            if ($merged) {
+                $tree = Merge::tree(self::flat($opened), self::flat($items), self::flat($current));
+                $items = self::unflat($tree['nodes'], $tree['order']);
+                $items = self::clean($items, self::pages($items));
+                $conflicts = $tree['conflicts'];
+            }
+            if ($conflicts === []) {
+                $this->settings->set($name, $items);
+            }
+
+            return ['items' => $items, 'conflicts' => $conflicts, 'merged' => $merged, 'stored' => $current];
         });
     }
 
@@ -238,13 +264,85 @@ final class Menus
         return sha1(json_encode($items, self::JSON));
     }
 
-    /** @return list<Item> the stored items that are well formed, which they are unless the database was edited by hand */
+    /**
+     * The stored items that are well formed, which they are unless the database was edited by hand. Items stored
+     * before they had ids are numbered by place, the same for everyone who opens the menu, until it is saved.
+     *
+     * @return list<Item>
+     */
     private static function stored(mixed $value): array
     {
+        if (!is_array($value)) {
+            return [];
+        }
+        foreach ($value as $index => $item) {
+            if (is_array($item) && !isset($item['id'])) {
+                $value[$index]['id'] = 'm' . $index;
+            }
+        }
         try {
-            return is_array($value) ? self::clean($value, array_values(array_filter(array_column($value, 'entry'), 'is_int'))) : [];
+            return self::clean($value, self::pages($value));
         } catch (ValidationException) {
             return [];
         }
+    }
+
+    /**
+     * The pages a menu points at, for checking a menu that comes from storage rather than from the admin.
+     *
+     * @return list<int>
+     */
+    private static function pages(mixed $items): array
+    {
+        return is_array($items) ? array_values(array_filter(array_column(array_filter($items, 'is_array'), 'entry'), 'is_int')) : [];
+    }
+
+    /**
+     * A menu as Merge::tree takes it: each item's place (the item above it at one level less), label and link.
+     *
+     * @param list<Item> $items
+     * @return array{0: array<string, array<string, mixed>>, 1: array<string, list<string>>}
+     */
+    private static function flat(array $items): array
+    {
+        $nodes = [];
+        $order = [];
+        $above = [];
+        foreach ($items as $item) {
+            $parent = $item['depth'] === 0 ? '' : $above[$item['depth'] - 1];
+            $above[$item['depth']] = $item['id'];
+            $target = $item['entry'] !== null ? 'page:' . $item['entry'] : 'url:' . $item['url'];
+            $nodes[$item['id']] = ['parent' => $parent, 'label' => $item['label'], 'target' => $target];
+            $order[$parent][] = $item['id'];
+        }
+
+        return [$nodes, $order];
+    }
+
+    /**
+     * A merged menu back as a list, each item followed by those below it.
+     *
+     * @param array<string, array<string, mixed>> $nodes
+     * @param array<string, list<string>>         $order
+     * @return list<array{id: string, label: string, entry: int|null, url: string|null, depth: int}>
+     */
+    private static function unflat(array $nodes, array $order, string $parent = '', int $depth = 0): array
+    {
+        $items = [];
+        foreach ($order[$parent] ?? [] as $id) {
+            $target = (string) $nodes[$id]['target'];
+            $page = str_starts_with($target, 'page:');
+            $items[] = [
+                'id' => $id,
+                'label' => (string) $nodes[$id]['label'],
+                'entry' => $page ? (int) substr($target, 5) : null,
+                'url' => $page ? null : substr($target, 4),
+                // ponytail: items moved below others on both sides can end up too deep; they stay at the deepest level.
+                'depth' => min($depth, self::MAX_DEPTH),
+            ];
+            array_push($items, ...self::unflat($nodes, $order, $id, $depth + 1));
+        }
+
+        return $items;
     }
 }
