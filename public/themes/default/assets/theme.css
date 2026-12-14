@@ -29,6 +29,8 @@ a:hover{color:var(--accent)}
 @media (max-width:40rem){.menu--primary .menu__list .menu__list{display:flex;position:static;min-width:0;padding:0 0 0 1rem;border:0;box-shadow:none;background:none}}
 .site-header__name{font-family:var(--font-display);font-size:1.375rem;font-weight:560;color:var(--text);text-decoration:none}
 .site-main{flex:1;width:100%;max-width:calc(var(--measure) + 2 * clamp(1rem,4vw,2.5rem));margin:0 auto;padding:clamp(2rem,6vw,4rem) clamp(1rem,4vw,2.5rem)}
+.site-main--full{max-width:none;padding:0}
+.entry__title--full{max-width:1140px;margin:clamp(2rem,6vw,4rem) auto 0;padding:0 clamp(1rem,4vw,2.5rem)}
 .site-footer{border-top:1px solid var(--line);color:var(--muted);font-size:.875rem}
 .site-footer p{margin:0}
 .entry>*+*{margin-top:1.1em}

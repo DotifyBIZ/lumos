@@ -58,6 +58,8 @@ final class ImportTest extends DatabaseTestCase
         $about = $entries->findByPath('pl', '/o-nas') ?? self::fail('The page did not come in.');
         $team = $entries->findByPath('pl', '/o-nas/zespol') ?? self::fail('The child page is not below its parent.');
         self::assertSame($about->id, $team->parentId);
+        // Built with Elementor: the whole width.
+        self::assertSame(['full', true, 'theme'], [$about->frame, $about->showTitle, $team->frame]);
         self::assertSame('draft', $team->status);
         self::assertSame($about->id, $this->app->settings()->int('site.front_page'), 'The front page is the same page.');
 

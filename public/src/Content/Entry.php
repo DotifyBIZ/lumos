@@ -25,6 +25,9 @@ final class Entry
         public readonly string $updatedAt,
         public readonly string $excerpt = '',
         public readonly ?int $imageId = null,
+        /** theme, full or canvas: see Entries::FRAMES */
+        public readonly string $frame = 'theme',
+        public readonly bool $showTitle = true,
     ) {
     }
 
@@ -50,6 +53,8 @@ final class Entry
             (string) $row['updated_at'],
             (string) ($row['excerpt'] ?? ''),
             isset($row['image_id']) ? (int) $row['image_id'] : null,
+            in_array($row['frame'] ?? null, Entries::FRAMES, true) ? (string) $row['frame'] : 'theme',
+            (bool) ($row['show_title'] ?? true),
         );
     }
 

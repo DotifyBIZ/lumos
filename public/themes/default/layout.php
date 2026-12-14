@@ -9,12 +9,16 @@ declare(strict_types=1);
  * names the places it shows a menu in, printed with $this->menu(). Only its assets/
  * folder is served to browsers. A theme prints "head" after its own
  * stylesheet: the page's own styles and scripts, which must come last.
+ * "frame" is how the entry asks to be framed: theme (in the theme's column),
+ * full (across the whole width) or canvas (full width, without the header
+ * and footer).
  *
  * @var \Dotify\Lumos\View $this
  * @var string $content
  * @var string $title
  */
 $siteName = (string) $this->get('siteName');
+$frame = (string) $this->get('frame', 'theme');
 ?>
 <!doctype html>
 <html lang="<?= $this->e((string) $this->get('locale')) ?>">
@@ -26,16 +30,20 @@ $siteName = (string) $this->get('siteName');
     <?= (string) $this->get('head', '') ?>
 </head>
 <body>
+    <?php if ($frame !== 'canvas') : ?>
     <header class="site-header">
         <a class="site-header__name" href="<?= $this->url((string) $this->get('home')) ?>"><?= $this->e($siteName) ?></a>
         <?= $this->menu('primary') ?>
     </header>
-    <main class="site-main" id="content">
+    <?php endif; ?>
+    <main class="site-main<?= $frame === 'theme' ? '' : ' site-main--full' ?>" id="content">
         <?= $content ?>
     </main>
+    <?php if ($frame !== 'canvas') : ?>
     <footer class="site-footer">
         <?= $this->menu('footer') ?>
         <p><?= $this->t('Powered by Lumos') ?></p>
     </footer>
+    <?php endif; ?>
 </body>
 </html>
