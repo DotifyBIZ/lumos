@@ -140,9 +140,29 @@ final class Media
         return ['items' => array_map(self::item(...), array_slice($rows, 0, $perPage)), 'hasMore' => count($rows) > $perPage];
     }
 
-    public function updateAlt(int $id, string $alt): void
+    /**
+     * Stores a file's description. $base is the description the admin started from: if someone else changed it
+     * since, a save that changes it too stores nothing and returns their description; one that left it as it was
+     * keeps theirs. Null when nothing clashed.
+     */
+    public function updateAlt(int $id, string $alt, ?string $base = null): ?string
     {
-        $this->db->update('media', ['alt' => mb_substr(trim(mb_scrub($alt)), 0, 500)], ['id' => $id]);
+        $clean = static fn (string $text): string => mb_substr(trim(mb_scrub($text)), 0, 500);
+        $alt = $clean($alt);
+
+        return $this->db->transaction(function (Database $db) use ($id, $alt, $base, $clean): ?string {
+            $stored = (string) $db->value('SELECT alt FROM media WHERE id = :id FOR UPDATE', ['id' => $id]);
+            if ($base !== null && $clean($base) !== $stored) {
+                if ($alt !== $clean($base) && $alt !== $stored) {
+                    return $stored;
+                }
+
+                return null;
+            }
+            $db->update('media', ['alt' => $alt], ['id' => $id]);
+
+            return null;
+        });
     }
 
     /** Removes the file and then the row, so a file that cannot be removed is never reported as deleted. */

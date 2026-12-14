@@ -355,6 +355,8 @@ return [
     'Description of %s' => 'Opis pliku %s',
     '%d file uploaded.' => ['Przesłano %d plik.', 'Przesłano %d pliki.', 'Przesłano %d plików.'],
     'The description is saved.' => 'Opis został zapisany.',
+    'Not saved: someone else changed the description of %s to “%s” meanwhile. Yours was “%s”.'
+        => 'Nie zapisano: w międzyczasie ktoś inny zmienił opis pliku %s na „%s”. Twój brzmiał „%s”.',
     'You can only change the files you uploaded.' => 'Możesz zmieniać tylko pliki, które sam przesłałeś.',
     'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.'
         => 'Ten typ pliku jest niedozwolony. Użyj JPG, PNG, GIF, WebP, AVIF, SVG lub PDF.',
