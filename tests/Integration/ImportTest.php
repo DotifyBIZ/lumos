@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Integration;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Database\Migrator;
@@ -90,10 +91,20 @@ final class ImportTest extends DatabaseTestCase
             array_column($about->body['sections'][0]['children'][0]['children'], 'type'),
             'Its Elementor layout, converted.',
         );
-        self::assertSame(['eael-adv-accordion' => 1], $state['widgets']);
+        self::assertSame(['eael-adv-accordion' => 1, 'nav-menu' => 1], $state['widgets']);
         $about = $entries->find($about->id) ?? self::fail('Gone.');
         $button = $about->body['sections'][0]['children'][0]['children'][3];
         self::assertSame('/witaj', $button['content']['url'], 'An Elementor link to the post points here.');
+        // Elementor's Theme Builder: the header, shown where it was, and the single post template.
+        $parts = $this->app->themeParts()->all();
+        self::assertSame(
+            // Its nav menu is not converted yet: a draft, so the theme's header still shows.
+            [['header', 'Nagłówek', 'draft', ['include/general', 'exclude/singular/page/' . $team->id]]],
+            array_map(static fn (array $part): array => [$part['part'], $part['title'], $part['status'], $part['conditions']], $parts),
+        );
+        $template = $entries->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('No post template.');
+        self::assertSame(['post-title', 'post-content'], array_column($template->body['sections'][0]['children'][0]['children'], 'type'));
+        self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 0], $state['counts']['part']);
         $raw = self::$db->value("SELECT data FROM import_map WHERE kind = 'page' AND source_id = 10");
         self::assertStringContainsString('"widgetType":"heading"', (string) $raw, 'The Elementor layout is kept, to convert again.');
     }
@@ -105,6 +116,7 @@ final class ImportTest extends DatabaseTestCase
         $state = $this->import(['Witaj' => 'Witaj ponownie']);
 
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $state['counts']['post']);
+        self::assertSame(['created' => 0, 'updated' => 2, 'skipped' => 0], $state['counts']['part']);
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 1], $state['counts']['media']);
         self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'post'"));
         self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
@@ -163,9 +175,38 @@ final class ImportTest extends DatabaseTestCase
         return [
             'manifest' => [
                 'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0]],
-                'counts' => ['page' => 2, 'post' => 1],
+                'counts' => ['page' => 2, 'post' => 1, 'elementor_library' => 2],
                 'media' => 2,
             ],
+            'entries:elementor_library' => ['items' => [
+                [
+                    'id' => 50, 'status' => 'publish', 'title' => 'Nagłówek',
+                    'elementor' => [
+                        'mode' => 'builder', 'type' => 'header',
+                        'conditions' => ['include/general', 'exclude/singular/page/11'],
+                        'data' => [
+                        ['id' => 'hd', 'elType' => 'section', 'settings' => [], 'elements' => [
+                            ['id' => 'hc', 'elType' => 'column', 'settings' => [], 'elements' => [
+                            ['id' => 'hh', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => 'Stara strona']],
+                            ['id' => 'hn', 'elType' => 'widget', 'widgetType' => 'nav-menu', 'settings' => []],
+                            ]]]],
+                        ],
+                    ],
+                ],
+                [
+                    'id' => 51, 'status' => 'publish', 'title' => 'Wpis',
+                    'elementor' => [
+                        'mode' => 'builder', 'type' => 'single-post', 'conditions' => ['include/singular/post'],
+                        'data' => [
+                        ['id' => 'sd', 'elType' => 'section', 'settings' => [], 'elements' => [
+                            ['id' => 'sc', 'elType' => 'column', 'settings' => [], 'elements' => [
+                            ['id' => 'st', 'elType' => 'widget', 'widgetType' => 'theme-post-title', 'settings' => []],
+                            ['id' => 'sb', 'elType' => 'widget', 'widgetType' => 'theme-post-content', 'settings' => []],
+                            ]]]],
+                        ],
+                    ],
+                ],
+            ]],
             'terms:category' => ['items' => [['id' => 5, 'name' => 'Aktualności', 'slug' => 'aktualnosci', 'language' => null]]],
             'terms:post_tag' => ['items' => [['id' => 6, 'name' => 'kawa', 'slug' => 'kawa', 'language' => null]]],
             'media' => ['items' => [
