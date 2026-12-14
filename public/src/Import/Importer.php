@@ -200,7 +200,7 @@ final class Importer
             $name = basename((string) (parse_url($address, PHP_URL_PATH) ?? '')) ?: 'file';
             $path = (string) tempnam(sys_get_temp_dir(), 'lumos-import-');
             try {
-                $this->client->download($address, $path, $media->maxBytes());
+                $this->client->download($address, $path, $media->maxFileBytes());
                 $stored = $media->storeFile($path, rawurldecode($name), $this->userId);
                 $media->updateAlt($stored['id'], $alt);
                 $this->map($state['site'], 'media', $item, $stored['id']);
@@ -350,7 +350,7 @@ final class Importer
             return $item === null || $image === null ? null : ['id' => $id, 'alt' => (string) $item['alt']] + $image;
         };
 
-        return new Elementor($media, $kit['colors'], $kit['fonts']);
+        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address']);
     }
 
     /**
@@ -519,6 +519,10 @@ final class Importer
                 $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
                 $map[$old] = $home . $entry->path;
                 $map[rtrim($old, '/')] = $home . $entry->path;
+                // WordPress's own short links, and the converter's for Elementor's dynamic ones.
+                $id = (int) ($row['item']['id'] ?? 0);
+                $map[$state['address'] . '?p=' . $id] = $home . $entry->path;
+                $map[$state['address'] . '?page_id=' . $id] = $home . $entry->path;
             }
         }
         foreach ($this->maps($state['site'], 'media') as $row) {

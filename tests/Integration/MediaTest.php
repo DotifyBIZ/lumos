@@ -250,6 +250,14 @@ final class MediaTest extends DatabaseTestCase
         self::assertSame('Nowy', $alt());
     }
 
+    public function testAFileOnTheServerIsHeldToTheSettingNotToUploadLimits(): void
+    {
+        $media = new Media(self::$db, $this->dir . '/uploads', 10, 1048576);
+        $path = $this->source(base64_decode(self::PNG), 'a.png');
+        self::assertSame(1048576, $media->maxFileBytes());
+        self::assertSame('image/png', $media->storeFile($path, 'a.png', null)['mime'], 'Larger than an upload may be, within the setting.');
+    }
+
     public function testOnlyManagersDeleteAndTheyConfirmFirst(): void
     {
         $item = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'a.png', null);

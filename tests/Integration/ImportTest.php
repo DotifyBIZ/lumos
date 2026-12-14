@@ -84,11 +84,14 @@ final class ImportTest extends DatabaseTestCase
         ));
         self::assertSame(['s1', 'c1'], [$about->body['sections'][0]['id'], $about->body['sections'][0]['children'][0]['id']]);
         self::assertSame(
-            ['heading', 'text', 'missing'],
+            ['heading', 'text', 'missing', 'button'],
             array_column($about->body['sections'][0]['children'][0]['children'], 'type'),
             'Its Elementor layout, converted.',
         );
         self::assertSame(['eael-adv-accordion' => 1], $state['widgets']);
+        $about = $entries->find($about->id) ?? self::fail('Gone.');
+        $button = $about->body['sections'][0]['children'][0]['children'][3];
+        self::assertSame('/witaj', $button['content']['url'], 'An Elementor link to the post points here.');
         $raw = self::$db->value("SELECT data FROM import_map WHERE kind = 'page' AND source_id = 10");
         self::assertStringContainsString('"widgetType":"heading"', (string) $raw, 'The Elementor layout is kept, to convert again.');
     }
@@ -152,6 +155,8 @@ final class ImportTest extends DatabaseTestCase
     private static function site(array $renamed): array
     {
         $old = 'https://old.example.com';
+        // Elementor's dynamic link to the post.
+        $toPost = '[elementor-tag id="x" name="internal-url" settings="' . rawurlencode('{"type":"post","post_id":"20"}') . '"]';
 
         return [
             'manifest' => [
@@ -178,6 +183,9 @@ final class ImportTest extends DatabaseTestCase
                                 'editor' => '<p>Poznaj <a href="' . $old . '/o-nas/zespol/">zespół</a>.</p>',
                             ]],
                             ['id' => 'x1', 'elType' => 'widget', 'widgetType' => 'eael-adv-accordion', 'settings' => []],
+                            ['id' => 'b1', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                                'text' => 'Czytaj', '__dynamic__' => ['link' => $toPost],
+                            ]],
                         ]],
                     ]]]],
                 ],

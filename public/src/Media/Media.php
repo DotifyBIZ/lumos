@@ -48,10 +48,16 @@ final class Media
         UPLOAD_ERR_EXTENSION => 'The server stopped the upload.',
     ];
 
+    /**
+     * @param int      $maxBytes     the largest upload: the media setting, and no more than PHP accepts in a request
+     * @param int|null $maxFileBytes the largest file already on this server, such as an import's download: the media
+     *                               setting alone, as PHP's upload limits do not apply to it; $maxBytes when null
+     */
     public function __construct(
         private readonly Database $db,
         private readonly string $uploadsRoot,
         private readonly int $maxBytes,
+        private readonly ?int $maxFileBytes = null,
     ) {
     }
 
@@ -91,6 +97,11 @@ final class Media
     public function maxBytes(): int
     {
         return $this->maxBytes;
+    }
+
+    public function maxFileBytes(): int
+    {
+        return $this->maxFileBytes ?? $this->maxBytes;
     }
 
     /** @return Item|null */
@@ -229,7 +240,7 @@ final class Media
         if ($size === false || $size === 0) {
             throw new ValidationException(['file' => 'The file is empty.']);
         }
-        if ($size > $this->maxBytes) {
+        if ($size > ($uploaded ? $this->maxBytes : $this->maxFileBytes())) {
             throw new ValidationException(['file' => 'The file is larger than the upload limit.']);
         }
         $isSvg = $extension === 'svg';
