@@ -42,6 +42,18 @@ final class BlocksTest extends TestCase
             $this->content('menu', ['menu' => 'Main"><script>', 'layout' => 'diagonal', 'toggle' => 7]),
             'Only a key a menu can have, and the known ways to show it.',
         );
+        $anchor = $this->content('anchor', ['anchor' => '#etyka-2 _b"><']);
+        self::assertSame(['anchor' => 'etyka-2_b'], $anchor, 'As WordPress keeps a class name.');
+        self::assertSame(
+            ['items' => [
+                ['network' => 'facebook', 'url' => 'https://facebook.com/lumos'], ['network' => 'email', 'url' => 'mailto:hi@example.com'],
+            ]],
+            $this->content('social', ['items' => [
+                ['network' => 'facebook', 'url' => ' https://facebook.com/lumos ', 'color' => 'red'],
+                ['network' => 'email', 'url' => 'mailto:hi@example.com'],
+            ]]),
+        );
+        self::assertSame(['items' => []], $this->content('social', []));
     }
 
     public function testAnImageIsCopiedFromTheLibrary(): void
@@ -71,6 +83,10 @@ final class BlocksTest extends TestCase
             ['counter', ['separator' => ';']],
             ['html', ['html' => "<p>\xff</p>"]],
             ['posts', ['count' => '3']],
+            ['social', ['items' => 'facebook']],
+            ['social', ['items' => [['network' => 'myspace', 'url' => '']]]],
+            ['social', ['items' => [['network' => 'link', 'url' => 'javascript:alert(1)']]]],
+            ['social', ['items' => array_fill(0, 21, ['network' => 'link', 'url' => ''])]],
         ];
         foreach ($cases as [$type, $content]) {
             try {

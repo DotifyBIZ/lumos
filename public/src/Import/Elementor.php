@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Import;
 
 use Dotify\Lumos\Content\Blocks;
+use Dotify\Lumos\Content\Html;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Styles;
 use Dotify\Lumos\Exceptions\ValidationException;
@@ -41,6 +42,18 @@ final class Elementor
     ];
 
     /** Button sizes, as Elementor pads them when the button sets no padding of its own. */
+    /** Network => the Font Awesome icon Elementor draws it with, and the address it links to; a social link matches the icon first. */
+    private const NETWORKS = [
+        'facebook' => ['/fa-facebook/', '#^https?://([^/]+\.)?(facebook\.com|fb\.com|fb\.me)(/|$)#i'],
+        'instagram' => ['/fa-instagram/', '#^https?://([^/]+\.)?instagram\.com(/|$)#i'],
+        'x' => ['/fa-(square-)?(x-)?twitter|fa-x\b/', '#^https?://([^/]+\.)?(twitter\.com|x\.com)(/|$)#i'],
+        'linkedin' => ['/fa-linkedin/', '#^https?://([^/]+\.)?linkedin\.com(/|$)#i'],
+        'youtube' => ['/fa-youtube/', '#^https?://([^/]+\.)?(youtube\.com|youtu\.be)(/|$)#i'],
+        'tiktok' => ['/fa-tiktok/', '#^https?://([^/]+\.)?tiktok\.com(/|$)#i'],
+        'email' => ['/fa-envelope/', '/^mailto:/i'],
+        'phone' => ['/fa-phone|fa-mobile/', '/^tel:/i'],
+    ];
+
     private const BUTTON_SIZES = ['xs' => '10px 20px', 'sm' => '12px 24px', 'md' => '15px 30px', 'lg' => '20px 40px', 'xl' => '25px 50px'];
 
     /** @var array<string, int> widgets without a Lumos block yet, by Elementor's name, with how many there were */
@@ -340,6 +353,8 @@ final class Elementor
             'posts' => ['posts', ['count' => self::count($settings)]],
             'nav-menu' => $this->menu($settings, $style),
             'theme-site-logo' => $this->siteLogo($settings, $style),
+            'menu-anchor' => ['anchor', ['anchor' => self::string($settings['anchor'] ?? '')]],
+            'social-icons' => $this->social($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
             'theme-post-content' => ['post-content', []],
             'theme-post-featured-image' => ['post-image', []],
@@ -463,6 +478,64 @@ final class Elementor
         $this->image(['image' => []] + $settings, $style);
 
         return ['site-logo', []];
+    }
+
+    /**
+     * Elementor's social icons. A colour an icon sets for itself is kept when every icon sets the same one;
+     * Lumos styles the icons of a block together.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function social(array $settings, array &$style): array
+    {
+        $items = [];
+        $own = [];
+        $list = is_array($settings['social_icon_list'] ?? null) ? $settings['social_icon_list'] : [];
+        foreach (array_slice(array_filter($list, 'is_array'), 0, 20) as $item) {
+            $url = $this->link($item, 'link');
+            $icon = is_string($item['social_icon']['value'] ?? null) ? $item['social_icon']['value'] : '';
+            $items[] = ['network' => self::network($icon, $url), 'url' => Html::url($url) ?? ''];
+            $own[] = ($item['item_icon_color'] ?? '') === 'custom' ? $this->color($item, 'item_icon_primary_color') : null;
+        }
+        $justify = ['left' => 'flex-start', 'center' => 'center', 'right' => 'flex-end', 'justify' => 'space-between'];
+        $this->each($settings, 'align', $style, 'list.justify-content', 'social', static fn (mixed $value): ?string
+            => is_string($value) ? ($justify[$value] ?? null) : null);
+        // Elementor centres the icons unless told otherwise.
+        $this->put($style, 'desktop', 'list.justify-content', $style['desktop']['list.justify-content'] ?? 'center', 'social');
+        $custom = ($settings['icon_color'] ?? '') === 'custom';
+        $background = count(array_unique($own)) === 1 && $own[0] !== null ? $own[0] : null;
+        $background ??= $custom ? $this->color($settings, 'icon_primary_color') : null;
+        $this->put($style, 'desktop', 'icon.background-color', $background, 'social');
+        $this->put($style, 'desktop', 'icon.color', $custom ? $this->color($settings, 'icon_secondary_color') : null, 'social');
+        $this->put($style, 'desktop', 'icon:hover.background-color', $this->color($settings, 'hover_primary_color'), 'social');
+        $this->put($style, 'desktop', 'icon:hover.color', $this->color($settings, 'hover_secondary_color'), 'social');
+        foreach (['icon_size' => 'icon.font-size', 'icon_padding' => 'icon.padding', 'icon_spacing' => 'list.gap'] as $setting => $key) {
+            $this->each($settings, $setting, $style, $key, 'social', fn (mixed $value): ?string => self::slider($value));
+        }
+        $this->put($style, 'desktop', 'icon.border-radius', match ($settings['shape'] ?? 'rounded') {
+            'circle' => '50%',
+            'square' => '0',
+            default => null,
+        }, 'social');
+        $this->put($style, 'desktop', 'icon.border-radius', self::dimensions($settings['border_radius'] ?? null), 'social');
+
+        return ['social', ['items' => $items]];
+    }
+
+    /** The network a social icon links to, by its icon or else by its address; link when neither tells. */
+    private static function network(string $icon, string $url): string
+    {
+        foreach ([0 => $icon, 1 => $url] as $index => $subject) {
+            foreach (self::NETWORKS as $network => $patterns) {
+                if ($subject !== '' && preg_match($patterns[$index], $subject) === 1) {
+                    return $network;
+                }
+            }
+        }
+
+        return 'link';
     }
 
     /**
@@ -797,8 +870,13 @@ final class Elementor
             };
         }
         $link = $settings[$key] ?? null;
+        $url = is_array($link) && is_string($link['url'] ?? null) ? trim($link['url']) : '';
 
-        return is_array($link) && is_string($link['url'] ?? null) ? trim($link['url']) : '';
+        // WordPress prints an address without a scheme as one on the web, as esc_url() does, not as a path.
+        $path = $url === '' || str_contains($url, ':') || in_array($url[0], ['/', '#', '?'], true)
+            || preg_match('/^[a-z0-9-]+?\.php/i', $url) === 1;
+
+        return $path ? $url : 'http://' . $url;
     }
 
     /**

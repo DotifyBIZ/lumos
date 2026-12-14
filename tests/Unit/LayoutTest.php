@@ -196,6 +196,34 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString('.l-counter__number{', $page['css']);
     }
 
+    public function testSocialIconsLinkOutAndAnAnchorIsATarget(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'a1', 'type' => 'anchor', 'content' => ['anchor' => 'etyka']],
+            ['id' => 'so1', 'type' => 'social', 'content' => ['items' => [
+                ['network' => 'facebook', 'url' => 'https://www.facebook.com/lumos'],
+                ['network' => 'email', 'url' => 'mailto:hi@example.com'],
+                ['network' => 'link', 'url' => ''],
+            ]]],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', $page['html']);
+
+        self::assertStringContainsString('<div class="l-w l-anchor"><div class="l-anchor__target" id="etyka"></div></div>', $html);
+        self::assertStringContainsString(
+            '<a class="l-social__icon l-social__icon--facebook" href="https://www.facebook.com/lumos" target="_blank" rel="noopener"'
+            . ' aria-label="Facebook">',
+            $html,
+            'An address on the web opens in a new tab.',
+        );
+        $email = '<a class="l-social__icon l-social__icon--email" href="mailto:hi@example.com" aria-label="Email">';
+        self::assertStringContainsString($email, $html);
+        $waiting = '<a class="l-social__icon l-social__icon--link" aria-label="Link">';
+        self::assertStringContainsString($waiting, $html, 'An icon may wait for its link.');
+        self::assertStringContainsString('.l-social__icon--facebook{', $page['css']);
+        self::assertStringContainsString('.l-w.l-anchor:not(:last-child){margin-bottom:0}', $page['css']);
+        self::assertSame([], $page['scripts']);
+    }
+
     public function testOnlyImagesBelowTheFirstSectionWait(): void
     {
         $image = ['type' => 'image', 'content' => ['media' => 7, 'alt' => 'Team "A"']];
