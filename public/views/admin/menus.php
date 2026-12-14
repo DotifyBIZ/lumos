@@ -3,11 +3,13 @@
 declare(strict_types=1);
 
 /**
- * The menu of one place in the theme, in one language. assets/menus.js draws
- * the list from the JSON below and puts it back in the form as JSON.
+ * The menu of one place in the theme, or one of the site's own, in one
+ * language. assets/menus.js draws the list from the JSON below and puts it
+ * back in the form as JSON.
  *
  * @var \Dotify\Lumos\View $this
- * @var array<string, string> $locations the places the theme names, by key
+ * @var array<string, string> $locations the places the theme names, then the site's own menus, by key
+ * @var list<string> $own the keys of the site's own menus
  * @var string|null $location
  * @var string $locale
  * @var list<string> $locales
@@ -24,6 +26,12 @@ $link = fn (string $place, string $language): string => $this->url('/admin/menus
 ?>
 <header class="page__header">
     <h1 class="page__title"><?= $this->t('Menus') ?></h1>
+    <form class="page__actions cluster" method="post" action="<?= $this->url('/admin/menus/new') ?>">
+        <?= $this->insert('partials/csrf') ?>
+        <label class="visually-hidden" for="menu-name"><?= $this->t('Name of the new menu') ?></label>
+        <input class="input" id="menu-name" name="name" required maxlength="60" autocomplete="off" placeholder="<?= $this->t('Name of the new menu') ?>">
+        <button class="button button--secondary" type="submit"><?= $this->icon('plus') ?> <?= $this->t('Add a menu') ?></button>
+    </form>
 </header>
 <?php if ($location === null) : ?>
 <div class="empty">
@@ -71,6 +79,14 @@ $link = fn (string $place, string $language): string => $this->url('/admin/menus
             </div>
         </form>
     </section>
+    <?php if (in_array($location, $own, true)) : ?>
+    <form method="post" action="<?= $this->url('/admin/menus/delete') ?>"
+        data-confirm="<?= $this->t('Delete %s? This cannot be undone.', $locations[$location]) ?>">
+        <?= $this->insert('partials/csrf') ?>
+        <input type="hidden" name="location" value="<?= $this->e($location) ?>">
+        <button class="button button--ghost button--small" type="submit"><?= $this->icon('trash', 'icon icon--sm') ?> <?= $this->t('Delete') ?></button>
+    </form>
+    <?php endif; ?>
 </div>
 <script type="application/json" id="menu-config"><?= json_encode([
     'items' => $items,

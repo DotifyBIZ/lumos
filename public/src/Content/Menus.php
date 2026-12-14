@@ -8,6 +8,7 @@ use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Settings;
+use Dotify\Lumos\Utils\Slug;
 
 /**
  * The site's menus. A theme names the places it shows a menu in its
@@ -15,7 +16,8 @@ use Dotify\Lumos\Settings;
  * each place has a menu per language, stored in the settings as a flat list
  * whose depth says what sits below what. An item points at a page, so it
  * follows the page when it moves and hides while the page is not published,
- * or at an address.
+ * or at an address. The site may add menus of its own beside the theme's
+ * places (add()), which a menu block in a layout shows.
  *
  * @phpstan-type Item array{id: string, label: string, entry: int|null, url: string|null, depth: int}
  * @phpstan-type Link array{label: string, href: string, current: bool, children: list<mixed>}
@@ -27,9 +29,15 @@ final class Menus
     /** Three levels: an item, the items below it, and the items below those. */
     public const MAX_DEPTH = 2;
 
-    private const LOCATION = '/^[a-z][a-z0-9_-]{0,39}$/';
+    /** Menus of the site's own, at most. */
+    public const MAX_OWN = 20;
+
+    public const LOCATION = '/^[a-z][a-z0-9_-]{0,39}$/D';
 
     private const ID = '/^[a-z0-9]{1,16}$/D';
+
+    /** The site's own menus, key => name. */
+    private const OWN = 'menus.own';
 
     private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
 
@@ -60,6 +68,78 @@ final class Menus
         }
 
         return $locations;
+    }
+
+    /**
+     * Every menu the site can show: the theme's places, then the site's own.
+     *
+     * @return array<string, string> key => name
+     */
+    public function all(string $themeDirectory, string $locale): array
+    {
+        return self::locations($themeDirectory, $locale) + $this->own();
+    }
+
+    /** @return array<string, string> the site's own menus, key => name */
+    public function own(): array
+    {
+        return self::ownOf($this->settings->get(self::OWN));
+    }
+
+    /** A menu key made of a name or an old site's slug: what LOCATION allows, starting with a letter. */
+    public static function key(string $text): string
+    {
+        // Short enough for a number after it: menu-, 30 characters and -20 fit in 40.
+        $key = Slug::make($text, 30);
+
+        return preg_match('/^[a-z]/', $key) === 1 ? $key : rtrim('menu-' . $key, '-');
+    }
+
+    /**
+     * Adds a menu of the site's own and returns its key, made of its name and kept apart from the menus already
+     * there. With a key, as an import gives the old site's, a menu with that key already there is the one returned.
+     *
+     * @param array<string, string> $theme the theme's places
+     * @throws ValidationException
+     */
+    public function add(string $name, array $theme, ?string $key = null): string
+    {
+        $name = trim((string) preg_replace('/\s+/u', ' ', $name));
+        if ($name === '' || mb_strlen($name) > 60) {
+            throw new ValidationException(['name' => 'Enter the menu\'s name, at most 60 characters.']);
+        }
+
+        return $this->db->transaction(function (Database $db) use ($name, $theme, $key): string {
+            $own = $this->lockOwn($db);
+            if ($key !== null && (isset($own[$key]) || isset($theme[$key]))) {
+                return $key;
+            }
+            if (count($own) >= self::MAX_OWN) {
+                throw new ValidationException(['name' => 'A site has at most 20 menus of its own. Delete one first.']);
+            }
+            $base = $key ?? self::key($name);
+            for ($new = $base, $number = 2; isset($own[$new]) || isset($theme[$new]); $number++) {
+                $new = $base . '-' . $number;
+            }
+            $own[$new] = $name;
+            $this->settings->set(self::OWN, $own);
+
+            return $new;
+        });
+    }
+
+    /** Deletes a menu of the site's own, in every language. */
+    public function remove(string $key): void
+    {
+        $this->db->transaction(function (Database $db) use ($key): void {
+            $own = $this->lockOwn($db);
+            if (!isset($own[$key])) {
+                throw HttpException::notFound();
+            }
+            unset($own[$key]);
+            $this->settings->set(self::OWN, $own);
+            $db->run('DELETE FROM settings WHERE name LIKE :name', ['name' => addcslashes(self::name($key, ''), '%_\\') . '%']);
+        });
     }
 
     /** @return list<Item> the stored menu of this place in this language */
@@ -174,16 +254,17 @@ final class Menus
     /**
      * The menus of these places as the site shows them: pages that are not live are left out with
      * everything below them, a page without its own label shows its title, and the front page links home.
+     * Each comes with its name, as views share them ("menus").
      *
-     * @param list<string> $locations
+     * @param array<string, string> $locations key => name, as all() gives them
      * @param \Closure(string): string $url turns a path on the site into a link
-     * @return array<string, list<Link>>
+     * @return array<string, array{label: string, items: list<Link>}>
      */
     public function trees(array $locations, string $locale, string $prefix, ?int $frontId, string $current, \Closure $url): array
     {
         $menus = [];
         $ids = [];
-        foreach ($locations as $location) {
+        foreach (array_keys($locations) as $location) {
             $menus[$location] = $this->items($location, $locale);
             foreach ($menus[$location] as $item) {
                 if ($item['entry'] !== null) {
@@ -230,7 +311,7 @@ final class Menus
                     'depth' => $item['depth'],
                 ];
             }
-            $trees[$location] = self::nest($links);
+            $trees[$location] = ['label' => $locations[$location], 'items' => self::nest($links)];
         }
 
         return $trees;
@@ -251,6 +332,31 @@ final class Menus
         }
 
         return $tree;
+    }
+
+    /**
+     * The site's own menus as stored now, locked until the transaction ends.
+     *
+     * @return array<string, string>
+     */
+    private function lockOwn(Database $db): array
+    {
+        $row = $db->one('SELECT value FROM settings WHERE name = :name FOR UPDATE', ['name' => self::OWN]);
+
+        return self::ownOf($row === null ? null : json_decode((string) $row['value'], true));
+    }
+
+    /** @return array<string, string> */
+    private static function ownOf(mixed $value): array
+    {
+        $own = [];
+        foreach (is_array($value) ? $value : [] as $key => $name) {
+            if (is_string($key) && preg_match(self::LOCATION, $key) === 1 && is_string($name) && $name !== '') {
+                $own[$key] = $name;
+            }
+        }
+
+        return $own;
     }
 
     private static function name(string $location, string $locale): string

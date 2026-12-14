@@ -109,6 +109,39 @@ final class MenusTest extends DatabaseTestCase
         self::assertSame(403, $this->get('/admin/menus')->status);
     }
 
+    public function testTheSiteAddsMenusOfItsOwnThatAMenuBlockShows(): void
+    {
+        $offer = $this->page('Oferta', Entries::PUBLISHED);
+        $this->signIn('editor');
+        self::assertSame(302, $this->post('/admin/menus/new', ['name' => '  Menu w   nagłówku '])->status);
+        $this->post('/admin/menus/new', ['name' => 'Menu w nagłówku']);
+        $this->post('/admin/menus/new', ['name' => ' ']);
+        $own = ['menu-w-naglowku' => 'Menu w nagłówku', 'menu-w-naglowku-2' => 'Menu w nagłówku'];
+        self::assertSame($own, $this->app->menus()->own(), 'A key of its own each; a name is needed.');
+        self::assertSame('menu.created', self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
+        self::assertStringContainsString('menu-w-naglowku-2', $this->get('/admin/menus')->body, 'Beside the theme\'s places.');
+
+        $items = [['id' => 'a1', 'label' => '', 'entry' => $offer->id, 'url' => null, 'depth' => 0]];
+        self::assertSame(302, $this->save($items, $this->app->menus()->version('menu-w-naglowku', 'pl'), 'menu-w-naglowku')->status);
+        $block = ['id' => 'm', 'type' => 'menu', 'content' => ['menu' => 'menu-w-naglowku', 'layout' => 'vertical', 'toggle' => 'mobile']];
+        $body = ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [$block]],
+        ]]]];
+        $this->app->entries()->create('page', 'pl', ['title' => 'Start', 'body' => $body, 'status' => Entries::PUBLISHED], null);
+        $page = $this->get('/start')->body;
+        $nav = '<nav class="l-menu__nav l-menu__nav--vertical l-menu__nav--fold-mobile" aria-label="Menu w nagłówku">';
+        self::assertStringContainsString($nav, $page);
+        self::assertStringContainsString('<a class="l-menu__link" href="/oferta">Oferta</a>', $page);
+        self::assertStringContainsString('class="l-menu__toggle" type="button" aria-expanded="false"', $page);
+        self::assertStringContainsString('/assets/blocks/menu.js', $page, 'Its script folds it on phones.');
+
+        self::assertSame(404, $this->post('/admin/menus/delete', ['location' => 'primary'])->status, 'The theme\'s places stay.');
+        self::assertSame(302, $this->post('/admin/menus/delete', ['location' => 'menu-w-naglowku'])->status);
+        self::assertSame(['menu-w-naglowku-2' => 'Menu w nagłówku'], $this->app->menus()->own());
+        self::assertSame([], $this->app->menus()->items('menu-w-naglowku', 'pl'), 'Gone in every language.');
+        self::assertStringNotContainsString('<nav class="l-menu__nav', $this->get('/start')->body, 'Its block shows nothing now.');
+    }
+
     public function testSavesOfOneMenuMerge(): void
     {
         $offer = $this->page('Oferta', Entries::PUBLISHED);
@@ -232,6 +265,20 @@ final class MenusTest extends DatabaseTestCase
             'version' => $version,
             'items' => json_encode($items),
         ] + ($base === null ? [] : ['base' => json_encode($base)])));
+    }
+
+    /** @param array<string, string> $body */
+    private function post(string $path, array $body): Response
+    {
+        $session = $this->app->session();
+
+        return $this->app->handle(new Request(
+            'POST',
+            $path,
+            '',
+            body: [Csrf::FIELD => $this->app->csrf()->token()] + $body,
+            cookies: [$session->cookieName() => $session->id()],
+        ));
     }
 
     private function signIn(string $role): int

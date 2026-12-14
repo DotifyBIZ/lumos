@@ -146,6 +146,7 @@
     counter: () => ({ start: 0, end: 100, prefix: '', suffix: '', duration: 2000, separator: '', title: S.newCounter }),
     html: () => ({ html: '' }),
     posts: () => ({ count: 3 }),
+    menu: () => ({ menu: Object.keys(config.menus)[0] || '', layout: 'horizontal', toggle: 'tablet' }),
     'post-title': () => ({ tag: 'h1' }),
     'post-content': () => ({}),
     'post-image': () => ({}),
@@ -427,6 +428,16 @@
       ['padding', 'card.padding', 'box'],
       ['radius', 'card.border-radius', 'box'],
     ],
+    menu: [
+      ['align', 'list.justify-content', 'select', [['flex-start', 'left'], ['center', 'center'], ['flex-end', 'right'], ['space-between', 'justify']]],
+      ['textColor', 'link.color', 'color'],
+      ['hoverTextColor', 'link:hover.color', 'color'],
+      ['fontSize', 'link.font-size', 'length'],
+      ['fontWeight', 'link.font-weight', 'select', WEIGHTS],
+      ['padding', 'link.padding', 'box'],
+      ['dropdownBackground', 'dropdown.background-color', 'color'],
+      ['toggleColor', 'toggle.color', 'color'],
+    ],
     'post-content': [
       ['align', 'text-align', 'select', ALIGN],
       ['color', 'color', 'color'],
@@ -625,7 +636,8 @@
       class: 'tabs__tab', type: 'button', role: 'tab', 'aria-selected': String(key === current), onclick: () => choose(key),
     }, text)));
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
-    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['inner', 'squares-2x2'], ['html', 'puzzle-piece']];
+    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['menu', 'bars-3'], ['inner', 'squares-2x2'],
+    ['html', 'puzzle-piece']];
   // A post template also places the parts of the post it draws.
   if (config.template) {
     WIDGETS.unshift(['post-title', 'document-text'], ['post-content', 'bars-3'], ['post-image', 'photo'], ['post-date', 'calendar'],
@@ -730,6 +742,23 @@
         })())];
       case 'posts':
         return [numberInput(S.postCount, content.count, (count) => set('count')(Math.min(12, Math.max(1, count))), true)];
+      case 'menu': {
+        const choose = (key, options) => {
+          const control = h('select', { class: 'select', onchange: () => set(key)(control.value) },
+            options.map(([value, text]) => h('option', { value, selected: value === content[key] }, text)));
+          return control;
+        };
+        const menus = Object.entries(config.menus);
+        const which = choose('menu', [['', S.chooseMenu], ...menus]);
+        const layout = choose('layout', [['horizontal', S.horizontal], ['vertical', S.vertical]]);
+        const toggle = choose('toggle', [['tablet', S.foldTablet], ['mobile', S.foldMobile], ['none', S.foldNever]]);
+        return [
+          field(S.types.menu, which, which),
+          menus.length === 0 ? hint(S.noMenus) : null,
+          field(S.menuLayout, layout, layout),
+          field(S.fold, toggle, toggle),
+        ];
+      }
       case 'html': {
         if (!can.html) return [hint(S.htmlLocked)];
         const area = h('textarea', { class: 'textarea ed__code', spellcheck: 'false', oninput: () => set('html')(area.value) });

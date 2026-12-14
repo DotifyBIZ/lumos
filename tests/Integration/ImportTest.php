@@ -91,17 +91,24 @@ final class ImportTest extends DatabaseTestCase
             array_column($about->body['sections'][0]['children'][0]['children'], 'type'),
             'Its Elementor layout, converted.',
         );
-        self::assertSame(['eael-adv-accordion' => 1, 'nav-menu' => 1], $state['widgets']);
+        self::assertSame(['eael-adv-accordion' => 1, 'wp-widget-calendar' => 1], $state['widgets']);
+        self::assertSame(['glowne' => 'Główne'], $this->app->menus()->own(), 'The old menu, as one of the site\'s own.');
+        self::assertSame($menu, $this->app->menus()->items('glowne', 'pl'));
         $about = $entries->find($about->id) ?? self::fail('Gone.');
         $button = $about->body['sections'][0]['children'][0]['children'][3];
         self::assertSame('/witaj', $button['content']['url'], 'An Elementor link to the post points here.');
         // Elementor's Theme Builder: the header, shown where it was, and the single post template.
         $parts = $this->app->themeParts()->all();
         self::assertSame(
-            // Its nav menu is not converted yet: a draft, so the theme's header still shows.
+            // Its calendar is not converted yet: a draft, so the theme's header still shows.
             [['header', 'Nagłówek', 'draft', ['include/general', 'exclude/singular/page/' . $team->id]]],
             array_map(static fn (array $part): array => [$part['part'], $part['title'], $part['status'], $part['conditions']], $parts),
         );
+        $header = $entries->find($parts[0]['id']) ?? self::fail('No header.');
+        $blocks = $header->body['sections'][0]['children'][0]['children'];
+        self::assertSame(['heading', 'menu', 'missing'], array_column($blocks, 'type'));
+        $expected = ['menu' => 'glowne', 'layout' => 'horizontal', 'toggle' => 'tablet'];
+        self::assertSame($expected, $blocks[1]['content'], 'Its menu block shows the old menu.');
         $template = $entries->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('No post template.');
         self::assertSame(['post-title', 'post-content'], array_column($template->body['sections'][0]['children'][0]['children'], 'type'));
         $reasons = array_column(array_filter($state['problems'], static fn (array $problem): bool => $problem['id'] === 51), 'reason');
@@ -119,6 +126,8 @@ final class ImportTest extends DatabaseTestCase
     {
         $this->import();
         Importer::clear($this->app);
+        // As when a run stopped between making a part and keeping it: found at its address.
+        self::$db->run("DELETE FROM import_map WHERE kind = 'part'");
         $state = $this->import(['Witaj' => 'Witaj ponownie']);
 
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $state['counts']['post']);
@@ -194,7 +203,8 @@ final class ImportTest extends DatabaseTestCase
                         ['id' => 'hd', 'elType' => 'section', 'settings' => [], 'elements' => [
                             ['id' => 'hc', 'elType' => 'column', 'settings' => [], 'elements' => [
                             ['id' => 'hh', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => 'Stara strona']],
-                            ['id' => 'hn', 'elType' => 'widget', 'widgetType' => 'nav-menu', 'settings' => []],
+                            ['id' => 'hn', 'elType' => 'widget', 'widgetType' => 'nav-menu', 'settings' => ['menu' => 'glowne']],
+                            ['id' => 'hw', 'elType' => 'widget', 'widgetType' => 'wp-widget-calendar', 'settings' => []],
                             ]]]],
                         ],
                     ],
@@ -253,7 +263,7 @@ final class ImportTest extends DatabaseTestCase
             ]]],
             'menus' => [
                 'locations' => [['location' => 'primary', 'name' => 'Main', 'menu' => 2]],
-                'menus' => [['id' => 2, 'name' => 'Główne', 'items' => [
+                'menus' => [['id' => 2, 'name' => 'Główne', 'slug' => 'glowne', 'items' => [
                     ['id' => 40, 'parent' => 0, 'order' => 1, 'title' => 'O nas', 'object' => 'page', 'object_id' => 10],
                     ['id' => 41, 'parent' => 40, 'order' => 2, 'title' => 'Blog', 'url' => 'https://blog.example.com'],
                     ['id' => 42, 'parent' => 0, 'order' => 3, 'title' => 'Kontakt', 'url' => $old . '/kontakt/'],

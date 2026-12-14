@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Import;
 
 use Dotify\Lumos\Content\Blocks;
+use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Styles;
 use Dotify\Lumos\Exceptions\ValidationException;
 
@@ -100,7 +101,7 @@ final class Elementor
         $this->missing = [];
         $sections = [];
         foreach ($elements as $element) {
-            if (!is_array($element)) {
+            if (!is_array($element) || !self::forGuests($element)) {
                 continue;
             }
             $section = match ($element['elType'] ?? null) {
@@ -337,6 +338,7 @@ final class Elementor
             'counter' => $this->counter($settings, $style),
             'html' => ['html', ['html' => self::string($settings['html'] ?? '')]],
             'posts' => ['posts', ['count' => self::count($settings)]],
+            'nav-menu' => $this->menu($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
             'theme-post-content' => ['post-content', []],
             'theme-post-featured-image' => ['post-image', []],
@@ -446,6 +448,38 @@ final class Elementor
         $label = mb_substr(self::string($settings['text'] ?? ''), 0, 200);
 
         return ['button', ['label' => $label, 'url' => $this->link($settings, 'link')]];
+    }
+
+    /**
+     * Elementor's nav menu: the menu it names, by the key the import gives the old site's menu (Menus::key()).
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function menu(array $settings, array &$style): array
+    {
+        $justify = ['left' => 'flex-start', 'center' => 'center', 'right' => 'flex-end', 'justify' => 'space-between'];
+        $this->each($settings, 'align_items', $style, 'list.justify-content', 'menu', static fn (mixed $value): ?string
+            => is_string($value) ? ($justify[$value] ?? null) : null);
+        $this->put($style, 'desktop', 'link.color', $this->color($settings, 'color_menu_item', 'text'), 'menu');
+        $this->put($style, 'desktop', 'link:hover.color', $this->color($settings, 'color_menu_item_hover', 'accent'), 'menu');
+        $horizontal = self::slider($settings['padding_horizontal_menu_item'] ?? null);
+        $vertical = self::slider($settings['padding_vertical_menu_item'] ?? null);
+        if ($horizontal !== null || $vertical !== null) {
+            $this->put($style, 'desktop', 'link.padding', ($vertical ?? '13px') . ' ' . ($horizontal ?? '20px'), 'menu');
+        }
+        $this->typography($settings, 'menu_typography', 'link.', $style, 'menu', 'primary');
+        $this->put($style, 'desktop', 'dropdown.background-color', $this->color($settings, 'background_color_dropdown_item'), 'menu');
+        $this->put($style, 'desktop', 'toggle.color', $this->color($settings, 'toggle_color'), 'menu');
+        $menu = is_string($settings['menu'] ?? null) && $settings['menu'] !== '' ? Menus::key($settings['menu']) : '';
+        $toggle = $settings['dropdown'] ?? 'tablet';
+
+        return ['menu', [
+            'menu' => $menu,
+            'layout' => ($settings['layout'] ?? '') === 'vertical' ? 'vertical' : 'horizontal',
+            'toggle' => in_array($toggle, ['tablet', 'mobile', 'none'], true) ? $toggle : 'tablet',
+        ]];
     }
 
     /**
@@ -814,7 +848,42 @@ final class Elementor
      */
     private static function children(array $element): array
     {
-        return array_values(array_filter(is_array($element['elements'] ?? null) ? $element['elements'] : [], 'is_array'));
+        $children = is_array($element['elements'] ?? null) ? $element['elements'] : [];
+
+        return array_values(array_filter($children, static fn (mixed $child): bool => is_array($child) && self::forGuests($child)));
+    }
+
+    /**
+     * Whether a visitor who is not signed in sees the element. Essential Addons' conditional logic can show an element
+     * to signed-in visitors only, and this site has no visitor accounts yet; logic of any other kind is left as it is.
+     *
+     * @param array<mixed> $element
+     */
+    private static function forGuests(array $element): bool
+    {
+        $settings = self::settings($element);
+        if (($settings['eael_cl_enable'] ?? '') !== 'yes') {
+            return true;
+        }
+        $action = $settings['eael_cl_visibility_action'] ?? 'show';
+        if ($action === 'forcefully_hide') {
+            return false;
+        }
+        $guest = [];
+        foreach (is_array($settings['eael_cl_logics'] ?? null) ? $settings['eael_cl_logics'] : [] as $logic) {
+            if (!is_array($logic) || ($logic['logic_type'] ?? 'login_status') !== 'login_status') {
+                return true;
+            }
+            $guest[] = ($logic['login_status_operand'] ?? 'logged_in') === 'not_logged_in';
+        }
+        if ($guest === []) {
+            return true;
+        }
+        $matches = ($settings['eael_cl_action_apply_if'] ?? 'all') === 'any'
+            ? in_array(true, $guest, true)
+            : !in_array(false, $guest, true);
+
+        return $action === 'hide' ? !$matches : $matches;
     }
 
     /**

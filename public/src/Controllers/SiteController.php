@@ -8,7 +8,6 @@ use Dotify\Lumos\App;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
-use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\HttpException;
@@ -227,20 +226,16 @@ final class SiteController
         $view->share('locale', $locale);
         $view->share('home', $home);
         $view->share('siteName', $this->app->settings()->string('site.name', 'Lumos'));
-        $locations = Menus::locations($this->app->root . '/themes/' . $theme, $locale);
-        $trees = $this->app->menus()->trees(
-            array_keys($locations),
+        // The theme's places and the site's own menus, which a menu block may show.
+        $locations = $this->app->menus()->all($this->app->root . '/themes/' . $theme, $locale);
+        $view->share('menus', $this->app->menus()->trees(
+            $locations,
             $locale,
             $home === '/' ? '' : $home,
             $this->frontPage($locale)?->id,
             $view->url($this->app->request()->path),
             $view->url(...),
-        );
-        $menus = [];
-        foreach ($locations as $location => $label) {
-            $menus[$location] = ['label' => $label, 'items' => $trees[$location] ?? []];
-        }
-        $view->share('menus', $menus);
+        ));
         $head = '<link rel="alternate" type="application/rss+xml" href="' . $view->url(rtrim($home, '/') . '/feed') . '">';
         $csp = [];
         $page = null;

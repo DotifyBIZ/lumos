@@ -11,7 +11,8 @@ use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 
 /**
- * The menus: one for each place the theme names, in each language. The list
+ * The menus: one for each place the theme names, and the site's own, in each
+ * language. The list
  * is edited in the browser (assets/menus.js) and sent as JSON in one field;
  * saving checks it again (Menus::clean) and merges it with a save someone else
  * made in the meantime (Menus::save).
@@ -26,6 +27,27 @@ final class MenusController extends Controller
         $items = $location === null ? [] : $menus->items($location, $locale);
 
         return $this->form($locations, $location, $locale, $items, $location === null ? '' : $menus->version($location, $locale), $items);
+    }
+
+    public function create(Request $request): Response
+    {
+        try {
+            $key = $this->app->menus()->add($request->input('name'), $this->theme());
+        } catch (ValidationException $exception) {
+            return $this->redirectWith('/admin/menus', 'danger', $this->t($exception->first()));
+        }
+        $this->audit('menu.created', 'menu:' . $key);
+
+        return $this->redirectWith('/admin/menus?' . http_build_query(['location' => $key]), 'success', $this->t('The menu is added.'));
+    }
+
+    public function delete(Request $request): Response
+    {
+        $key = $request->input('location');
+        $this->app->menus()->remove($key);
+        $this->audit('menu.deleted', 'menu:' . $key);
+
+        return $this->redirectWith('/admin/menus', 'success', $this->t('The menu is deleted.'));
     }
 
     public function update(Request $request): Response
@@ -93,7 +115,7 @@ final class MenusController extends Controller
      */
     private function place(array $input): array
     {
-        $locations = Menus::locations($this->app->root . '/themes/' . $this->app->theme(), $this->app->translator()->locale());
+        $locations = $this->theme() + $this->app->menus()->own();
         $location = $input['location'] ?? null;
         $locales = $this->app->contentLocales();
         $locale = $input['locale'] ?? null;
@@ -103,6 +125,12 @@ final class MenusController extends Controller
             is_string($location) && isset($locations[$location]) ? $location : (array_key_first($locations) ?? null),
             is_string($locale) && in_array($locale, $locales, true) ? $locale : $locales[0],
         ];
+    }
+
+    /** @return array<string, string> the places the theme names, by key, in the admin's language */
+    private function theme(): array
+    {
+        return Menus::locations($this->app->root . '/themes/' . $this->app->theme(), $this->app->translator()->locale());
     }
 
     /** @return list<array{id: int, title: string, depth: int, draft: bool}> the pages in this language, each below its parent */
@@ -168,6 +196,7 @@ final class MenusController extends Controller
     ): Response {
         return $this->page('admin/menus', [
             'locations' => $locations,
+            'own' => array_keys($this->app->menus()->own()),
             'location' => $location,
             'locale' => $locale,
             'locales' => $this->app->contentLocales(),
