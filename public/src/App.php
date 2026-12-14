@@ -9,6 +9,7 @@ use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Terms;
+use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Controllers\Admin;
 use Dotify\Lumos\Controllers\HealthController;
 use Dotify\Lumos\Controllers\InstallController;
@@ -70,6 +71,8 @@ final class App
     private ?Menus $menus = null;
 
     private ?Terms $terms = null;
+
+    private ?ThemeParts $themeParts = null;
 
     private string $locale = 'en';
 
@@ -214,6 +217,11 @@ final class App
     public function terms(): Terms
     {
         return $this->terms ??= new Terms($this->db());
+    }
+
+    public function themeParts(): ThemeParts
+    {
+        return $this->themeParts ??= new ThemeParts($this->db());
     }
 
     /**
@@ -445,6 +453,12 @@ final class App
         $media = $admin + ['permission' => 'media.upload'];
         $r->get('/admin/menus', [Admin\MenusController::class, 'edit'], $admin + ['permission' => 'menus.manage']);
         $r->post('/admin/menus', [Admin\MenusController::class, 'update'], $admin + ['permission' => 'menus.manage']);
+        $parts = $admin + ['permission' => 'themes.manage'];
+        $r->get('/admin/theme-parts', [Admin\ThemePartsController::class, 'index'], $parts);
+        $r->post('/admin/theme-parts', [Admin\ThemePartsController::class, 'store'], $parts);
+        $r->get('/admin/theme-parts/{id:\d+}', [Admin\ThemePartsController::class, 'edit'], $parts);
+        $r->post('/admin/theme-parts/{id:\d+}', [Admin\ThemePartsController::class, 'update'], $parts);
+        $r->post('/admin/theme-parts/{id:\d+}/delete', [Admin\ThemePartsController::class, 'delete'], $parts);
         $import = $admin + ['permission' => 'import.run'];
         $r->get('/admin/import', [Admin\ImportController::class, 'show'], $import);
         $r->post('/admin/import', [Admin\ImportController::class, 'start'], $import + ['confirm' => true]);
