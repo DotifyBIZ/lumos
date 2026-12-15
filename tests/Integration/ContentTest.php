@@ -147,10 +147,14 @@ final class ContentTest extends DatabaseTestCase
     public function testTheFrontPageLivesAtTheRoot(): void
     {
         self::assertStringContainsString('Twoja witryna jest gotowa', $this->get('/')->body, 'A new site welcomes its owner.');
+        $english = $this->get('/en');
+        self::assertSame(200, $english->status, 'In every language.');
+        self::assertStringContainsString('<html lang="en">', $english->body);
 
         $home = $this->page('Strona główna', ['status' => Entries::PUBLISHED]);
         $this->app->settings()->set('site.front_page', $home->id);
         self::assertStringContainsString('Strona główna', $this->get('/')->body);
+        self::assertSame(404, $this->get('/en')->status, 'A front page without an English translation leaves English without a home.');
 
         $own = $this->get('/strona-glowna');
         self::assertSame(301, $own->status);
