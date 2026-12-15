@@ -1298,7 +1298,11 @@ text-align:center;cursor:pointer}`;
     search.value = '';
     search.oninput = () => {
       const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      for (const tile of grid.children) tile.hidden = !words.every((word) => tile.dataset.name.includes(word));
+      for (const tile of grid.children) {
+        tile.hidden = !words.every((word) => tile.dataset.name.includes(word));
+        const name = tile.dataset.name.replace(/-solid$/, '');
+        tile.style.order = name === words.join('-') ? -2 : words.length && name.startsWith(words[0]) ? -1 : 0;
+      }
     };
     search.oninput();
     $('[data-ed-icons-library]', icons).onclick = async () => {
