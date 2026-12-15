@@ -493,6 +493,39 @@ final class ElementorTest extends TestCase
         self::assertSame('none', $plain['style']['desktop']['separator.display'], 'No line between them.');
     }
 
+    public function testGalleriesKeepTheirImagesColumnsAndLightbox(): void
+    {
+        $widget = static fn (string $id, string $type, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => $type, 'settings' => $settings,
+        ];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('p', 'gallery', [
+                    'gallery' => [['id' => 7, 'url' => 'https://starawiara.org/a.jpg'], ['id' => 99], ['id' => 9]],
+                    'columns' => '3', 'gap' => ['unit' => 'px', 'size' => 4], 'columns_mobile' => '2',
+                ]),
+                $widget('m', 'gallery', [
+                    'gallery_type' => 'multiple', 'gallery_layout' => 'masonry', 'link_to' => 'none',
+                    'galleries' => [['multiple_gallery' => [['id' => 9]]], ['multiple_gallery' => [['id' => 7]]]],
+                ]),
+                $widget('b', 'image-gallery', ['wp_gallery' => [['id' => 7]], 'open_lightbox' => 'no']),
+            ]],
+        ]]]);
+
+        [$pro, $masonry, $basic] = $layout['sections'][0]['children'][0]['children'];
+        $office = ['media' => 3, 'alt' => 'Biuro'];
+        $road = ['media' => 4, 'alt' => ''];
+        $kept = ['gallery', ['images' => [$office, $road], 'lightbox' => true]];
+        self::assertSame($kept, [$pro['type'], $pro['content']], 'An image gone from the library is left out.');
+        self::assertSame(['grid.gap' => '4px', 'grid.grid-template-columns' => 'repeat(3,minmax(0,1fr))'], $pro['style']['desktop']);
+        self::assertSame('repeat(2,minmax(0,1fr))', $pro['style']['tablet']['grid.grid-template-columns'], 'Elementor\'s two.');
+        self::assertSame('repeat(2,minmax(0,1fr))', $pro['style']['mobile']['grid.grid-template-columns']);
+        self::assertSame(['images' => [$road, $office], 'lightbox' => false], $masonry['content'], 'One gallery, no links.');
+        self::assertSame(['img.aspect-ratio' => 'auto'], $masonry['style']['desktop'], 'Uncropped.');
+        self::assertSame(['images' => [$office], 'lightbox' => false], $basic['content']);
+        self::assertSame(['img.aspect-ratio' => '1 / 1'], $basic['style']['desktop'], 'Square, as WordPress\'s thumbnails.');
+    }
+
     public function testAPostExcerptIsStyledAsText(): void
     {
         $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [

@@ -40,6 +40,8 @@ final class StylesTest extends TestCase
             ['z-index', '-1'],
             ['opacity', '0.75'],
             ['display', 'none'],
+            ['grid-template-columns', 'repeat(12,minmax(0,1fr))'],
+            ['aspect-ratio', '3 / 2'],
         ];
     }
 
@@ -73,6 +75,9 @@ final class StylesTest extends TestCase
             ['behavior', 'url(/uploads/x.htc)'],
             ['box-shadow', '0 0 #000 #fff'],
             ['color', "#fff\n"],
+            ['grid-template-columns', 'repeat(13,minmax(0,1fr))'],
+            ['grid-template-columns', 'repeat(2,1fr) 100px'],
+            ['aspect-ratio', '7 / 5'],
         ];
     }
 

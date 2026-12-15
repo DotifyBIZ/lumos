@@ -40,6 +40,7 @@ final class Styles
         'shadow' => '(?:none|(?:inset )?' . self::LENGTH . ' ' . self::LENGTH . '(?: ' . self::LENGTH . '(?: ' . self::LENGTH . ')?)? '
             . self::COLOR . '(?: inset)?)',
         'image' => '(?:none|url\(\/uploads\/(?!.*\.\.)[A-Za-z0-9\/._-]{1,190}\))',
+        'columns' => 'repeat\((?:[1-9]|1[0-2]),minmax\(0,1fr\)\)',
     ];
 
     private const BORDER = ['none', 'solid', 'double', 'dotted', 'dashed', 'groove'];
@@ -91,6 +92,8 @@ final class Styles
         'align-self' => self::FLEX,
         'display' => ['none', 'block', 'flex'],
         'object-fit' => ['fill', 'contain', 'cover', 'none', 'scale-down'],
+        'grid-template-columns' => 'columns',
+        'aspect-ratio' => ['auto', '1 / 1', '3 / 2', '4 / 3', '9 / 16', '16 / 9', '21 / 9'],
     ];
 
     /**
