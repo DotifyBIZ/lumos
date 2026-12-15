@@ -1,8 +1,7 @@
 # Deployment
 
-Lumos cannot be installed yet: the installer is still being built. This page
-describes what a host needs and how the document root is protected, which is
-already true of the code.
+This page describes what a host needs, how Lumos is installed and updated, and
+how the document root is protected.
 
 ## What the host needs
 
@@ -28,6 +27,35 @@ FTP mirror deletes what it does not have:
 
 - `config/lumos-config.php` and `config/setup-code.php`
 - everything in `uploads/` and `storage/` except their `.htaccess`
+
+## First install
+
+1. Create an empty MySQL or MariaDB database and a user for it in your host's
+   panel.
+2. Upload the `public/` folder into the document root.
+3. Open the site in a browser. Lumos opens its installer and writes a setup
+   code to `config/setup-code.php`. If it says it cannot write its settings,
+   let the web server write to `config/`, for example in your host's file
+   manager, and reload the page.
+4. Open `config/setup-code.php` on the server, for example over FTP, copy the
+   code and enter it. Only someone who can read the server's files can
+   install.
+5. Enter the database's server, port, name, user and password.
+6. Name the site and create the first owner: the one account that can do
+   everything.
+
+Lumos then writes `config/lumos-config.php`, deletes the setup code and signs
+you in, ready to add a passkey or an authenticator app. Until
+`lumos-config.php` exists, every address leads to the installer.
+
+## Update
+
+1. Back up the database.
+2. Upload the new `public/` folder over the old one, but do not mirror it:
+   leave the files that exist only on the host, listed above, where they are.
+3. Sign in to the admin. If the update changes the database, the admin opens
+   on "Update the database", which says what will change; apply the changes
+   with its button. Until then, the rest of the admin stays closed.
 
 ## Check after every upload
 
