@@ -230,6 +230,10 @@ $strings = [
     'iconOpen' => $t->t('Icon when open'),
     'iconPosition' => $t->t('Icon position'),
     'plainTag' => $t->t('Plain text'),
+    'sticky' => $t->t('Sticky'),
+    'stickNone' => $t->t('No'),
+    'stickTop' => $t->t('At the top of the window'),
+    'stickBottom' => $t->t('At the bottom of the window'),
     'lightbox' => $t->t('Open images large on click'),
     'facts' => [
         'author' => $t->t('Author'), 'date' => $t->t('Date'), 'time' => $t->t('Time'), 'category' => $t->t('Categories'),

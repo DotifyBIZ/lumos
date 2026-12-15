@@ -571,6 +571,36 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testStickySectionsAndWidgetsStayAtTheWindowsEdge(): void
+    {
+        $layout = self::converter()->layout([
+            ['id' => 'h', 'elType' => 'section', 'settings' => ['sticky' => 'top'], 'elements' => [
+                ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                    ['id' => 'e', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => [
+                        'title' => 'Hi', 'sticky' => 'bottom', 'sticky_on' => ['desktop'], 'sticky_offset' => 20,
+                        'sticky_offset_tablet' => 10, '_z_index' => 5,
+                    ]],
+                ]],
+            ]],
+            ['id' => 'f', 'elType' => 'section', 'settings' => ['sticky' => '', 'sticky_offset' => 30], 'elements' => []],
+        ]);
+
+        $section = $layout['sections'][0];
+        self::assertSame(['position' => 'sticky', 'top' => '0', 'z-index' => '99'], array_intersect_key(
+            $section['style']['desktop'],
+            ['position' => 1, 'top' => 1, 'z-index' => 1],
+        ));
+        self::assertArrayNotHasKey('position', $section['style']['tablet'] ?? []);
+
+        $widget = $section['children'][0]['children'][0];
+        self::assertSame(['bottom' => '20px', 'position' => 'sticky', 'z-index' => '5'], array_intersect_key(
+            $widget['style']['desktop'],
+            ['position' => 1, 'bottom' => 1, 'z-index' => 1],
+        ));
+        self::assertSame(['bottom' => '10px', 'position' => 'static'], $widget['style']['tablet']);
+        self::assertArrayNotHasKey('position', $layout['sections'][1]['style']['desktop'] ?? []);
+    }
+
     public function testAPostExcerptIsStyledAsText(): void
     {
         $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [

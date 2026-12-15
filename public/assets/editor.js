@@ -755,6 +755,24 @@
         h('input', { class: 'switch', type: 'checkbox', checked: hidden[at], onchange: (event) => { hidden[at] = event.target.checked; apply(); } }),
         h('span', {}, S.devices[at]))));
   };
+  // Kept at the top or the bottom of the window while the page scrolls past, on this device and the smaller ones,
+  // above what scrolls under it.
+  const sticking = (node) => {
+    const edge = (at) => (at('bottom') !== '' ? 'bottom' : 'top');
+    const position = styleOf(node, device, 'position');
+    const value = position === 'static' ? 'none' : position === 'sticky' ? edge((key) => styleOf(node, device, key)) : '';
+    const before = inherited(node, 'position');
+    const placeholder = before === 'static' ? 'none' : before === 'sticky' ? edge((key) => inherited(node, key)) : '';
+    const [control] = choice(value, placeholder, [['none', S.stickNone], ['top', S.stickTop], ['bottom', S.stickBottom]], (next) => {
+      remember();
+      writeStyle(node, device, 'position', next === '' ? '' : next === 'none' ? 'static' : 'sticky');
+      writeStyle(node, device, 'top', next === 'top' ? styleOf(node, device, 'top') || '0' : '');
+      writeStyle(node, device, 'bottom', next === 'bottom' ? styleOf(node, device, 'bottom') || '0' : '');
+      if ((next === 'top' || next === 'bottom') && !styleOf(node, 'desktop', 'z-index')) writeStyle(node, 'desktop', 'z-index', '99');
+      changed(true);
+    });
+    return field(S.sticky, control, control, true);
+  };
 
   // ---- The panel ----------------------------------------------------------------------------
 
@@ -1139,7 +1157,7 @@
     const fields = tab === 'style'
       ? STYLES[node.type].map((spec) => styleField(node, spec))
       : tab === 'advanced'
-        ? [...(node.type === 'section' || node.type === 'column' ? BOX_ADVANCED : BLOCK_ADVANCED).map((spec) => styleField(node, spec)), hiding(node)]
+        ? [...(node.type === 'section' || node.type === 'column' ? BOX_ADVANCED : BLOCK_ADVANCED).map((spec) => styleField(node, spec)), sticking(node), hiding(node)]
         : [...contentFields(node), can.design ? null : hint(S.designNote)];
     return [
       h('div', { class: 'ed__element' },

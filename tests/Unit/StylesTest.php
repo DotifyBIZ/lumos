@@ -42,6 +42,9 @@ final class StylesTest extends TestCase
             ['display', 'none'],
             ['grid-template-columns', 'repeat(12,minmax(0,1fr))'],
             ['aspect-ratio', '3 / 2'],
+            ['position', 'sticky'],
+            ['top', '0'],
+            ['bottom', '20px'],
         ];
     }
 
@@ -78,6 +81,8 @@ final class StylesTest extends TestCase
             ['grid-template-columns', 'repeat(13,minmax(0,1fr))'],
             ['grid-template-columns', 'repeat(2,1fr) 100px'],
             ['aspect-ratio', '7 / 5'],
+            ['position', 'fixed'],
+            ['top', 'auto;left:0'],
         ];
     }
 

@@ -1138,6 +1138,7 @@ final class Elementor
         $this->put($style, 'desktop', 'box-shadow', self::shadow($settings, $prefix . 'box_shadow'), $type);
         $z = $settings[$prefix . 'z_index'] ?? null;
         $this->put($style, 'desktop', 'z-index', is_numeric($z) ? (string) (int) $z : null, $type);
+        $this->sticky($settings, $style, $type, !is_numeric($z));
         foreach (self::DEVICES as $device => $suffix) {
             if (($settings['hide_' . $device] ?? '') !== '') {
                 $this->put($style, $device, 'display', 'none', $type);
@@ -1153,6 +1154,35 @@ final class Elementor
         }
 
         return $style;
+    }
+
+    /**
+     * Elementor Pro's sticky: kept at the top or the bottom of the window, at its offset, on the devices it names, and
+     * above what scrolls under it, as Elementor puts it. Within its parent: a section stays for the whole page, a widget
+     * only beside its column.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     */
+    private function sticky(array $settings, array &$style, string $type, bool $above): void
+    {
+        $edge = $settings['sticky'] ?? '';
+        if ($edge !== 'top' && $edge !== 'bottom') {
+            return;
+        }
+        $on = is_array($settings['sticky_on'] ?? null) ? $settings['sticky_on'] : array_keys(self::DEVICES);
+        $previous = 'static';
+        foreach (self::DEVICES as $device => $suffix) {
+            // Each device inherits the larger one's value: written only where it changes.
+            $position = in_array($device, $on, true) ? 'sticky' : 'static';
+            if ($position !== $previous) {
+                $this->put($style, $device, 'position', $position, $type);
+            }
+            $previous = $position;
+            $offset = $settings['sticky_offset' . $suffix] ?? ($device === 'desktop' ? 0 : null);
+            $this->put($style, $device, $edge, is_numeric($offset) ? ((int) $offset === 0 ? '0' : (int) $offset . 'px') : null, $type);
+        }
+        $this->put($style, 'desktop', 'z-index', $above ? '99' : null, $type);
     }
 
     /**

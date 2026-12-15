@@ -86,6 +86,10 @@ final class Styles
         'text-align' => ['left', 'center', 'right', 'justify', 'start', 'end'],
         'opacity' => 'number',
         'z-index' => 'integer',
+        // Sticky: kept at its distance from the top or bottom of the window while its parent scrolls past.
+        'position' => ['static', 'sticky'],
+        'top' => 'length',
+        'bottom' => 'length',
         'align-items' => self::FLEX,
         'align-content' => self::FLEX,
         'justify-content' => self::FLEX,
