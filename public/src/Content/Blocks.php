@@ -38,7 +38,7 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *
  * A post template (see SiteController) also holds the post's own parts,
  * drawn from the post the view shares: post-title (tag), post-content,
- * post-image, post-date, post-terms, post-info (items: at most 20, each a
+ * post-image, post-excerpt, post-date, post-terms, post-info (items: at most 20, each a
  * type of FACTS, an icon, before: a text before it, taxonomy: category or
  * tag, for terms, and text, for custom; layout: horizontal or vertical) and
  * post-navigation (previous and next: the links' labels; titles, arrows:
@@ -73,6 +73,7 @@ final class Blocks
         'post-title' => ['title'],
         'post-content' => [],
         'post-image' => ['img'],
+        'post-excerpt' => [],
         'post-date' => [],
         'post-terms' => ['link'],
         'post-info' => ['list', 'item', 'icon', 'text'],
@@ -135,6 +136,7 @@ final class Blocks
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
+        'post-excerpt' => [],
         'post-date' => [],
         'post-terms' => [],
         'post-info' => ['items' => ['array'], 'layout' => ['string']],
@@ -224,7 +226,7 @@ final class Blocks
                 'arrows' => ($content['arrows'] ?? true) === true,
                 'category' => ($content['category'] ?? false) === true,
             ],
-            'spacer', 'divider', 'site-logo', 'post-content', 'post-image', 'post-date', 'post-terms' => [],
+            'spacer', 'divider', 'site-logo', 'post-content', 'post-image', 'post-excerpt', 'post-date', 'post-terms' => [],
             'missing' => ['widget' => self::widget($content['widget'] ?? '')],
             default => throw new \LogicException('Unknown block type: ' . $type),
         };

@@ -370,6 +370,7 @@ final class Elementor
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
             'theme-post-content' => ['post-content', []],
             'theme-post-featured-image' => ['post-image', []],
+            'theme-post-excerpt' => $this->postExcerpt($settings, $style),
             default => ['missing', ['widget' => $widget]],
         };
         if ($type === 'missing') {
@@ -378,6 +379,22 @@ final class Elementor
         }
 
         return $this->node($element, $type, $style, ['content' => $content]);
+    }
+
+    /**
+     * Elementor Pro's post excerpt, styled as its text widget: the kit's text colour and style unless it chose others.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function postExcerpt(array $settings, array &$style): array
+    {
+        $this->put($style, 'desktop', 'color', $this->color($settings, 'text_color', 'text'), 'post-excerpt');
+        $this->typography($settings, 'typography', '', $style, 'post-excerpt', 'text');
+        $this->align($settings, 'align', $style, 'post-excerpt');
+
+        return ['post-excerpt', []];
     }
 
     /**

@@ -340,6 +340,7 @@ final class PostsTest extends DatabaseTestCase
         $this->get('/admin/posts/template');
         $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
         $blocks = [
+            ['id' => 'summary', 'type' => 'post-excerpt'],
             ['id' => 'info', 'type' => 'post-info', 'content' => ['items' => [
                 ['type' => 'author', 'icon' => 'user-circle'], ['type' => 'date', 'before' => 'Dnia'], ['type' => 'time'],
                 ['type' => 'terms'], ['type' => 'terms', 'taxonomy' => 'tag'], ['type' => 'custom', 'text' => 'Hej'],
@@ -367,12 +368,14 @@ final class PostsTest extends DatabaseTestCase
 
             return $post;
         };
-        $post('Pierwszy', '01', 'Porady', null, ' Anna "Vrede"  Jezienicka ');
+        $first = $post('Pierwszy', '01', 'Porady', null, ' Anna "Vrede"  Jezienicka ');
+        $entries->update($first, ['excerpt' => 'Krótko & zwięźle']);
         $post('Drugi', '02', 'Inne', $author);
         $post('Trzeci', '03', 'Porady');
         $entries->create('post', 'pl', ['title' => 'Jutro', 'status' => Entries::PUBLISHED, 'published_at' => '2099-01-01 10:00:00'], null);
 
         $html = (string) preg_replace('/>\s+</', '><', $this->get('/pierwszy')->body);
+        self::assertStringContainsString('<div class="l-w l-post-excerpt">Krótko &amp; zwięźle</div>', $html);
         self::assertStringContainsString('<span class="l-post-info__icon"><svg', $html);
         $imported = '<span class="l-post-info__text">Anna &quot;Vrede&quot; Jezienicka</span>';
         self::assertStringContainsString($imported, $html, 'An imported author.');

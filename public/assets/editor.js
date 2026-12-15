@@ -163,6 +163,7 @@
     'post-title': () => ({ tag: 'h1' }),
     'post-content': () => ({}),
     'post-image': () => ({}),
+    'post-excerpt': () => ({}),
     'post-date': () => ({}),
     'post-terms': () => ({}),
     'post-info': () => ({ layout: 'horizontal', items: [{ type: 'author', icon: 'user-circle', before: '', taxonomy: 'category', text: '' },
@@ -560,6 +561,7 @@
   STYLES['post-title'] = STYLES.heading;
   STYLES['post-info'] = STYLES['icon-list'];
   STYLES['post-image'] = STYLES.image;
+  STYLES['post-excerpt'] = STYLES['post-content'];
   const BLOCK_ADVANCED = [['margin', 'margin', 'box'], ['padding', 'padding', 'box'], ['backgroundColor', 'background-color', 'color'],
     ['radius', 'border-radius', 'box'], ['zIndex', 'z-index', 'integer']];
   const BOX_ADVANCED = [['margin', 'margin', 'box'], ['zIndex', 'z-index', 'integer']];
@@ -747,8 +749,8 @@
     ['html', 'puzzle-piece']];
   // A post template also places the parts of the post it draws.
   if (config.template) {
-    WIDGETS.unshift(['post-title', 'document-text'], ['post-content', 'bars-3'], ['post-image', 'photo'], ['post-date', 'calendar'],
-      ['post-terms', 'tag'], ['post-info', 'information-circle'], ['post-navigation', 'arrow-right']);
+    WIDGETS.unshift(['post-title', 'document-text'], ['post-content', 'bars-3'], ['post-image', 'photo'], ['post-excerpt', 'queue-list'],
+      ['post-date', 'calendar'], ['post-terms', 'tag'], ['post-info', 'information-circle'], ['post-navigation', 'arrow-right']);
   }
   const widgetsPanel = () => h('div', { class: 'ed__section' },
     h('p', { class: 'ed__heading' }, S.addSection),

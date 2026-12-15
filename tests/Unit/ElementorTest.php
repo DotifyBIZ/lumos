@@ -493,6 +493,25 @@ final class ElementorTest extends TestCase
         self::assertSame('none', $plain['style']['desktop']['separator.display'], 'No line between them.');
     }
 
+    public function testAPostExcerptIsStyledAsText(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'e', 'elType' => 'widget', 'widgetType' => 'theme-post-excerpt', 'settings' => [
+                    'align' => 'justify', 'text_color' => '#333333',
+                ]],
+            ]],
+        ]]]);
+
+        $excerpt = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame(['post-excerpt', []], [$excerpt['type'], $excerpt['content']]);
+        self::assertSame(
+            ['color' => '#333333', 'font-family' => '"Roboto"', 'font-weight' => '400', 'text-align' => 'justify'],
+            $excerpt['style']['desktop'],
+            'The kit\'s text style, as Elementor draws it.',
+        );
+    }
+
     public function testCallsToActionKeepTheirCardsRibbonsAndCovers(): void
     {
         $widget = static fn (string $id, array $settings): array => [

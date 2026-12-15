@@ -43,6 +43,7 @@ $strings = [
         'post-title' => $t->t('Post title'),
         'post-content' => $t->t('Post text'),
         'post-image' => $t->t('Main image'),
+        'post-excerpt' => $t->t('Summary'),
         'post-date' => $t->t('Date'),
         'post-terms' => $t->t('Categories and tags'),
         'post-info' => $t->t('Post details'),
