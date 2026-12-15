@@ -80,6 +80,7 @@ final class Blocks
         'video' => ['frame', 'play'],
         'share' => ['list', 'item'],
         'map' => ['frame'],
+        'pricing' => ['box', 'title', 'price', 'currency', 'period', 'list', 'item', 'button', 'ribbon'],
         'accordion' => ['list', 'item', 'title', 'icon', 'label', 'text'],
         'post-title' => ['title'],
         'post-content' => [],
@@ -157,6 +158,11 @@ final class Blocks
         'gallery' => ['images' => ['array'], 'lightbox' => ['bool']],
         'share' => ['networks' => ['array'], 'labels' => ['bool']],
         'map' => ['address' => ['string'], 'zoom' => ['int']],
+        'pricing' => [
+            'title' => ['string'], 'tag' => ['string'], 'price' => ['string'], 'sale' => ['string'], 'currency' => ['string'],
+            'after' => ['bool'], 'period' => ['string'], 'features' => ['array'], 'button' => ['string'], 'url' => ['string'],
+            'ribbon' => ['string'],
+        ],
         'video' => [
             'youtube' => ['string'], 'start' => ['int'], 'media' => ['int', 'null'], 'src' => ['string', 'null'],
             'width' => ['int', 'null'], 'height' => ['int', 'null'], 'alt' => ['string'], 'url' => ['string'],
@@ -278,6 +284,20 @@ final class Blocks
             'map' => [
                 'address' => mb_substr(self::text($content['address'] ?? ''), 0, 200),
                 'zoom' => is_int($content['zoom'] ?? null) ? max(1, min(20, $content['zoom'])) : 14,
+            ],
+            'pricing' => [
+                'title' => mb_substr(self::text($content['title'] ?? ''), 0, 200),
+                'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h2',
+                'price' => mb_substr(self::text($content['price'] ?? ''), 0, 20),
+                'sale' => mb_substr(self::text($content['sale'] ?? ''), 0, 20),
+                // Spaces kept: " zł" after a price is how the author parts them.
+                'currency' => mb_substr((string) preg_replace('/\s+/u', ' ', self::raw($content['currency'] ?? '')), 0, 20),
+                'after' => ($content['after'] ?? false) === true,
+                'period' => mb_substr(self::text($content['period'] ?? ''), 0, 50),
+                'features' => self::features($content['features'] ?? []),
+                'button' => mb_substr(self::text($content['button'] ?? ''), 0, 100),
+                'url' => self::link($content['url'] ?? ''),
+                'ribbon' => mb_substr(self::text($content['ribbon'] ?? ''), 0, 50),
             ],
             'gallery' => [
                 'images' => self::gallery($content['images'] ?? [], $image),
@@ -538,6 +558,24 @@ final class Blocks
     }
 
     /** An optional link: empty, or a target Html::url() allows. */
+    /**
+     * A pricing table's features: a text each, and whether the plan lacks it.
+     *
+     * @return list<array{text: string, off: bool}>
+     */
+    private static function features(mixed $value): array
+    {
+        $kept = [];
+        foreach (array_slice(array_filter(is_array($value) ? $value : [], 'is_array'), 0, 50) as $feature) {
+            $text = mb_substr(self::text($feature['text'] ?? ''), 0, 300);
+            if ($text !== '') {
+                $kept[] = ['text' => $text, 'off' => ($feature['off'] ?? false) === true];
+            }
+        }
+
+        return $kept;
+    }
+
     private static function link(mixed $value): string
     {
         $url = self::text($value);

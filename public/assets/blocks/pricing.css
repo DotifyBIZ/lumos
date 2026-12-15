@@ -1,0 +1,20 @@
+.l-pricing__box{position:relative;padding:30px;border:1px solid rgba(9,9,9,.1);border-radius:5px;text-align:center}
+.l-pricing__title{position:relative;margin:0 0 15px;padding-bottom:15px;font-weight:700;line-height:30px}
+.l-pricing__title::after,.l-pricing__tag::after{content:"";position:absolute;bottom:0;left:0;right:0;width:140px;height:1px;margin:0 auto;background:#dbdbdb}
+.l-pricing__tag{position:relative;margin:0 0 15px;padding:15px 0}
+.l-pricing__tag::after{background:rgba(9,9,9,.04)}
+.l-pricing__price{color:#00c853;font-size:28px;font-weight:500}
+.l-pricing__price--was{opacity:.6}
+.l-pricing__currency{font-size:24px;font-weight:700}
+.l-pricing__period{color:#999}
+.l-pricing__list{margin:0 0 15px;padding:0;list-style:none}
+.l-pricing__item{padding:10px 0;border-bottom:1px solid rgba(9,9,9,.04);color:#6d6d6d;font-size:14px}
+.l-pricing__item:last-child{border:0}
+.l-pricing__item--off{opacity:.5}
+.l-pricing__button{display:flex;align-items:center;justify-content:center;padding:12px 25px;border-radius:4px;background:#00c853;color:#fff;
+font-size:14px;font-weight:600;text-decoration:none;text-transform:uppercase;transition:.3s}
+.l-pricing__button:hover,.l-pricing__button:focus-visible{background:#03b048;color:#fff}
+.l-pricing__ribbon{position:absolute;top:35px;right:-15px;z-index:1;padding:5px 10px;background:#00c853;color:#fff;font-size:10px;font-weight:600;
+text-transform:uppercase}
+.l-pricing__ribbon::after{content:"";position:absolute;top:-15px;right:0;width:15px;height:15px;background:inherit;filter:brightness(.7);
+clip-path:polygon(0 0,0 100%,100% 100%)}

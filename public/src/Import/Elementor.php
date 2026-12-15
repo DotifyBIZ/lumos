@@ -378,6 +378,7 @@ final class Elementor
             'video' => $this->player($settings, $style),
             'share-buttons' => $this->share($settings, $style),
             'google_maps' => $this->map($settings, $style),
+            'eael-pricing-table' => $this->pricing($settings, $style),
             'post-info' => $this->postInfo($settings, $style),
             'post-navigation' => $this->postNavigation($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
@@ -1246,6 +1247,68 @@ final class Elementor
             'tag' => self::tag($settings['tag'] ?? 'h3'),
             'effect' => in_array($settings['animation_type'] ?? 'typing', ['typing', 'clip'], true) ? 'typing' : 'fade',
             'delay' => is_numeric($delay) ? (int) $delay : 2500,
+        ]];
+    }
+
+    /**
+     * Essential Addons' pricing table, drawn as its first style: title, price, features and button. A featured
+     * table's tag becomes its ribbon; the plain bar, icons and tooltips are not carried over.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function pricing(array $settings, array &$style): array
+    {
+        $type = 'pricing';
+        $key = static fn (string $name): string => 'eael_pricing_table_' . $name;
+        $features = [];
+        $items = is_array($settings[$key('items')] ?? null) ? $settings[$key('items')] : [];
+        foreach (array_filter($items, 'is_array') as $item) {
+            $features[] = [
+                'text' => self::string($item[$key('item')] ?? 'Pricing table list item'),
+                'off' => ($item[$key('icon_mood')] ?? 'yes') !== 'yes',
+            ];
+        }
+        $featured = ($settings[$key('featured')] ?? 'no') === 'yes' && ($settings[$key('featured_styles')] ?? 'ribbon-1') !== 'ribbon-1';
+        $slider = fn (mixed $value): ?string => self::slider($value);
+        $sides = fn (mixed $value): ?string => self::dimensions($value);
+        $parts = [
+            'bg_color' => 'box.background-color', 'title_color' => 'title.color', 'pricing_color' => 'price.color',
+            'pricing_curr_color' => 'currency.color', 'pricing_period_color' => 'period.color', 'list_item_color' => 'item.color',
+            'btn_normal_text_color' => 'button.color', 'btn_normal_bg_color' => 'button.background-color',
+            'btn_hover_text_color' => 'button:hover.color', 'btn_hover_bg_color' => 'button:hover.background-color',
+            'featured_tag_text_color' => 'ribbon.color', 'featured_tag_bg_color' => 'ribbon.background-color',
+        ];
+        foreach ($parts as $name => $property) {
+            $this->put($style, 'desktop', $property, $this->color($settings, $key($name)), $type);
+        }
+        $fonts = [
+            'title_typography' => 'title.', 'price_tag_typography' => 'price.', 'price_cur_typography' => 'currency.',
+            'price_preiod_typography' => 'period.', 'list_item_typography' => 'item.', 'btn_typography' => 'button.',
+        ];
+        foreach ($fonts as $name => $part) {
+            $this->typography($settings, $key($name), $part, $style, $type);
+        }
+        $this->each($settings, $key('container_padding'), $style, 'box.padding', $type, $sides);
+        $this->each($settings, $key('btn_padding'), $style, 'button.padding', $type, $sides);
+        $this->each($settings, $key('border_radius'), $style, 'box.border-radius', $type, $slider);
+        $this->each($settings, $key('btn_border_radius'), $style, 'button.border-radius', $type, $slider);
+        $this->align($settings, $key('content_alignment'), $style, $type);
+        $button = ($settings[$key('button_show')] ?? 'yes') === 'yes' ? self::string($settings[$key('btn')] ?? 'Choose Plan') : '';
+
+        return [$type, [
+            'title' => self::string($settings[$key('title')] ?? 'Startup'),
+            'tag' => self::tag($settings[$key('title_tag')] ?? 'h2'),
+            'price' => self::string($settings[$key('price')] ?? '99'),
+            'sale' => ($settings[$key('onsale')] ?? 'no') === 'yes' ? self::string($settings[$key('onsale_price')] ?? '89') : '',
+            'currency' => self::string($settings[$key('price_cur')] ?? '$'),
+            'after' => ($settings[$key('price_cur_placement')] ?? 'left') === 'right',
+            'period' => self::string($settings[$key('period_separator')] ?? '/') . self::string($settings[$key('price_period')] ?? 'month'),
+            'features' => $features,
+            'button' => $button,
+            'url' => $this->link($settings, $key('btn_link')),
+            'ribbon' => $featured ? self::string($settings[$key('featured_tag_text')] ?? 'Featured') : '',
         ]];
     }
 
