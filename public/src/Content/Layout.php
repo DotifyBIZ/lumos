@@ -327,7 +327,8 @@ final class Layout
                 }
                 $hover = $rule['hover'] ? ':hover' : '';
                 $media = Styles::DEVICES[$device];
-                $declaration = ($property === 'gap' ? '--l-gap' : $property) . ':' . $value;
+                // A section's or column's gap is the padding its children share (layout.css); a part's is its own.
+                $declaration = ($property === 'gap' && $rule['part'] === '' ? '--l-gap' : $property) . ':' . $value;
                 if ($rule['part'] !== '') {
                     $selector = $node . ' .l-' . $type . '__' . $rule['part'] . $hover;
                 } elseif ($type === 'section' && in_array($property, self::SECTION_BOX, true)) {
