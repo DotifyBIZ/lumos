@@ -188,6 +188,31 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('No posts yet', $drawn->body, 'In the page\'s language.');
     }
 
+    public function testPostCardsCanListOneCategoryAndLeaveOutTheirDateAndSummary(): void
+    {
+        $entries = $this->app->entries();
+        $live = ['status' => Entries::PUBLISHED, 'published_at' => '2026-02-01 10:00:00', 'excerpt' => 'Krótko'];
+        $news = $entries->create('post', 'pl', ['title' => 'Relacja'] + $live, null);
+        $entries->create('post', 'pl', ['title' => 'Poradnik'] + $live, null);
+        $this->app->terms()->file($news->id, 'pl', 'category', ['ids' => [], 'names' => ['Aktualności']]);
+        $category = $this->app->terms()->find('category', 'pl', 'aktualnosci')['id'] ?? 0;
+        $block = ['id' => 'p', 'type' => 'posts', 'content' => [
+            'count' => 4, 'category' => $category, 'look' => 'card', 'date' => false, 'excerpt' => false, 'more' => 'Sprawdź »',
+        ]];
+        $body = ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [$block]],
+        ]]]];
+        $entries->create('page', 'pl', ['title' => 'Blog', 'body' => $body, 'status' => Entries::PUBLISHED], null);
+
+        $page = $this->get('/blog')->body;
+        self::assertStringContainsString('<div class="l-posts__grid l-posts__grid--card">', $page);
+        self::assertStringContainsString('href="/relacja">Relacja</a>', $page);
+        self::assertStringNotContainsString('Poradnik', $page, 'Only the category.');
+        self::assertStringNotContainsString('class="l-posts__date"', $page);
+        self::assertStringNotContainsString('Krótko', $page);
+        self::assertStringContainsString('<span class="l-posts__more" aria-hidden="true">Sprawdź »</span>', $page);
+    }
+
     public function testEachLanguageHasAFeedOfItsNewestPosts(): void
     {
         $this->app->settings()->set('content.locales', ['pl', 'en']);

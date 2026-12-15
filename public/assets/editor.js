@@ -145,7 +145,7 @@
     divider: () => ({}),
     counter: () => ({ start: 0, end: 100, prefix: '', suffix: '', duration: 2000, separator: '', title: S.newCounter }),
     html: () => ({ html: '' }),
-    posts: () => ({ count: 3 }),
+    posts: () => ({ count: 3, category: null, look: 'card', image: true, date: true, excerpt: true, more: '', tag: 'h3' }),
     menu: () => ({ menu: Object.keys(config.menus)[0] || '', layout: 'horizontal', toggle: 'tablet' }),
     'site-logo': () => ({}),
     anchor: () => ({ anchor: '' }),
@@ -457,6 +457,8 @@
     ],
     html: [],
     posts: [
+      ['columns', 'grid.grid-template-columns', 'select', [1, 2, 3, 4, 5, 6].map((count) => [`repeat(${count},minmax(0,1fr))`, String(count)])],
+      ['align', 'text-align', 'select', ALIGN],
       ['titleColor', 'title.color', 'color'],
       ['titleSize', 'title.font-size', 'length'],
       ['backgroundColor', 'card.background-color', 'color'],
@@ -1072,8 +1074,23 @@
             ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span'].map((tag) => h('option', { value: tag, selected: tag === content.tag }, tag.toUpperCase())));
           return [control, control];
         })())];
-      case 'posts':
-        return [numberInput(S.postCount, content.count, (count) => set('count')(Math.min(12, Math.max(1, count))), true)];
+      case 'posts': {
+        const check = (key, text) => h('label', { class: 'check' }, h('input', {
+          class: 'checkbox', type: 'checkbox', checked: content[key] !== false, onchange: (event) => set(key)(event.target.checked),
+        }), text);
+        const category = h('select', { class: 'select', onchange: () => set('category')(category.value === '' ? null : Number(category.value)) },
+          h('option', { value: '' }, S.allCategories),
+          config.categories.map(([id, name]) => h('option', { value: String(id), selected: id === content.category }, name)));
+        return [
+          numberInput(S.postCount, content.count, (count) => set('count')(Math.min(12, Math.max(1, count))), true),
+          field(S.postCategory, category, category),
+          choose('look', Object.entries(S.looks), S.look),
+          check('image', S.showImage),
+          check('date', S.showDate),
+          check('excerpt', S.showExcerpt),
+          textInput(S.readMore, content.more ?? '', set('more')),
+        ];
+      }
       case 'site-logo':
         return [];
       case 'menu': {

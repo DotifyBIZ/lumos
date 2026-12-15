@@ -390,7 +390,9 @@ final class Importer
             }
         };
 
-        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster);
+        $category = fn (int $sourceId): ?int => $this->mapped($state['site'], 'category', $sourceId);
+
+        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster, $category);
     }
 
     /**
