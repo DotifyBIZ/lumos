@@ -19,6 +19,8 @@ use Dotify\Lumos\View;
  * The public site. Entries in the default language live at the root
  * (/o-nas), the other languages below their code (/en/about-us). Pages are
  * drawn by the active theme, whose templates come before the core views.
+ *
+ * @phpstan-import-type Popup from \Dotify\Lumos\Content\ThemeParts
  */
 final class SiteController
 {
@@ -196,7 +198,7 @@ final class SiteController
         $themeParts = $this->app->themeParts();
         $editing = $this->editing > 0 ? $themeParts->of($this->editing) : null;
         $drawn = [];
-        foreach (ThemeParts::PARTS as $part) {
+        foreach (['header', 'footer'] as $part) {
             $id = $editing !== null && $editing['part'] === $part ? $this->editing : null;
             foreach (array_unique([$locale, $this->app->contentLocales()[0]]) as $language) {
                 $id ??= $themeParts->pick($part, $language, $place);
@@ -218,8 +220,59 @@ final class SiteController
                 $head .= '<script src="' . $view->asset($script) . '" defer></script>';
             }
         }
+        $drawn['popups'] = $this->popups($view, $locale, $place, $editing, $head, $csp, $printed);
 
         return $drawn;
+    }
+
+    /**
+     * The popups that show at this place, each a closed dialog that popup.js opens; the one being edited open, in the
+     * page, marked for the editor.
+     *
+     * @param array{entry: Entry|null, front: bool, archive: bool, missing: bool}                                  $place
+     * @param array{part: string, conditions: list<string>, settings: Popup}|null $editing the part being edited
+     * @param array<string, list<string>>                                                                          $csp
+     * @param array<string, true>                                                                                  $printed
+     */
+    private function popups(View $view, string $locale, array $place, ?array $editing, string &$head, array &$csp, array &$printed): string
+    {
+        $popups = $editing !== null && $editing['part'] === 'popup'
+            ? [['id' => $this->editing, 'settings' => $editing['settings']]]
+            : $this->app->themeParts()->popups($locale, $place);
+        $html = '';
+        $css = '';
+        foreach ($popups as $popup) {
+            $entry = $this->app->entries()->find($popup['id']);
+            if ($entry === null) {
+                continue;
+            }
+            $marked = $popup['id'] === $this->editing;
+            $own = [];
+            $page = $marked ? Layout::render($entry->body, $view, true, $own) : Layout::render($entry->body, $view, false, $printed);
+            $body = $marked ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
+            $html .= '<dialog class="l-popup' . ($marked ? ' l-popup--editing" open' : '"') . ' id="popup-' . $entry->id . '" aria-label="'
+                . $view->e($entry->title) . '" data-l-popup="' . $view->e(json_encode($popup['settings'], JSON_THROW_ON_ERROR)) . '">'
+                . '<button class="l-popup__close" type="button" data-l-popup-close aria-label="' . $view->e($view->t('Close')) . '">'
+                . '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
+                . '<path d="M6 18 18 6M6 6l12 12"/></svg></button>' . $body . '</dialog>';
+            $width = $popup['settings']['width'];
+            $css .= ($marked ? '' : $page['css']) . '#popup-' . $entry->id . '{width:min(' . $width . 'px,calc(100% - 32px))}';
+            if ($marked) {
+                $head .= '<style data-l-css>' . $page['css'] . '</style>';
+                $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $page['css'], true)) . "'";
+            }
+            foreach ($page['scripts'] as $script) {
+                $head .= '<script src="' . $view->asset($script) . '" defer></script>';
+            }
+        }
+        if ($html === '') {
+            return '';
+        }
+        $css = Layout::baseCss('popup') . $css;
+        $head .= '<style>' . $css . '</style><script src="' . $view->asset('assets/blocks/popup.js') . '" defer></script>';
+        $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $css, true)) . "'";
+
+        return $html;
     }
 
     /** @param array<string, mixed> $data */

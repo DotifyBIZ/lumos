@@ -8,8 +8,8 @@ use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\ValidationException;
 
 /**
- * A theme's header and footer built in the page editor, as Elementor's Theme
- * Builder builds them. Each is an entry of type template with a row in
+ * A theme's header, footer and popups built in the page editor, as Elementor's
+ * Theme Builder builds them. Each is an entry of type template with a row in
  * theme_parts: which part it is, and where it shows. Conditions are written as
  * Elementor writes them, so imported ones keep their meaning:
  *
@@ -23,13 +23,21 @@ use Dotify\Lumos\Exceptions\ValidationException;
  * and the same with exclude/. A part shows where one of its includes matches
  * and none of its excludes does. Where several headers show, the one whose
  * matching include is most specific wins, as in Elementor; then the newest.
+ * Every popup that matches is on the page, closed until a link to #popup-<id>
+ * opens it, or the page loads if its settings say so.
  *
  * @phpstan-type Place array{entry: Entry|null, front: bool, archive: bool, missing: bool}
+ * @phpstan-type Popup array{trigger: string, delay: int, times: int, width: int}
  */
 final class ThemeParts
 {
-    public const PARTS = ['header', 'footer'];
+    public const PARTS = ['header', 'footer', 'popup'];
 
+    /**
+     * A popup's settings: link (opened by a link to it) or load (opened when the page loads, after delay seconds);
+     * times, how many times a visitor sees it on load, 0 for every visit; width in pixels.
+     */
+    public const POPUP = ['trigger' => 'link', 'delay' => 0, 'times' => 0, 'width' => 640];
     /** The most rules a part may have. */
     public const MAX_RULES = 20;
 
@@ -63,6 +71,25 @@ final class ThemeParts
     }
 
     /**
+     * A popup's settings as an admin or an import sent them, within bounds; what is missing takes POPUP's.
+     *
+     * @param array<mixed> $sent
+     * @return array{trigger: string, delay: int, times: int, width: int}
+     */
+    public static function popup(array $sent): array
+    {
+        $number = static fn (string $key, int $min, int $max, int $default): int
+            => is_numeric($sent[$key] ?? null) ? max($min, min($max, (int) $sent[$key])) : $default;
+
+        return [
+            'trigger' => ($sent['trigger'] ?? '') === 'load' ? 'load' : 'link',
+            'delay' => $number('delay', 0, 600, self::POPUP['delay']),
+            'times' => $number('times', 0, 100, self::POPUP['times']),
+            'width' => $number('width', 200, 1600, self::POPUP['width']),
+        ];
+    }
+
+    /**
      * Every part, newest first.
      *
      * @return list<array{id: int, part: string, title: string, status: string, locale: string, conditions: list<string>}>
@@ -82,25 +109,66 @@ final class ThemeParts
         ));
     }
 
-    /** @return array{part: string, conditions: list<string>}|null */
+    /** @return array{part: string, conditions: list<string>, settings: array{trigger: string, delay: int, times: int, width: int}}|null */
     public function of(int $entryId): ?array
     {
-        $row = $this->db->one('SELECT part, conditions FROM theme_parts WHERE content_id = ?', [$entryId]);
+        $row = $this->db->one('SELECT part, conditions, settings FROM theme_parts WHERE content_id = ?', [$entryId]);
 
-        return $row === null ? null : ['part' => (string) $row['part'], 'conditions' => self::decode((string) $row['conditions'])];
+        return $row === null ? null : [
+            'part' => (string) $row['part'],
+            'conditions' => self::decode((string) $row['conditions']),
+            'settings' => self::popup(self::settings($row['settings'])),
+        ];
     }
 
-    /** @param list<string> $conditions already clean() */
-    public function save(int $entryId, string $part, array $conditions): void
+    /**
+     * @param list<string>                                                      $conditions already clean()
+     * @param array{trigger: string, delay: int, times: int, width: int}|null $settings   a popup's, from popup(); null keeps them
+     */
+    public function save(int $entryId, string $part, array $conditions, ?array $settings = null): void
     {
         if (!in_array($part, self::PARTS, true)) {
             throw new \InvalidArgumentException('Unknown theme part: ' . $part);
         }
         $this->db->run(
-            'INSERT INTO theme_parts (content_id, part, conditions) VALUES (?, ?, ?)
-             ON DUPLICATE KEY UPDATE part = VALUES(part), conditions = VALUES(conditions)',
-            [$entryId, $part, json_encode($conditions, JSON_THROW_ON_ERROR)],
+            'INSERT INTO theme_parts (content_id, part, conditions, settings) VALUES (?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE part = VALUES(part), conditions = VALUES(conditions), settings = COALESCE(VALUES(settings), settings)',
+            [
+                $entryId, $part, json_encode($conditions, JSON_THROW_ON_ERROR),
+                $settings === null ? null : json_encode($settings, JSON_THROW_ON_ERROR),
+            ],
         );
+    }
+
+    /**
+     * The published popups that show at a place in a language, oldest first, with their settings.
+     *
+     * @param Place $place
+     * @return list<array{id: int, settings: array{trigger: string, delay: int, times: int, width: int}}>
+     */
+    public function popups(string $locale, array $place): array
+    {
+        $rows = $this->db->all(
+            "SELECT c.id, p.conditions, p.settings FROM theme_parts p JOIN content c ON c.id = p.content_id
+             WHERE p.part = 'popup' AND c.locale = ? AND c.status = ? ORDER BY c.id",
+            [$locale, Entries::PUBLISHED],
+        );
+        $shown = [];
+        foreach ($rows as $row) {
+            if (self::score(self::decode((string) $row['conditions']), $place) > 0) {
+                $shown[] = ['id' => (int) $row['id'], 'settings' => self::popup(self::settings($row['settings']))];
+            }
+        }
+
+        return $shown;
+    }
+
+    /** @return array<mixed> */
+    private static function settings(mixed $json): array
+    {
+        $settings = is_string($json) ? json_decode($json, true) : null;
+
+        return is_array($settings) ? $settings : [];
     }
 
     /**

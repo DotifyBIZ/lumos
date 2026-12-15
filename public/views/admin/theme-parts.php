@@ -3,12 +3,13 @@
 declare(strict_types=1);
 
 /**
- * Headers and footers built in the editor: the list and a new one, or one part and where it shows.
+ * Headers, footers and popups built in the editor: the list and a new one, or one part, where it shows and, for a
+ * popup, when it opens.
  *
  * @var \Dotify\Lumos\View $this
  * @var list<array{id: int, part: string, title: string, status: string, locale: string, conditions: list<string>}> $parts
  * @var \Dotify\Lumos\Content\Entry|null $entry the part being edited
- * @var array{part: string, conditions: list<string>}|null $part
+ * @var array{part: string, conditions: list<string>, settings: array{trigger: string, delay: int, times: int, width: int}}|null $part
  * @var array<string, string> $targets where a part can show => its name
  * @var array<string, string> $errors already translated
  * @var array<string, mixed> $old
@@ -16,8 +17,8 @@ declare(strict_types=1);
  * @var bool $live
  */
 $t = $this->translator();
-$this->layout('admin/layout', ['title' => $entry?->title ?? $t->t('Headers and footers')]);
-$names = ['header' => $t->t('Header'), 'footer' => $t->t('Footer')];
+$this->layout('admin/layout', ['title' => $entry?->title ?? $t->t('Headers, footers and popups')]);
+$names = ['header' => $t->t('Header'), 'footer' => $t->t('Footer'), 'popup' => $t->t('Popup')];
 $where = static function (array $rules) use ($targets, $t): string {
     $shown = [];
     foreach ($rules as $rule) {
@@ -32,9 +33,9 @@ $where = static function (array $rules) use ($targets, $t): string {
 <header class="page__header">
     <div>
         <?php if ($entry !== null) : ?>
-        <p class="text-sm"><a href="<?= $this->url('/admin/theme-parts') ?>"><?= $this->icon('arrow-left', 'icon icon--sm') ?> <?= $this->t('Headers and footers') ?></a></p>
+        <p class="text-sm"><a href="<?= $this->url('/admin/theme-parts') ?>"><?= $this->icon('arrow-left', 'icon icon--sm') ?> <?= $this->t('Headers, footers and popups') ?></a></p>
         <?php endif; ?>
-        <h1 class="page__title"><?= $entry === null ? $this->t('Headers and footers') : $this->e($entry->title) ?></h1>
+        <h1 class="page__title"><?= $entry === null ? $this->t('Headers, footers and popups') : $this->e($entry->title) ?></h1>
     </div>
 </header>
 <div class="page__body stack">
@@ -107,6 +108,33 @@ $where = static function (array $rules) use ($targets, $t): string {
                     </select>
                 </div>
                 <?php endforeach; ?>
+                <?php if (($part['part'] ?? '') === 'popup') : ?>
+                <?php $settings = $part['settings']; ?>
+                <div class="field">
+                    <label class="field__label" for="popup-link"><?= $this->t('Link that opens it') ?></label>
+                    <input class="input" id="popup-link" value="#popup-<?= $entry->id ?>" readonly>
+                </div>
+                <div class="field">
+                    <label class="field__label" for="popup-trigger"><?= $this->t('Opens') ?></label>
+                    <select class="select" id="popup-trigger" name="trigger">
+                        <option value="link"<?= $settings['trigger'] === 'link' ? ' selected' : '' ?>><?= $this->t('Only from its link') ?></option>
+                        <option value="load"<?= $settings['trigger'] === 'load' ? ' selected' : '' ?>><?= $this->t('When the page loads') ?></option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="field__label" for="popup-delay"><?= $this->t('After seconds') ?></label>
+                    <input class="input" id="popup-delay" name="delay" type="number" min="0" max="600" value="<?= $settings['delay'] ?>">
+                </div>
+                <div class="field">
+                    <label class="field__label" for="popup-times"><?= $this->t('Times per visitor') ?></label>
+                    <input class="input" id="popup-times" name="times" type="number" min="0" max="100" value="<?= $settings['times'] ?>"
+                        title="<?= $this->t('0 opens it on every visit') ?>">
+                </div>
+                <div class="field">
+                    <label class="field__label" for="popup-width"><?= $this->t('Width in pixels') ?></label>
+                    <input class="input" id="popup-width" name="width" type="number" min="200" max="1600" value="<?= $settings['width'] ?>">
+                </div>
+                <?php endif; ?>
                 <div class="form-actions">
                     <button class="button button--primary" type="submit"><?= $this->t('Save') ?></button>
                 </div>
