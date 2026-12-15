@@ -600,6 +600,50 @@ final class ElementorTest extends TestCase
         self::assertSame([], $converter->missing);
     }
 
+    public function testPricingTablesKeepTheirPlanFeaturesButtonAndRibbon(): void
+    {
+        $converter = self::converter();
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'eael-pricing-table', 'settings' => $settings,
+        ];
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', [
+                    'eael_pricing_table_title' => 'Bronze', 'eael_pricing_table_price' => '35', 'eael_pricing_table_price_cur' => ' zł',
+                    'eael_pricing_table_price_cur_placement' => 'right', 'eael_pricing_table_price_period' => 'miesiąc',
+                    'eael_pricing_table_items' => [
+                        ['eael_pricing_table_item' => 'cPanel'],
+                        ['eael_pricing_table_item' => 'Dedykowane wsparcie', 'eael_pricing_table_icon_mood' => 'no'],
+                    ],
+                    'eael_pricing_table_btn' => 'Chcę go!', 'eael_pricing_table_btn_link' => ['url' => 'mailto:hi@example.com'],
+                    'eael_pricing_table_featured' => 'yes', 'eael_pricing_table_featured_styles' => 'ribbon-2',
+                    'eael_pricing_table_featured_tag_text' => 'Hobby',
+                    'eael_pricing_table_btn_border_radius' => ['unit' => 'px', 'size' => 15],
+                    'eael_pricing_table_pricing_color' => '#222222',
+                    '__globals__' => ['eael_pricing_table_btn_normal_bg_color' => 'globals/colors?id=primary'],
+                ]),
+                $widget('b', [
+                    'eael_pricing_table_onsale' => 'yes', 'eael_pricing_table_button_show' => '', 'eael_pricing_table_featured' => 'yes',
+                ]),
+            ]],
+        ]]]);
+
+        [$bronze, $plain] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame([
+            'title' => 'Bronze', 'tag' => 'h2', 'price' => '35', 'sale' => '', 'currency' => ' zł', 'after' => true, 'period' => '/miesiąc',
+            'features' => [['text' => 'cPanel', 'off' => false], ['text' => 'Dedykowane wsparcie', 'off' => true]],
+            'button' => 'Chcę go!', 'url' => 'mailto:hi@example.com', 'ribbon' => 'Hobby',
+        ], $bronze['content']);
+        self::assertSame([
+            'button.background-color' => '#6EC1E4', 'button.border-radius' => '15px', 'price.color' => '#222222',
+        ], $bronze['style']['desktop']);
+        self::assertSame(['99', '89', '$', '', ''], [
+            $plain['content']['price'], $plain['content']['sale'], $plain['content']['currency'], $plain['content']['button'],
+            $plain['content']['ribbon'],
+        ], 'Essential Addons\' defaults; a plain featured bar is no ribbon.');
+        self::assertSame([], $converter->missing);
+    }
+
     public function testShareButtonsAndMapsKeepTheirNetworksLookAndPlace(): void
     {
         $converter = self::converter();

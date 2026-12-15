@@ -163,6 +163,10 @@
     video: () => ({ youtube: '', start: 0, media: null, alt: '', url: '' }),
     share: () => ({ networks: ['facebook', 'x', 'linkedin'], labels: true }),
     map: () => ({ address: '', zoom: 14 }),
+    pricing: () => ({
+      title: S.newHeading, tag: 'h2', price: '99', sale: '', currency: '$', after: false, period: '/mo', features: [{ text: S.newItem, off: false }],
+      button: S.newButton, url: '', ribbon: '',
+    }),
     headline: () => ({ before: S.newHeading, words: [S.newItem], after: '', tag: 'h2', effect: 'typing', delay: 2500 }),
     accordion: () => ({
       items: [{ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` }], single: true, open: true, icon: 'plus', active: 'minus',
@@ -193,6 +197,7 @@
     if (node.type === 'icon-box' || node.type === 'image-box' || node.type === 'call-to-action') return plainText(content.title || '');
     if (node.type === 'icon-list') return (content.items || []).map((item) => plainText(item.text)).join(', ');
     if (node.type === 'headline') return [content.before, ...(content.words || []), content.after].join(' ').trim();
+    if (node.type === 'pricing') return content.title;
     if (node.type === 'accordion') return (content.items || []).map((item) => item.title).join(', ');
     return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
   };
@@ -571,6 +576,17 @@
       ['wordsColor', 'words.color', 'color'],
       ['wordsWeight', 'words.font-weight', 'select', WEIGHTS],
     ],
+    pricing: [
+      ['backgroundColor', 'box.background-color', 'color'],
+      ['radius', 'box.border-radius', 'box'],
+      ['padding', 'box.padding', 'box'],
+      ['color', 'title.color', 'color'],
+      ['priceColor', 'price.color', 'color'],
+      ['textColor', 'item.color', 'color'],
+      ['buttonColor', 'button.background-color', 'color'],
+      ['buttonTextColor', 'button.color', 'color'],
+      ['ribbonColor', 'ribbon.background-color', 'color'],
+    ],
     map: [
       ['height', 'frame.height', 'length'],
       ['radius', 'frame.border-radius', 'box'],
@@ -831,7 +847,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['share', 'share'], ['map', 'map-pin'], ['headline', 'sparkles'],
+    ['gallery', 'rectangle-stack'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
@@ -983,6 +999,39 @@
             return [control, control];
           })()),
           numberInput(S.pause, content.delay, set('delay'), true),
+        ];
+      }
+      case 'pricing': {
+        const features = content.features;
+        const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
+        return [
+          textInput(S.title, content.title, set('title')),
+          textInput(S.price, content.price, set('price')),
+          textInput(S.salePrice, content.sale, set('sale')),
+          textInput(S.currency, content.currency, set('currency')),
+          h('label', { class: 'check' }, h('input', {
+            class: 'checkbox', type: 'checkbox', checked: content.after, onchange: (event) => set('after')(event.target.checked),
+          }), S.currencyAfter),
+          textInput(S.period, content.period, set('period')),
+          ...features.map((feature, index) => {
+            const text = h('input', {
+              class: 'input', value: feature.text, 'aria-label': S.types['icon-list'],
+              oninput: () => edit(() => { feature.text = text.value; }, `${node.id}:feature:${index}`),
+            });
+            return h('div', { class: 'ed__social' },
+              h('div', { class: 'ed__row' }, text, tool('trash', S.remove, () => edit(() => features.splice(index, 1)))),
+              h('label', { class: 'check' }, h('input', {
+                class: 'checkbox', type: 'checkbox', checked: feature.off, onchange: (event) => edit(() => { feature.off = event.target.checked; }),
+              }), S.notIncluded));
+          }),
+          features.length < 50 ? h('button', {
+            type: 'button', class: 'button button--secondary button--small',
+            onclick: () => edit(() => features.push({ text: S.newItem, off: false })),
+          }, icon('plus'), S.addItem) : null,
+          textInput(S.types.button, content.button, set('button')),
+          textInput(S.link, content.url, set('url'), S.linkHint),
+          textInput(S.ribbon, content.ribbon, set('ribbon')),
+          choose('tag', ['h2', 'h3', 'h4', 'h5', 'h6', 'p'].map((tag) => [tag, tag.toUpperCase()]), S.tag),
         ];
       }
       case 'map':

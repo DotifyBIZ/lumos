@@ -339,6 +339,35 @@ final class LayoutTest extends TestCase
         self::assertContains('assets/blocks/headline.js', $page['scripts']);
     }
 
+    public function testAPricingTableShowsItsPriceFeaturesButtonAndRibbon(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'p1', 'type' => 'pricing', 'content' => [
+                'title' => 'Bronze', 'tag' => 'h3', 'price' => '35', 'currency' => ' zł', 'after' => true, 'period' => '/miesiąc',
+                'features' => [['text' => 'cPanel'], ['text' => 'Wsparcie <24/7>', 'off' => true], ['text' => ' ']],
+                'button' => 'Chcę go!', 'url' => 'mailto:hi@example.com?subject=Bronze', 'ribbon' => 'Hobby',
+            ], 'style' => ['desktop' => ['button.background-color' => '#B41618']]],
+            ['id' => 'p2', 'type' => 'pricing', 'content' => ['title' => 'Promo', 'price' => '99', 'sale' => '89', 'currency' => '$']],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', $page['html']);
+
+        self::assertStringContainsString(
+            '<div class="l-pricing__box"><span class="l-pricing__ribbon">Hobby</span><h3 class="l-pricing__title">Bronze</h3>'
+            . '<p class="l-pricing__tag"><span class="l-pricing__price">35<span class="l-pricing__currency"> zł</span></span>'
+            . '<span class="l-pricing__period">/miesiąc</span></p><ul class="l-pricing__list"><li class="l-pricing__item">cPanel</li>'
+            . '<li class="l-pricing__item l-pricing__item--off"><del>Wsparcie &lt;24/7&gt;</del></li></ul>'
+            . '<a class="l-pricing__button" href="mailto:hi@example.com?subject=Bronze">Chcę go!</a></div>',
+            $html,
+        );
+        self::assertStringContainsString(
+            '<del class="l-pricing__price l-pricing__price--was"><span class="l-pricing__currency">$</span>99</del>'
+            . '<span class="l-pricing__price"><span class="l-pricing__currency">$</span>89</span>',
+            $html,
+        );
+        self::assertSame(1, substr_count($html, 'l-pricing__button'), 'No button without a label.');
+        self::assertStringContainsString('.l-n-p1 .l-pricing__button{background-color:#B41618}', $page['css']);
+    }
+
     public function testAMapAsksGoogleForNothingUntilItIsOpened(): void
     {
         $page = Layout::render(Layout::clean(self::page([
