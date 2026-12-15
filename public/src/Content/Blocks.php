@@ -159,6 +159,16 @@ final class Blocks
     ];
 
     /**
+     * The parts a node's styles may name: a block's, or a section's overlay over its background.
+     *
+     * @return list<string>
+     */
+    public static function parts(string $type): array
+    {
+        return self::TYPES[$type] ?? ($type === 'section' ? ['overlay'] : []);
+    }
+
+    /**
      * Whether stored content has the shape content() gives it. A body stored by an older version, or
      * without content(), may not; it is then not drawn, as templates print what they get as it is.
      *

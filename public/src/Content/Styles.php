@@ -28,6 +28,12 @@ final class Styles
 
     private const FONT = '(?:"[A-Za-z0-9 _-]{1,60}"|\'[A-Za-z0-9 _-]{1,60}\'|[A-Za-z][A-Za-z0-9 _-]{0,59})';
 
+    // One of Elementor's two-colour gradients: linear at an angle, or radial from a point.
+    private const STOP = self::COLOR . ' \d{1,3}(?:\.\d{1,4})?%';
+
+    private const GRADIENT = '(?:linear-gradient\(\d{1,3}deg|radial-gradient\(at (?:center|top|bottom) (?:center|left|right)), '
+        . self::STOP . ', ' . self::STOP . '\)';
+
     private const GRAMMAR = [
         'length' => self::LENGTH,
         'size' => '(?:' . self::LENGTH . '|auto|none)',
@@ -39,7 +45,7 @@ final class Styles
         'font' => '(?:var\(--l-[a-z0-9-]{1,40}\)|' . self::FONT . '(?:, ?' . self::FONT . '){0,5})',
         'shadow' => '(?:none|(?:inset )?' . self::LENGTH . ' ' . self::LENGTH . '(?: ' . self::LENGTH . '(?: ' . self::LENGTH . ')?)? '
             . self::COLOR . '(?: inset)?)',
-        'image' => '(?:none|url\(\/uploads\/(?!.*\.\.)[A-Za-z0-9\/._-]{1,190}\))',
+        'image' => '(?:none|url\(\/uploads\/(?!.*\.\.)[A-Za-z0-9\/._-]{1,190}\)|' . self::GRADIENT . ')',
         'columns' => 'repeat\((?:[1-9]|1[0-2]),minmax\(0,1fr\)\)',
     ];
 

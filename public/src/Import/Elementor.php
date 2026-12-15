@@ -573,6 +573,9 @@ final class Elementor
         $background = $this->color($settings, 'background_color') ?? $this->color($settings, 'button_background_color');
         $background ??= $this->colors['accent'] ?? null;
         $this->put($style, 'desktop', 'link.background-color', $background, 'button');
+        if (($settings['background_background'] ?? '') === 'gradient') {
+            $this->put($style, 'desktop', 'link.background-image', $this->gradient($settings, 'background_'), 'button');
+        }
         $this->put($style, 'desktop', 'link:hover.color', $this->color($settings, 'hover_color'), 'button');
         $this->put($style, 'desktop', 'link:hover.background-color', $this->color($settings, 'button_background_hover_color'), 'button');
         $this->put($style, 'desktop', 'link.border-radius', self::dimensions($settings['border_radius'] ?? null), 'button');
@@ -1119,7 +1122,12 @@ final class Elementor
         foreach (['padding', 'margin'] as $property) {
             $this->each($settings, $prefix . $property, $style, $property, $type, self::dimensions(...));
         }
-        if (($settings[$prefix . 'background_background'] ?? '') === 'classic') {
+        $background = $settings[$prefix . 'background_background'] ?? '';
+        if ($background === 'gradient' && ($gradient = $this->gradient($settings, $prefix . 'background_')) !== null) {
+            $this->put($style, 'desktop', 'background-color', 'transparent', $type);
+            $this->put($style, 'desktop', 'background-image', $gradient, $type);
+        }
+        if ($background === 'classic') {
             $this->put($style, 'desktop', 'background-color', $this->color($settings, $prefix . 'background_color'), $type);
             $image = is_array($settings[$prefix . 'background_image'] ?? null) ? $settings[$prefix . 'background_image'] : [];
             $found = is_numeric($image['id'] ?? null) ? ($this->media)((int) $image['id']) : null;
@@ -1130,6 +1138,9 @@ final class Elementor
                     $this->put($style, 'desktop', 'background-' . $property, is_string($value) && $value !== '' ? $value : null, $type);
                 }
             }
+        }
+        if ($type === 'section') {
+            $this->overlay($settings, $style);
         }
         $this->put($style, 'desktop', 'border-style', self::border($settings[$prefix . 'border_border'] ?? null), $type);
         $this->put($style, 'desktop', 'border-width', self::dimensions($settings[$prefix . 'border_width'] ?? null), $type);
@@ -1154,6 +1165,53 @@ final class Elementor
         }
 
         return $style;
+    }
+
+    /**
+     * A section's overlay over its background: a colour or a gradient, at Elementor's opacity (half by default).
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     */
+    private function overlay(array $settings, array &$style): void
+    {
+        [$key, $value] = match ($settings['background_overlay_background'] ?? '') {
+            'classic' => ['overlay.background-color', $this->color($settings, 'background_overlay_color')],
+            'gradient' => ['overlay.background-image', $this->gradient($settings, 'background_overlay_')],
+            default => ['', null],
+        };
+        if ($value === null) {
+            return;
+        }
+        $this->put($style, 'desktop', $key, $value, 'section');
+        $opacity = $settings['background_overlay_opacity']['size'] ?? 0.5;
+        $this->put($style, 'desktop', 'overlay.opacity', is_numeric($opacity) ? self::number((float) $opacity) : null, 'section');
+    }
+
+    /**
+     * Elementor's two-colour gradient under $prefix, with its defaults: linear from the top, the second colour
+     * Elementor's pink. Null without a first colour, which Elementor would not draw either.
+     *
+     * @param array<string, mixed> $settings
+     */
+    private function gradient(array $settings, string $prefix): ?string
+    {
+        $from = $this->color($settings, $prefix . 'color');
+        if ($from === null) {
+            return null;
+        }
+        $to = $this->color($settings, $prefix . 'color_b') ?? '#f2295b';
+        $stop = static fn (mixed $value, int $default): string => self::number(
+            max(0.0, min(100.0, is_numeric($value['size'] ?? null) ? (float) $value['size'] : $default)),
+        ) . '%';
+        $angle = $settings[$prefix . 'gradient_angle']['size'] ?? 180;
+        $position = $settings[$prefix . 'gradient_position'] ?? 'center center';
+        $start = ($settings[$prefix . 'gradient_type'] ?? 'linear') === 'radial'
+            ? 'radial-gradient(at ' . (is_string($position) ? $position : 'center center')
+            : 'linear-gradient(' . (is_numeric($angle) ? (int) $angle % 360 : 180) . 'deg';
+
+        return $start . ', ' . $from . ' ' . $stop($settings[$prefix . 'color_stop'] ?? null, 0) . ', '
+            . $to . ' ' . $stop($settings[$prefix . 'color_b_stop'] ?? null, 100) . ')';
     }
 
     /**
@@ -1275,7 +1333,7 @@ final class Elementor
             return;
         }
         try {
-            Styles::clean([$device => [$key => $value]], Blocks::TYPES[$type] ?? []);
+            Styles::clean([$device => [$key => $value]], Blocks::parts($type));
         } catch (ValidationException) {
             return;
         }

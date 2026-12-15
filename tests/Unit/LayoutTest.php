@@ -373,6 +373,23 @@ final class LayoutTest extends TestCase
         self::assertStringNotContainsString('alert', $page['css']);
     }
 
+    public function testASectionsOverlayLiesOverItsBackgroundAndUnderItsColumns(): void
+    {
+        $document = Layout::clean(['v' => 1, 'sections' => [
+            self::section('s1', [self::column('c1', [])], ['desktop' => [
+                'background-color' => '#000', 'overlay.background-image' => 'radial-gradient(at center center, #FFFFFF 0%, #00000000 100%)',
+                'overlay.opacity' => '0.63',
+            ]]),
+        ]], null, true, true, self::images());
+        $css = Layout::render($document, new View([LUMOS_ROOT . '/views'], new Translator('en', []), ''))['css'];
+
+        self::assertStringContainsString(
+            '.l-n-s1{background-color:#000}.l-n-s1::before{background-image:radial-gradient(at center center, #FFFFFF 0%, #00000000 100%);'
+            . 'opacity:0.63}',
+            $css,
+        );
+    }
+
     public function testBackgroundImagesFollowTheSiteFolder(): void
     {
         $document = Layout::clean(['v' => 1, 'sections' => [

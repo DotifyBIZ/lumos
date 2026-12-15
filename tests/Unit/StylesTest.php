@@ -43,6 +43,8 @@ final class StylesTest extends TestCase
             ['grid-template-columns', 'repeat(12,minmax(0,1fr))'],
             ['aspect-ratio', '3 / 2'],
             ['position', 'sticky'],
+            ['background-image', 'linear-gradient(90deg, #000000 0%, #00000000 56%)'],
+            ['background-image', 'radial-gradient(at bottom left, var(--l-color-secondary) 0%, rgba(0, 0, 0, 0.5) 100%)'],
             ['top', '0'],
             ['bottom', '20px'],
         ];
@@ -82,6 +84,9 @@ final class StylesTest extends TestCase
             ['grid-template-columns', 'repeat(2,1fr) 100px'],
             ['aspect-ratio', '7 / 5'],
             ['position', 'fixed'],
+            ['background-image', 'linear-gradient(90deg, #000 0%, url(/uploads/a.jpg) 50%)'],
+            ['background-image', 'radial-gradient(at center center, #000 0%, #fff 50%, #000 100%)'],
+            ['background-image', 'radial-gradient(circle, #000 0%, #fff 100%)'],
             ['top', 'auto;left:0'],
         ];
     }
