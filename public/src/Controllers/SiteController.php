@@ -70,7 +70,9 @@ final class SiteController
         $front = $this->frontPage($locale);
         if ($path === '/') {
             $entry = $front;
-            if ($entry === null && $locale === $locales[0]) {
+            // Until a front page is chosen, every language's home welcomes the owner; after that, a language whose
+            // front page has no translation has no home.
+            if ($entry === null && ($locale === $locales[0] || $this->app->settings()->int('site.front_page') <= 0)) {
                 return $this->render('welcome', [], $locale, $home);
             }
         } else {
