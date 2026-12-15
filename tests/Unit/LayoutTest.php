@@ -268,6 +268,32 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString('.l-n-il1 .l-icon-list__list{gap:9px}', $page['css']);
     }
 
+    public function testACallToActionCanBeOneLinkAndChangesAsAWholeOnHover(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'ca1', 'type' => 'call-to-action', 'content' => [
+                'media' => 7, 'url' => '/work', 'title' => 'Our work', 'button' => 'See it', 'link' => 'box', 'ribbon' => 'New',
+            ], 'style' => ['desktop' => ['title:hover.color' => '#b41618', 'button:hover.color' => '#fff']]],
+            ['id' => 'ca2', 'type' => 'call-to-action', 'content' => [
+                'url' => '/join', 'title' => 'Join', 'button' => 'Go', 'zoom' => false,
+            ]],
+            ['id' => 'ib1', 'type' => 'image-box', 'content' => ['title' => 'Bez obrazu']],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', $page['html']);
+
+        self::assertStringContainsString('<a class="l-call-to-action__box l-call-to-action__box--classic l-call-to-action__box--top'
+            . ' l-call-to-action__box--zoom" href="/work"><div class="l-call-to-action__media"><img class="l-call-to-action__img"', $html);
+        self::assertStringContainsString('<h2 class="l-call-to-action__title">Our work</h2><div class="l-call-to-action__action">'
+            . '<span class="l-call-to-action__button">See it</span></div>', $html, 'No link inside the link.');
+        self::assertStringContainsString('<div class="l-call-to-action__ribbon">New</div>', $html);
+        self::assertStringContainsString('<div class="l-call-to-action__box l-call-to-action__box--classic l-call-to-action__box--top">'
+            . '<div class="l-call-to-action__content">', $html, 'No image, no zoom, no link around it.');
+        self::assertStringContainsString('<a class="l-call-to-action__button" href="/join">Go</a>', $html);
+        self::assertStringContainsString('<div class="l-image-box__box l-image-box__box--top"><div class="l-image-box__content">', $html);
+        self::assertStringContainsString('.l-n-ca1 .l-call-to-action__box:hover .l-call-to-action__title{color:#b41618}', $page['css']);
+        self::assertStringContainsString('.l-n-ca1 .l-call-to-action__box:hover .l-call-to-action__button{color:#fff}', $page['css']);
+    }
+
     public function testOnlyImagesBelowTheFirstSectionWait(): void
     {
         $image = ['type' => 'image', 'content' => ['media' => 7, 'alt' => 'Team "A"']];

@@ -155,6 +155,10 @@
     'image-box': () => ({
       media: null, alt: '', url: '', title: escapeHtml(S.newHeading), text: escapeHtml(S.newText), tag: 'h3', position: 'top',
     }),
+    'call-to-action': () => ({
+      media: null, alt: '', url: '', title: escapeHtml(S.newHeading), text: escapeHtml(S.newText), tag: 'h2', position: 'top',
+      button: S.newButton, link: 'button', skin: 'classic', ribbon: '', zoom: true,
+    }),
     'icon-list': () => ({ layout: 'vertical', items: [{ icon: 'check', text: escapeHtml(S.newItem), url: '' }] }),
     'post-title': () => ({ tag: 'h1' }),
     'post-content': () => ({}),
@@ -173,7 +177,7 @@
   const snippet = (node) => {
     const content = node.content || {};
     if (node.type === 'heading' || node.type === 'text') return plainText(content.html || '');
-    if (node.type === 'icon-box' || node.type === 'image-box') return plainText(content.title || '');
+    if (node.type === 'icon-box' || node.type === 'image-box' || node.type === 'call-to-action') return plainText(content.title || '');
     if (node.type === 'icon-list') return (content.items || []).map((item) => plainText(item.text)).join(', ');
     return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
   };
@@ -512,6 +516,19 @@
       ['hoverTextColor', 'text:hover.color', 'color'],
       ['textSize', 'text.font-size', 'length'],
     ],
+    'call-to-action': [
+      ['align', 'content.text-align', 'select', ALIGN.slice(0, 3)],
+      ['imageHeight', 'media.min-height', 'length'],
+      ['imageWidth', 'media.width', 'length'],
+      ['padding', 'content.padding', 'box'],
+      ['backgroundColor', 'content.background-color', 'color'],
+      ['titleColor', 'title.color', 'color'],
+      ['titleSize', 'title.font-size', 'length'],
+      ['textColor', 'text.color', 'color'],
+      ['textSize', 'text.font-size', 'length'],
+      ['buttonColor', 'button.color', 'color'],
+      ['ribbonColor', 'ribbon.background-color', 'color'],
+    ],
     'post-content': [
       ['align', 'text-align', 'select', ALIGN],
       ['color', 'color', 'color'],
@@ -712,6 +729,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
+    ['call-to-action', 'megaphone'],
     ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
   // A post template also places the parts of the post it draws.
@@ -792,6 +810,23 @@
         ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span'].map((tag) => h('option', { value: tag, selected: tag === content.tag }, tag.toUpperCase())));
       return [control, control];
     })());
+    const imageField = () => field(S.types.image, h('div', { class: 'ed__image' },
+        content.src ? h('img', { src: config.base + content.src, alt: '' }) : null,
+        h('button', {
+          type: 'button', class: 'button button--secondary button--small',
+          onclick: async () => {
+            const item = await pickImage();
+            if (!item) return;
+            remember();
+            Object.assign(content, { media: item.id, src: item.path, alt: content.alt || item.alt });
+            changed(true);
+          },
+        }, content.media ? S.change : S.choose)));
+    const choose = (key, options, text) => {
+      const control = h('select', { class: 'select', onchange: () => set(key)(control.value) },
+        options.map(([value, label]) => h('option', { value, selected: value === content[key] }, label)));
+      return field(text, control, control);
+    };
     const boxFields = () => {
       const text = h('textarea', { class: 'textarea', rows: '4', oninput: () => set('text')(lines(text.value)) });
       text.value = plain(content.text);
@@ -816,18 +851,7 @@
         return [hint(S.editOnPage), textTools()];
       case 'image':
         return [
-          field(S.types.image, h('div', { class: 'ed__image' },
-            content.src ? h('img', { src: config.base + content.src, alt: '' }) : null,
-            h('button', {
-              type: 'button', class: 'button button--secondary button--small',
-              onclick: async () => {
-                const item = await pickImage();
-                if (!item) return;
-                remember();
-                Object.assign(content, { media: item.id, src: item.path, alt: content.alt || item.alt });
-                changed(true);
-              },
-            }, content.media ? S.change : S.choose))),
+          imageField(),
           textInput(S.alt, content.alt, set('alt')),
           textInput(S.link, content.url, set('url'), S.linkHint),
         ];
@@ -939,20 +963,22 @@
         return [iconField(), ...boxFields()];
       case 'image-box':
         return [
-          field(S.types.image, h('div', { class: 'ed__image' },
-            content.src ? h('img', { src: config.base + content.src, alt: '' }) : null,
-            h('button', {
-              type: 'button', class: 'button button--secondary button--small',
-              onclick: async () => {
-                const item = await pickImage();
-                if (!item) return;
-                remember();
-                Object.assign(content, { media: item.id, src: item.path, alt: content.alt || item.alt });
-                changed(true);
-              },
-            }, content.media ? S.change : S.choose))),
+          imageField(),
           textInput(S.alt, content.alt, set('alt')),
           ...boxFields(),
+        ];
+      case 'call-to-action':
+        return [
+          imageField(),
+          textInput(S.alt, content.alt, set('alt')),
+          ...boxFields(),
+          textInput(S.types.button, content.button, set('button')),
+          choose('link', [['button', S.types.button], ['box', S.wholeBox]], S.clickable),
+          choose('skin', [['classic', S.imageAndText], ['cover', S.textOnImage]], S.look),
+          textInput(S.ribbon, content.ribbon, set('ribbon')),
+          h('label', { class: 'check' }, h('input', {
+            class: 'checkbox', type: 'checkbox', checked: content.zoom, onchange: (event) => set('zoom')(event.target.checked),
+          }), S.zoom),
         ];
       case 'html': {
         if (!can.html) return [hint(S.htmlLocked)];

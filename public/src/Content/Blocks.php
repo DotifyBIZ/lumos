@@ -29,6 +29,10 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *            div or span; position: of the icon beside the text, top, left or right
  *   image-box  as an image (media, src, width, height, alt, url) with an icon box's title, text, tag and position
  *   icon-list  items: at most 50, each an icon, text (inline formatting) and a url; layout: vertical or horizontal
+ *   call-to-action  as an image (media, src, width, height, alt, url) with an icon box's title, text, tag and position,
+ *            and button: its label, or none; link: what the url links, the button or the whole box; skin: classic,
+ *            the image above or beside the text, or cover, the text on the image; ribbon: a corner's label, or none;
+ *            zoom: whether the image grows under the pointer
  *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
  *            shows in the editor and draws nothing on the site
  *
@@ -61,6 +65,7 @@ final class Blocks
         'icon-box' => ['box', 'icon', 'title', 'text'],
         'image-box' => ['box', 'media', 'img', 'title', 'text'],
         'icon-list' => ['list', 'item', 'icon', 'text'],
+        'call-to-action' => ['box', 'media', 'overlay', 'content', 'title', 'text', 'button', 'ribbon'],
         'post-title' => ['title'],
         'post-content' => [],
         'post-image' => ['img'],
@@ -70,7 +75,7 @@ final class Blocks
     ];
 
     /** Type => the part whose hover its other parts' hover styles follow, as Elementor's lists colour an item's icon. */
-    public const HOVER_ON = ['icon-list' => 'item'];
+    public const HOVER_ON = ['icon-list' => 'item', 'call-to-action' => 'box'];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
     public const SCRIPTS = ['counter', 'menu'];
@@ -113,6 +118,11 @@ final class Blocks
             'alt' => ['string'], 'url' => ['string'],
         ],
         'icon-list' => ['items' => ['array'], 'layout' => ['string']],
+        'call-to-action' => self::BOX + [
+            'media' => ['int', 'null'], 'src' => ['string', 'null'], 'width' => ['int', 'null'], 'height' => ['int', 'null'],
+            'alt' => ['string'], 'url' => ['string'], 'button' => ['string'], 'link' => ['string'], 'skin' => ['string'],
+            'ribbon' => ['string'], 'zoom' => ['bool'],
+        ],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -180,6 +190,14 @@ final class Blocks
             'icon-list' => [
                 'items' => self::items($content['items'] ?? [], $image),
                 'layout' => in_array($content['layout'] ?? null, ['vertical', 'horizontal'], true) ? $content['layout'] : 'vertical',
+            ],
+            // Its title is an h2 unless it says otherwise, as Elementor's is.
+            'call-to-action' => self::image($content, $image) + self::box(['tag' => $content['tag'] ?? 'h2'] + $content) + [
+                'button' => self::text($content['button'] ?? ''),
+                'link' => in_array($content['link'] ?? null, ['button', 'box'], true) ? $content['link'] : 'button',
+                'skin' => in_array($content['skin'] ?? null, ['classic', 'cover'], true) ? $content['skin'] : 'classic',
+                'ribbon' => self::text($content['ribbon'] ?? ''),
+                'zoom' => ($content['zoom'] ?? true) === true,
             ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'spacer', 'divider', 'site-logo', 'post-content', 'post-image', 'post-date', 'post-terms' => [],

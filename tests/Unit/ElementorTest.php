@@ -427,6 +427,53 @@ final class ElementorTest extends TestCase
         self::assertSame('#6EC1E4', $across['style']['desktop']['icon.color'], 'The kit\'s primary colour.');
     }
 
+    public function testCallsToActionKeepTheirCardsRibbonsAndCovers(): void
+    {
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'call-to-action', 'settings' => $settings,
+        ];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('p', [
+                    'bg_image' => ['id' => 7, 'url' => 'https://dotify.biz/okami.png'], 'title' => 'Tesla Gaming',
+                    'description' => "Strona\ni branding", 'button' => '', 'link' => ['url' => 'https://teslagaming.pl'],
+                    'link_click' => 'box',
+                    'ribbon_title' => 'Teraz OkamiCon', 'ribbon_distance' => ['unit' => 'px', 'size' => 49],
+                    'image_min_height' => ['unit' => 'vh', 'size' => 35],
+                    '__globals__' => ['content_bg_color' => 'globals/colors?id=accent', 'ribbon_bg_color' => 'globals/colors?id=secondary'],
+                    '_border_radius' => [
+                        'unit' => 'px', 'top' => '15', 'right' => '15', 'bottom' => '15', 'left' => '15', 'isLinked' => true,
+                    ],
+                ]),
+                $widget('v', [
+                    '_skin' => 'cover', 'title' => 'Dołącz', 'layout' => 'left', 'title_tag' => 'h3', 'transformation' => 'zoom-out',
+                    'overlay_color' => 'rgba(0,0,0,0.3)',
+                ]),
+            ]],
+        ]]]);
+
+        [$card, $cover] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['media' => 3] + self::HERO + [
+            'alt' => 'Biuro', 'url' => 'https://teslagaming.pl', 'title' => 'Tesla Gaming', 'text' => 'Strona<br>i branding', 'tag' => 'h2',
+            'position' => 'top', 'button' => '', 'link' => 'box', 'skin' => 'classic', 'ribbon' => 'Teraz OkamiCon', 'zoom' => true,
+        ], $card['content']);
+        self::assertSame(
+            [
+                'border-radius' => '15px 15px 15px 15px', 'content.background-color' => '#61CE70', 'media.min-height' => '35vh',
+                'ribbon.background-color' => '#54595F', 'ribbon.margin' => '49px 0 0 49px', 'text.font-family' => '"Roboto"',
+                'text.font-weight' => '400',
+            ],
+            $card['style']['desktop'],
+            'The ribbon in from the corner as far as it was; the text in the kit\'s text style.',
+        );
+        self::assertSame(
+            ['cover', 'top', 'h3', false, 'rgba(0,0,0,0.3)'],
+            [$cover['content']['skin'], $cover['content']['position'], $cover['content']['tag'], $cover['content']['zoom'],
+                $cover['style']['desktop']['overlay.background-color']],
+            'A cover has no side; only zoom-in grows the image.',
+        );
+    }
+
     private static function converter(): Elementor
     {
         $kit = Elementor::kit([
