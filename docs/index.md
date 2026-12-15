@@ -7,8 +7,8 @@ website, and then its clients' websites, off WordPress.
 
 **Status:** early development, not yet released. Lumos installs on a host
 from the browser, signs people in with passwords, passkeys and two-factor
-codes, and edits pages, posts, menus, media, headers and footers in a visual
-editor. It imports a WordPress site built with Elementor. More of the
+codes, and edits pages, posts, menus, media, headers, footers and popups in a
+visual editor. It imports a WordPress site built with Elementor. More of the
 roadmap is in the repository's milestones.
 
 - For admins: [Deployment](deployment.md)
