@@ -364,6 +364,7 @@ final class Elementor
             'icon-box' => $this->iconBox($settings, $style),
             'image-box' => $this->imageBox($settings, $style),
             'icon-list' => $this->iconList($settings, $style),
+            'call-to-action' => $this->callToAction($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
             'theme-post-content' => ['post-content', []],
             'theme-post-featured-image' => ['post-image', []],
@@ -615,6 +616,76 @@ final class Elementor
         $this->typography($settings, 'icon_typography', 'text.', $style, 'icon-list', 'text');
 
         return ['icon-list', ['items' => $items, 'layout' => ($settings['view'] ?? '') === 'inline' ? 'horizontal' : 'vertical']];
+    }
+
+    /**
+     * Elementor Pro's call to action, in its classic skin, the image above or beside the text, or its cover skin, the
+     * text on the image. Its title takes the kit's primary style, its text the text style and its ribbon the accent,
+     * as Elementor draws them; the ribbon's text, which Elementor leaves in the page's colour, the kit's text colour.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function callToAction(array $settings, array &$style): array
+    {
+        $type = 'call-to-action';
+        $source = is_array($settings['bg_image'] ?? null) ? $settings['bg_image'] : [];
+        $image = is_numeric($source['id'] ?? null) ? ($this->media)((int) $source['id']) : null;
+        $found = $image === null ? [] : ['src' => $image['src'], 'width' => $image['width'], 'height' => $image['height']];
+        $alt = is_string($source['alt'] ?? null) && $source['alt'] !== '' ? $source['alt'] : ($image['alt'] ?? '');
+        $cover = ($settings['_skin'] ?? '') === 'cover';
+        $slider = fn (mixed $value): ?string => self::slider($value);
+        $below = static fn (mixed $value): ?string => ($space = self::slider($value)) === null ? null : '0 0 ' . $space;
+        $vertical = ['top' => 'flex-start', 'middle' => 'center', 'bottom' => 'flex-end'];
+
+        $this->each($settings, 'image_min_height', $style, 'media.min-height', $type, $slider);
+        $this->each($settings, 'image_min_width', $style, 'media.width', $type, $slider);
+        $this->each($settings, 'min-height', $style, 'content.min-height', $type, $slider);
+        $this->each($settings, 'alignment', $style, 'content.text-align', $type, self::keyword(...));
+        $this->each($settings, 'vertical_position', $style, 'content.justify-content', $type, static fn (mixed $value): ?string
+            => is_string($value) ? ($vertical[$value] ?? null) : null);
+        $this->each($settings, 'padding', $style, 'content.padding', $type, fn (mixed $value): ?string => self::dimensions($value));
+        $this->put($style, 'desktop', 'content.background-color', $this->color($settings, 'content_bg_color'), $type);
+        $this->put($style, 'desktop', 'overlay.background-color', $this->color($settings, 'overlay_color'), $type);
+        $this->put($style, 'desktop', 'overlay:hover.background-color', $this->color($settings, 'overlay_color_hover'), $type);
+        $this->put($style, 'desktop', 'title.color', $this->color($settings, 'title_color'), $type);
+        $this->typography($settings, 'title_typography', 'title.', $style, $type, 'primary');
+        $this->each($settings, 'title_spacing', $style, 'title.margin', $type, $below);
+        $this->put($style, 'desktop', 'text.color', $this->color($settings, 'description_color'), $type);
+        $this->typography($settings, 'description_typography', 'text.', $style, $type, 'text');
+        $this->each($settings, 'description_spacing', $style, 'text.margin', $type, $below);
+        $colors = ['text_color' => 'color', 'background_color' => 'background-color', 'border_color' => 'border-color'];
+        foreach (['' => '', 'hover_' => ':hover'] as $state => $hover) {
+            foreach ($colors as $key => $property) {
+                $this->put($style, 'desktop', "button$hover.$property", $this->color($settings, "button_$state$key"), $type);
+            }
+        }
+        $this->each($settings, 'button_border_width', $style, 'button.border-width', $type, $slider);
+        $this->put($style, 'desktop', 'button.border-radius', self::dimensions($settings['button_border_radius'] ?? null), $type);
+        $this->typography($settings, 'button_typography', 'button.', $style, $type, 'accent');
+        if (self::string($settings['ribbon_title'] ?? '') !== '') {
+            $this->put($style, 'desktop', 'ribbon.background-color', $this->color($settings, 'ribbon_bg_color', 'accent'), $type);
+            $this->put($style, 'desktop', 'ribbon.color', $this->color($settings, 'ribbon_text_color', 'text'), $type);
+            $this->typography($settings, 'ribbon_typography', 'ribbon.', $style, $type, 'accent');
+            $distance = self::slider($settings['ribbon_distance'] ?? null);
+            $this->put($style, 'desktop', 'ribbon.margin', $distance === null ? null : "$distance 0 0 $distance", $type);
+        }
+        $positions = ['above' => 'top', 'left' => 'left', 'right' => 'right'];
+
+        return [$type, ['media' => $image['id'] ?? null] + $found + [
+            'alt' => mb_substr($alt, 0, 300),
+            'url' => $this->link($settings, 'link'),
+            'title' => mb_substr(self::string($settings['title'] ?? ''), 0, 500),
+            'text' => str_replace(["\r\n", "\n"], '<br>', mb_substr(self::string($settings['description'] ?? ''), 0, 5000)),
+            'tag' => self::tag($settings['title_tag'] ?? 'h2'),
+            'position' => $cover ? 'top' : ($positions[$settings['layout'] ?? ''] ?? 'top'),
+            'button' => mb_substr(self::string($settings['button'] ?? ''), 0, 200),
+            'link' => ($settings['link_click'] ?? '') === 'box' ? 'box' : 'button',
+            'skin' => $cover ? 'cover' : 'classic',
+            'ribbon' => mb_substr(self::string($settings['ribbon_title'] ?? ''), 0, 100),
+            'zoom' => ($settings['transformation'] ?? 'zoom-in') === 'zoom-in',
+        ]];
     }
 
     /**

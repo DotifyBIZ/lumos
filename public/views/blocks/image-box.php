@@ -7,11 +7,11 @@ declare(strict_types=1);
  * the image links there too, but only for the mouse, as the title already says where.
  *
  * @var \Dotify\Lumos\View $this
- * @var array{media: int|null, src: string|null, width: int|null, height: int|null, alt: string, url: string, title: string,
+ * @var array{media: int|null, src?: string, width?: int|null, height?: int|null, alt: string, url: string, title: string,
  *            text: string, tag: string, position: string} $block
  */
 $href = $this->e($block['url']);
-$image = $block['src'] === null ? '' : '<img class="l-image-box__img" src="' . $this->url($block['src']) . '" alt="' . $this->e($block['alt']) . '"'
+$image = !isset($block['src']) ? '' : '<img class="l-image-box__img" src="' . $this->url($block['src']) . '" alt="' . $this->e($block['alt']) . '"'
     . (isset($block['width'], $block['height']) ? ' width="' . $block['width'] . '" height="' . $block['height'] . '"' : '')
     . ' loading="lazy" decoding="async">';
 ?>

@@ -93,6 +93,26 @@ final class BlocksTest extends TestCase
             ], 'layout' => 'diagonal']),
             'Each item an icon, inline text and a link; one below another unless side by side.',
         );
+        self::assertSame(
+            [
+                'media' => 7, 'src' => '/uploads/2026/12/team.jpg', 'width' => 800, 'height' => 600, 'alt' => '', 'url' => '/work',
+                'title' => 'Our <strong>work</strong>', 'text' => '', 'tag' => 'h2', 'position' => 'top', 'button' => 'See it',
+                'link' => 'box', 'skin' => 'cover', 'ribbon' => 'New', 'zoom' => false,
+            ],
+            $this->content('call-to-action', [
+                'media' => 7, 'url' => '/work', 'title' => 'Our <b onclick="x()">work</b>', 'button' => " See\n it ", 'link' => 'box',
+                'skin' => 'cover', 'ribbon' => 'New', 'zoom' => false,
+            ]),
+            'An h2 unless it says otherwise, as in Elementor.',
+        );
+        self::assertSame(
+            ['link' => 'button', 'skin' => 'classic', 'zoom' => true],
+            array_intersect_key(
+                $this->content('call-to-action', ['link' => 'title', 'skin' => 'flat']),
+                ['link' => 1, 'skin' => 1, 'zoom' => 1],
+            ),
+            'The button links, and the image grows, unless told otherwise.',
+        );
     }
 
     public function testAnImageIsCopiedFromTheLibrary(): void
@@ -134,6 +154,8 @@ final class BlocksTest extends TestCase
             ['icon-list', ['items' => [['url' => 'javascript:alert(1)']]]],
             ['icon-list', ['items' => [['icon' => 'media:8']]]],
             ['icon-list', ['items' => array_fill(0, 51, [])]],
+            ['call-to-action', ['url' => 'javascript:alert(1)']],
+            ['call-to-action', ['media' => 8]],
         ];
         foreach ($cases as [$type, $content]) {
             try {
