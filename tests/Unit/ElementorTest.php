@@ -386,6 +386,47 @@ final class ElementorTest extends TestCase
         ];
     }
 
+    public function testAnIconListKeepsItsItemsAndColoursTheWholeItemOnHover(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'l', 'elType' => 'widget', 'widgetType' => 'icon-list', 'settings' => [
+                    'icon_list' => [
+                        [
+                            'text' => 'Artykuły', 'selected_icon' => ['value' => 'fas fa-greater-than', 'library' => 'fa-solid'],
+                            'link' => ['url' => '/artykuly'],
+                        ],
+                        ['text' => 'Bez ikony', 'selected_icon' => ['value' => '', 'library' => '']],
+                    ],
+                    'space_between' => ['unit' => 'px', 'size' => 9, 'sizes' => []],
+                    'icon_color' => '#B41618', 'icon_color_hover' => '#211F60',
+                    '__globals__' => ['icon_color_hover' => 'globals/colors?id=accent', 'icon_color' => ''],
+                ]],
+                ['id' => 'm', 'elType' => 'widget', 'widgetType' => 'icon-list', 'settings' => [
+                    'view' => 'inline', 'icon_align' => 'center', 'text_indent' => ['unit' => 'px', 'size' => 12],
+                ]],
+            ]],
+        ]]]);
+
+        [$list, $across] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['icon-list', ['items' => [
+            ['icon' => 'chevron-right-solid', 'text' => 'Artykuły', 'url' => '/artykuly'],
+            ['icon' => '', 'text' => 'Bez ikony', 'url' => ''],
+        ], 'layout' => 'vertical']], [$list['type'], $list['content']]);
+        self::assertSame(
+            [
+                'icon.color' => '#B41618', 'icon:hover.color' => '#61CE70', 'list.gap' => '9px', 'text.color' => '#54595F',
+                'text.font-family' => '"Roboto"', 'text.font-weight' => '400',
+            ],
+            $list['style']['desktop'],
+            'The kit\'s accent on hover; the text in the kit\'s secondary colour and text style, as Elementor draws it.',
+        );
+        self::assertSame(['items' => [], 'layout' => 'horizontal'], $across['content']);
+        self::assertSame('center', $across['style']['desktop']['list.justify-content']);
+        self::assertSame('12px', $across['style']['desktop']['item.gap']);
+        self::assertSame('#6EC1E4', $across['style']['desktop']['icon.color'], 'The kit\'s primary colour.');
+    }
+
     private static function converter(): Elementor
     {
         $kit = Elementor::kit([

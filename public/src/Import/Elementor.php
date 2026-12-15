@@ -363,6 +363,7 @@ final class Elementor
             'icon' => $this->icon($settings, $style),
             'icon-box' => $this->iconBox($settings, $style),
             'image-box' => $this->imageBox($settings, $style),
+            'icon-list' => $this->iconList($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
             'theme-post-content' => ['post-content', []],
             'theme-post-featured-image' => ['post-image', []],
@@ -579,6 +580,41 @@ final class Elementor
             'alt' => mb_substr($alt, 0, 300),
             'url' => $this->link($settings, 'link'),
         ] + $this->boxContent($settings)];
+    }
+
+    /**
+     * Elementor's icon list: its icons in the kit's primary colour and its text in the secondary one, as Elementor
+     * draws them unless told otherwise; an item's hover colours follow the pointer over the whole item.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function iconList(array $settings, array &$style): array
+    {
+        $items = [];
+        $list = is_array($settings['icon_list'] ?? null) ? $settings['icon_list'] : [];
+        foreach (array_slice(array_filter($list, 'is_array'), 0, 50) as $item) {
+            $items[] = [
+                'icon' => $this->iconOf($item, 'icon-list'),
+                'text' => mb_substr(self::string($item['text'] ?? ''), 0, 500),
+                'url' => $this->link($item, 'link'),
+            ];
+        }
+        $justify = ['left' => 'flex-start', 'start' => 'flex-start', 'center' => 'center', 'right' => 'flex-end', 'end' => 'flex-end',
+            'justify' => 'space-between'];
+        $this->each($settings, 'icon_align', $style, 'list.justify-content', 'icon-list', static fn (mixed $value): ?string
+            => is_string($value) ? ($justify[$value] ?? null) : null);
+        $this->each($settings, 'space_between', $style, 'list.gap', 'icon-list', fn (mixed $value): ?string => self::slider($value));
+        $this->each($settings, 'text_indent', $style, 'item.gap', 'icon-list', fn (mixed $value): ?string => self::slider($value));
+        $this->each($settings, 'icon_size', $style, 'icon.font-size', 'icon-list', fn (mixed $value): ?string => self::slider($value));
+        $this->put($style, 'desktop', 'icon.color', $this->color($settings, 'icon_color', 'primary'), 'icon-list');
+        $this->put($style, 'desktop', 'icon:hover.color', $this->color($settings, 'icon_color_hover'), 'icon-list');
+        $this->put($style, 'desktop', 'text.color', $this->color($settings, 'text_color', 'secondary'), 'icon-list');
+        $this->put($style, 'desktop', 'text:hover.color', $this->color($settings, 'text_color_hover'), 'icon-list');
+        $this->typography($settings, 'icon_typography', 'text.', $style, 'icon-list', 'text');
+
+        return ['icon-list', ['items' => $items, 'layout' => ($settings['view'] ?? '') === 'inline' ? 'horizontal' : 'vertical']];
     }
 
     /**

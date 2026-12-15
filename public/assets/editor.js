@@ -155,6 +155,7 @@
     'image-box': () => ({
       media: null, alt: '', url: '', title: escapeHtml(S.newHeading), text: escapeHtml(S.newText), tag: 'h3', position: 'top',
     }),
+    'icon-list': () => ({ layout: 'vertical', items: [{ icon: 'check', text: escapeHtml(S.newItem), url: '' }] }),
     'post-title': () => ({ tag: 'h1' }),
     'post-content': () => ({}),
     'post-image': () => ({}),
@@ -173,6 +174,7 @@
     const content = node.content || {};
     if (node.type === 'heading' || node.type === 'text') return plainText(content.html || '');
     if (node.type === 'icon-box' || node.type === 'image-box') return plainText(content.title || '');
+    if (node.type === 'icon-list') return (content.items || []).map((item) => plainText(item.text)).join(', ');
     return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
   };
 
@@ -499,6 +501,17 @@
       ['textColor', 'text.color', 'color'],
       ['textSize', 'text.font-size', 'length'],
     ],
+    'icon-list': [
+      ['align', 'list.justify-content', 'select', [['flex-start', 'left'], ['center', 'center'], ['flex-end', 'right']]],
+      ['itemGap', 'list.gap', 'length'],
+      ['iconSize', 'icon.font-size', 'length'],
+      ['iconColor', 'icon.color', 'color'],
+      ['hoverIconColor', 'icon:hover.color', 'color'],
+      ['textGap', 'item.gap', 'length'],
+      ['textColor', 'text.color', 'color'],
+      ['hoverTextColor', 'text:hover.color', 'color'],
+      ['textSize', 'text.font-size', 'length'],
+    ],
     'post-content': [
       ['align', 'text-align', 'select', ALIGN],
       ['color', 'color', 'color'],
@@ -698,7 +711,7 @@
     }, text)));
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
-    ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'],
+    ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
     ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
   // A post template also places the parts of the post it draws.
@@ -758,24 +771,22 @@
       content[key] = value;
       changed();
     };
-    const iconField = () => {
-      const media = content.icon.startsWith('media:');
-      const preview = content.icon === '' ? null : media ? h('span', { class: 'muted' }, S.uploadedIcon)
-        : icon(content.icon, config.blockIcons, 'ed__icon-preview');
-      return field(S.types.icon, h('div', { class: 'ed__row' },
-        preview,
-        h('button', {
-          type: 'button', class: 'button button--secondary button--small',
-          onclick: async () => {
-            const icon = await pickIcon();
-            if (icon === null) return;
-            remember();
-            content.icon = icon;
-            changed(true);
-          },
-        }, content.icon === '' ? S.chooseIcon : S.change),
-        node.type === 'icon' || content.icon === '' ? null : tool('x-mark', S.noIcon, () => { remember(); content.icon = ''; changed(true); })));
-    };
+    // The icon of the block, or of one item of a list: a preview, a button to choose it, and one to go without.
+    const iconPicker = (owner, optional) => h('div', { class: 'ed__row' },
+      owner.icon === '' ? null : owner.icon.startsWith('media:') ? h('span', { class: 'muted' }, S.uploadedIcon)
+        : icon(owner.icon, config.blockIcons, 'ed__icon-preview'),
+      h('button', {
+        type: 'button', class: 'button button--secondary button--small',
+        onclick: async () => {
+          const icon = await pickIcon();
+          if (icon === null) return;
+          remember();
+          owner.icon = icon;
+          changed(true);
+        },
+      }, owner.icon === '' ? S.chooseIcon : S.change),
+      optional && owner.icon !== '' ? tool('x-mark', S.noIcon, () => { remember(); owner.icon = ''; changed(true); }) : null);
+    const iconField = () => field(S.types.icon, iconPicker(content, node.type !== 'icon'));
     const tagField = () => field(S.tag, ...(() => {
       const control = h('select', { class: 'select', onchange: () => set('tag')(control.value) },
         ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span'].map((tag) => h('option', { value: tag, selected: tag === content.tag }, tag.toUpperCase())));
@@ -898,6 +909,32 @@
       }
       case 'icon':
         return [iconField(), textInput(S.link, content.url, set('url'), S.linkHint)];
+      case 'icon-list': {
+        const items = content.items;
+        const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
+        const layout = h('select', { class: 'select', onchange: () => set('layout')(layout.value) },
+          [['vertical', S.vertical], ['horizontal', S.horizontal]].map(([value, text]) => h('option', { value, selected: value === content.layout }, text)));
+        return [
+          field(S.menuLayout, layout, layout),
+          ...items.map((item, index) => {
+            const text = h('input', {
+              class: 'input', value: plain(item.text), 'aria-label': S.types.text,
+              oninput: () => edit(() => { item.text = lines(text.value); }, `${node.id}:text:${index}`),
+            });
+            const url = h('input', {
+              class: 'input', value: item.url, spellcheck: 'false', placeholder: S.link, 'aria-label': S.link, title: S.linkHint,
+              oninput: () => edit(() => { item.url = url.value; }, `${node.id}:url:${index}`),
+            });
+            return h('div', { class: 'ed__social' },
+              h('div', { class: 'ed__row' }, iconPicker(item, true), tool('trash', S.remove, () => edit(() => items.splice(index, 1)))),
+              text, url);
+          }),
+          items.length < 50 ? h('button', {
+            type: 'button', class: 'button button--secondary button--small',
+            onclick: () => edit(() => items.push({ icon: 'check', text: escapeHtml(S.newItem), url: '' })),
+          }, icon('plus'), S.addItem) : null,
+        ];
+      }
       case 'icon-box':
         return [iconField(), ...boxFields()];
       case 'image-box':

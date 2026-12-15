@@ -80,6 +80,19 @@ final class BlocksTest extends TestCase
             ],
             $this->content('image-box', ['media' => 7, 'alt' => 'Team', 'title' => 'Our team', 'tag' => 'h4', 'position' => 'below']),
         );
+        self::assertSame(
+            ['items' => [
+                ['icon' => 'chevron-right-solid', 'text' => 'Our <strong>work</strong>', 'url' => '/work'],
+                ['icon' => '', 'text' => '', 'url' => ''],
+                ['icon' => Icons::FALLBACK, 'text' => '', 'url' => ''],
+            ], 'layout' => 'vertical'],
+            $this->content('icon-list', ['items' => [
+                ['icon' => 'chevron-right-solid', 'text' => 'Our <b onclick="x()">work</b>', 'url' => '/work'],
+                [],
+                ['icon' => 'fa-gone'],
+            ], 'layout' => 'diagonal']),
+            'Each item an icon, inline text and a link; one below another unless side by side.',
+        );
     }
 
     public function testAnImageIsCopiedFromTheLibrary(): void
@@ -116,6 +129,11 @@ final class BlocksTest extends TestCase
             ['social', ['items' => [['network' => 'myspace', 'url' => '']]]],
             ['social', ['items' => [['network' => 'link', 'url' => 'javascript:alert(1)']]]],
             ['social', ['items' => array_fill(0, 21, ['network' => 'link', 'url' => ''])]],
+            ['icon-list', ['items' => ['text']]],
+            ['icon-list', ['items' => ['a' => ['text' => 'x']]]],
+            ['icon-list', ['items' => [['url' => 'javascript:alert(1)']]]],
+            ['icon-list', ['items' => [['icon' => 'media:8']]]],
+            ['icon-list', ['items' => array_fill(0, 51, [])]],
         ];
         foreach ($cases as [$type, $content]) {
             try {

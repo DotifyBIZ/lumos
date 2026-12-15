@@ -249,6 +249,25 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString('.l-image-box__media{', $page['css']);
     }
 
+    public function testAnIconListColoursAnItemsIconWhenThePointerIsOverTheItem(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'il1', 'type' => 'icon-list', 'content' => ['layout' => 'horizontal', 'items' => [
+                ['icon' => 'chevron-right-solid', 'text' => 'Artykuły', 'url' => '/artykuly'],
+                ['icon' => '', 'text' => 'Bez linku', 'url' => ''],
+            ]], 'style' => ['desktop' => ['icon:hover.color' => '#211f60', 'list.gap' => '9px', 'item:hover.opacity' => '0.8']]],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', $page['html']);
+
+        self::assertStringContainsString('<ul class="l-icon-list__list l-icon-list__list--horizontal">'
+            . '<li><a class="l-icon-list__item" href="/artykuly"><span class="l-icon-list__icon"><svg viewBox="0 0 24 24"', $html);
+        $plain = '<li><span class="l-icon-list__item"><span class="l-icon-list__text">Bez linku</span></span></li>';
+        self::assertStringContainsString($plain, $html, 'An item without a link or an icon.');
+        self::assertStringContainsString('.l-n-il1 .l-icon-list__item:hover .l-icon-list__icon{color:#211f60}', $page['css']);
+        self::assertStringContainsString('.l-n-il1 .l-icon-list__item:hover{opacity:0.8}', $page['css'], 'The item\'s own hover.');
+        self::assertStringContainsString('.l-n-il1 .l-icon-list__list{gap:9px}', $page['css']);
+    }
+
     public function testOnlyImagesBelowTheFirstSectionWait(): void
     {
         $image = ['type' => 'image', 'content' => ['media' => 7, 'alt' => 'Team "A"']];

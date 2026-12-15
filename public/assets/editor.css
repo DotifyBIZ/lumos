@@ -32,7 +32,7 @@
 .ed__tools{display:flex}
 .ed__label{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}
 .ed__row{display:flex;align-items:center;gap:var(--space-2)}
-.ed__row>.input,.ed__row>.select{flex:1;min-width:0}
+.ed__row>.input,.ed__row>.select,.ed__row>.ed__row{flex:1;min-width:0}
 .ed__social{display:flex;flex-direction:column;gap:var(--space-2)}
 .ed__icon-preview{flex:none;width:32px;height:32px}
 .ed__icons{width:min(40rem,calc(100vw - 2rem))}
