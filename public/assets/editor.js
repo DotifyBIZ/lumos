@@ -748,7 +748,7 @@
   // A post template also places the parts of the post it draws.
   if (config.template) {
     WIDGETS.unshift(['post-title', 'document-text'], ['post-content', 'bars-3'], ['post-image', 'photo'], ['post-date', 'calendar'],
-      ['post-terms', 'tag'], ['post-info', 'information-circle'], ['post-navigation', 'arrows-right-left']);
+      ['post-terms', 'tag'], ['post-info', 'information-circle'], ['post-navigation', 'arrow-right']);
   }
   const widgetsPanel = () => h('div', { class: 'ed__section' },
     h('p', { class: 'ed__heading' }, S.addSection),
@@ -993,8 +993,8 @@
               oninput: () => edit(() => { item.text = text.value; }, `${node.id}:text:${index}`),
             }) : null;
             return h('div', { class: 'ed__social' },
-              h('div', { class: 'ed__row' }, iconPicker(item, true), kind, tool('trash', S.remove, () => edit(() => items.splice(index, 1)))),
-              before, text);
+              h('div', { class: 'ed__row' }, iconPicker(item, true), tool('trash', S.remove, () => edit(() => items.splice(index, 1)))),
+              kind, before, text);
           }),
           items.length < 20 ? h('button', {
             type: 'button', class: 'button button--secondary button--small',
