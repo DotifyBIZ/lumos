@@ -410,6 +410,28 @@ final class LayoutTest extends TestCase
         self::assertContains('assets/blocks/video.js', $page['scripts']);
     }
 
+    public function testACarouselSlidesItsImagesWithItsScript(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'ca1', 'type' => 'carousel', 'content' => [
+                'images' => [['media' => 7, 'alt' => 'Zespół'], ['media' => 7]], 'delay' => 3000,
+            ],
+                'style' => ['desktop' => ['slide.width' => '25%'], 'mobile' => ['slide.width' => '50%']]],
+            ['id' => 'ca2', 'type' => 'carousel', 'content' => ['images' => [], 'arrows' => false]],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/\s+/', ' ', $page['html']);
+
+        self::assertStringContainsString('<div class="l-carousel__box" data-l-carousel="{&quot;autoplay&quot;:true,&quot;delay&quot;:3000,'
+            . '&quot;loop&quot;:true}"> <div class="l-carousel__track" tabindex="0"> <div class="l-carousel__slide"><img'
+            . ' class="l-carousel__img" src="/uploads/2026/12/team.jpg" alt="Zespół" width="800" height="600"', $html);
+        self::assertStringContainsString('<button class="l-carousel__arrow l-carousel__arrow--next" type="button" data-l-step="1"'
+            . ' aria-label="Next image" hidden>', $html, 'Its arrows wait for the script.');
+        self::assertStringContainsString('<div class="l-carousel__dots" data-l-label="Image" hidden></div>', $html);
+        self::assertSame(1, substr_count($html, 'l-carousel__box'), 'One without images draws nothing.');
+        self::assertStringContainsString('.l-n-ca1 .l-carousel__slide{width:25%}', $page['css']);
+        self::assertContains('assets/blocks/carousel.js', $page['scripts']);
+    }
+
     public function testAGalleryLinksItsImagesForTheLightbox(): void
     {
         $page = Layout::render(Layout::clean(self::page([

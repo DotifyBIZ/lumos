@@ -550,6 +550,40 @@ final class ElementorTest extends TestCase
         self::assertSame('none', $plain['style']['desktop']['separator.display'], 'No line between them.');
     }
 
+    public function testImageCarouselsKeepTheirImagesSlidesAndNavigation(): void
+    {
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'image-carousel', 'settings' => $settings,
+        ];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', [
+                    'carousel' => [['id' => 7], ['id' => 99], ['id' => 9]], 'slides_to_show' => '4', 'navigation' => 'arrows',
+                    'autoplay_speed' => 3000, 'infinite' => '', 'image_spacing' => 'custom',
+                    'image_spacing_custom' => ['unit' => 'px', 'size' => 30], 'arrows_color' => '#ffffff',
+                ]),
+                $widget('b', ['carousel' => [['id' => 9]], 'autoplay' => '', 'navigation' => 'dots']),
+            ]],
+        ]]]);
+
+        [$first, $second] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['carousel', [
+            'images' => [['media' => 3, 'alt' => 'Biuro'], ['media' => 4, 'alt' => '']], 'arrows' => true, 'dots' => false,
+            'autoplay' => true, 'delay' => 3000, 'loop' => false,
+        ]], [$first['type'], $first['content']], 'An image gone from the library is left out.');
+        self::assertSame(
+            ['arrow.color' => '#ffffff', 'slide.padding' => '0 15px', 'slide.width' => '25%', 'track.margin' => '0 -15px'],
+            $first['style']['desktop'],
+        );
+        self::assertSame(
+            ['50%', '100%'],
+            [$first['style']['tablet']['slide.width'], $first['style']['mobile']['slide.width']],
+            'Elementor\'s two and one.',
+        );
+        self::assertSame([false, true, false], [$second['content']['arrows'], $second['content']['dots'], $second['content']['autoplay']]);
+        self::assertArrayNotHasKey('style', $second, 'Three to a row, as the base style draws it.');
+    }
+
     public function testGalleriesKeepTheirImagesColumnsAndLightbox(): void
     {
         $widget = static fn (string $id, string $type, array $settings): array => [

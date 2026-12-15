@@ -130,6 +130,17 @@ final class BlocksTest extends TestCase
         );
         self::assertSame(['images' => [], 'lightbox' => false], $this->content('gallery', ['lightbox' => false]));
         self::assertSame(
+            ['images' => [], 'arrows' => true, 'dots' => true, 'autoplay' => true, 'delay' => 5000, 'loop' => true],
+            $this->content('carousel', []),
+            'Arrows, dots, autoplay every five seconds and a loop, as Elementor\'s.',
+        );
+        self::assertSame(
+            ['arrows' => false, 'dots' => false, 'autoplay' => false, 'delay' => 20000, 'loop' => false],
+            array_diff_key($this->content('carousel', [
+                'arrows' => false, 'dots' => false, 'autoplay' => false, 'delay' => 99999, 'loop' => false,
+            ]), ['images' => true]),
+        );
+        self::assertSame(
             [
                 'items' => [['title' => 'Co to jest?', 'text' => '<p>Religia.</p>'], ['title' => '', 'text' => '']], 'single' => true,
                 'open' => true, 'icon' => 'plus', 'active' => 'minus', 'position' => 'start', 'tag' => 'span',
@@ -221,6 +232,7 @@ final class BlocksTest extends TestCase
             ['gallery', ['images' => [['media' => '7']]]],
             ['gallery', ['images' => [['media' => 8]]]],
             ['gallery', ['images' => array_fill(0, 301, ['media' => 7])]],
+            ['carousel', ['images' => [['media' => '7']]]],
             ['post-info', ['items' => ['author']]],
             ['post-info', ['items' => array_fill(0, 21, [])]],
         ];

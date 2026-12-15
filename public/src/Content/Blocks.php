@@ -35,6 +35,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *            zoom: whether the image grows under the pointer
  *   gallery  images: at most 300, each a media id copied from the library with its own alt text;
  *            lightbox: whether a click shows the image large, with the others a key or a swipe away
+ *   carousel images as a gallery's, in a row that slides; arrows, dots: whether they show; autoplay: whether it
+ *            slides on its own, every delay milliseconds, 1000-20000; loop: whether it starts again after the last
  *   accordion items: at most 50, each a title and its text, rich as a text block's; single: one open at a time;
  *            open: the first open at first; icon and active: the icons closed and open, or none; position: the
  *            icon's, start or end; tag: the titles', h1-h6, or span
@@ -79,6 +81,7 @@ final class Blocks
         'icon-list' => ['list', 'item', 'icon', 'text'],
         'call-to-action' => ['box', 'media', 'overlay', 'content', 'title', 'text', 'button', 'ribbon'],
         'gallery' => ['grid', 'item', 'img'],
+        'carousel' => ['track', 'slide', 'img', 'arrow', 'dots'],
         'video' => ['frame', 'play'],
         'share' => ['list', 'item'],
         'map' => ['frame'],
@@ -104,7 +107,7 @@ final class Blocks
     public const FACTS = ['author', 'date', 'time', 'terms', 'custom'];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
-    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video', 'share', 'map', 'headline', 'tabs'];
+    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video', 'share', 'map', 'headline', 'tabs', 'carousel'];
 
     /** How a headline's words change: typed letter by letter, or faded one into the next. */
     public const EFFECTS = ['typing', 'fade'];
@@ -164,6 +167,9 @@ final class Blocks
             'ribbon' => ['string'], 'zoom' => ['bool'],
         ],
         'gallery' => ['images' => ['array'], 'lightbox' => ['bool']],
+        'carousel' => [
+            'images' => ['array'], 'arrows' => ['bool'], 'dots' => ['bool'], 'autoplay' => ['bool'], 'delay' => ['int'], 'loop' => ['bool'],
+        ],
         'share' => ['networks' => ['array'], 'labels' => ['bool']],
         'map' => ['address' => ['string'], 'zoom' => ['int']],
         'pricing' => [
@@ -311,6 +317,14 @@ final class Blocks
             'gallery' => [
                 'images' => self::gallery($content['images'] ?? [], $image),
                 'lightbox' => ($content['lightbox'] ?? true) === true,
+            ],
+            'carousel' => [
+                'images' => self::gallery($content['images'] ?? [], $image),
+                'arrows' => ($content['arrows'] ?? true) === true,
+                'dots' => ($content['dots'] ?? true) === true,
+                'autoplay' => ($content['autoplay'] ?? true) === true,
+                'delay' => is_int($content['delay'] ?? null) ? max(1000, min(20000, $content['delay'])) : 5000,
+                'loop' => ($content['loop'] ?? true) === true,
             ],
             'accordion' => [
                 'items' => self::panes($content['items'] ?? []),

@@ -375,6 +375,7 @@ final class Elementor
             'icon-list' => $this->iconList($settings, $style),
             'call-to-action' => $this->callToAction($settings, $style),
             'gallery', 'image-gallery' => $this->gallery($settings, $style, $widget === 'gallery'),
+            'image-carousel' => $this->carousel($settings, $style),
             'accordion', 'toggle' => $this->accordion($settings, $style, $widget === 'toggle'),
             'tabs' => $this->tabs($settings, $style),
             'video' => $this->player($settings, $style),
@@ -475,6 +476,51 @@ final class Elementor
         }
 
         return [$type, ['items' => $items, 'layout' => $vertical ? 'vertical' : 'horizontal']];
+    }
+
+    /**
+     * Elementor's image carousel: its images, as many to a row on each device as it showed (three, two on tablets and
+     * one on phones unless it said otherwise), its arrows and dots, its autoplay and whether it starts again.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function carousel(array $settings, array &$style): array
+    {
+        $type = 'carousel';
+        $images = [];
+        foreach (array_filter(is_array($settings['carousel'] ?? null) ? $settings['carousel'] : [], 'is_array') as $item) {
+            $found = is_numeric($item['id'] ?? null) ? ($this->media)((int) $item['id']) : null;
+            if ($found !== null && count($images) < 300) {
+                $images[] = ['media' => $found['id'], 'alt' => mb_substr($found['alt'], 0, 300)];
+            }
+        }
+        if (is_numeric($settings['slides_to_show'] ?? null)) {
+            $settings += ['slides_to_show_tablet' => min(2, (int) $settings['slides_to_show']), 'slides_to_show_mobile' => 1];
+        }
+        $this->each($settings, 'slides_to_show', $style, 'slide.width', $type, static fn (mixed $value): ?string
+            => is_numeric($value) && (int) $value >= 1 && (int) $value <= 10 ? round(100 / (int) $value, 4) . '%' : null);
+        // Elementor's space between images, as half of it on each side of each.
+        $gap = ($settings['image_spacing'] ?? '') === 'custom' ? ($settings['image_spacing_custom']['size'] ?? null) : null;
+        if (is_numeric($gap) && ($settings['image_spacing_custom']['unit'] ?? 'px') === 'px') {
+            $this->put($style, 'desktop', 'slide.padding', '0 ' . ($gap / 2) . 'px', $type);
+            $this->put($style, 'desktop', 'track.margin', '0 -' . ($gap / 2) . 'px', $type);
+        }
+        $this->put($style, 'desktop', 'arrow.color', $this->color($settings, 'arrows_color'), $type);
+        $this->put($style, 'desktop', 'arrow.font-size', self::slider($settings['arrows_size'] ?? null), $type);
+        $this->put($style, 'desktop', 'dots.color', $this->color($settings, 'dots_color'), $type);
+        $this->put($style, 'desktop', 'img.border-radius', self::dimensions($settings['image_border_radius'] ?? null), $type);
+        $navigation = $settings['navigation'] ?? 'both';
+
+        return [$type, [
+            'images' => $images,
+            'arrows' => in_array($navigation, ['both', 'arrows'], true),
+            'dots' => in_array($navigation, ['both', 'dots'], true),
+            'autoplay' => ($settings['autoplay'] ?? 'yes') === 'yes',
+            'delay' => is_numeric($settings['autoplay_speed'] ?? null) ? max(1000, min(20000, (int) $settings['autoplay_speed'])) : 5000,
+            'loop' => ($settings['infinite'] ?? 'yes') === 'yes',
+        ]];
     }
 
     /**
