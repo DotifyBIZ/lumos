@@ -45,6 +45,15 @@ final class Svg
         'k1', 'k2', 'k3', 'k4', 'flood-color', 'flood-opacity', 'version',
     ];
 
+    /** What an icon drawn inside a page may hold: plain shapes, in the colours they name or the text's. */
+    private const INLINE_ELEMENTS = ['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon'];
+
+    private const INLINE_ATTRIBUTES = [
+        'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'd', 'points', 'viewBox', 'transform',
+        'fill', 'fill-opacity', 'fill-rule', 'clip-rule', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin',
+        'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity', 'opacity',
+    ];
+
     /** Lower-case, without white space or control characters, as a browser would read it. */
     private const DANGEROUS = ['javascript:', 'expression(', '@import', 'behavior', '-moz-binding', 'image-set(', 'image(', 'src('];
 
@@ -73,6 +82,69 @@ final class Svg
         self::limitCopies($target);
 
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" . $target->saveXML($target->documentElement);
+    }
+
+    /**
+     * Clean markup as an icon a page holds inline, so currentColor takes the colour around it: plain shapes only.
+     * Null for anything more, such as a style, an id or a reference, which a page would share with the SVG; the
+     * file is then shown as an image. Its own width and height go: the page sizes it.
+     */
+    public static function inline(string $clean): ?string
+    {
+        try {
+            $root = self::parse($clean)->documentElement;
+        } catch (ValidationException) {
+            return null;
+        }
+        if ($root === null || $root->localName !== 'svg') {
+            return null;
+        }
+        $box = trim($root->getAttribute('viewBox'));
+        if ($box === '') {
+            [$width, $height] = self::size($clean);
+            $box = $width === null || $height === null ? '' : '0 0 ' . $width . ' ' . $height;
+        }
+
+        $more = ' viewBox="' . htmlspecialchars($box, ENT_QUOTES) . '" aria-hidden="true" focusable="false"';
+
+        return $box === '' ? null : self::shapes($root, $more);
+    }
+
+    /** One element and what it holds, or null when an element or an attribute is not a plain shape's. */
+    private static function shapes(\DOMElement $element, string $more = ''): ?string
+    {
+        $name = (string) $element->localName;
+        if ($element->namespaceURI !== self::NS || !in_array($name, self::INLINE_ELEMENTS, true)) {
+            return null;
+        }
+        $html = '<' . $name . $more;
+        foreach (iterator_to_array($element->attributes ?? []) as $attribute) {
+            $key = $attribute->localName;
+            if ($attribute->namespaceURI !== null || in_array($key, ['id', 'class', 'version', 'xmlns'], true)) {
+                continue;
+            }
+            if (!in_array($key, self::INLINE_ATTRIBUTES, true) || str_contains($attribute->value, 'url(')) {
+                return null;
+            }
+            // The root's own size and box are set above.
+            if ($more === '' || !in_array($key, ['width', 'height', 'viewBox'], true)) {
+                $html .= ' ' . $key . '="' . htmlspecialchars($attribute->value, ENT_QUOTES) . '"';
+            }
+        }
+        $html .= '>';
+        foreach ($element->childNodes as $child) {
+            if ($child instanceof \DOMElement) {
+                $inner = self::shapes($child);
+                if ($inner === null) {
+                    return null;
+                }
+                $html .= $inner;
+            } elseif ($child instanceof \DOMText && trim($child->data) !== '') {
+                return null;
+            }
+        }
+
+        return $html . '</' . $name . '>';
     }
 
     /**

@@ -35,6 +35,9 @@ $strings = [
         'site-logo' => $t->t('Site logo'),
         'anchor' => $t->t('Anchor'),
         'social' => $t->t('Social icons'),
+        'icon' => $t->t('Icon'),
+        'icon-box' => $t->t('Icon box'),
+        'image-box' => $t->t('Image box'),
         'post-title' => $t->t('Post title'),
         'post-content' => $t->t('Post text'),
         'post-image' => $t->t('Main image'),
@@ -63,6 +66,7 @@ $strings = [
         'hoverTextColor' => $t->t('Text colour on hover'),
         'iconColor' => $t->t('Icon colour'),
         'iconSize' => $t->t('Icon size'),
+        'imageWidth' => $t->t('Image width'),
         'letterSpacing' => $t->t('Letter spacing'),
         'lineHeight' => $t->t('Line height'),
         'lineStyle' => $t->t('Line style'),
@@ -78,6 +82,8 @@ $strings = [
         'radius' => $t->t('Corner rounding'),
         'spacing' => $t->t('Space between icons'),
         'textColor' => $t->t('Text colour'),
+        'textGap' => $t->t('Space to the text'),
+        'textSize' => $t->t('Text size'),
         'textTransform' => $t->t('Letter case'),
         'titleColor' => $t->t('Title colour'),
         'titleSize' => $t->t('Title size'),
@@ -189,6 +195,11 @@ $strings = [
         'email' => $t->t('Email'), 'phone' => $t->t('Phone'), 'link' => $t->t('Link'),
     ],
     'addIcon' => $t->t('Add an icon'),
+    'chooseIcon' => $t->t('Choose an icon'),
+    'noIcon' => $t->t('No icon'),
+    'uploadedIcon' => $t->t('SVG from the media library'),
+    'svgOnly' => $t->t('Choose an SVG file for an icon.'),
+    'position' => $t->t('Position'),
     'chooseMenu' => $t->t('Choose a menu'),
     'noMenus' => $t->t('Add a menu in Menus first.'),
     'menuLayout' => $t->t('Direction'),
@@ -235,6 +246,9 @@ $data = $config + [
     // The menus a menu block can show: the theme's places and the site's own.
     'menus' => (object) $app->menus()->all($app->root . '/themes/' . $app->theme(), $t->locale()),
     'icons' => html_entity_decode($this->asset('assets/icons.svg'), ENT_QUOTES | ENT_HTML5),
+    // The icons blocks draw, and their names for the icon picker.
+    'blockIcons' => html_entity_decode($this->asset('assets/blocks/icons.svg'), ENT_QUOTES | ENT_HTML5),
+    'iconNames' => \Dotify\Lumos\Content\Icons::names(),
     'base' => $app->request()->basePath,
 ];
 ?>
@@ -303,6 +317,19 @@ $data = $config + [
     <div class="dialog__actions">
         <a class="button button--ghost" href="<?= $this->url('/admin/media') ?>" target="_blank" rel="noopener"><?= $this->t('Upload in the media library') ?></a>
         <button class="button button--secondary" type="button" data-ed-media-more hidden><?= $this->t('Show more') ?></button>
+    </div>
+</dialog>
+<dialog class="dialog ed__icons" data-ed-icons aria-labelledby="ed-icons-title">
+    <div class="dialog__header">
+        <h2 class="dialog__title" id="ed-icons-title"><?= $this->t('Choose an icon') ?></h2>
+        <form method="dialog" class="ed__dialog-close">
+            <button class="button button--ghost button--icon" aria-label="<?= $this->t('Close') ?>"><?= $this->icon('x-mark') ?></button>
+        </form>
+    </div>
+    <input class="input" type="search" data-ed-icons-search placeholder="<?= $this->t('English name, such as phone') ?>" aria-label="<?= $this->t('Search') ?>">
+    <div class="ed__icon-grid" data-ed-icons-grid></div>
+    <div class="dialog__actions">
+        <button class="button button--ghost" type="button" data-ed-icons-library><?= $this->t('SVG from the media library') ?></button>
     </div>
 </dialog>
 <div class="toast-region" data-ed-toasts></div>

@@ -24,6 +24,10 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *            vertical; toggle: the width below which it folds behind a button, tablet, mobile or none
  *   anchor   anchor: the name a link to #name scrolls to; it draws nothing visible
  *   social   items: at most 20 links to the site's profiles, each a network (NETWORKS) and a url
+ *   icon     icon: a name of the icon set, media:<id>, an SVG of the library (Icons), or none; url: a link
+ *   icon-box icon; title and text: inline formatting, see Html::clean(); url; tag: the title's, h1-h6, p,
+ *            div or span; position: of the icon beside the text, top, left or right
+ *   image-box  as an image (media, src, width, height, alt, url) with an icon box's title, text, tag and position
  *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
  *            shows in the editor and draws nothing on the site
  *
@@ -52,6 +56,9 @@ final class Blocks
         'site-logo' => ['img', 'name'],
         'anchor' => [],
         'social' => ['list', 'icon'],
+        'icon' => ['icon'],
+        'icon-box' => ['box', 'icon', 'title', 'text'],
+        'image-box' => ['box', 'media', 'img', 'title', 'text'],
         'post-title' => ['title'],
         'post-content' => [],
         'post-image' => ['img'],
@@ -69,6 +76,9 @@ final class Blocks
     public const TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span'];
 
     private const SEPARATORS = ['', ',', '.', ' ', "'"];
+
+    /** The fields an icon box and an image box share. */
+    private const BOX = ['title' => ['string'], 'text' => ['string'], 'tag' => ['string'], 'position' => ['string']];
 
     /** Field => its types, as content() keeps them: what a template prints as it is. */
     private const SHAPES = [
@@ -91,6 +101,12 @@ final class Blocks
         'site-logo' => [],
         'anchor' => ['anchor' => ['string']],
         'social' => ['items' => ['array']],
+        'icon' => ['icon' => ['string'], 'url' => ['string']],
+        'icon-box' => self::BOX + ['icon' => ['string'], 'url' => ['string']],
+        'image-box' => self::BOX + [
+            'media' => ['int', 'null'], 'src' => ['string', 'null'], 'width' => ['int', 'null'], 'height' => ['int', 'null'],
+            'alt' => ['string'], 'url' => ['string'],
+        ],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -151,6 +167,10 @@ final class Blocks
             // As WordPress keeps a class name: letters, digits, _ and -.
             'anchor' => ['anchor' => substr((string) preg_replace('/[^A-Za-z0-9_-]/', '', self::raw($content['anchor'] ?? '')), 0, 64)],
             'social' => ['items' => self::social($content['items'] ?? [])],
+            'icon' => ['icon' => self::icon($content['icon'] ?? '', $image), 'url' => self::link($content['url'] ?? '')],
+            'icon-box' => ['icon' => self::icon($content['icon'] ?? '', $image), 'url' => self::link($content['url'] ?? '')]
+                + self::box($content),
+            'image-box' => self::image($content, $image) + self::box($content),
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'spacer', 'divider', 'site-logo', 'post-content', 'post-image', 'post-date', 'post-terms' => [],
             'missing' => ['widget' => self::widget($content['widget'] ?? '')],
@@ -219,6 +239,36 @@ final class Blocks
         }
 
         return ['count' => max(1, min(12, $count))];
+    }
+
+    /** A name of the icon set, media:<id>, an SVG of the library, or none; a name the set no longer has falls back. */
+    private static function icon(mixed $value, \Closure $image): string
+    {
+        $value = self::raw($value);
+        if (preg_match('/^media:(\d{1,10})$/D', $value, $match) === 1) {
+            $found = $image((int) $match[1]);
+            if ($found === null || !str_ends_with(strtolower($found['src']), '.svg')) {
+                throw new ValidationException(['body' => 'An icon is no longer in the media library. Choose it again.']);
+            }
+
+            return $value;
+        }
+
+        return $value === '' || Icons::exists($value) ? $value : Icons::FALLBACK;
+    }
+
+    /**
+     * @param array<mixed> $content
+     * @return array{title: string, text: string, tag: string, position: string}
+     */
+    private static function box(array $content): array
+    {
+        return [
+            'title' => Html::clean(self::raw($content['title'] ?? '')),
+            'text' => Html::clean(self::raw($content['text'] ?? '')),
+            'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h3',
+            'position' => in_array($content['position'] ?? null, ['top', 'left', 'right'], true) ? $content['position'] : 'top',
+        ];
     }
 
     /** @return list<array{network: string, url: string}> */

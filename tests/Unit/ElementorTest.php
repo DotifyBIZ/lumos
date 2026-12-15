@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Tests\Unit;
 
+use Dotify\Lumos\Content\Icons;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Import\Elementor;
 use PHPUnit\Framework\TestCase;
@@ -247,6 +248,66 @@ final class ElementorTest extends TestCase
         self::assertSame($layout, Layout::clean($layout, null, true, true, self::images(...)));
     }
 
+    public function testIconsAndBoxesKeepTheirLook(): void
+    {
+        $widget = static fn (string $id, string $type, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => $type, 'settings' => $settings,
+        ];
+        $converter = self::converter();
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('i', 'icon', [
+                    'selected_icon' => ['value' => 'fas fa-phone-alt', 'library' => 'fa-solid'], 'view' => 'stacked',
+                    'shape' => 'square', 'primary_color' => '#112233', 'size' => ['unit' => 'px', 'size' => 40],
+                    'link' => ['url' => '/kontakt'], 'align' => 'left',
+                ]),
+                $widget('b', 'icon-box', [
+                    'selected_icon' => ['value' => ['id' => 9, 'url' => 'https://bvlab.pl/road.svg'], 'library' => 'svg'],
+                    'position' => 'inline-start', 'content_vertical_alignment' => 'middle', 'icon_space' => ['unit' => 'px', 'size' => 20],
+                    'title_text' => 'Badania', 'description_text' => "Linia 1\nLinia 2", 'title_size' => 'h4',
+                    'link' => ['url' => 'https://bvlab.pl/x'],
+                ]),
+                $widget('w', 'icon-box', [
+                    'selected_icon' => ['value' => 'fab fa-whatsapp', 'library' => 'fa-brands'], 'title_text' => 'Napisz',
+                ]),
+                $widget('m', 'image-box', [
+                    'image' => ['id' => 7], 'title_text' => 'Zespół', 'position' => 'right', 'image_size' => ['unit' => '%', 'size' => 40],
+                ]),
+            ]],
+        ]]]);
+
+        [$icon, $box, $unknown, $image] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['icon', ['icon' => 'phone-solid', 'url' => '/kontakt']], [$icon['type'], $icon['content']]);
+        self::assertSame(
+            [
+                'icon.background-color' => '#112233', 'icon.color' => '#ffffff', 'icon.font-size' => '40px', 'icon.padding' => '0.5em',
+                'text-align' => 'left',
+            ],
+            $icon['style']['desktop'],
+            'Stacked: on the primary colour, padded, square as its shape says.',
+        );
+        self::assertSame(
+            [
+                'icon' => 'media:4', 'url' => 'https://bvlab.pl/x', 'title' => 'Badania', 'text' => 'Linia 1<br>Linia 2', 'tag' => 'h4',
+                'position' => 'left',
+            ],
+            $box['content'],
+            'An uploaded SVG; Elementor\'s logical inline-start is the left.',
+        );
+        self::assertSame('center', $box['style']['desktop']['box.align-items']);
+        self::assertSame('20px', $box['style']['desktop']['box.gap']);
+        self::assertSame('#6EC1E4', $box['style']['desktop']['icon.color'], 'The kit\'s primary colour.');
+        self::assertSame(Icons::FALLBACK, $unknown['content']['icon']);
+        self::assertSame(1, $converter->missing['icon-box: fab fa-whatsapp'], 'Reported with the widgets.');
+        self::assertSame(
+            ['media' => 3] + self::HERO
+                + ['alt' => 'Biuro', 'url' => '', 'title' => 'Zespół', 'text' => '', 'tag' => 'h3', 'position' => 'right'],
+            $image['content'],
+        );
+        self::assertSame('40%', $image['style']['desktop']['media.width']);
+        self::assertSame($layout, Layout::clean($layout, null, true, true, self::images(...)));
+    }
+
     public function testValuesLumosCannotDrawAreLeftOut(): void
     {
         $layout = self::converter()->layout([[
@@ -341,7 +402,11 @@ final class ElementorTest extends TestCase
         ]);
 
         return new Elementor(
-            static fn (int $id): ?array => $id === 7 ? ['id' => 3, 'alt' => 'Biuro'] + self::HERO : null,
+            static fn (int $id): ?array => match ($id) {
+                7 => ['id' => 3, 'alt' => 'Biuro'] + self::HERO,
+                9 => ['id' => 4, 'alt' => '', 'src' => '/uploads/2025/03/road.svg', 'width' => 24, 'height' => 24],
+                default => null,
+            },
             $kit['colors'],
             $kit['fonts'],
         );
@@ -350,6 +415,10 @@ final class ElementorTest extends TestCase
     /** @return array{src: string, width: int|null, height: int|null}|null */
     private static function images(int $id): ?array
     {
-        return $id === 3 ? self::HERO : null;
+        return match ($id) {
+            3 => self::HERO,
+            4 => ['src' => '/uploads/2025/03/road.svg', 'width' => 24, 'height' => 24],
+            default => null,
+        };
     }
 }

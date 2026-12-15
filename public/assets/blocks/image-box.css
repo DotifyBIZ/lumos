@@ -1,0 +1,11 @@
+/* An image box: the image, 30% wide as in Elementor, above the title and text or beside them, and above them on phones. */
+.l-image-box__box{display:flex;flex-direction:column;align-items:center;gap:15px;text-align:center}
+.l-image-box__box--left{flex-direction:row;align-items:flex-start;text-align:left}
+.l-image-box__box--right{flex-direction:row-reverse;align-items:flex-start;text-align:right}
+.l-image-box__media{display:block;flex:none;width:30%;max-width:100%}
+.l-image-box__img{display:block;width:100%;height:auto}
+.l-image-box__content{flex:1 1 auto;min-width:0}
+.l-image-box__title{margin:0 0 10px}
+.l-image-box__title a{color:inherit;text-decoration:none}
+.l-image-box__text{margin:0}
+@media (max-width:767px){.l-image-box__box--left,.l-image-box__box--right{flex-direction:column;align-items:center;text-align:center}}

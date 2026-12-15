@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Unit;
 
 use Dotify\Lumos\Content\Blocks;
+use Dotify\Lumos\Content\Icons;
 use Dotify\Lumos\Exceptions\ValidationException;
 use PHPUnit\Framework\TestCase;
 
@@ -54,6 +55,31 @@ final class BlocksTest extends TestCase
             ]]),
         );
         self::assertSame(['items' => []], $this->content('social', []));
+        $phone = ['icon' => 'phone-solid', 'url' => '/kontakt'];
+        self::assertSame($phone, $this->content('icon', $phone));
+        self::assertSame(
+            ['icon' => Icons::FALLBACK, 'url' => ''],
+            $this->content('icon', ['icon' => '<svg onload=x>']),
+            'A name the set lacks.',
+        );
+        self::assertSame(['icon' => 'media:9', 'url' => ''], $this->content('icon', ['icon' => 'media:9']), 'An SVG of the library.');
+        self::assertSame(
+            [
+                'icon' => '', 'url' => '', 'title' => 'Fast <strong>delivery</strong>', 'text' => 'In a day<br>or two', 'tag' => 'h3',
+                'position' => 'left',
+            ],
+            $this->content('icon-box', [
+                'icon' => '', 'title' => 'Fast <b onclick="x()">delivery</b>', 'text' => 'In a day<br>or two<script>x()</script>',
+                'tag' => 'h9', 'position' => 'left',
+            ]),
+        );
+        self::assertSame(
+            [
+                'media' => 7, 'src' => '/uploads/2026/12/team.jpg', 'width' => 800, 'height' => 600, 'alt' => 'Team', 'url' => '',
+                'title' => 'Our team', 'text' => '', 'tag' => 'h4', 'position' => 'top',
+            ],
+            $this->content('image-box', ['media' => 7, 'alt' => 'Team', 'title' => 'Our team', 'tag' => 'h4', 'position' => 'below']),
+        );
     }
 
     public function testAnImageIsCopiedFromTheLibrary(): void
@@ -84,6 +110,9 @@ final class BlocksTest extends TestCase
             ['html', ['html' => "<p>\xff</p>"]],
             ['posts', ['count' => '3']],
             ['social', ['items' => 'facebook']],
+            ['icon', ['icon' => 'media:7']],
+            ['icon', ['icon' => 'media:8']],
+            ['icon-box', ['url' => 'javascript:alert(1)']],
             ['social', ['items' => [['network' => 'myspace', 'url' => '']]]],
             ['social', ['items' => [['network' => 'link', 'url' => 'javascript:alert(1)']]]],
             ['social', ['items' => array_fill(0, 21, ['network' => 'link', 'url' => ''])]],
@@ -119,7 +148,11 @@ final class BlocksTest extends TestCase
             $type,
             $content,
             $keptHtml,
-            static fn (int $id): ?array => $id === 7 ? ['src' => '/uploads/2026/12/team.jpg', 'width' => 800, 'height' => 600] : null,
+            static fn (int $id): ?array => match ($id) {
+                7 => ['src' => '/uploads/2026/12/team.jpg', 'width' => 800, 'height' => 600],
+                9 => ['src' => '/uploads/2026/12/road.svg', 'width' => 24, 'height' => 24],
+                default => null,
+            },
         );
     }
 }

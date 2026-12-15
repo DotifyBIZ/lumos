@@ -224,6 +224,30 @@ final class LayoutTest extends TestCase
         self::assertSame([], $page['scripts']);
     }
 
+    public function testBoxesDrawTheirIconOrImageBesideTheText(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'ib1', 'type' => 'icon-box', 'content' => [
+                'icon' => 'phone-solid', 'title' => 'Zadzwoń', 'text' => 'Od 8 do 16', 'url' => '/kontakt', 'position' => 'left',
+            ]],
+            ['id' => 'mb1', 'type' => 'image-box', 'content' => ['media' => 7, 'title' => 'Zespół']],
+            ['id' => 'ic1', 'type' => 'icon', 'content' => ['icon' => 'star']],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', $page['html']);
+
+        self::assertStringContainsString('<div class="l-icon-box__box l-icon-box__box--left">'
+            . '<a class="l-icon-box__icon" href="/kontakt" tabindex="-1" aria-hidden="true">'
+            . '<svg viewBox="0 0 24 24" fill="currentColor"', $html);
+        self::assertStringContainsString('<h3 class="l-icon-box__title"><a href="/kontakt">Zadzwoń</a></h3>'
+            . '<p class="l-icon-box__text">Od 8 do 16</p>', $html);
+        self::assertStringContainsString('<span class="l-image-box__media">'
+            . '<img class="l-image-box__img" src="/uploads/2026/12/team.jpg" alt=""'
+            . ' width="800" height="600" loading="lazy" decoding="async"></span>', $html);
+        self::assertStringContainsString('<span class="l-icon__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"', $html);
+        self::assertStringContainsString('.l-icon-box__box{', $page['css']);
+        self::assertStringContainsString('.l-image-box__media{', $page['css']);
+    }
+
     public function testOnlyImagesBelowTheFirstSectionWait(): void
     {
         $image = ['type' => 'image', 'content' => ['media' => 7, 'alt' => 'Team "A"']];

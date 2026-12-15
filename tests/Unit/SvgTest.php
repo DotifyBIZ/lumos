@@ -174,4 +174,36 @@ final class SvgTest extends TestCase
         self::assertSame([null, null], Svg::size($svg('width="5000000000" height="0.2"')));
         self::assertSame([null, null], Svg::size($svg('viewBox="0 0 1e19 1e999"')));
     }
+
+    public function testAPlainIconIsDrawnInlineInTheColourAroundIt(): void
+    {
+        $lucide = Svg::clean('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"'
+            . ' stroke="currentColor" stroke-width="2" class="lucide lucide-road">'
+            . '<path d="M12 17v4"/><g><circle cx="5" cy="5" r="2"/></g></svg>');
+
+        self::assertSame(
+            '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2">'
+            . '<path d="M12 17v4"></path><g><circle cx="5" cy="5" r="2"></circle></g></svg>',
+            Svg::inline($lucide),
+            'Its own size and classes go; the page sizes and styles it.',
+        );
+        $sized = Svg::clean('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10"/></svg>');
+        self::assertStringStartsWith('<svg viewBox="0 0 20 10" ', (string) Svg::inline($sized));
+    }
+
+    public function testAnythingMoreThanPlainShapesIsShownAsAnImage(): void
+    {
+        $cases = [
+            '<style>path{fill:red}</style><path d="M0 0h1"/>',
+            '<path d="M0 0h1" style="fill:red"/>',
+            '<defs><linearGradient id="g"/></defs><path d="M0 0h1" fill="url(#g)"/>',
+            '<use href="#a"/>',
+            '<text>Hi</text>',
+        ];
+        foreach ($cases as $inner) {
+            $clean = Svg::clean('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' . $inner . '</svg>');
+            self::assertNull(Svg::inline($clean), $inner);
+        }
+        self::assertNull(Svg::inline(Svg::clean('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1"/></svg>')), 'No size at all.');
+    }
 }
