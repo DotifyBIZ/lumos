@@ -316,6 +316,30 @@ final class LayoutTest extends TestCase
         self::assertContains('assets/blocks/gallery.js', $page['scripts']);
     }
 
+    public function testAnAccordionOpensOneItemAtATime(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'ac1', 'type' => 'accordion', 'content' => ['items' => [
+                ['title' => 'Co to jest?', 'text' => '<p>Religia.</p>'], ['title' => 'Dlaczego?', 'text' => '<p>Bo tak.</p>'],
+            ]]],
+            ['id' => 'ac2', 'type' => 'accordion', 'content' => [
+                'items' => [['title' => 'Pytanie', 'text' => '']], 'single' => false, 'open' => false, 'icon' => '', 'active' => '',
+                'tag' => 'h3',
+            ]],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', $page['html']);
+
+        self::assertStringContainsString('<details class="l-accordion__item" name="l-accordion-ac1" open><summary class="l-accordion__title'
+            . ' l-accordion__title--start"><span class="l-accordion__icon"><span class="l-accordion__closed"><svg', $html);
+        self::assertStringContainsString('<span class="l-accordion__label">Co to jest?</span></summary>'
+            . '<div class="l-accordion__text"><p>Religia.</p></div></details>', $html);
+        $closed = '<details class="l-accordion__item" name="l-accordion-ac1"><summary';
+        self::assertStringContainsString($closed, $html, 'Only the first open.');
+        self::assertStringContainsString('<details class="l-accordion__item"><summary class="l-accordion__title l-accordion__title--start">'
+            . '<h3 class="l-accordion__label">Pytanie</h3>', $html, 'Any number open, all closed, no icons.');
+        self::assertStringContainsString('.l-accordion__item{border:1px solid #d5d8dc}', $page['css']);
+    }
+
     public function testOnlyImagesBelowTheFirstSectionWait(): void
     {
         $image = ['type' => 'image', 'content' => ['media' => 7, 'alt' => 'Team "A"']];

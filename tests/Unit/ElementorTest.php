@@ -526,6 +526,51 @@ final class ElementorTest extends TestCase
         self::assertSame(['img.aspect-ratio' => '1 / 1'], $basic['style']['desktop'], 'Square, as WordPress\'s thumbnails.');
     }
 
+    public function testAccordionsAndTogglesKeepTheirItemsAndIcons(): void
+    {
+        $widget = static fn (string $id, string $type, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => $type, 'settings' => $settings,
+        ];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', 'accordion', ['tabs' => [
+                    ['tab_title' => 'Jak dołączyć do Asatru?', 'tab_content' => '<p>W zakładce <strong>DOŁĄCZ</strong>.</p>'],
+                ]]),
+                $widget('t', 'toggle', [
+                    'tabs' => [['tab_title' => 'Pytanie']], 'icon_align' => 'right', 'title_html_tag' => 'h3',
+                    'selected_active_icon' => ['value' => '', 'library' => ''], 'space_between' => ['unit' => 'px', 'size' => 10],
+                    'border_width' => ['unit' => 'px', 'size' => 2], 'border_color' => '#cccccc',
+                ]),
+            ]],
+        ]]]);
+
+        [$accordion, $toggle] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['accordion', [
+            'items' => [['title' => 'Jak dołączyć do Asatru?', 'text' => '<p>W zakładce <strong>DOŁĄCZ</strong>.</p>']],
+            'single' => true, 'open' => true, 'icon' => 'plus-solid', 'active' => 'minus-solid', 'position' => 'start', 'tag' => 'span',
+        ]], [$accordion['type'], $accordion['content']]);
+        self::assertSame(
+            [
+                'icon.color' => '#6EC1E4', 'text.font-family' => '"Roboto"', 'text.font-weight' => '400', 'title.color' => '#6EC1E4',
+            ],
+            $accordion['style']['desktop'],
+            'Titles and icons in the kit\'s primary colour, the text in its text style.',
+        );
+        self::assertSame(
+            ['single' => false, 'open' => false, 'icon' => 'chevron-right-solid', 'active' => '', 'position' => 'end', 'tag' => 'h3'],
+            array_diff_key($toggle['content'], ['items' => true]),
+            'All closed, any number open; no icon when open, as it chose.',
+        );
+        self::assertSame(
+            ['2px', '#cccccc', '2px', '#cccccc', '10px'],
+            [
+                $toggle['style']['desktop']['item.border-width'], $toggle['style']['desktop']['item.border-color'],
+                $toggle['style']['desktop']['text.border-top-width'], $toggle['style']['desktop']['text.border-top-color'],
+                $toggle['style']['desktop']['list.gap'],
+            ],
+        );
+    }
+
     public function testAPostExcerptIsStyledAsText(): void
     {
         $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [

@@ -366,6 +366,7 @@ final class Elementor
             'icon-list' => $this->iconList($settings, $style),
             'call-to-action' => $this->callToAction($settings, $style),
             'gallery', 'image-gallery' => $this->gallery($settings, $style, $widget === 'gallery'),
+            'accordion', 'toggle' => $this->accordion($settings, $style, $widget === 'toggle'),
             'post-info' => $this->postInfo($settings, $style),
             'post-navigation' => $this->postNavigation($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
@@ -380,6 +381,52 @@ final class Elementor
         }
 
         return $this->node($element, $type, $style, ['content' => $content]);
+    }
+
+    /**
+     * Elementor's accordion, its first item open and one open at a time, or its toggle, all closed and any number
+     * open. Titles take the kit's primary colour and style, the text its text colour and style, as Elementor draws
+     * them; a toggle's look is the accordion's, with its spacing.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function accordion(array $settings, array &$style, bool $toggle): array
+    {
+        $type = 'accordion';
+        $items = [];
+        foreach (array_slice(array_filter(is_array($settings['tabs'] ?? null) ? $settings['tabs'] : [], 'is_array'), 0, 50) as $tab) {
+            $items[] = ['title' => self::string($tab['tab_title'] ?? ''), 'text' => self::string($tab['tab_content'] ?? '')];
+        }
+        [$closed, $opened] = $toggle ? ['fas fa-caret-right', 'fas fa-caret-up'] : ['fas fa-plus', 'fas fa-minus'];
+        $this->put($style, 'desktop', 'title.color', $this->color($settings, 'title_color', 'primary'), $type);
+        $this->put($style, 'desktop', 'title.background-color', $this->color($settings, 'title_background'), $type);
+        $this->typography($settings, 'title_typography', 'title.', $style, $type, 'primary');
+        $this->put($style, 'desktop', 'icon.color', $this->color($settings, 'icon_color', 'primary'), $type);
+        $this->each($settings, 'icon_space', $style, 'title.gap', $type, fn (mixed $value): ?string => self::slider($value));
+        $this->put($style, 'desktop', 'text.color', $this->color($settings, 'content_color', 'text'), $type);
+        $this->put($style, 'desktop', 'text.background-color', $this->color($settings, 'content_background_color'), $type);
+        $this->typography($settings, 'content_typography', 'text.', $style, $type, 'text');
+        $this->each($settings, 'title_padding', $style, 'title.padding', $type, fn (mixed $value): ?string => self::dimensions($value));
+        $this->each($settings, 'content_padding', $style, 'text.padding', $type, fn (mixed $value): ?string => self::dimensions($value));
+        $this->each($settings, 'space_between', $style, 'list.gap', $type, fn (mixed $value): ?string => self::slider($value));
+        // The box's border and the line between a title and its text are one setting in Elementor.
+        foreach (['item.border', 'text.border-top'] as $border) {
+            $this->put($style, 'desktop', $border . '-width', self::slider($settings['border_width'] ?? null), $type);
+            $this->put($style, 'desktop', $border . '-color', $this->color($settings, 'border_color'), $type);
+        }
+        $tag = $settings['title_html_tag'] ?? 'div';
+
+        return [$type, [
+            'items' => $items,
+            'single' => !$toggle,
+            'open' => !$toggle,
+            'icon' => $this->iconOf(['selected_icon' => $settings['selected_icon'] ?? ['value' => $closed]], $type),
+            'active' => $this->iconOf(['selected_icon' => $settings['selected_active_icon'] ?? ['value' => $opened]], $type),
+            'position' => ($settings['icon_align'] ?? 'left') === 'right' ? 'end' : 'start',
+            'tag' => in_array($tag, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], true) ? $tag : 'span',
+        ]];
     }
 
     /**
