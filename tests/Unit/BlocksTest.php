@@ -113,6 +113,14 @@ final class BlocksTest extends TestCase
             ),
             'The button links, and the image grows, unless told otherwise.',
         );
+        $team = ['media' => 7, 'src' => '/uploads/2026/12/team.jpg', 'width' => 800, 'height' => 600];
+        self::assertSame(
+            ['images' => [$team + ['alt' => 'Zespół'], $team + ['alt' => '']], 'lightbox' => true],
+            $this->content('gallery', ['images' => [['media' => 7, 'alt' => " Zespół
+", 'url' => 'javascript:x'], ['media' => 7]]]),
+            'Each image copied from the library with its own alt text; the lightbox unless it says otherwise.',
+        );
+        self::assertSame(['images' => [], 'lightbox' => false], $this->content('gallery', ['lightbox' => false]));
         self::assertSame(
             ['items' => [
                 ['type' => 'author', 'icon' => 'user-circle', 'before' => 'By', 'taxonomy' => 'category', 'text' => ''],
@@ -175,6 +183,10 @@ final class BlocksTest extends TestCase
             ['call-to-action', ['url' => 'javascript:alert(1)']],
             ['call-to-action', ['media' => 8]],
             ['post-info', ['items' => [['type' => 'comments']]]],
+            ['gallery', ['images' => 'all']],
+            ['gallery', ['images' => [['media' => '7']]]],
+            ['gallery', ['images' => [['media' => 8]]]],
+            ['gallery', ['images' => array_fill(0, 301, ['media' => 7])]],
             ['post-info', ['items' => ['author']]],
             ['post-info', ['items' => array_fill(0, 21, [])]],
         ];

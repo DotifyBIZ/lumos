@@ -294,6 +294,28 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString('.l-n-ca1 .l-call-to-action__box:hover .l-call-to-action__button{color:#fff}', $page['css']);
     }
 
+    public function testAGalleryLinksItsImagesForTheLightbox(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'ga1', 'type' => 'gallery', 'content' => ['images' => [['media' => 7, 'alt' => 'Zespół'], ['media' => 7]]],
+                'style' => [
+                    'tablet' => ['grid.grid-template-columns' => 'repeat(3,minmax(0,1fr))'], 'desktop' => ['img.aspect-ratio' => 'auto'],
+                ]],
+            ['id' => 'ga2', 'type' => 'gallery', 'content' => ['images' => [['media' => 7]], 'lightbox' => false]],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', $page['html']);
+
+        self::assertStringContainsString('<a class="l-gallery__item" href="/uploads/2026/12/team.jpg"><img class="l-gallery__img"'
+            . ' src="/uploads/2026/12/team.jpg" alt="Zespół" width="800" height="600"', $html);
+        self::assertStringContainsString('data-l-lightbox data-l-close="Close"', $html);
+        self::assertStringContainsString('<template><svg', $html, 'The lightbox\'s icons.');
+        self::assertStringContainsString('<span class="l-gallery__item"><img class="l-gallery__img"', $html, 'No lightbox, no link.');
+        self::assertStringContainsString('.l-n-ga1 .l-gallery__img{aspect-ratio:auto}', $page['css']);
+        $columns = '@media(max-width:1024px){.l-n-ga1 .l-gallery__grid{grid-template-columns:repeat(3,minmax(0,1fr))}';
+        self::assertStringContainsString($columns, $page['css']);
+        self::assertContains('assets/blocks/gallery.js', $page['scripts']);
+    }
+
     public function testOnlyImagesBelowTheFirstSectionWait(): void
     {
         $image = ['type' => 'image', 'content' => ['media' => 7, 'alt' => 'Team "A"']];

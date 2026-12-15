@@ -365,6 +365,7 @@ final class Elementor
             'image-box' => $this->imageBox($settings, $style),
             'icon-list' => $this->iconList($settings, $style),
             'call-to-action' => $this->callToAction($settings, $style),
+            'gallery', 'image-gallery' => $this->gallery($settings, $style, $widget === 'gallery'),
             'post-info' => $this->postInfo($settings, $style),
             'post-navigation' => $this->postNavigation($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
@@ -379,6 +380,54 @@ final class Elementor
         }
 
         return $this->node($element, $type, $style, ['content' => $content]);
+    }
+
+    /**
+     * Elementor Pro's gallery, or Elementor's basic one: the images in a grid, cropped alike, opening in the lightbox
+     * unless they link nowhere. Pro's crops to 3:2 and the basic one to squares, as WordPress's thumbnails, unless
+     * they say otherwise; Pro's justified and masonry layouts become the grid, uncropped, and its galleries one.
+     * Columns the tablet and phone do not set are Elementor's: two and one.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function gallery(array $settings, array &$style, bool $pro): array
+    {
+        $type = 'gallery';
+        $lists = [$settings[$pro ? 'gallery' : 'wp_gallery'] ?? []];
+        if ($pro && ($settings['gallery_type'] ?? 'single') === 'multiple') {
+            $galleries = is_array($settings['galleries'] ?? null) ? $settings['galleries'] : [];
+            $lists = array_column(array_filter($galleries, 'is_array'), 'multiple_gallery');
+        }
+        $images = [];
+        foreach ($lists as $list) {
+            foreach (array_filter(is_array($list) ? $list : [], 'is_array') as $item) {
+                $found = is_numeric($item['id'] ?? null) ? ($this->media)((int) $item['id']) : null;
+                if ($found !== null && count($images) < 300) {
+                    $images[] = ['media' => $found['id'], 'alt' => mb_substr($found['alt'], 0, 300)];
+                }
+            }
+        }
+        $columns = $pro ? 'columns' : 'gallery_columns';
+        if (isset($settings[$columns])) {
+            $settings += [$columns . '_tablet' => min(2, (int) $settings[$columns]), $columns . '_mobile' => 1];
+        }
+        $this->each($settings, $columns, $style, 'grid.grid-template-columns', $type, static fn (mixed $value): ?string
+            => is_numeric($value) && (int) $value >= 1 && (int) $value <= 12 ? 'repeat(' . (int) $value . ',minmax(0,1fr))' : null);
+        $gap = $pro ? 'gap' : 'image_spacing_custom';
+        if ($pro || ($settings['image_spacing'] ?? '') === 'custom') {
+            $this->each($settings, $gap, $style, 'grid.gap', $type, fn (mixed $value): ?string => self::slider($value));
+        }
+        $ratio = $pro ? (($settings['gallery_layout'] ?? 'grid') === 'grid' ? ($settings['aspect_ratio'] ?? '3:2') : 'auto')
+            : (($settings['thumbnail_size'] ?? 'thumbnail') === 'thumbnail' ? '1:1' : 'auto');
+        if ($ratio !== '3:2') {
+            $this->put($style, 'desktop', 'img.aspect-ratio', is_string($ratio) ? str_replace(':', ' / ', $ratio) : null, $type);
+        }
+        $this->put($style, 'desktop', 'img.border-radius', self::dimensions($settings['image_border_radius'] ?? null), $type);
+        $link = $settings[$pro ? 'link_to' : 'gallery_link'] ?? 'file';
+
+        return [$type, ['images' => $images, 'lightbox' => $link === 'file' && ($settings['open_lightbox'] ?? 'default') !== 'no']];
     }
 
     /**

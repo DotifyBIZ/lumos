@@ -33,6 +33,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *            and button: its label, or none; link: what the url links, the button or the whole box; skin: classic,
  *            the image above or beside the text, or cover, the text on the image; ribbon: a corner's label, or none;
  *            zoom: whether the image grows under the pointer
+ *   gallery  images: at most 300, each a media id copied from the library with its own alt text;
+ *            lightbox: whether a click shows the image large, with the others a key or a swipe away
  *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
  *            shows in the editor and draws nothing on the site
  *
@@ -70,6 +72,7 @@ final class Blocks
         'image-box' => ['box', 'media', 'img', 'title', 'text'],
         'icon-list' => ['list', 'item', 'icon', 'text'],
         'call-to-action' => ['box', 'media', 'overlay', 'content', 'title', 'text', 'button', 'ribbon'],
+        'gallery' => ['grid', 'item', 'img'],
         'post-title' => ['title'],
         'post-content' => [],
         'post-image' => ['img'],
@@ -88,7 +91,7 @@ final class Blocks
     public const FACTS = ['author', 'date', 'time', 'terms', 'custom'];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
-    public const SCRIPTS = ['counter', 'menu'];
+    public const SCRIPTS = ['counter', 'menu', 'gallery'];
 
     /** The networks a social block draws an icon for; link is any other address. */
     public const NETWORKS = ['facebook', 'instagram', 'x', 'linkedin', 'youtube', 'tiktok', 'email', 'phone', 'link'];
@@ -133,6 +136,7 @@ final class Blocks
             'alt' => ['string'], 'url' => ['string'], 'button' => ['string'], 'link' => ['string'], 'skin' => ['string'],
             'ribbon' => ['string'], 'zoom' => ['bool'],
         ],
+        'gallery' => ['images' => ['array'], 'lightbox' => ['bool']],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -213,6 +217,10 @@ final class Blocks
                 'skin' => in_array($content['skin'] ?? null, ['classic', 'cover'], true) ? $content['skin'] : 'classic',
                 'ribbon' => self::text($content['ribbon'] ?? ''),
                 'zoom' => ($content['zoom'] ?? true) === true,
+            ],
+            'gallery' => [
+                'images' => self::gallery($content['images'] ?? [], $image),
+                'lightbox' => ($content['lightbox'] ?? true) === true,
             ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'post-info' => [
@@ -341,6 +349,27 @@ final class Blocks
                 'text' => Html::clean(self::raw($item['text'] ?? '')),
                 'url' => self::link($item['url'] ?? ''),
             ];
+        }
+
+        return $kept;
+    }
+
+    /**
+     * A gallery's images, each copied from the library with its own alt text.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function gallery(mixed $images, \Closure $image): array
+    {
+        if (!is_array($images) || !array_is_list($images) || count($images) > 300) {
+            throw Layout::unreadable();
+        }
+        $kept = [];
+        foreach ($images as $item) {
+            if (!is_array($item) || !is_int($item['media'] ?? null)) {
+                throw Layout::unreadable();
+            }
+            $kept[] = array_diff_key(self::image(['media' => $item['media'], 'alt' => $item['alt'] ?? ''], $image), ['url' => true]);
         }
 
         return $kept;

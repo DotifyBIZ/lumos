@@ -159,6 +159,7 @@
       media: null, alt: '', url: '', title: escapeHtml(S.newHeading), text: escapeHtml(S.newText), tag: 'h2', position: 'top',
       button: S.newButton, link: 'button', skin: 'classic', ribbon: '', zoom: true,
     }),
+    gallery: () => ({ images: [], lightbox: true }),
     'icon-list': () => ({ layout: 'vertical', items: [{ icon: 'check', text: escapeHtml(S.newItem), url: '' }] }),
     'post-title': () => ({ tag: 'h1' }),
     'post-content': () => ({}),
@@ -533,6 +534,12 @@
       ['buttonColor', 'button.color', 'color'],
       ['ribbonColor', 'ribbon.background-color', 'color'],
     ],
+    gallery: [
+      ['columns', 'grid.grid-template-columns', 'select', [1, 2, 3, 4, 5, 6].map((count) => [`repeat(${count},minmax(0,1fr))`, String(count)])],
+      ['itemGap', 'grid.gap', 'length'],
+      ['imageShape', 'img.aspect-ratio', 'select', [['auto', 'auto'], ...['1 / 1', '3 / 2', '4 / 3', '16 / 9', '9 / 16', '21 / 9'].map((ratio) => [ratio, ratio.replace(' / ', ':')])]],
+      ['radius', 'img.border-radius', 'box'],
+    ],
     'post-content': [
       ['align', 'text-align', 'select', ALIGN],
       ['color', 'color', 'color'],
@@ -743,7 +750,7 @@
     }, text)));
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
-    ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
+    ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'], ['gallery', 'rectangle-stack'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
@@ -1014,6 +1021,25 @@
           check('titles', S.showTitles),
           check('arrows', S.showArrows),
           check('category', S.sameCategory),
+        ];
+      }
+      case 'gallery': {
+        const images = content.images;
+        const edit = (apply) => { remember(); apply(); changed(true); };
+        return [
+          images.length ? h('div', { class: 'ed__gallery' }, images.map((image, index) => h('div', { class: 'ed__gallery-item' },
+            h('img', { src: config.base + image.src, alt: '' }),
+            tool('trash', S.remove, () => edit(() => images.splice(index, 1)))))) : null,
+          images.length < 300 ? h('button', {
+            type: 'button', class: 'button button--secondary button--small',
+            onclick: async () => {
+              const item = await pickImage();
+              if (item) edit(() => images.push({ media: item.id, src: item.path, alt: item.alt || '' }));
+            },
+          }, icon('plus'), S.addImage) : null,
+          h('label', { class: 'check' }, h('input', {
+            class: 'checkbox', type: 'checkbox', checked: content.lightbox, onchange: (event) => set('lightbox')(event.target.checked),
+          }), S.lightbox),
         ];
       }
       case 'icon-box':
