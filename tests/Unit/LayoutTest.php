@@ -204,7 +204,7 @@ final class LayoutTest extends TestCase
                 ['network' => 'facebook', 'url' => 'https://www.facebook.com/lumos'],
                 ['network' => 'email', 'url' => 'mailto:hi@example.com'],
                 ['network' => 'link', 'url' => ''],
-            ]]],
+            ]], 'style' => ['desktop' => ['list.gap' => '9px']]],
         ]), null, true, true, self::images()), self::view());
         $html = (string) preg_replace('/>\s+</', '><', $page['html']);
 
@@ -220,6 +220,7 @@ final class LayoutTest extends TestCase
         $waiting = '<a class="l-social__icon l-social__icon--link" aria-label="Link">';
         self::assertStringContainsString($waiting, $html, 'An icon may wait for its link.');
         self::assertStringContainsString('.l-social__icon--facebook{', $page['css']);
+        self::assertStringContainsString('.l-n-so1 .l-social__list{gap:9px}', $page['css'], 'A part\'s gap is its own, not a section\'s.');
         self::assertStringContainsString('.l-w.l-anchor:not(:last-child){margin-bottom:0}', $page['css']);
         self::assertSame([], $page['scripts']);
     }
