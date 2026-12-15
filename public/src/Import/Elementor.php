@@ -158,6 +158,7 @@ final class Elementor
             return null;
         }
         $style = $this->box($settings, 'section');
+        $video = $this->video($settings, $style);
         if (($settings['layout'] ?? 'boxed') === 'full_width') {
             $this->put($style, 'desktop', 'max-width', 'none', 'section');
         } else {
@@ -179,7 +180,7 @@ final class Elementor
         }
         $this->put($style, 'desktop', 'align-items', self::POSITIONS[$settings['column_position'] ?? ''] ?? null, 'section');
 
-        return $this->node($element, 'section', $style, ['children' => $columns]);
+        return $this->node($element, 'section', $style, ['children' => $columns] + $video);
     }
 
     /**
@@ -246,6 +247,7 @@ final class Elementor
             return null;
         }
         $style = $this->box($settings, 'section');
+        $video = $this->video($settings, $style);
         if (($settings['content_width'] ?? 'boxed') === 'full') {
             $this->put($style, 'desktop', 'max-width', 'none', 'section');
         } else {
@@ -257,7 +259,7 @@ final class Elementor
         $this->put($style, 'desktop', 'gap', is_numeric($gap) ? self::number((float) $gap / 2) . 'px' : null, 'section');
         $this->put($style, 'desktop', 'align-items', self::POSITIONS[$settings['flex_align_items'] ?? ''] ?? null, 'section');
 
-        return $this->node($element, 'section', $style, ['children' => $columns]);
+        return $this->node($element, 'section', $style, ['children' => $columns] + $video);
     }
 
     /**
@@ -1168,6 +1170,38 @@ final class Elementor
     }
 
     /**
+     * A section's YouTube background video, its fallback image the poster the section shows until it plays, or
+     * always where the site does not allow YouTube. A video from elsewhere is reported.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     * @return array{video?: array{youtube: string, start: int}}
+     */
+    private function video(array $settings, array &$style): array
+    {
+        if (($settings['background_background'] ?? '') !== 'video') {
+            return [];
+        }
+        $fallback = $settings['background_video_fallback'] ?? null;
+        $poster = is_array($fallback) && is_numeric($fallback['id'] ?? null) ? ($this->media)((int) $fallback['id']) : null;
+        if ($poster !== null) {
+            $this->put($style, 'desktop', 'background-image', 'url(' . $poster['src'] . ')', 'section');
+            $this->put($style, 'desktop', 'background-position', 'center center', 'section');
+            $this->put($style, 'desktop', 'background-size', 'cover', 'section');
+        }
+        $youtube = '~^https?://(?:www\.|m\.)?(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#]*&)?v=|embed/|shorts/|live/)|youtu\.be/)'
+            . '([A-Za-z0-9_-]{11})~';
+        if (preg_match($youtube, self::string($settings['background_video_link'] ?? ''), $match) !== 1) {
+            $this->missing['background video'] = ($this->missing['background video'] ?? 0) + 1;
+
+            return [];
+        }
+        $start = $settings['background_video_start'] ?? 0;
+
+        return ['video' => ['youtube' => $match[1], 'start' => is_numeric($start) ? max(0, min(86400, (int) $start)) : 0]];
+    }
+
+    /**
      * A section's overlay over its background: a colour or a gradient, at Elementor's opacity (half by default).
      *
      * @param array<string, mixed>                 $settings
@@ -1570,6 +1604,7 @@ final class Elementor
         return ['id' => $id, 'type' => $type]
             + (isset($more['content']) ? ['content' => $more['content']] : [])
             + ($sorted === [] ? [] : ['style' => $sorted])
+            + (isset($more['video']) ? ['video' => $more['video']] : [])
             + (isset($more['children']) ? ['children' => $more['children']] : []);
     }
 }

@@ -229,6 +229,7 @@ final class SiteController
         $view->share('locale', $locale);
         $view->share('home', $home);
         $view->share('siteName', $this->app->settings()->string('site.name', 'Lumos'));
+        $view->share('youtube', $this->app->settings()->bool('privacy.youtube'));
         // The theme's places and the site's own menus, which a menu block may show.
         $locations = $this->app->menus()->all($this->app->root . '/themes/' . $theme, $locale);
         $view->share('menus', $this->app->menus()->trees(

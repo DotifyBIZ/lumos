@@ -571,6 +571,32 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testYouTubeBackgroundsKeepTheirVideoStartAndPoster(): void
+    {
+        $section = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'section', 'settings' => ['background_background' => 'video'] + $settings, 'elements' => [
+                ['id' => $id . 'c', 'elType' => 'column', 'settings' => [], 'elements' => []],
+            ],
+        ];
+        $converter = self::converter();
+        $layout = $converter->layout([
+            $section('a', [
+                'background_video_link' => 'https://www.youtube.com/watch?v=Pbzn79TSRO0', 'background_video_start' => 20,
+                'background_video_fallback' => ['url' => 'https://example.com/hero.jpg', 'id' => 7],
+            ]),
+            $section('b', ['background_video_link' => 'https://youtu.be/UBLicRS6uoY?t=3']),
+            $section('d', ['background_video_link' => 'https://vimeo.com/76979871']),
+        ]);
+
+        self::assertSame(['youtube' => 'Pbzn79TSRO0', 'start' => 20], $layout['sections'][0]['video']);
+        self::assertSame([
+            'background-image' => 'url(/uploads/2025/03/hero.jpg)', 'background-position' => 'center center', 'background-size' => 'cover',
+        ], $layout['sections'][0]['style']['desktop'], 'The fallback image is the poster.');
+        self::assertSame(['youtube' => 'UBLicRS6uoY', 'start' => 0], $layout['sections'][1]['video']);
+        self::assertArrayNotHasKey('video', $layout['sections'][2]);
+        self::assertSame(1, $converter->missing['background video']);
+    }
+
     public function testGradientsAndOverlaysKeepTheirColoursStopsAndOpacity(): void
     {
         $layout = self::converter()->layout([
