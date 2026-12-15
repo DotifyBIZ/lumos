@@ -571,6 +571,49 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testGradientsAndOverlaysKeepTheirColoursStopsAndOpacity(): void
+    {
+        $layout = self::converter()->layout([
+            ['id' => 'a', 'elType' => 'section', 'settings' => [
+                'background_overlay_background' => 'gradient', 'background_overlay_color' => '#FFFFFF',
+                'background_overlay_color_b' => '#00000000', 'background_overlay_gradient_type' => 'radial',
+                'background_overlay_opacity' => ['unit' => 'px', 'size' => 0.63],
+            ], 'elements' => [
+                ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                    ['id' => 'e', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                        'text' => 'Go', 'background_background' => 'gradient', 'background_color' => '#8A49A1',
+                        'background_color_b' => '#E56969', 'background_gradient_type' => 'radial',
+                        'background_gradient_position' => 'bottom left',
+                    ]],
+                ]],
+            ]],
+            ['id' => 'b', 'elType' => 'section', 'settings' => [
+                'background_background' => 'gradient', 'background_color' => '#000000',
+                'background_gradient_angle' => ['unit' => 'deg', 'size' => 90],
+                'background_color_b_stop' => ['unit' => '%', 'size' => 56],
+                'background_overlay_background' => 'classic', 'background_overlay_color' => '#000000',
+                '__globals__' => ['background_color_b' => 'globals/colors?id=secondary'],
+            ], 'elements' => [['id' => 'x', 'elType' => 'column', 'settings' => [], 'elements' => []]]],
+            ['id' => 'd', 'elType' => 'section', 'settings' => ['background_overlay_background' => 'gradient'], 'elements' => [
+                ['id' => 'y', 'elType' => 'column', 'settings' => [], 'elements' => []],
+            ]],
+        ]);
+
+        self::assertSame([
+            'overlay.background-image' => 'radial-gradient(at center center, #FFFFFF 0%, #00000000 100%)',
+            'overlay.opacity' => '0.63',
+        ], $layout['sections'][0]['style']['desktop']);
+        self::assertSame(
+            'radial-gradient(at bottom left, #8A49A1 0%, #E56969 100%)',
+            $layout['sections'][0]['children'][0]['children'][0]['style']['desktop']['link.background-image'],
+        );
+        self::assertSame([
+            'background-color' => 'transparent', 'background-image' => 'linear-gradient(90deg, #000000 0%, #54595F 56%)',
+            'overlay.background-color' => '#000000', 'overlay.opacity' => '0.5',
+        ], $layout['sections'][1]['style']['desktop'], 'Half as opaque unless set, as in Elementor.');
+        self::assertArrayNotHasKey('style', $layout['sections'][2], 'No first colour, nothing drawn.');
+    }
+
     public function testStickySectionsAndWidgetsStayAtTheWindowsEdge(): void
     {
         $layout = self::converter()->layout([

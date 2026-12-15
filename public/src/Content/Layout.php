@@ -197,7 +197,7 @@ final class Layout
         if (isset(Blocks::TYPES[$type])) {
             $clean['content'] = Blocks::content($type, $node['content'] ?? [], $this->html ? null : $this->kept, $this->image);
         }
-        $style = Styles::clean($node['style'] ?? null, Blocks::TYPES[$type] ?? []);
+        $style = Styles::clean($node['style'] ?? null, Blocks::parts($type));
         if (!$this->design && !$this->mayKeep($id, $style)) {
             throw new ValidationException(['body' => 'Only people allowed to change the design can change styles.']);
         }
@@ -309,7 +309,7 @@ final class Layout
     private static function css(string $type, string $id, array $style, array &$rules, string $base): bool
     {
         try {
-            $style = Styles::clean($style, Blocks::TYPES[$type] ?? []);
+            $style = Styles::clean($style, Blocks::parts($type));
         } catch (ValidationException) {
             return false;
         }
@@ -330,7 +330,9 @@ final class Layout
                 // A section's or column's gap is the padding its children share (layout.css); a part's is its own.
                 $declaration = ($property === 'gap' && $rule['part'] === '' ? '--l-gap' : $property) . ':' . $value;
                 $on = Blocks::HOVER_ON[$type] ?? $rule['part'];
-                if ($rule['part'] !== '' && $hover !== '' && $on !== $rule['part']) {
+                if ($type === 'section' && $rule['part'] === 'overlay') {
+                    $selector = $node . $hover . '::before';
+                } elseif ($rule['part'] !== '' && $hover !== '' && $on !== $rule['part']) {
                     $selector = $node . ' .l-' . $type . '__' . $on . ':hover .l-' . $type . '__' . $rule['part'];
                 } elseif ($rule['part'] !== '') {
                     $selector = $node . ' .l-' . $type . '__' . $rule['part'] . $hover;

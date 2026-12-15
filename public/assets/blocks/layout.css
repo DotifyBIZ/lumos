@@ -1,6 +1,7 @@
 /* Sections, columns and the space between blocks, drawn as Elementor draws them, so an imported page keeps its look.
    Inlined into each page that has a layout. One selector per line: line breaks are removed when it is inlined. */
 .l-section{position:relative}
+.l-section::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit}
 .l-container{display:flex;margin:0 auto;position:relative;max-width:1140px;--l-gap:10px}
 .l-column{position:relative;min-height:1px;display:flex;flex:1 1 0;min-width:0}
 .l-wrap{position:relative;width:100%;display:flex;flex-wrap:wrap;align-content:flex-start;padding:var(--l-gap)}
