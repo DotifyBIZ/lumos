@@ -38,6 +38,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   accordion items: at most 50, each a title and its text, rich as a text block's; single: one open at a time;
  *            open: the first open at first; icon and active: the icons closed and open, or none; position: the
  *            icon's, start or end; tag: the titles', h1-h6, or span
+ *   tabs     items: at most 50, each a title and its text, as an accordion's; layout: the titles in a row,
+ *            horizontal, or a column beside the text, vertical
  *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
  *            shows in the editor and draws nothing on the site
  *
@@ -82,6 +84,8 @@ final class Blocks
         'map' => ['frame'],
         'pricing' => ['box', 'title', 'price', 'currency', 'period', 'list', 'item', 'button', 'ribbon'],
         'accordion' => ['list', 'item', 'title', 'icon', 'label', 'text'],
+        // The titles are title, the chosen one current instead, so either's colour holds whatever order styles come in.
+        'tabs' => ['box', 'bar', 'title', 'current', 'panel'],
         'post-title' => ['title'],
         'post-content' => [],
         'post-image' => ['img'],
@@ -100,7 +104,7 @@ final class Blocks
     public const FACTS = ['author', 'date', 'time', 'terms', 'custom'];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
-    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video', 'share', 'map', 'headline'];
+    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video', 'share', 'map', 'headline', 'tabs'];
 
     /** How a headline's words change: typed letter by letter, or faded one into the next. */
     public const EFFECTS = ['typing', 'fade'];
@@ -175,6 +179,7 @@ final class Blocks
             'items' => ['array'], 'single' => ['bool'], 'open' => ['bool'], 'icon' => ['string'], 'active' => ['string'],
             'position' => ['string'], 'tag' => ['string'],
         ],
+        'tabs' => ['items' => ['array'], 'layout' => ['string']],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -315,6 +320,10 @@ final class Blocks
                 'active' => self::icon($content['active'] ?? 'minus', $image),
                 'position' => ($content['position'] ?? null) === 'end' ? 'end' : 'start',
                 'tag' => in_array($content['tag'] ?? null, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], true) ? $content['tag'] : 'span',
+            ],
+            'tabs' => [
+                'items' => self::panes($content['items'] ?? []),
+                'layout' => ($content['layout'] ?? null) === 'vertical' ? 'vertical' : 'horizontal',
             ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'post-info' => [

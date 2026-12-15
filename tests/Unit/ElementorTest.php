@@ -628,6 +628,34 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testTabsKeepTheirTitlesLayoutAndColours(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 't', 'elType' => 'widget', 'widgetType' => 'tabs', 'settings' => [
+                    'tabs' => [['tab_title' => 'Jeden', 'tab_content' => '<p>Raz.</p>'], ['tab_title' => 'Dwa']],
+                    'type' => 'vertical', 'navigation_width' => ['unit' => '%', 'size' => 30],
+                    'border_color' => '#cccccc', 'background_color' => '#fafafa',
+                ]],
+            ]],
+        ]]]);
+
+        $tabs = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame(['tabs', [
+            'items' => [['title' => 'Jeden', 'text' => '<p>Raz.</p>'], ['title' => 'Dwa', 'text' => '']], 'layout' => 'vertical',
+        ]], [$tabs['type'], $tabs['content']]);
+        self::assertSame(
+            [
+                'bar.width' => '30%', 'box.border-color' => '#cccccc', 'current.background-color' => '#fafafa',
+                'current.color' => '#61CE70',
+                'panel.background-color' => '#fafafa', 'panel.font-family' => '"Roboto"', 'panel.font-weight' => '400',
+                'title.color' => '#6EC1E4',
+            ],
+            array_diff_key($tabs['style']['desktop'], ['bar.font-family' => true, 'bar.font-weight' => true, 'panel.color' => true]),
+            'Titles in the kit\'s primary colour, the chosen one in its accent, one background for it and the text.',
+        );
+    }
+
     public function testAnimatedHeadlinesKeepTheirWordsEffectAndColours(): void
     {
         $converter = self::converter();
