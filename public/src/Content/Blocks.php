@@ -28,6 +28,7 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   icon-box icon; title and text: inline formatting, see Html::clean(); url; tag: the title's, h1-h6, p,
  *            div or span; position: of the icon beside the text, top, left or right
  *   image-box  as an image (media, src, width, height, alt, url) with an icon box's title, text, tag and position
+ *   icon-list  items: at most 50, each an icon, text (inline formatting) and a url; layout: vertical or horizontal
  *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
  *            shows in the editor and draws nothing on the site
  *
@@ -59,6 +60,7 @@ final class Blocks
         'icon' => ['icon'],
         'icon-box' => ['box', 'icon', 'title', 'text'],
         'image-box' => ['box', 'media', 'img', 'title', 'text'],
+        'icon-list' => ['list', 'item', 'icon', 'text'],
         'post-title' => ['title'],
         'post-content' => [],
         'post-image' => ['img'],
@@ -66,6 +68,9 @@ final class Blocks
         'post-terms' => ['link'],
         'missing' => [],
     ];
+
+    /** Type => the part whose hover its other parts' hover styles follow, as Elementor's lists colour an item's icon. */
+    public const HOVER_ON = ['icon-list' => 'item'];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
     public const SCRIPTS = ['counter', 'menu'];
@@ -107,6 +112,7 @@ final class Blocks
             'media' => ['int', 'null'], 'src' => ['string', 'null'], 'width' => ['int', 'null'], 'height' => ['int', 'null'],
             'alt' => ['string'], 'url' => ['string'],
         ],
+        'icon-list' => ['items' => ['array'], 'layout' => ['string']],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -171,6 +177,10 @@ final class Blocks
             'icon-box' => ['icon' => self::icon($content['icon'] ?? '', $image), 'url' => self::link($content['url'] ?? '')]
                 + self::box($content),
             'image-box' => self::image($content, $image) + self::box($content),
+            'icon-list' => [
+                'items' => self::items($content['items'] ?? [], $image),
+                'layout' => in_array($content['layout'] ?? null, ['vertical', 'horizontal'], true) ? $content['layout'] : 'vertical',
+            ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'spacer', 'divider', 'site-logo', 'post-content', 'post-image', 'post-date', 'post-terms' => [],
             'missing' => ['widget' => self::widget($content['widget'] ?? '')],
@@ -269,6 +279,27 @@ final class Blocks
             'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h3',
             'position' => in_array($content['position'] ?? null, ['top', 'left', 'right'], true) ? $content['position'] : 'top',
         ];
+    }
+
+    /** @return list<array{icon: string, text: string, url: string}> */
+    private static function items(mixed $items, \Closure $image): array
+    {
+        if (!is_array($items) || !array_is_list($items) || count($items) > 50) {
+            throw Layout::unreadable();
+        }
+        $kept = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                throw Layout::unreadable();
+            }
+            $kept[] = [
+                'icon' => self::icon($item['icon'] ?? '', $image),
+                'text' => Html::clean(self::raw($item['text'] ?? '')),
+                'url' => self::link($item['url'] ?? ''),
+            ];
+        }
+
+        return $kept;
     }
 
     /** @return list<array{network: string, url: string}> */
