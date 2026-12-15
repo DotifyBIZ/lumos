@@ -375,6 +375,8 @@ final class Elementor
             'gallery', 'image-gallery' => $this->gallery($settings, $style, $widget === 'gallery'),
             'accordion', 'toggle' => $this->accordion($settings, $style, $widget === 'toggle'),
             'video' => $this->player($settings, $style),
+            'share-buttons' => $this->share($settings, $style),
+            'google_maps' => $this->map($settings, $style),
             'post-info' => $this->postInfo($settings, $style),
             'post-navigation' => $this->postNavigation($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
@@ -1173,6 +1175,64 @@ final class Elementor
         }
 
         return $style;
+    }
+
+    /**
+     * Elementor Pro's share buttons: the networks Lumos shares to, their shape and colours. A network Lumos has
+     * no button for is reported.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function share(array $settings, array &$style): array
+    {
+        $networks = [];
+        $list = is_array($settings['share_buttons'] ?? null) ? $settings['share_buttons'] : [];
+        foreach (array_filter($list, 'is_array') as $item) {
+            // An item without a network is Elementor's first, Facebook.
+            $network = ['twitter' => 'x'][$item['button'] ?? 'facebook'] ?? $item['button'] ?? 'facebook';
+            if (in_array($network, Blocks::SHARES, true)) {
+                $networks[] = $network;
+            } else {
+                $name = 'share-buttons: ' . (is_string($network) ? $network : '?');
+                $this->missing[$name] = ($this->missing[$name] ?? 0) + 1;
+            }
+        }
+        $justify = ['left' => 'flex-start', 'center' => 'center', 'right' => 'flex-end', 'justify' => 'space-between'];
+        $this->each($settings, 'alignment', $style, 'list.justify-content', 'share', static fn (mixed $value): ?string
+            => is_string($value) ? ($justify[$value] ?? null) : null);
+        $this->put($style, 'desktop', 'item.border-radius', match ($settings['shape'] ?? 'square') {
+            'circle' => '50%',
+            'rounded' => '.5em',
+            default => '0',
+        }, 'share');
+        if (($settings['color_source'] ?? 'official') === 'custom') {
+            $this->put($style, 'desktop', 'item.background-color', $this->color($settings, 'primary_color'), 'share');
+            $this->put($style, 'desktop', 'item.color', $this->color($settings, 'secondary_color'), 'share');
+            $this->put($style, 'desktop', 'item:hover.background-color', $this->color($settings, 'primary_color_hover'), 'share');
+            $this->put($style, 'desktop', 'item:hover.color', $this->color($settings, 'secondary_color_hover'), 'share');
+        }
+
+        return ['share', ['networks' => array_values(array_unique($networks)), 'labels' => ($settings['view'] ?? 'icon-text') !== 'icon']];
+    }
+
+    /**
+     * Elementor's Google Maps widget: its address, zoom and height.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function map(array $settings, array &$style): array
+    {
+        $this->each($settings, 'height', $style, 'frame.height', 'map', fn (mixed $value): ?string => self::slider($value));
+        $zoom = $settings['zoom']['size'] ?? 10;
+
+        return ['map', [
+            'address' => self::string($settings['address'] ?? 'London Eye, London, United Kingdom'),
+            'zoom' => is_numeric($zoom) ? (int) $zoom : 10,
+        ]];
     }
 
     /**

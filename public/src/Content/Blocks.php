@@ -77,6 +77,8 @@ final class Blocks
         'call-to-action' => ['box', 'media', 'overlay', 'content', 'title', 'text', 'button', 'ribbon'],
         'gallery' => ['grid', 'item', 'img'],
         'video' => ['frame', 'play'],
+        'share' => ['list', 'item'],
+        'map' => ['frame'],
         'accordion' => ['list', 'item', 'title', 'icon', 'label', 'text'],
         'post-title' => ['title'],
         'post-content' => [],
@@ -96,7 +98,10 @@ final class Blocks
     public const FACTS = ['author', 'date', 'time', 'terms', 'custom'];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
-    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video'];
+    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video', 'share', 'map'];
+
+    /** Where a share block sends the page: networks, an email, or the printer. */
+    public const SHARES = ['facebook', 'x', 'linkedin', 'email', 'print'];
 
     /** The networks a social block draws an icon for; link is any other address. */
     public const NETWORKS = ['facebook', 'instagram', 'x', 'linkedin', 'youtube', 'tiktok', 'email', 'phone', 'link'];
@@ -142,6 +147,8 @@ final class Blocks
             'ribbon' => ['string'], 'zoom' => ['bool'],
         ],
         'gallery' => ['images' => ['array'], 'lightbox' => ['bool']],
+        'share' => ['networks' => ['array'], 'labels' => ['bool']],
+        'map' => ['address' => ['string'], 'zoom' => ['int']],
         'video' => [
             'youtube' => ['string'], 'start' => ['int'], 'media' => ['int', 'null'], 'src' => ['string', 'null'],
             'width' => ['int', 'null'], 'height' => ['int', 'null'], 'alt' => ['string'], 'url' => ['string'],
@@ -242,6 +249,16 @@ final class Blocks
                 'zoom' => ($content['zoom'] ?? true) === true,
             ],
             'video' => self::video($content, $image),
+            'share' => [
+                'networks' => is_array($content['networks'] ?? null)
+                    ? array_values(array_intersect(array_unique(array_filter($content['networks'], 'is_string')), self::SHARES))
+                    : ['facebook', 'x', 'linkedin'],
+                'labels' => ($content['labels'] ?? true) === true,
+            ],
+            'map' => [
+                'address' => mb_substr(self::text($content['address'] ?? ''), 0, 200),
+                'zoom' => is_int($content['zoom'] ?? null) ? max(1, min(20, $content['zoom'])) : 14,
+            ],
             'gallery' => [
                 'images' => self::gallery($content['images'] ?? [], $image),
                 'lightbox' => ($content['lightbox'] ?? true) === true,
