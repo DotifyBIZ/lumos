@@ -571,6 +571,35 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testAnimatedHeadlinesKeepTheirWordsEffectAndColours(): void
+    {
+        $converter = self::converter();
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'animated-headline', 'settings' => $settings,
+        ];
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', [
+                    'headline_style' => 'rotate', 'marker' => 'curly', 'before_text' => 'Jesteśmy', 'highlighted_text' => 'Dotify',
+                    'rotating_text' => "kompetentni.\nzaangażowani.\notwarci.", 'rotate_iteration_delay' => 1250, 'tag' => 'h2',
+                    '__globals__' => ['words_color' => 'globals/colors?id=primary', 'title_color' => 'globals/colors?id=primary'],
+                ]),
+                $widget('b', ['before_text' => 'Strona jest', 'highlighted_text' => 'świetna', 'animation_type' => 'flip']),
+            ]],
+        ]]]);
+
+        [$rotate, $highlight] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame([
+            'before' => 'Jesteśmy', 'words' => ['kompetentni.', 'zaangażowani.', 'otwarci.'], 'after' => '', 'tag' => 'h2',
+            'effect' => 'typing', 'delay' => 1250,
+        ], $rotate['content']);
+        self::assertSame('#6EC1E4', $rotate['style']['desktop']['words.color']);
+        self::assertSame('#6EC1E4', $rotate['style']['desktop']['title.color']);
+        self::assertSame(['świetna'], $highlight['content']['words']);
+        self::assertSame(['h3', 'fade'], [$highlight['content']['tag'], $highlight['content']['effect']]);
+        self::assertSame([], $converter->missing);
+    }
+
     public function testShareButtonsAndMapsKeepTheirNetworksLookAndPlace(): void
     {
         $converter = self::converter();

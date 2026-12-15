@@ -58,6 +58,7 @@ final class Blocks
     /** Type => the parts its styles may name; a template draws a part with the class l-<type>__<part>. */
     public const TYPES = [
         'heading' => ['title'],
+        'headline' => ['title', 'words'],
         'text' => [],
         'image' => ['img'],
         'button' => ['link'],
@@ -98,7 +99,10 @@ final class Blocks
     public const FACTS = ['author', 'date', 'time', 'terms', 'custom'];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
-    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video', 'share', 'map'];
+    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video', 'share', 'map', 'headline'];
+
+    /** How a headline's words change: typed letter by letter, or faded one into the next. */
+    public const EFFECTS = ['typing', 'fade'];
 
     /** Where a share block sends the page: networks, an email, or the printer. */
     public const SHARES = ['facebook', 'x', 'linkedin', 'email', 'print'];
@@ -116,6 +120,10 @@ final class Blocks
     /** Field => its types, as content() keeps them: what a template prints as it is. */
     private const SHAPES = [
         'heading' => ['html' => ['string'], 'tag' => ['string']],
+        'headline' => [
+            'before' => ['string'], 'words' => ['array'], 'after' => ['string'], 'tag' => ['string'], 'effect' => ['string'],
+            'delay' => ['int'],
+        ],
         'text' => ['html' => ['string']],
         'image' => [
             'media' => ['int', 'null'], 'src' => ['string', 'null'], 'width' => ['int', 'null'], 'height' => ['int', 'null'],
@@ -216,6 +224,18 @@ final class Blocks
             'heading' => [
                 'html' => Html::clean(self::raw($content['html'] ?? '')),
                 'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h2',
+            ],
+            'headline' => [
+                'before' => self::text($content['before'] ?? ''),
+                // ponytail: ten words of 100 letters at most, enough for any headline.
+                'words' => array_slice(array_values(array_filter(array_map(
+                    static fn (mixed $word): string => mb_substr(self::text($word), 0, 100),
+                    is_array($content['words'] ?? null) ? $content['words'] : [],
+                ), static fn (string $word): bool => $word !== '')), 0, 10),
+                'after' => self::text($content['after'] ?? ''),
+                'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h2',
+                'effect' => in_array($content['effect'] ?? null, self::EFFECTS, true) ? $content['effect'] : 'typing',
+                'delay' => is_int($content['delay'] ?? null) ? max(500, min(20000, $content['delay'])) : 2500,
             ],
             'text' => ['html' => Html::rich(self::raw($content['html'] ?? ''))],
             'image' => self::image($content, $image),
