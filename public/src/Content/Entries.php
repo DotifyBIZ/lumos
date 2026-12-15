@@ -17,7 +17,7 @@ use Dotify\Lumos\Utils\Slug;
  * Input for create() and update(), the body already cleaned by Layout::clean():
  * @phpstan-type EntryInput array{title?: string, slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string,
  *                                 excerpt?: string, image_id?: int|null, published_at?: string|null, frame?: string,
- *                                 show_title?: bool}
+ *                                 show_title?: bool, author_name?: string}
  */
 final class Entries
 {
@@ -102,8 +102,8 @@ final class Entries
     public function newest(string $type, int $page, int $perPage): array
     {
         $rows = $this->db->all(
-            'SELECT c.id, c.locale, c.title, c.status, c.author_id, u.name, c.published_at, c.updated_at
-             FROM content c LEFT JOIN users u ON u.id = c.author_id WHERE c.type = :type
+            'SELECT c.id, c.locale, c.title, c.status, c.author_id, COALESCE(NULLIF(c.author_name, \'\'), u.name) AS name,
+             c.published_at, c.updated_at FROM content c LEFT JOIN users u ON u.id = c.author_id WHERE c.type = :type
              ORDER BY COALESCE(c.published_at, c.created_at) DESC, c.id DESC
              LIMIT ' . ($perPage + 1) . ' OFFSET ' . (($page - 1) * $perPage),
             ['type' => $type],
@@ -122,6 +122,42 @@ final class Entries
             ], array_slice($rows, 0, $perPage)),
             'more' => count($rows) > $perPage,
         ];
+    }
+
+    /**
+     * The live entries just before and after $entry by publishing date, of its type and language, for links to the
+     * previous and the next post; with $sameCategory, only those filed under one of its categories.
+     *
+     * @return array{previous: array{title: string, path: string}|null, next: array{title: string, path: string}|null}
+     */
+    public function neighbours(Entry $entry, bool $sameCategory): array
+    {
+        $found = ['previous' => null, 'next' => null];
+        if ($entry->publishedAt === null) {
+            return $found;
+        }
+        $params = [
+            'type' => $entry->type, 'locale' => $entry->locale, 'status' => self::PUBLISHED, 'now' => Database::now(),
+            'at' => $entry->publishedAt, 'same' => $entry->publishedAt, 'id' => $entry->id,
+        ];
+        $category = '';
+        if ($sameCategory) {
+            $category = ' AND c.id IN (SELECT ct.content_id FROM content_terms ct JOIN content_terms mine ON mine.term_id = ct.term_id
+                JOIN terms t ON t.id = ct.term_id WHERE t.taxonomy = :taxonomy AND mine.content_id = :mine)';
+            $params += ['taxonomy' => 'category', 'mine' => $entry->id];
+        }
+        foreach (['previous' => ['<', 'DESC'], 'next' => ['>', 'ASC']] as $side => [$than, $order]) {
+            $row = $this->db->one(
+                'SELECT c.title, c.path FROM content c
+                 WHERE c.type = :type AND c.locale = :locale AND c.status = :status AND c.published_at <= :now'
+                . " AND (c.published_at $than :at OR (c.published_at = :same AND c.id $than :id))" . $category
+                . " ORDER BY c.published_at $order, c.id $order LIMIT 1",
+                $params,
+            );
+            $found[$side] = $row === null ? null : ['title' => (string) $row['title'], 'path' => (string) $row['path']];
+        }
+
+        return $found;
     }
 
     /**
@@ -513,6 +549,11 @@ final class Entries
             'image_id' => array_key_exists('image_id', $input) ? $input['image_id'] : $current?->imageId,
             'frame' => $frame,
             'show_title' => ($input['show_title'] ?? $current->showTitle ?? true) ? 1 : 0,
+            'author_name' => mb_substr(
+                trim((string) preg_replace('/\s+/u', ' ', $input['author_name'] ?? $current->authorName ?? '')),
+                0,
+                190,
+            ),
         ];
     }
 }

@@ -1,0 +1,8 @@
+/* Facts of a post, as an icon list: items one below another or side by side, each an icon before its text. */
+.l-post-info__list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.l-post-info__list--horizontal{flex-direction:row;flex-wrap:wrap;gap:0 16px}
+.l-post-info__list>li{display:flex;justify-content:inherit}
+.l-post-info__item{display:flex;align-items:center;gap:5px}
+.l-post-info__icon{display:flex;flex:none;font-size:14px;line-height:1}
+.l-post-info__icon svg,.l-post-info__icon img{display:block;width:1em;height:1em}
+.l-post-info__text a{color:inherit;text-decoration:none}

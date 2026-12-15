@@ -38,7 +38,11 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *
  * A post template (see SiteController) also holds the post's own parts,
  * drawn from the post the view shares: post-title (tag), post-content,
- * post-image, post-date and post-terms.
+ * post-image, post-date, post-terms, post-info (items: at most 20, each a
+ * type of FACTS, an icon, before: a text before it, taxonomy: category or
+ * tag, for terms, and text, for custom; layout: horizontal or vertical) and
+ * post-navigation (previous and next: the links' labels; titles, arrows:
+ * whether they show; category: only posts sharing a category).
  *
  * content() keeps only these shapes, so what is stored is safe to draw. The
  * template blocks/<type>.php draws a block; a theme overrides one by shipping
@@ -71,11 +75,16 @@ final class Blocks
         'post-image' => ['img'],
         'post-date' => [],
         'post-terms' => ['link'],
+        'post-info' => ['list', 'item', 'icon', 'text'],
+        'post-navigation' => ['link', 'label', 'title', 'arrow', 'separator'],
         'missing' => [],
     ];
 
     /** Type => the part whose hover its other parts' hover styles follow, as Elementor's lists colour an item's icon. */
-    public const HOVER_ON = ['icon-list' => 'item', 'call-to-action' => 'box'];
+    public const HOVER_ON = ['icon-list' => 'item', 'call-to-action' => 'box', 'post-info' => 'item', 'post-navigation' => 'link'];
+
+    /** What a post-info item tells of the post: its author, date, time, categories or tags, or a text of its own. */
+    public const FACTS = ['author', 'date', 'time', 'terms', 'custom'];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
     public const SCRIPTS = ['counter', 'menu'];
@@ -128,6 +137,10 @@ final class Blocks
         'post-image' => [],
         'post-date' => [],
         'post-terms' => [],
+        'post-info' => ['items' => ['array'], 'layout' => ['string']],
+        'post-navigation' => [
+            'previous' => ['string'], 'next' => ['string'], 'titles' => ['bool'], 'arrows' => ['bool'], 'category' => ['bool'],
+        ],
         'missing' => ['widget' => ['string']],
     ];
 
@@ -200,6 +213,17 @@ final class Blocks
                 'zoom' => ($content['zoom'] ?? true) === true,
             ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
+            'post-info' => [
+                'items' => self::facts($content['items'] ?? [], $image),
+                'layout' => in_array($content['layout'] ?? null, ['vertical', 'horizontal'], true) ? $content['layout'] : 'horizontal',
+            ],
+            'post-navigation' => [
+                'previous' => self::text($content['previous'] ?? ''),
+                'next' => self::text($content['next'] ?? ''),
+                'titles' => ($content['titles'] ?? true) === true,
+                'arrows' => ($content['arrows'] ?? true) === true,
+                'category' => ($content['category'] ?? false) === true,
+            ],
             'spacer', 'divider', 'site-logo', 'post-content', 'post-image', 'post-date', 'post-terms' => [],
             'missing' => ['widget' => self::widget($content['widget'] ?? '')],
             default => throw new \LogicException('Unknown block type: ' . $type),
@@ -314,6 +338,29 @@ final class Blocks
                 'icon' => self::icon($item['icon'] ?? '', $image),
                 'text' => Html::clean(self::raw($item['text'] ?? '')),
                 'url' => self::link($item['url'] ?? ''),
+            ];
+        }
+
+        return $kept;
+    }
+
+    /** @return list<array{type: string, icon: string, before: string, taxonomy: string, text: string}> */
+    private static function facts(mixed $items, \Closure $image): array
+    {
+        if (!is_array($items) || !array_is_list($items) || count($items) > 20) {
+            throw Layout::unreadable();
+        }
+        $kept = [];
+        foreach ($items as $item) {
+            if (!is_array($item) || !in_array($item['type'] ?? 'date', self::FACTS, true)) {
+                throw Layout::unreadable();
+            }
+            $kept[] = [
+                'type' => $item['type'] ?? 'date',
+                'icon' => self::icon($item['icon'] ?? '', $image),
+                'before' => self::text($item['before'] ?? ''),
+                'taxonomy' => ($item['taxonomy'] ?? null) === 'tag' ? 'tag' : 'category',
+                'text' => self::text($item['text'] ?? ''),
             ];
         }
 

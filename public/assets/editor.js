@@ -165,6 +165,9 @@
     'post-image': () => ({}),
     'post-date': () => ({}),
     'post-terms': () => ({}),
+    'post-info': () => ({ layout: 'horizontal', items: [{ type: 'author', icon: 'user-circle', before: '', taxonomy: 'category', text: '' },
+      { type: 'date', icon: 'calendar', before: '', taxonomy: 'category', text: '' }] }),
+    'post-navigation': () => ({ previous: S.previousPost, next: S.nextPost, titles: true, arrows: true, category: false }),
   };
   const column = (taken) => ({ id: newId(taken), type: 'column', children: [] });
   const section = (count, taken) => ({ id: newId(taken), type: 'section', children: Array.from({ length: count }, () => column(taken)) });
@@ -544,8 +547,18 @@
       ['textColor', 'link.color', 'color'],
       ['fontSize', 'link.font-size', 'length'],
     ],
+    'post-navigation': [
+      ['arrowSize', 'arrow.font-size', 'length'],
+      ['arrowColor', 'arrow.color', 'color'],
+      ['hoverArrowColor', 'arrow:hover.color', 'color'],
+      ['labelColor', 'label.color', 'color'],
+      ['titleColor', 'title.color', 'color'],
+      ['titleSize', 'title.font-size', 'length'],
+      ['lineColor', 'separator.background-color', 'color'],
+    ],
   };
   STYLES['post-title'] = STYLES.heading;
+  STYLES['post-info'] = STYLES['icon-list'];
   STYLES['post-image'] = STYLES.image;
   const BLOCK_ADVANCED = [['margin', 'margin', 'box'], ['padding', 'padding', 'box'], ['backgroundColor', 'background-color', 'color'],
     ['radius', 'border-radius', 'box'], ['zIndex', 'z-index', 'integer']];
@@ -735,7 +748,7 @@
   // A post template also places the parts of the post it draws.
   if (config.template) {
     WIDGETS.unshift(['post-title', 'document-text'], ['post-content', 'bars-3'], ['post-image', 'photo'], ['post-date', 'calendar'],
-      ['post-terms', 'tag']);
+      ['post-terms', 'tag'], ['post-info', 'information-circle'], ['post-navigation', 'arrow-right']);
   }
   const widgetsPanel = () => h('div', { class: 'ed__section' },
     h('p', { class: 'ed__heading' }, S.addSection),
@@ -957,6 +970,48 @@
             type: 'button', class: 'button button--secondary button--small',
             onclick: () => edit(() => items.push({ icon: 'check', text: escapeHtml(S.newItem), url: '' })),
           }, icon('plus'), S.addItem) : null,
+        ];
+      }
+      case 'post-info': {
+        const items = content.items;
+        const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
+        return [
+          choose('layout', [['horizontal', S.horizontal], ['vertical', S.vertical]], S.menuLayout),
+          ...items.map((item, index) => {
+            const kind = h('select', {
+              class: 'select', 'aria-label': S.shows,
+              onchange: () => edit(() => { [item.type, item.taxonomy] = kind.value === 'tag' || kind.value === 'category' ? ['terms', kind.value] : [kind.value, 'category']; }),
+            }, Object.entries(S.facts).map(([value, text]) => h('option', {
+              value, selected: value === (item.type === 'terms' ? item.taxonomy : item.type),
+            }, text)));
+            const before = h('input', {
+              class: 'input', value: item.before, placeholder: S.textBefore, 'aria-label': S.textBefore,
+              oninput: () => edit(() => { item.before = before.value; }, `${node.id}:before:${index}`),
+            });
+            const text = item.type === 'custom' ? h('input', {
+              class: 'input', value: item.text, 'aria-label': S.facts.custom,
+              oninput: () => edit(() => { item.text = text.value; }, `${node.id}:text:${index}`),
+            }) : null;
+            return h('div', { class: 'ed__social' },
+              h('div', { class: 'ed__row' }, iconPicker(item, true), tool('trash', S.remove, () => edit(() => items.splice(index, 1)))),
+              kind, before, text);
+          }),
+          items.length < 20 ? h('button', {
+            type: 'button', class: 'button button--secondary button--small',
+            onclick: () => edit(() => items.push({ type: 'date', icon: 'calendar', before: '', taxonomy: 'category', text: '' })),
+          }, icon('plus'), S.addItem) : null,
+        ];
+      }
+      case 'post-navigation': {
+        const check = (key, text) => h('label', { class: 'check' }, h('input', {
+          class: 'checkbox', type: 'checkbox', checked: content[key], onchange: (event) => set(key)(event.target.checked),
+        }), text);
+        return [
+          textInput(S.previousPost, content.previous, set('previous')),
+          textInput(S.nextPost, content.next, set('next')),
+          check('titles', S.showTitles),
+          check('arrows', S.showArrows),
+          check('category', S.sameCategory),
         ];
       }
       case 'icon-box':

@@ -9,6 +9,7 @@ use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
@@ -331,6 +332,66 @@ final class PostsTest extends DatabaseTestCase
         $english = $this->get('/en/coffee')->body;
         self::assertStringContainsString('>Coffee</h1>', $english, 'The first language\'s template, until one is translated.');
         self::assertSame(404, $this->get(Entries::POST_TEMPLATE)->status, 'Never on its own.');
+    }
+
+    public function testAPostTemplateTellsWhoWroteThePostAndLinksTheNextOne(): void
+    {
+        $this->signIn('admin');
+        $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        $blocks = [
+            ['id' => 'info', 'type' => 'post-info', 'content' => ['items' => [
+                ['type' => 'author', 'icon' => 'user-circle'], ['type' => 'date', 'before' => 'Dnia'], ['type' => 'time'],
+                ['type' => 'terms'], ['type' => 'terms', 'taxonomy' => 'tag'], ['type' => 'custom', 'text' => 'Hej'],
+            ]]],
+            ['id' => 'near', 'type' => 'post-navigation', 'content' => [
+                'previous' => 'Poprzedni', 'next' => 'Następny', 'category' => true,
+            ]],
+            ['id' => 'all', 'type' => 'post-navigation', 'content' => ['previous' => 'Wcześniej', 'next' => 'Później', 'arrows' => false]],
+        ];
+        $body = Layout::clean(['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => $blocks],
+        ]]]], null, true, true, static fn (int $id): ?array => null);
+        $this->app->entries()->update($template, ['body' => $body, 'status' => Entries::PUBLISHED]);
+
+        $entries = $this->app->entries();
+        $terms = $this->app->terms();
+        $roleId = (int) (new Roles(self::$db))->idOf('author');
+        $author = $this->app->users()->create('jan@example.com', 'Jan Nowak', $roleId, 'correct horse battery staple');
+        $post = function (string $title, string $day, string $category, ?int $by = null, string $name = '') use ($entries, $terms): Entry {
+            $post = $entries->create('post', 'pl', [
+                'title' => $title, 'status' => Entries::PUBLISHED, 'published_at' => '2026-01-' . $day . ' 10:00:00',
+                'author_name' => $name,
+            ], $by);
+            $terms->file($post->id, 'pl', 'category', $terms->check('category', 'pl', [], [$category]));
+
+            return $post;
+        };
+        $post('Pierwszy', '01', 'Porady', null, ' Anna "Vrede"  Jezienicka ');
+        $post('Drugi', '02', 'Inne', $author);
+        $post('Trzeci', '03', 'Porady');
+        $entries->create('post', 'pl', ['title' => 'Jutro', 'status' => Entries::PUBLISHED, 'published_at' => '2099-01-01 10:00:00'], null);
+
+        $html = (string) preg_replace('/>\s+</', '><', $this->get('/pierwszy')->body);
+        self::assertStringContainsString('<span class="l-post-info__icon"><svg', $html);
+        $imported = '<span class="l-post-info__text">Anna &quot;Vrede&quot; Jezienicka</span>';
+        self::assertStringContainsString($imported, $html, 'An imported author.');
+        self::assertStringContainsString('<span class="l-post-info__text">Dnia 1 stycznia 2026</span>', $html, 'The month in Polish.');
+        self::assertStringContainsString('<span class="l-post-info__text">11:00</span>', $html, 'The site\'s time.');
+        self::assertStringContainsString('<span class="l-post-info__text"><a href="/category/porady">Porady</a></span>', $html);
+        self::assertStringContainsString('<span class="l-post-info__text">Hej</span>', $html);
+        self::assertSame(5, substr_count($html, 'class="l-post-info__item"'), 'No tags, so nothing for them.');
+        $second = $this->get('/drugi')->body;
+        self::assertStringContainsString('<span class="l-post-info__text">Jan Nowak</span>', $second, 'A person of the site.');
+
+        $last = (string) preg_replace('/>\s+</', '><', $this->get('/trzeci')->body);
+        $link = '<a class="l-post-navigation__link" href="';
+        self::assertStringContainsString($link . '/pierwszy" rel="prev"><span class="l-post-navigation__arrow">', $last);
+        self::assertStringContainsString('<span class="l-post-navigation__label">Poprzedni</span>'
+            . '<span class="l-post-navigation__title">Pierwszy</span>', $last, 'The one before in the same category.');
+        self::assertStringContainsString($link . '/drugi" rel="prev"><span class="l-post-navigation__words">', $last, 'No arrow.');
+        self::assertStringNotContainsString('rel="next"', $last, 'Nothing published after it yet.');
+        self::assertStringContainsString('href="/trzeci" rel="next"', $second);
     }
 
     /** @return array<string, mixed> a layout of one text block, as the article editor keeps a post */

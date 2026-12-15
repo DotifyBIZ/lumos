@@ -365,6 +365,8 @@ final class Elementor
             'image-box' => $this->imageBox($settings, $style),
             'icon-list' => $this->iconList($settings, $style),
             'call-to-action' => $this->callToAction($settings, $style),
+            'post-info' => $this->postInfo($settings, $style),
+            'post-navigation' => $this->postNavigation($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
             'theme-post-content' => ['post-content', []],
             'theme-post-featured-image' => ['post-image', []],
@@ -602,20 +604,111 @@ final class Elementor
                 'url' => $this->link($item, 'link'),
             ];
         }
-        $justify = ['left' => 'flex-start', 'start' => 'flex-start', 'center' => 'center', 'right' => 'flex-end', 'end' => 'flex-end',
-            'justify' => 'space-between'];
-        $this->each($settings, 'icon_align', $style, 'list.justify-content', 'icon-list', static fn (mixed $value): ?string
-            => is_string($value) ? ($justify[$value] ?? null) : null);
-        $this->each($settings, 'space_between', $style, 'list.gap', 'icon-list', fn (mixed $value): ?string => self::slider($value));
-        $this->each($settings, 'text_indent', $style, 'item.gap', 'icon-list', fn (mixed $value): ?string => self::slider($value));
-        $this->each($settings, 'icon_size', $style, 'icon.font-size', 'icon-list', fn (mixed $value): ?string => self::slider($value));
-        $this->put($style, 'desktop', 'icon.color', $this->color($settings, 'icon_color', 'primary'), 'icon-list');
-        $this->put($style, 'desktop', 'icon:hover.color', $this->color($settings, 'icon_color_hover'), 'icon-list');
-        $this->put($style, 'desktop', 'text.color', $this->color($settings, 'text_color', 'secondary'), 'icon-list');
-        $this->put($style, 'desktop', 'text:hover.color', $this->color($settings, 'text_color_hover'), 'icon-list');
-        $this->typography($settings, 'icon_typography', 'text.', $style, 'icon-list', 'text');
+        $this->listStyle($settings, $style, 'icon-list');
 
         return ['icon-list', ['items' => $items, 'layout' => ($settings['view'] ?? '') === 'inline' ? 'horizontal' : 'vertical']];
+    }
+
+    /**
+     * The style Elementor's icon list and post info share: the list's alignment and spacing, the icons in the kit's
+     * primary colour and the text in its secondary colour and text style.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     */
+    private function listStyle(array $settings, array &$style, string $type): void
+    {
+        $justify = ['left' => 'flex-start', 'start' => 'flex-start', 'center' => 'center', 'right' => 'flex-end', 'end' => 'flex-end',
+            'justify' => 'space-between'];
+        $this->each($settings, 'icon_align', $style, 'list.justify-content', $type, static fn (mixed $value): ?string
+            => is_string($value) ? ($justify[$value] ?? null) : null);
+        $this->each($settings, 'space_between', $style, 'list.gap', $type, fn (mixed $value): ?string => self::slider($value));
+        $this->each($settings, 'text_indent', $style, 'item.gap', $type, fn (mixed $value): ?string => self::slider($value));
+        $this->each($settings, 'icon_size', $style, 'icon.font-size', $type, fn (mixed $value): ?string => self::slider($value));
+        $this->put($style, 'desktop', 'icon.color', $this->color($settings, 'icon_color', 'primary'), $type);
+        $this->put($style, 'desktop', 'icon:hover.color', $this->color($settings, 'icon_color_hover'), $type);
+        $this->put($style, 'desktop', 'text.color', $this->color($settings, 'text_color', 'secondary'), $type);
+        $this->put($style, 'desktop', 'text:hover.color', $this->color($settings, 'text_color_hover'), $type);
+        $this->typography($settings, 'icon_typography', 'text.', $style, $type, 'text');
+    }
+
+    /**
+     * Elementor Pro's post info: the post's author, date, time, terms or a text, side by side unless the view is
+     * traditional, each with its kind's icon unless it chose one or none. Comments have no place in Lumos and are left
+     * out. A custom field holding the author's name, as PublishPress Authors writes it, is the author.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function postInfo(array $settings, array &$style): array
+    {
+        $icons = ['author' => 'far fa-user-circle', 'date' => 'fas fa-calendar', 'time' => 'far fa-clock', 'terms' => 'fas fa-tags'];
+        $items = [];
+        $list = is_array($settings['icon_list'] ?? null) ? $settings['icon_list'] : [];
+        foreach (array_slice(array_filter($list, 'is_array'), 0, 20) as $item) {
+            $type = is_string($item['type'] ?? null) ? $item['type'] : 'date';
+            $field = $item['__dynamic__']['custom_text'] ?? null;
+            if ($type === 'custom' && is_string($field) && str_contains(urldecode($field), 'ppma_authors_name')) {
+                $type = 'author';
+            }
+            if (!in_array($type, Blocks::FACTS, true)) {
+                $this->missing['post-info: ' . $type] = ($this->missing['post-info: ' . $type] ?? 0) + 1;
+                continue;
+            }
+            $show = $item['show_icon'] ?? 'default';
+            $items[] = [
+                'type' => $type,
+                'icon' => match ($show) {
+                    'none' => '',
+                    'custom' => $this->iconOf($item, 'post-info'),
+                    default => isset($icons[$type]) ? (string) Icons::fromFontAwesome($icons[$type]) : '',
+                },
+                'before' => self::string($item['text_prefix'] ?? ''),
+                'taxonomy' => ($item['taxonomy'] ?? null) === 'post_tag' ? 'tag' : 'category',
+                'text' => self::string($item['custom_text'] ?? ''),
+            ];
+        }
+        $this->listStyle($settings, $style, 'post-info');
+
+        return ['post-info', ['items' => $items, 'layout' => ($settings['view'] ?? '') === 'traditional' ? 'vertical' : 'horizontal']];
+    }
+
+    /**
+     * Elementor Pro's post navigation: links to the previous and the next post, the label in the kit's primary colour,
+     * the title in its secondary colour and both in its secondary style. Kept within a category when Elementor keeps
+     * posts within their category; a tag or another taxonomy has no counterpart.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function postNavigation(array $settings, array &$style): array
+    {
+        $type = 'post-navigation';
+        $same = is_array($settings['in_same_term'] ?? null) && in_array('post', $settings['in_same_term'], true);
+        $this->each($settings, 'arrow_size', $style, 'arrow.font-size', $type, fn (mixed $value): ?string => self::slider($value));
+        $colors = ['arrow.color' => 'arrow_color', 'arrow:hover.color' => 'arrow_hover_color', 'label.color' => 'label_color',
+            'label:hover.color' => 'label_hover_color', 'title.color' => 'title_color', 'title:hover.color' => 'title_hover_color',
+            'separator.background-color' => 'borders_color'];
+        $defaults = ['label.color' => 'primary', 'title.color' => 'secondary'];
+        foreach ($colors as $property => $key) {
+            $this->put($style, 'desktop', $property, $this->color($settings, $key, $defaults[$property] ?? null), $type);
+        }
+        $this->typography($settings, 'label_typography', 'label.', $style, $type, 'secondary');
+        $this->typography($settings, 'title_typography', 'title.', $style, $type, 'secondary');
+        $this->each($settings, 'borders_width', $style, 'separator.width', $type, fn (mixed $value): ?string => self::slider($value));
+        if (($settings['show_borders'] ?? 'yes') !== 'yes') {
+            $this->put($style, 'desktop', 'separator.display', 'none', $type);
+        }
+
+        return [$type, [
+            'previous' => ($settings['show_label'] ?? 'yes') === 'yes' ? self::string($settings['prev_label'] ?? 'Previous') : '',
+            'next' => ($settings['show_label'] ?? 'yes') === 'yes' ? self::string($settings['next_label'] ?? 'Next') : '',
+            'titles' => ($settings['show_title'] ?? 'yes') === 'yes',
+            'arrows' => ($settings['show_arrow'] ?? 'yes') === 'yes',
+            'category' => $same && ($settings['post_taxonomy'] ?? 'category') === 'category',
+        ]];
     }
 
     /**

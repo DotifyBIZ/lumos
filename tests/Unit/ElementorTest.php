@@ -427,6 +427,72 @@ final class ElementorTest extends TestCase
         self::assertSame('#6EC1E4', $across['style']['desktop']['icon.color'], 'The kit\'s primary colour.');
     }
 
+    public function testPostInfoKeepsItsFactsAndTheirIcons(): void
+    {
+        $converter = self::converter();
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'i', 'elType' => 'widget', 'widgetType' => 'post-info', 'settings' => [
+                    'icon_list' => [
+                        ['type' => 'author', 'selected_icon' => ['value' => 'far fa-user-circle', 'library' => 'fa-regular']],
+                        ['selected_icon' => ['value' => 'fas fa-star', 'library' => 'fa-solid'], 'text_prefix' => 'Dnia'],
+                        ['type' => 'comments'],
+                        ['type' => 'terms', 'taxonomy' => 'post_tag', 'show_icon' => 'none'],
+                        [
+                            'type' => 'custom', 'show_icon' => 'custom', 'selected_icon' => ['value' => 'fas fa-star'],
+                            'custom_text' => 'Hej',
+                        ],
+                        ['type' => 'custom', '__dynamic__' => ['custom_text' => '[elementor-tag id="" name="post-custom-field" '
+                            . 'settings="%7B%22key%22%3A%22ppma_authors_name%22%7D"]']],
+                    ],
+                    'view' => 'traditional',
+                    '__globals__' => ['icon_color' => 'globals/colors?id=accent'],
+                ]],
+            ]],
+        ]]]);
+
+        $info = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame(['post-info', ['items' => [
+            ['type' => 'author', 'icon' => 'user-circle', 'before' => '', 'taxonomy' => 'category', 'text' => ''],
+            ['type' => 'date', 'icon' => 'calendar-solid', 'before' => 'Dnia', 'taxonomy' => 'category', 'text' => ''],
+            ['type' => 'terms', 'icon' => '', 'before' => '', 'taxonomy' => 'tag', 'text' => ''],
+            ['type' => 'custom', 'icon' => 'star-solid', 'before' => '', 'taxonomy' => 'category', 'text' => 'Hej'],
+            ['type' => 'author', 'icon' => 'user-circle', 'before' => '', 'taxonomy' => 'category', 'text' => ''],
+        ], 'layout' => 'vertical']], [$info['type'], $info['content']], 'Each fact with its kind\'s icon unless it chose another.');
+        self::assertSame('#61CE70', $info['style']['desktop']['icon.color']);
+        self::assertSame('#54595F', $info['style']['desktop']['text.color'], 'Styled as an icon list.');
+        self::assertSame(1, $converter->missing['post-info: comments'], 'Comments have no place in Lumos.');
+    }
+
+    public function testPostNavigationKeepsItsLabelsAndStaysInTheCategory(): void
+    {
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'post-navigation', 'settings' => $settings,
+        ];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('n', [
+                    'prev_label' => 'Poprzedni artykuł', 'next_label' => 'Następny artykuł', 'in_same_term' => ['post'],
+                    'post_taxonomy' => 'category', 'arrow_size' => ['unit' => 'px', 'size' => 24],
+                    '__globals__' => ['arrow_hover_color' => 'globals/colors?id=accent'],
+                ]),
+                $widget('o', ['show_label' => '', 'show_arrow' => '', 'show_borders' => '', 'in_same_term' => ['page']]),
+            ]],
+        ]]]);
+
+        [$labelled, $plain] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['post-navigation', [
+            'previous' => 'Poprzedni artykuł', 'next' => 'Następny artykuł', 'titles' => true, 'arrows' => true, 'category' => true,
+        ]], [$labelled['type'], $labelled['content']]);
+        self::assertSame(
+            ['arrow.font-size' => '24px', 'arrow:hover.color' => '#61CE70', 'label.color' => '#6EC1E4', 'title.color' => '#54595F'],
+            $labelled['style']['desktop'],
+            'The label in the kit\'s primary colour, the title in its secondary colour.',
+        );
+        self::assertSame(['previous' => '', 'next' => '', 'titles' => true, 'arrows' => false, 'category' => false], $plain['content']);
+        self::assertSame('none', $plain['style']['desktop']['separator.display'], 'No line between them.');
+    }
+
     public function testCallsToActionKeepTheirCardsRibbonsAndCovers(): void
     {
         $widget = static fn (string $id, array $settings): array => [

@@ -28,6 +28,8 @@ final class Entry
         /** theme, full or canvas: see Entries::FRAMES */
         public readonly string $frame = 'theme',
         public readonly bool $showTitle = true,
+        /** The author's name when that is not one of the site's people, as an imported post's; empty otherwise. */
+        public readonly string $authorName = '',
     ) {
     }
 
@@ -55,6 +57,7 @@ final class Entry
             isset($row['image_id']) ? (int) $row['image_id'] : null,
             in_array($row['frame'] ?? null, Entries::FRAMES, true) ? (string) $row['frame'] : 'theme',
             (bool) ($row['show_title'] ?? true),
+            (string) ($row['author_name'] ?? ''),
         );
     }
 

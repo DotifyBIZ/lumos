@@ -113,6 +113,24 @@ final class BlocksTest extends TestCase
             ),
             'The button links, and the image grows, unless told otherwise.',
         );
+        self::assertSame(
+            ['items' => [
+                ['type' => 'author', 'icon' => 'user-circle', 'before' => 'By', 'taxonomy' => 'category', 'text' => ''],
+                ['type' => 'terms', 'icon' => '', 'before' => '', 'taxonomy' => 'tag', 'text' => ''],
+                ['type' => 'date', 'icon' => '', 'before' => '', 'taxonomy' => 'category', 'text' => '<b>plain</b>'],
+            ], 'layout' => 'horizontal'],
+            $this->content('post-info', ['items' => [
+                ['type' => 'author', 'icon' => 'user-circle', 'before' => " By
+"],
+                ['type' => 'terms', 'taxonomy' => 'tag'],
+                ['text' => '<b>plain</b>'],
+            ]]),
+            'Each item a fact of the post, a date unless it says which; side by side unless one below another.',
+        );
+        self::assertSame(
+            ['previous' => 'Older', 'next' => '', 'titles' => true, 'arrows' => false, 'category' => true],
+            $this->content('post-navigation', ['previous' => ' Older ', 'arrows' => false, 'category' => true]),
+        );
     }
 
     public function testAnImageIsCopiedFromTheLibrary(): void
@@ -156,6 +174,9 @@ final class BlocksTest extends TestCase
             ['icon-list', ['items' => array_fill(0, 51, [])]],
             ['call-to-action', ['url' => 'javascript:alert(1)']],
             ['call-to-action', ['media' => 8]],
+            ['post-info', ['items' => [['type' => 'comments']]]],
+            ['post-info', ['items' => ['author']]],
+            ['post-info', ['items' => array_fill(0, 21, [])]],
         ];
         foreach ($cases as [$type, $content]) {
             try {
