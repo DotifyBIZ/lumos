@@ -76,6 +76,11 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                     <?= $this->insert('partials/error', ['message' => $errors['timezone'] ?? null, 'id' => 'timezone-error']) ?>
                 </div>
             </div>
+            <input type="hidden" name="youtube" value="">
+            <label class="check" title="<?= $this->t('YouTube then learns of every visitor') ?>">
+                <input class="switch" type="checkbox" name="youtube" value="1"<?= $value('youtube') === '1' ? ' checked' : '' ?>>
+                <span><?= $this->t('Play YouTube background videos') ?></span>
+            </label>
             <div class="form-actions">
                 <button class="button button--primary" type="submit"><?= $this->t('Save') ?></button>
             </div>

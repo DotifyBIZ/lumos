@@ -257,6 +257,7 @@ final class PagesController extends Controller
         $view = $this->app->view([$this->app->root . '/themes/' . $this->app->theme()]);
         $view->share('locale', $entry->locale);
         $view->share('home', $entry->locale === $this->app->contentLocales()[0] ? '/' : '/' . $entry->locale);
+        $view->share('youtube', $this->app->settings()->bool('privacy.youtube'));
         if ($entry->type === 'template') {
             $view->share('post', $this->sample($entry));
         }

@@ -390,6 +390,51 @@ final class LayoutTest extends TestCase
         );
     }
 
+    public function testABackgroundVideoPlaysOnlyWhereTheSiteAllowsYouTube(): void
+    {
+        $video = static fn (string $id, mixed $video): array => ['video' => $video] + self::section($id, [self::column($id . 'c', [])]);
+        $document = Layout::clean(['v' => 1, 'sections' => [
+            $video('s1', ['youtube' => 'Pbzn79TSRO0', 'start' => 20]),
+            $video('s2', ['youtube' => 'UBLicRS6uoY', 'start' => 'x']),
+            $video('s3', ['youtube' => 'x"><script>', 'start' => 0]),
+        ]], null, true, true, self::images());
+        self::assertSame(
+            [['youtube' => 'Pbzn79TSRO0', 'start' => 20], ['youtube' => 'UBLicRS6uoY', 'start' => 0], null],
+            array_map(static fn (array $section): mixed => $section['video'] ?? null, $document['sections']),
+        );
+
+        $view = self::view();
+        self::assertStringNotContainsString('youtube', Layout::render($document, $view)['html'], 'The background shows instead.');
+        $view->share('youtube', true);
+        $html = Layout::render($document, $view)['html'];
+        self::assertStringContainsString(
+            '<section class="l-section l-section--video"><div class="l-section__video" aria-hidden="true"><iframe src="'
+            . 'https://www.youtube-nocookie.com/embed/Pbzn79TSRO0?autoplay=1&amp;mute=1&amp;loop=1&amp;playlist=Pbzn79TSRO0'
+            . '&amp;controls=0&amp;playsinline=1&amp;disablekb=1&amp;start=20" title="" tabindex="-1" allow="autoplay; encrypted-media">'
+            . '</iframe></div><div class="l-container">',
+            $html,
+        );
+        self::assertSame(1, substr_count($html, 'loading="lazy"'), 'Below the first section, it waits.');
+    }
+
+    public function testOnlyDesignersChangeABackgroundVideo(): void
+    {
+        $section = static fn (?array $video): array => ($video === null ? [] : ['video' => $video])
+            + self::section('s1', [self::column('c1', [])]);
+        $playing = $section(['youtube' => 'Pbzn79TSRO0', 'start' => 0]);
+        $stored = Layout::clean(['v' => 1, 'sections' => [$playing]], null, true, true, self::images());
+
+        Layout::clean(['v' => 1, 'sections' => [$playing]], $stored, false, true, self::images());
+        foreach ([['youtube' => 'UBLicRS6uoY', 'start' => 0], null] as $video) {
+            try {
+                Layout::clean(['v' => 1, 'sections' => [$section($video)]], $stored, false, true, self::images());
+                self::fail('Accepted a changed video');
+            } catch (ValidationException) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testBackgroundImagesFollowTheSiteFolder(): void
     {
         $document = Layout::clean(['v' => 1, 'sections' => [

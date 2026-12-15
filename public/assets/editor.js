@@ -774,6 +774,21 @@
     return field(S.sticky, control, control, true);
   };
 
+  // A YouTube video behind a section. It plays where the site's settings allow YouTube; elsewhere the background shows.
+  const videoField = (node) => {
+    const input = h('input', {
+      class: 'input', type: 'url', placeholder: 'https://youtu.be/…', value: node.video ? `https://youtu.be/${node.video.youtube}` : '',
+      onchange: (event) => {
+        const id = /(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(event.target.value)?.[1];
+        remember();
+        if (id) node.video = { youtube: id, start: node.video?.youtube === id ? node.video.start : 0 };
+        else delete node.video;
+        changed(true);
+      },
+    });
+    return field(S.backgroundVideo, input, input);
+  };
+
   // ---- The panel ----------------------------------------------------------------------------
 
   const panel = $('[data-ed-panel]');
@@ -1155,7 +1170,7 @@
     const kinds = [['content', S.tabContent]];
     if (can.design) kinds.push(['style', S.tabStyle], ['advanced', S.tabAdvanced]);
     const fields = tab === 'style'
-      ? STYLES[node.type].map((spec) => styleField(node, spec))
+      ? [...STYLES[node.type].map((spec) => styleField(node, spec)), node.type === 'section' ? videoField(node) : null]
       : tab === 'advanced'
         ? [...(node.type === 'section' || node.type === 'column' ? BOX_ADVANCED : BLOCK_ADVANCED).map((spec) => styleField(node, spec)), sticking(node), hiding(node)]
         : [...contentFields(node), can.design ? null : hint(S.designNote)];

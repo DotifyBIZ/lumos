@@ -231,6 +231,7 @@ $strings = [
     'iconPosition' => $t->t('Icon position'),
     'plainTag' => $t->t('Plain text'),
     'sticky' => $t->t('Sticky'),
+    'backgroundVideo' => $t->t('YouTube video in the background'),
     'stickNone' => $t->t('No'),
     'stickTop' => $t->t('At the top of the window'),
     'stickBottom' => $t->t('At the bottom of the window'),

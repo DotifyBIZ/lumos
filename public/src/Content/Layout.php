@@ -198,11 +198,15 @@ final class Layout
             $clean['content'] = Blocks::content($type, $node['content'] ?? [], $this->html ? null : $this->kept, $this->image);
         }
         $style = Styles::clean($node['style'] ?? null, Blocks::parts($type));
-        if (!$this->design && !$this->mayKeep($id, $style)) {
+        $video = $type === 'section' ? self::video($node['video'] ?? null) : null;
+        if (!$this->design && !$this->mayKeep($id, $style + ($video === null ? [] : ['video' => $video]))) {
             throw new ValidationException(['body' => 'Only people allowed to change the design can change styles.']);
         }
         if ($style !== []) {
             $clean['style'] = $style;
+        }
+        if ($video !== null) {
+            $clean['video'] = $video;
         }
         if ($type === 'section') {
             $columns = $this->nodes($node['children'] ?? null, 'section', $parent === 'column');
@@ -217,7 +221,45 @@ final class Layout
         return $clean;
     }
 
-    /** @param array<string, array<string, string>> $style */
+    /**
+     * A section's background video: a YouTube video, from a second on. Null for anything else.
+     *
+     * @return array{youtube: string, start: int}|null
+     */
+    private static function video(mixed $video): ?array
+    {
+        $id = is_array($video) ? ($video['youtube'] ?? null) : null;
+        if (!is_string($id) || preg_match('/^[A-Za-z0-9_-]{11}$/D', $id) !== 1) {
+            return null;
+        }
+        $start = $video['start'] ?? 0;
+
+        return ['youtube' => $id, 'start' => is_int($start) ? max(0, min(86400, $start)) : 0];
+    }
+
+    /**
+     * A section's YouTube video, playing muted behind it, only where the site's settings allow YouTube: it learns
+     * of every visitor. Otherwise the section shows its background, the video's poster.
+     *
+     * @param array{youtube: string, start: int} $video
+     */
+    private static function backdrop(array $video, View $view, bool $lazy): string
+    {
+        if ($view->get('youtube') !== true) {
+            return '';
+        }
+        // The id is checked by video(), so it is safe in the address.
+        $query = http_build_query([
+            'autoplay' => 1, 'mute' => 1, 'loop' => 1, 'playlist' => $video['youtube'], 'controls' => 0, 'playsinline' => 1,
+            'disablekb' => 1, 'start' => $video['start'],
+        ], '', '&amp;');
+
+        return '<div class="l-section__video" aria-hidden="true"><iframe src="https://www.youtube-nocookie.com/embed/'
+            . $video['youtube'] . '?' . $query . '" title="" tabindex="-1" allow="autoplay; encrypted-media"'
+            . ($lazy ? ' loading="lazy"' : '') . '></iframe></div>';
+    }
+
+    /** @param array<string, mixed> $style */
     private function mayKeep(string $id, array $style): bool
     {
         if (isset($this->styles[$id])) {
@@ -238,6 +280,10 @@ final class Layout
                 continue;
             }
             $style = is_array($node['style'] ?? null) ? $node['style'] : [];
+            // A section's background video is part of its design, as its style is.
+            if (is_array($node['video'] ?? null)) {
+                $style['video'] = $node['video'];
+            }
             $this->styles[$node['id']] = $style;
             if ($style !== []) {
                 $this->known[(string) json_encode($style)] = true;
@@ -280,7 +326,11 @@ final class Layout
         }
 
         if ($type === 'section') {
-            return '<section class="l-section' . $class . '"' . $mark . '><div class="l-container">' . $inside . '</div></section>';
+            $video = self::video($node['video'] ?? null);
+            $backdrop = $video === null ? '' : self::backdrop($video, $view, $lazy);
+
+            return '<section class="l-section' . ($backdrop === '' ? '' : ' l-section--video') . $class . '"' . $mark . '>' . $backdrop
+                . '<div class="l-container">' . $inside . '</div></section>';
         }
         if ($type === 'column') {
             return '<div class="l-column' . $class . '"' . $mark . '><div class="l-wrap">' . $inside . '</div></div>';
