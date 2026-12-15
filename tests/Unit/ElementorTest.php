@@ -111,6 +111,26 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testPopupLinksOpenAndCloseTheirPopup(): void
+    {
+        $converter = new Elementor(static fn (int $id): ?array => null, [], [], 'https://old.example.com/');
+        $button = static fn (string $settings): array => ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+            'text' => 'x', '__dynamic__' => ['link' => '[elementor-tag id="x" name="popup" settings="' . rawurlencode($settings) . '"]'],
+        ]];
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $button('{"popup":"2408"}'),
+                $button('{"action":"close"}'),
+                $button('{"action":"close","do_not_show_again":"yes"}'),
+            ]],
+        ]]]);
+
+        self::assertSame(
+            ['#elementor-popup-2408', '#popup-close', '#popup-never'],
+            array_map(static fn (array $block): string => $block['content']['url'], $layout['sections'][0]['children'][0]['children']),
+        );
+    }
+
     public function testWhatTheDotifyTrialFoundComesAcross(): void
     {
         $converter = new Elementor(static fn (int $id): ?array => null, ['accent' => '#61CE70'], [], 'https://old.example.com/');

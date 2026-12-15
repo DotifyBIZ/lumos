@@ -93,7 +93,7 @@ final class ImportTest extends DatabaseTestCase
         ));
         self::assertSame(['s1', 'c1'], [$about->body['sections'][0]['id'], $about->body['sections'][0]['children'][0]['id']]);
         self::assertSame(
-            ['heading', 'text', 'missing', 'button', 'video'],
+            ['heading', 'text', 'missing', 'button', 'video', 'button'],
             array_column($about->body['sections'][0]['children'][0]['children'], 'type'),
             'Its Elementor layout, converted.',
         );
@@ -107,13 +107,30 @@ final class ImportTest extends DatabaseTestCase
         $about = $entries->find($about->id) ?? self::fail('Gone.');
         $button = $about->body['sections'][0]['children'][0]['children'][3];
         self::assertSame('/witaj', $button['content']['url'], 'An Elementor link to the post points here.');
-        // Elementor's Theme Builder: the header, shown where it was, and the single post template.
+        // Elementor's Theme Builder: the header and popups, shown where they were, and the single post template.
         $parts = $this->app->themeParts()->all();
         self::assertSame(
-            // Its calendar is not converted yet: a draft, so the theme's header still shows.
-            [['header', 'Nagłówek', 'draft', ['include/general', 'exclude/singular/page/' . $team->id]]],
+            [
+                // Its calendar is not converted yet: a draft, so the theme's header still shows.
+                ['header', 'Nagłówek', 'draft', ['include/general', 'exclude/singular/page/' . $team->id]],
+                // Without conditions it showed wherever a link opened it: here, on every page.
+                ['popup', 'Okno 53', 'published', ['include/general']],
+                ['popup', 'Okno 52', 'published', ['include/general']],
+            ],
             array_map(static fn (array $part): array => [$part['part'], $part['title'], $part['status'], $part['conditions']], $parts),
         );
+        $settings = fn (array $part): mixed => $this->app->themeParts()->of($part['id'])['settings'] ?? null;
+        $expected = [
+            ['trigger' => 'link', 'delay' => 0, 'times' => 0, 'width' => 800],
+            ['trigger' => 'load', 'delay' => 3, 'times' => 100, 'width' => 800],
+        ];
+        self::assertSame($expected, [$settings($parts[1]), $settings($parts[2])]);
+        $login = $about->body['sections'][0]['children'][0]['children'][5];
+        self::assertSame('#popup-' . $parts[1]['id'], $login['content']['url'], 'The button opens the popup here.');
+        $close = ($entries->find($parts[1]['id']) ?? self::fail('No popup.'))->body['sections'][0]['children'][0]['children'][0];
+        self::assertSame('#popup-never', $close['content']['url'], 'Its closing link keeps it shut.');
+        $reasons = array_column(array_filter($state['problems'], static fn (array $problem): bool => $problem['id'] === 52), 'reason');
+        self::assertSame(['Lumos opens a popup from its link or when the page loads; its other triggers are left out.'], $reasons);
         $header = $entries->find($parts[0]['id']) ?? self::fail('No header.');
         $blocks = $header->body['sections'][0]['children'][0]['children'];
         self::assertSame(['heading', 'menu', 'missing'], array_column($blocks, 'type'));
@@ -127,7 +144,7 @@ final class ImportTest extends DatabaseTestCase
             $reasons,
             'Shown in the category that holds the post, so it is the post template.',
         );
-        self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 0], $state['counts']['part']);
+        self::assertSame(['created' => 4, 'updated' => 0, 'skipped' => 0], $state['counts']['part']);
         $raw = self::$db->value("SELECT data FROM import_map WHERE kind = 'page' AND source_id = 10");
         self::assertStringContainsString('"widgetType":"heading"', (string) $raw, 'The Elementor layout is kept, to convert again.');
     }
@@ -141,7 +158,7 @@ final class ImportTest extends DatabaseTestCase
         $state = $this->import(['Witaj' => 'Witaj ponownie']);
 
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $state['counts']['post']);
-        self::assertSame(['created' => 0, 'updated' => 2, 'skipped' => 0], $state['counts']['part']);
+        self::assertSame(['created' => 0, 'updated' => 4, 'skipped' => 0], $state['counts']['part']);
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 1], $state['counts']['media']);
         self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'post'"));
         self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
@@ -199,12 +216,12 @@ final class ImportTest extends DatabaseTestCase
     {
         $old = 'https://old.example.com';
         // Elementor's dynamic link to the post.
-        $toPost = '[elementor-tag id="x" name="internal-url" settings="' . rawurlencode('{"type":"post","post_id":"20"}') . '"]';
+        $toPost = self::tag('internal-url', ['type' => 'post', 'post_id' => '20']);
 
         return [
             'manifest' => [
                 'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
-                'counts' => ['page' => 2, 'post' => 1, 'elementor_library' => 2],
+                'counts' => ['page' => 2, 'post' => 1, 'elementor_library' => 4],
                 'media' => 2,
             ],
             'entries:elementor_library' => ['items' => [
@@ -236,6 +253,13 @@ final class ImportTest extends DatabaseTestCase
                         ],
                     ],
                 ],
+                // Opens on load, and on leaving, which Lumos leaves to its link.
+                self::popup(52, ['include/general'], [
+                    'triggers' => ['page_load' => 'yes', 'page_load_delay' => 3, 'exit_intent' => 'yes'],
+                    'timing' => ['times' => 'yes', 'times_times' => 1000],
+                ]),
+                // No conditions and no triggers: only the button opens it.
+                self::popup(53, [], null),
             ]],
             'terms:category' => ['items' => [['id' => 5, 'name' => 'Aktualności', 'slug' => 'aktualnosci', 'language' => null]]],
             'terms:post_tag' => ['items' => [['id' => 6, 'name' => 'kawa', 'slug' => 'kawa', 'language' => null]]],
@@ -262,6 +286,9 @@ final class ImportTest extends DatabaseTestCase
                             ['id' => 'v1', 'elType' => 'widget', 'widgetType' => 'video', 'settings' => [
                                 'youtube_url' => 'https://youtu.be/O4n1idqdHyY',
                             ]],
+                            ['id' => 'b2', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                                'text' => 'Zaloguj', '__dynamic__' => ['link' => self::tag('popup', ['popup' => '53'])],
+                            ]],
                         ]],
                     ]]]],
                 ],
@@ -284,6 +311,43 @@ final class ImportTest extends DatabaseTestCase
                     ['id' => 40, 'parent' => 0, 'order' => 1, 'title' => 'O nas', 'object' => 'page', 'object_id' => 10],
                     ['id' => 41, 'parent' => 40, 'order' => 2, 'title' => 'Blog', 'url' => 'https://blog.example.com'],
                     ['id' => 42, 'parent' => 0, 'order' => 3, 'title' => 'Kontakt', 'url' => $old . '/kontakt/'],
+                ]]],
+            ],
+        ];
+    }
+
+    /**
+     * Elementor's dynamic tag, as it stores one in a setting.
+     *
+     * @param array<string, string> $settings
+     */
+    private static function tag(string $name, array $settings): string
+    {
+        return '[elementor-tag id="x" name="' . $name . '" settings="' . rawurlencode((string) json_encode($settings)) . '"]';
+    }
+
+    /**
+     * An Elementor popup template with a closing link.
+     *
+     * @param list<string> $conditions
+     * @param array<string, mixed>|null $display its triggers and timing
+     * @return array<string, mixed>
+     */
+    private static function popup(int $id, array $conditions, ?array $display): array
+    {
+        $close = self::tag('popup', ['action' => 'close', 'do_not_show_again' => 'yes']);
+
+        return [
+            'id' => $id, 'status' => 'publish', 'title' => 'Okno ' . $id,
+            'elementor' => [
+                'mode' => 'builder', 'type' => 'popup', 'conditions' => $conditions, 'popup' => $display,
+                'settings' => ['width' => ['unit' => 'px', 'size' => 800]],
+                'data' => [['id' => 'p' . $id, 'elType' => 'section', 'settings' => [], 'elements' => [
+                    ['id' => 'pc' . $id, 'elType' => 'column', 'settings' => [], 'elements' => [
+                        ['id' => 'pb' . $id, 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                            'text' => 'Zamknij', '__dynamic__' => ['link' => $close],
+                        ]],
+                    ]],
                 ]]],
             ],
         ];

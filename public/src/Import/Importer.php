@@ -468,12 +468,47 @@ final class Importer
                 continue;
             }
             if (!$single) {
-                $this->app->themeParts()->save($entry->id, $kind, $conditions);
+                $popup = $kind === 'popup' ? $this->popup($state, $item) : null;
+                // Elementor prints a popup without conditions only where a link opens it: here, on every page.
+                if ($popup !== null && $conditions === []) {
+                    [$conditions, $popup['trigger']] = [['include/general'], 'link'];
+                }
+                $this->app->themeParts()->save($entry->id, $kind, $conditions, $popup);
             }
             $this->map($state['site'], $single ? 'single' : 'part', $item, $entry->id);
         }
 
         return false;
+    }
+
+    /**
+     * An Elementor popup's settings: opened on page load after its delay, as often as its timing allows, and as
+     * wide as its page settings say. Other triggers (on leaving, on scrolling) are left to its link, with a note.
+     *
+     * @param State $state
+     * @param array<string, mixed> $item
+     * @return array{trigger: string, delay: int, times: int, width: int}
+     */
+    private function popup(array &$state, array $item): array
+    {
+        $elementor = is_array($item['elementor'] ?? null) ? $item['elementor'] : [];
+        $display = is_array($elementor['popup'] ?? null) ? $elementor['popup'] : [];
+        $triggers = is_array($display['triggers'] ?? null) ? $display['triggers'] : [];
+        $timing = is_array($display['timing'] ?? null) ? $display['timing'] : [];
+        $settings = is_array($elementor['settings'] ?? null) ? $elementor['settings'] : [];
+        $width = $settings['width'] ?? null;
+        $load = ($triggers['page_load'] ?? '') === 'yes';
+        if (array_diff(array_keys($triggers, 'yes', true), ['page_load']) !== []) {
+            $reason = 'Lumos opens a popup from its link or when the page loads; its other triggers are left out.';
+            $this->note($state, 'part', $item, $reason);
+        }
+
+        return ThemeParts::popup([
+            'trigger' => $load ? 'load' : 'link',
+            'delay' => $load ? (int) ($triggers['page_load_delay'] ?? 0) : 0,
+            'times' => ($timing['times'] ?? '') === 'yes' ? (int) ($timing['times_times'] ?? 0) : 0,
+            'width' => is_array($width) && ($width['unit'] ?? 'px') === 'px' ? ($width['size'] ?? null) : null,
+        ]);
     }
 
     /**
@@ -759,6 +794,10 @@ final class Importer
                 $map[$state['address'] . '?p=' . $id] = $home . $entry->path;
                 $map[$state['address'] . '?page_id=' . $id] = $home . $entry->path;
             }
+        }
+        // The converter's popup links, whole JSON strings so #elementor-popup-24 never cuts into one to 2408.
+        foreach ($this->maps($state['site'], 'part') as $row) {
+            $map['"#elementor-popup-' . (int) ($row['item']['id'] ?? 0) . '"'] = '"#popup-' . $row['target'] . '"';
         }
         foreach ($this->maps($state['site'], 'media') as $row) {
             $item = $this->app->media()->find($row['target']);

@@ -1692,7 +1692,7 @@ final class Elementor
 
     /**
      * A link setting's address; one Elementor fills from a tag is read from the tag: a link to an entry of the old
-     * site becomes its ?p= address there, which the import rewrites to the entry here.
+     * site becomes its ?p= address there, which the import rewrites to the entry here. A popup tag becomes a #popup- link.
      *
      * @param array<string, mixed> $settings
      */
@@ -1709,6 +1709,11 @@ final class Elementor
                     'email' => 'mailto:' . (string) ($options['mail_to'] ?? ''),
                     'tel' => 'tel:' . (string) ($options['tel_number'] ?? ''),
                     default => '',
+                },
+                // The import points an open link at the popup it became; see Importer::linkMap().
+                'popup' => match ($options['action'] ?? 'open') {
+                    'close' => ($options['do_not_show_again'] ?? '') === 'yes' ? '#popup-never' : '#popup-close',
+                    default => is_numeric($options['popup'] ?? null) ? '#elementor-popup-' . (int) $options['popup'] : '',
                 },
                 default => '',
             };
