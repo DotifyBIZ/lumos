@@ -318,6 +318,27 @@ final class LayoutTest extends TestCase
         self::assertContains('assets/blocks/share.js', $page['scripts']);
     }
 
+    public function testAnAnimatedHeadlineShowsItsFirstWordUntilItsScriptTurnsThem(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'h1', 'type' => 'headline', 'content' => [
+                'before' => 'Jesteśmy', 'words' => ['kompetentni.', ' ', '<b>otwarci.</b>'], 'after' => '', 'tag' => 'h1',
+                'effect' => 'spin', 'delay' => 10,
+            ], 'style' => ['desktop' => ['words.color' => '#B41618']]],
+            ['id' => 'h2', 'type' => 'headline', 'content' => ['before' => 'Tylko', 'words' => ['jedno'], 'effect' => 'fade']],
+        ]), null, true, true, self::images()), self::view());
+        $html = $page['html'];
+
+        self::assertStringContainsString(
+            '<h1 class="l-headline__title">Jesteśmy <span class="l-headline__words" data-l-words="[&quot;kompetentni.&quot;,'
+            . '&quot;&lt;b&gt;otwarci.&lt;/b&gt;&quot;]" data-l-effect="typing" data-l-delay="500">kompetentni.</span> </h1>',
+            $html,
+        );
+        self::assertStringContainsString('<h2 class="l-headline__title">Tylko <span class="l-headline__words">jedno</span> </h2>', $html);
+        self::assertStringContainsString('.l-n-h1 .l-headline__words{color:#B41618}', $page['css']);
+        self::assertContains('assets/blocks/headline.js', $page['scripts']);
+    }
+
     public function testAMapAsksGoogleForNothingUntilItIsOpened(): void
     {
         $page = Layout::render(Layout::clean(self::page([

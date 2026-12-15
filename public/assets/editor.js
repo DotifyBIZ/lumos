@@ -163,6 +163,7 @@
     video: () => ({ youtube: '', start: 0, media: null, alt: '', url: '' }),
     share: () => ({ networks: ['facebook', 'x', 'linkedin'], labels: true }),
     map: () => ({ address: '', zoom: 14 }),
+    headline: () => ({ before: S.newHeading, words: [S.newItem], after: '', tag: 'h2', effect: 'typing', delay: 2500 }),
     accordion: () => ({
       items: [{ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` }], single: true, open: true, icon: 'plus', active: 'minus',
       position: 'start', tag: 'span',
@@ -191,6 +192,7 @@
     if (node.type === 'heading' || node.type === 'text') return plainText(content.html || '');
     if (node.type === 'icon-box' || node.type === 'image-box' || node.type === 'call-to-action') return plainText(content.title || '');
     if (node.type === 'icon-list') return (content.items || []).map((item) => plainText(item.text)).join(', ');
+    if (node.type === 'headline') return [content.before, ...(content.words || []), content.after].join(' ').trim();
     if (node.type === 'accordion') return (content.items || []).map((item) => item.title).join(', ');
     return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
   };
@@ -561,6 +563,14 @@
       ['spacing', 'list.gap', 'length'],
       ['radius', 'item.border-radius', 'box'],
     ],
+    headline: [
+      ['align', 'text-align', 'select', ALIGN],
+      ['color', 'title.color', 'color'],
+      ['fontSize', 'title.font-size', 'length'],
+      ['fontWeight', 'title.font-weight', 'select', WEIGHTS],
+      ['wordsColor', 'words.color', 'color'],
+      ['wordsWeight', 'words.font-weight', 'select', WEIGHTS],
+    ],
     map: [
       ['height', 'frame.height', 'length'],
       ['radius', 'frame.border-radius', 'box'],
@@ -821,7 +831,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['share', 'share'], ['map', 'map-pin'],
+    ['gallery', 'rectangle-stack'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['share', 'share'], ['map', 'map-pin'], ['headline', 'sparkles'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
@@ -953,6 +963,26 @@
           h('label', { class: 'check' }, h('input', {
             class: 'checkbox', type: 'checkbox', checked: content.labels, onchange: (event) => set('labels')(event.target.checked),
           }), S.showNames),
+        ];
+      }
+      case 'headline': {
+        const words = h('textarea', { class: 'textarea', rows: '4', oninput: () => set('words')(words.value.split('\n').map((word) => word.trim()).filter(Boolean)) });
+        words.value = content.words.join('\n');
+        return [
+          textInput(S.textBefore, content.before, set('before')),
+          field(S.headlineWords, words, words),
+          textInput(S.textAfter, content.after, set('after')),
+          field(S.tag, ...(() => {
+            const control = h('select', { class: 'select', onchange: () => set('tag')(control.value) },
+              ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span'].map((tag) => h('option', { value: tag, selected: tag === content.tag }, tag.toUpperCase())));
+            return [control, control];
+          })()),
+          field(S.effect, ...(() => {
+            const control = h('select', { class: 'select', onchange: () => set('effect')(control.value) },
+              Object.entries(S.effects).map(([effect, text]) => h('option', { value: effect, selected: effect === content.effect }, text)));
+            return [control, control];
+          })()),
+          numberInput(S.pause, content.delay, set('delay'), true),
         ];
       }
       case 'map':

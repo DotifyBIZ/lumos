@@ -355,6 +355,7 @@ final class Elementor
         $style = $this->box($settings, 'widget', '_');
         [$type, $content] = match ($widget) {
             'heading' => $this->heading($settings, $style),
+            'animated-headline' => $this->headline($settings, $style),
             'text-editor' => $this->text($settings, $style),
             'image' => $this->image($settings, $style),
             'button' => $this->button($settings, $style),
@@ -1215,6 +1216,37 @@ final class Elementor
         }
 
         return ['share', ['networks' => array_values(array_unique($networks)), 'labels' => ($settings['view'] ?? 'icon-text') !== 'icon']];
+    }
+
+    /**
+     * Elementor Pro's animated headline. Rotating words keep their order and pause; Elementor's typing and clip
+     * effects type, the others fade. A highlighted headline keeps its words still, without the marker drawn on them.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function headline(array $settings, array &$style): array
+    {
+        $rotate = ($settings['headline_style'] ?? 'highlight') === 'rotate';
+        $words = $rotate
+            ? explode("\n", self::string($settings['rotating_text'] ?? "Better\nBigger\nFaster"))
+            : [self::string($settings['highlighted_text'] ?? 'Amazing')];
+        $delay = $settings['rotate_iteration_delay'] ?? 2500;
+        $this->put($style, 'desktop', 'title.color', $this->color($settings, 'title_color', 'secondary'), 'headline');
+        $this->put($style, 'desktop', 'words.color', $this->color($settings, 'words_color', 'secondary'), 'headline');
+        $this->typography($settings, 'title_typography', 'title.', $style, 'headline', 'primary');
+        $this->typography($settings, 'words_typography', 'words.', $style, 'headline', 'primary');
+        $this->align($settings, 'alignment', $style, 'headline');
+
+        return ['headline', [
+            'before' => self::string($settings['before_text'] ?? 'This page is'),
+            'words' => $words,
+            'after' => self::string($settings['after_text'] ?? ''),
+            'tag' => self::tag($settings['tag'] ?? 'h3'),
+            'effect' => in_array($settings['animation_type'] ?? 'typing', ['typing', 'clip'], true) ? 'typing' : 'fade',
+            'delay' => is_numeric($delay) ? (int) $delay : 2500,
+        ]];
     }
 
     /**

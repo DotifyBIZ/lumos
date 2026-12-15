@@ -1,0 +1,4 @@
+.l-headline__words{display:inline-block;white-space:pre}
+.l-headline__words.is-typing::after{content:"";display:inline-block;width:.06em;height:1em;margin-left:.04em;vertical-align:-.1em;background:currentColor}
+.l-headline__words[data-l-effect="fade"]{transition:opacity .4s}
+.l-headline__words.is-hidden{opacity:0}
