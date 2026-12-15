@@ -711,7 +711,7 @@
             if (item) { apply(`url(${item.path})`); renderPanel(); }
           },
         }, path ? S.change : S.choose),
-        path ? h('button', { type: 'button', class: 'button button--ghost button--small', onclick: () => { apply(''); renderPanel(); } }, S.remove) : null));
+        value ? h('button', { type: 'button', class: 'button button--ghost button--small', onclick: () => { apply(''); renderPanel(); } }, S.remove) : null));
     return [control, null];
   };
   const styleField = (node, [name, key, kind, options]) => {
