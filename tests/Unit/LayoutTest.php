@@ -294,6 +294,28 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString('.l-n-ca1 .l-call-to-action__box:hover .l-call-to-action__button{color:#fff}', $page['css']);
     }
 
+    public function testAVideoShowsItsCoverAndLoadsYouTubeOnlyWhenPlayed(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'v1', 'type' => 'video', 'content' => ['youtube' => 'O4n1idqdHyY', 'start' => 15, 'media' => 7, 'alt' => 'Zlot'],
+                'style' => ['desktop' => ['frame.aspect-ratio' => '4 / 3']]],
+            ['id' => 'v2', 'type' => 'video', 'content' => ['youtube' => 'javascript:x']],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', $page['html']);
+
+        self::assertStringContainsString(
+            '<div class="l-video__frame"><img class="l-video__poster" src="/uploads/2026/12/team.jpg" alt="Zlot" width="800"'
+            . ' height="600" decoding="async"><a class="l-video__play" href="https://www.youtube.com/watch?v=O4n1idqdHyY&amp;t=15s"'
+            . ' data-l-video="https://www.youtube-nocookie.com/embed/O4n1idqdHyY?autoplay=1&amp;start=15"'
+            . ' aria-label="Play the video"><svg',
+            $html,
+        );
+        self::assertSame(1, substr_count($html, 'l-video__frame'), 'Without a YouTube video, nothing.');
+        self::assertStringNotContainsString('<iframe', $html);
+        self::assertStringContainsString('.l-n-v1 .l-video__frame{aspect-ratio:4 / 3}', $page['css']);
+        self::assertContains('assets/blocks/video.js', $page['scripts']);
+    }
+
     public function testAGalleryLinksItsImagesForTheLightbox(): void
     {
         $page = Layout::render(Layout::clean(self::page([

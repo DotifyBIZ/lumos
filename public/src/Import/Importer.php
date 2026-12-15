@@ -361,15 +361,36 @@ final class Importer
                 $kit = Elementor::kit($settings);
             }
         }
-        $media = function (int $sourceId) use ($state): ?array {
-            $id = $this->mapped($state['site'], 'media', $sourceId);
+        $library = function (?int $id): ?array {
             $item = $id === null ? null : $this->app->media()->find($id);
             $image = $id === null ? null : $this->app->media()->image($id);
 
-            return $item === null || $image === null ? null : ['id' => $id, 'alt' => (string) $item['alt']] + $image;
+            return $id === null || $item === null || $image === null ? null : ['id' => $id, 'alt' => (string) $item['alt']] + $image;
+        };
+        $media = fn (int $sourceId): ?array => $library($this->mapped($state['site'], 'media', $sourceId));
+        // YouTube's picture of a video, copied into the library once, so the page shows it without asking YouTube.
+        $poster = function (string $video) use ($state, $library): ?array {
+            // ponytail: the map's source ids are numbers, so a video's is the CRC32 of its id; two sharing one share a poster.
+            $source = crc32($video);
+            $id = $this->mapped($state['site'], 'youtube', $source);
+            if ($id !== null && $this->app->media()->find($id) !== null) {
+                return $library($id);
+            }
+            $path = (string) tempnam(sys_get_temp_dir(), 'lumos-import-');
+            try {
+                $this->client->download('https://i.ytimg.com/vi/' . $video . '/hqdefault.jpg', $path, $this->app->media()->maxFileBytes());
+                $stored = $this->app->media()->storeFile($path, $video . '.jpg', $this->userId);
+                $this->map($state['site'], 'youtube', ['id' => $source, 'video' => $video], $stored['id']);
+
+                return $library($stored['id']);
+            } catch (ValidationException) {
+                return null;
+            } finally {
+                @unlink($path);
+            }
         };
 
-        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address']);
+        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster);
     }
 
     /**

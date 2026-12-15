@@ -76,6 +76,7 @@ final class Blocks
         'icon-list' => ['list', 'item', 'icon', 'text'],
         'call-to-action' => ['box', 'media', 'overlay', 'content', 'title', 'text', 'button', 'ribbon'],
         'gallery' => ['grid', 'item', 'img'],
+        'video' => ['frame', 'play'],
         'accordion' => ['list', 'item', 'title', 'icon', 'label', 'text'],
         'post-title' => ['title'],
         'post-content' => [],
@@ -95,7 +96,7 @@ final class Blocks
     public const FACTS = ['author', 'date', 'time', 'terms', 'custom'];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
-    public const SCRIPTS = ['counter', 'menu', 'gallery'];
+    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video'];
 
     /** The networks a social block draws an icon for; link is any other address. */
     public const NETWORKS = ['facebook', 'instagram', 'x', 'linkedin', 'youtube', 'tiktok', 'email', 'phone', 'link'];
@@ -141,6 +142,10 @@ final class Blocks
             'ribbon' => ['string'], 'zoom' => ['bool'],
         ],
         'gallery' => ['images' => ['array'], 'lightbox' => ['bool']],
+        'video' => [
+            'youtube' => ['string'], 'start' => ['int'], 'media' => ['int', 'null'], 'src' => ['string', 'null'],
+            'width' => ['int', 'null'], 'height' => ['int', 'null'], 'alt' => ['string'], 'url' => ['string'],
+        ],
         'accordion' => [
             'items' => ['array'], 'single' => ['bool'], 'open' => ['bool'], 'icon' => ['string'], 'active' => ['string'],
             'position' => ['string'], 'tag' => ['string'],
@@ -236,6 +241,7 @@ final class Blocks
                 'ribbon' => self::text($content['ribbon'] ?? ''),
                 'zoom' => ($content['zoom'] ?? true) === true,
             ],
+            'video' => self::video($content, $image),
             'gallery' => [
                 'images' => self::gallery($content['images'] ?? [], $image),
                 'lightbox' => ($content['lightbox'] ?? true) === true,
@@ -286,6 +292,23 @@ final class Blocks
         }
 
         return ['media' => $id] + $found + $kept;
+    }
+
+    /**
+     * A YouTube video and its poster, an image of the library.
+     *
+     * @param array<mixed> $content
+     * @return array<string, mixed>
+     */
+    private static function video(array $content, \Closure $image): array
+    {
+        $id = $content['youtube'] ?? '';
+        $start = $content['start'] ?? 0;
+
+        return [
+            'youtube' => is_string($id) && preg_match('/^[A-Za-z0-9_-]{11}$/D', $id) === 1 ? $id : '',
+            'start' => is_int($start) ? max(0, min(86400, $start)) : 0,
+        ] + self::image($content, $image);
     }
 
     /**
