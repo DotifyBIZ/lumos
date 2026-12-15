@@ -160,6 +160,7 @@
       button: S.newButton, link: 'button', skin: 'classic', ribbon: '', zoom: true,
     }),
     gallery: () => ({ images: [], lightbox: true }),
+    video: () => ({ youtube: '', start: 0, media: null, alt: '', url: '' }),
     accordion: () => ({
       items: [{ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` }], single: true, open: true, icon: 'plus', active: 'minus',
       position: 'start', tag: 'span',
