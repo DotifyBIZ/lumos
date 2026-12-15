@@ -1,0 +1,14 @@
+/* An accordion: items in one bordered box, each title opening its text, as Elementor's. */
+.l-accordion__list{display:flex;flex-direction:column}
+.l-accordion__item{border:1px solid #d5d8dc}
+.l-accordion__item+.l-accordion__item{margin-top:-1px}
+.l-accordion__title{display:flex;align-items:center;gap:8px;padding:15px 20px;font-weight:700;line-height:1;cursor:pointer;list-style:none}
+.l-accordion__title::-webkit-details-marker{display:none}
+.l-accordion__title--end{flex-direction:row-reverse;justify-content:space-between}
+.l-accordion__label{margin:0;font:inherit;color:inherit}
+.l-accordion__icon{display:flex;flex:none;font-size:16px;line-height:1}
+.l-accordion__icon svg,.l-accordion__icon img{display:block;width:1em;height:1em}
+.l-accordion__item[open] .l-accordion__closed,.l-accordion__item:not([open]) .l-accordion__opened{display:none}
+.l-accordion__text{padding:15px 20px;border-top:1px solid #d5d8dc}
+.l-accordion__text>:first-child{margin-top:0}
+.l-accordion__text>:last-child{margin-bottom:0}

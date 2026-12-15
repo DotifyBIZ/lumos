@@ -35,6 +35,9 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *            zoom: whether the image grows under the pointer
  *   gallery  images: at most 300, each a media id copied from the library with its own alt text;
  *            lightbox: whether a click shows the image large, with the others a key or a swipe away
+ *   accordion items: at most 50, each a title and its text, rich as a text block's; single: one open at a time;
+ *            open: the first open at first; icon and active: the icons closed and open, or none; position: the
+ *            icon's, start or end; tag: the titles', h1-h6, or span
  *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
  *            shows in the editor and draws nothing on the site
  *
@@ -73,6 +76,7 @@ final class Blocks
         'icon-list' => ['list', 'item', 'icon', 'text'],
         'call-to-action' => ['box', 'media', 'overlay', 'content', 'title', 'text', 'button', 'ribbon'],
         'gallery' => ['grid', 'item', 'img'],
+        'accordion' => ['list', 'item', 'title', 'icon', 'label', 'text'],
         'post-title' => ['title'],
         'post-content' => [],
         'post-image' => ['img'],
@@ -137,6 +141,10 @@ final class Blocks
             'ribbon' => ['string'], 'zoom' => ['bool'],
         ],
         'gallery' => ['images' => ['array'], 'lightbox' => ['bool']],
+        'accordion' => [
+            'items' => ['array'], 'single' => ['bool'], 'open' => ['bool'], 'icon' => ['string'], 'active' => ['string'],
+            'position' => ['string'], 'tag' => ['string'],
+        ],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -221,6 +229,15 @@ final class Blocks
             'gallery' => [
                 'images' => self::gallery($content['images'] ?? [], $image),
                 'lightbox' => ($content['lightbox'] ?? true) === true,
+            ],
+            'accordion' => [
+                'items' => self::panes($content['items'] ?? []),
+                'single' => ($content['single'] ?? true) === true,
+                'open' => ($content['open'] ?? true) === true,
+                'icon' => self::icon($content['icon'] ?? 'plus', $image),
+                'active' => self::icon($content['active'] ?? 'minus', $image),
+                'position' => ($content['position'] ?? null) === 'end' ? 'end' : 'start',
+                'tag' => in_array($content['tag'] ?? null, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], true) ? $content['tag'] : 'span',
             ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'post-info' => [
@@ -349,6 +366,23 @@ final class Blocks
                 'text' => Html::clean(self::raw($item['text'] ?? '')),
                 'url' => self::link($item['url'] ?? ''),
             ];
+        }
+
+        return $kept;
+    }
+
+    /** @return list<array{title: string, text: string}> */
+    private static function panes(mixed $items): array
+    {
+        if (!is_array($items) || !array_is_list($items) || count($items) > 50) {
+            throw Layout::unreadable();
+        }
+        $kept = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                throw Layout::unreadable();
+            }
+            $kept[] = ['title' => self::text($item['title'] ?? ''), 'text' => Html::rich(self::raw($item['text'] ?? ''))];
         }
 
         return $kept;

@@ -294,7 +294,7 @@ final class Layout
         $used[$type] = true;
 
         return '<div class="l-w l-' . $type . $class . '"' . $mark . '>'
-            . $view->insert('blocks/' . $type, ['block' => $node['content'], 'lazy' => $lazy])
+            . $view->insert('blocks/' . $type, ['block' => $node['content'], 'lazy' => $lazy, 'id' => $node['id']])
             . '</div>';
     }
 

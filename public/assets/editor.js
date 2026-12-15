@@ -160,6 +160,10 @@
       button: S.newButton, link: 'button', skin: 'classic', ribbon: '', zoom: true,
     }),
     gallery: () => ({ images: [], lightbox: true }),
+    accordion: () => ({
+      items: [{ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` }], single: true, open: true, icon: 'plus', active: 'minus',
+      position: 'start', tag: 'span',
+    }),
     'icon-list': () => ({ layout: 'vertical', items: [{ icon: 'check', text: escapeHtml(S.newItem), url: '' }] }),
     'post-title': () => ({ tag: 'h1' }),
     'post-content': () => ({}),
@@ -184,6 +188,7 @@
     if (node.type === 'heading' || node.type === 'text') return plainText(content.html || '');
     if (node.type === 'icon-box' || node.type === 'image-box' || node.type === 'call-to-action') return plainText(content.title || '');
     if (node.type === 'icon-list') return (content.items || []).map((item) => plainText(item.text)).join(', ');
+    if (node.type === 'accordion') return (content.items || []).map((item) => item.title).join(', ');
     return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
   };
 
@@ -534,6 +539,16 @@
       ['buttonColor', 'button.color', 'color'],
       ['ribbonColor', 'ribbon.background-color', 'color'],
     ],
+    accordion: [
+      ['titleColor', 'title.color', 'color'],
+      ['titleSize', 'title.font-size', 'length'],
+      ['iconColor', 'icon.color', 'color'],
+      ['iconSize', 'icon.font-size', 'length'],
+      ['textColor', 'text.color', 'color'],
+      ['textSize', 'text.font-size', 'length'],
+      ['borderColor', 'item.border-color', 'color'],
+      ['padding', 'title.padding', 'box'],
+    ],
     gallery: [
       ['columns', 'grid.grid-template-columns', 'select', [1, 2, 3, 4, 5, 6].map((count) => [`repeat(${count},minmax(0,1fr))`, String(count)])],
       ['itemGap', 'grid.gap', 'length'],
@@ -750,7 +765,8 @@
     }, text)));
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
-    ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'], ['gallery', 'rectangle-stack'],
+    ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
+    ['gallery', 'rectangle-stack'], ['accordion', 'chevron-down'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
@@ -812,20 +828,20 @@
       changed();
     };
     // The icon of the block, or of one item of a list: a preview, a button to choose it, and one to go without.
-    const iconPicker = (owner, optional) => h('div', { class: 'ed__row' },
-      owner.icon === '' ? null : owner.icon.startsWith('media:') ? h('span', { class: 'muted' }, S.uploadedIcon)
-        : icon(owner.icon, config.blockIcons, 'ed__icon-preview'),
+    const iconPicker = (owner, optional, key = 'icon') => h('div', { class: 'ed__row' },
+      owner[key] === '' ? null : owner[key].startsWith('media:') ? h('span', { class: 'muted' }, S.uploadedIcon)
+        : icon(owner[key], config.blockIcons, 'ed__icon-preview'),
       h('button', {
         type: 'button', class: 'button button--secondary button--small',
         onclick: async () => {
           const icon = await pickIcon();
           if (icon === null) return;
           remember();
-          owner.icon = icon;
+          owner[key] = icon;
           changed(true);
         },
-      }, owner.icon === '' ? S.chooseIcon : S.change),
-      optional && owner.icon !== '' ? tool('x-mark', S.noIcon, () => { remember(); owner.icon = ''; changed(true); }) : null);
+      }, owner[key] === '' ? S.chooseIcon : S.change),
+      optional && owner[key] !== '' ? tool('x-mark', S.noIcon, () => { remember(); owner[key] = ''; changed(true); }) : null);
     const iconField = () => field(S.types.icon, iconPicker(content, node.type !== 'icon'));
     const tagField = () => field(S.tag, ...(() => {
       const control = h('select', { class: 'select', onchange: () => set('tag')(control.value) },
@@ -1040,6 +1056,43 @@
           h('label', { class: 'check' }, h('input', {
             class: 'checkbox', type: 'checkbox', checked: content.lightbox, onchange: (event) => set('lightbox')(event.target.checked),
           }), S.lightbox),
+        ];
+      }
+      case 'accordion': {
+        const items = content.items;
+        const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
+        // The text as paragraphs, a blank line between them; editing it keeps line breaks but not links or bold.
+        const paragraphs = (html) => [...new DOMParser().parseFromString(html, 'text/html').body.children].map((block) => plain(block.innerHTML)).join('\n\n');
+        const check = (key, text) => h('label', { class: 'check' }, h('input', {
+          class: 'checkbox', type: 'checkbox', checked: content[key], onchange: (event) => set(key)(event.target.checked),
+        }), text);
+        return [
+          ...items.map((item, index) => {
+            const title = h('input', {
+              class: 'input', value: item.title, 'aria-label': S.title,
+              oninput: () => edit(() => { item.title = title.value; }, `${node.id}:title:${index}`),
+            });
+            const text = h('textarea', {
+              class: 'textarea', rows: '4', 'aria-label': S.types.text,
+              oninput: () => edit(() => {
+                item.text = text.value.split(/\n\s*\n/).filter((part) => part.trim()).map((part) => `<p>${lines(part.trim())}</p>`).join('');
+              }, `${node.id}:text:${index}`),
+            });
+            text.value = paragraphs(item.text);
+            return h('div', { class: 'ed__social' },
+              h('div', { class: 'ed__row' }, title, tool('trash', S.remove, () => edit(() => items.splice(index, 1)))),
+              text);
+          }),
+          items.length < 50 ? h('button', {
+            type: 'button', class: 'button button--secondary button--small',
+            onclick: () => edit(() => items.push({ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` })),
+          }, icon('plus'), S.addItem) : null,
+          check('single', S.oneOpen),
+          check('open', S.firstOpen),
+          field(S.iconClosed, iconPicker(content, true)),
+          field(S.iconOpen, iconPicker(content, true, 'active')),
+          choose('position', [['start', S.values.left], ['end', S.values.right]], S.iconPosition),
+          choose('tag', ['span', 'h2', 'h3', 'h4', 'h5', 'h6'].map((tag) => [tag, tag === 'span' ? S.values.normal : tag.toUpperCase()]), S.tag),
         ];
       }
       case 'icon-box':

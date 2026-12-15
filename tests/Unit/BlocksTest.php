@@ -122,6 +122,22 @@ final class BlocksTest extends TestCase
         );
         self::assertSame(['images' => [], 'lightbox' => false], $this->content('gallery', ['lightbox' => false]));
         self::assertSame(
+            [
+                'items' => [['title' => 'Co to jest?', 'text' => '<p>Religia.</p>'], ['title' => '', 'text' => '']], 'single' => true,
+                'open' => true, 'icon' => 'plus', 'active' => 'minus', 'position' => 'start', 'tag' => 'span',
+            ],
+            $this->content('accordion', [
+                'items' => [['title' => " Co to\n jest? ", 'text' => '<p onclick="x()">Religia.</p>'], []], 'tag' => 'div',
+            ]),
+            'One open at a time, the first at first, with plus and minus, as Elementor\'s.',
+        );
+        self::assertSame(
+            ['single' => false, 'open' => false, 'icon' => '', 'active' => 'chevron-up', 'position' => 'end', 'tag' => 'h3'],
+            array_diff_key($this->content('accordion', [
+                'single' => false, 'open' => false, 'icon' => '', 'active' => 'chevron-up', 'position' => 'end', 'tag' => 'h3',
+            ]), ['items' => true]),
+        );
+        self::assertSame(
             ['items' => [
                 ['type' => 'author', 'icon' => 'user-circle', 'before' => 'By', 'taxonomy' => 'category', 'text' => ''],
                 ['type' => 'terms', 'icon' => '', 'before' => '', 'taxonomy' => 'tag', 'text' => ''],
@@ -184,6 +200,9 @@ final class BlocksTest extends TestCase
             ['call-to-action', ['media' => 8]],
             ['post-info', ['items' => [['type' => 'comments']]]],
             ['gallery', ['images' => 'all']],
+            ['accordion', ['items' => ['Co to jest?']]],
+            ['accordion', ['items' => array_fill(0, 51, [])]],
+            ['accordion', ['icon' => 'media:8']],
             ['gallery', ['images' => [['media' => '7']]]],
             ['gallery', ['images' => [['media' => 8]]]],
             ['gallery', ['images' => array_fill(0, 301, ['media' => 7])]],
