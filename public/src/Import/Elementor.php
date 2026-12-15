@@ -64,6 +64,10 @@ final class Elementor
     /** @var array<string, int> widgets without a Lumos block yet, by Elementor's name, with how many there were */
     public array $missing = [];
 
+    /** A YouTube video's address: watch, youtu.be, embed, shorts or live; the id is its first group. */
+    private const YOUTUBE = '~^https?://(?:www\.|m\.)?(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#]*&)?v=|embed/|shorts/|live/)'
+        . '|youtu\.be/)([A-Za-z0-9_-]{11})~';
+
     /** @var array<string, true> */
     private array $ids = [];
 
@@ -78,6 +82,7 @@ final class Elementor
         private readonly array $colors = [],
         private readonly array $fonts = [],
         private readonly string $address = '',
+        private readonly ?\Closure $poster = null,
     ) {
     }
 
@@ -369,6 +374,7 @@ final class Elementor
             'call-to-action' => $this->callToAction($settings, $style),
             'gallery', 'image-gallery' => $this->gallery($settings, $style, $widget === 'gallery'),
             'accordion', 'toggle' => $this->accordion($settings, $style, $widget === 'toggle'),
+            'video' => $this->player($settings, $style),
             'post-info' => $this->postInfo($settings, $style),
             'post-navigation' => $this->postNavigation($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
@@ -1170,6 +1176,36 @@ final class Elementor
     }
 
     /**
+     * Elementor's video widget, when it shows a YouTube video: its start, its shape and its poster, the image set
+     * over it or else YouTube's own picture of it, copied in at import. Other videos are reported.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function player(array $settings, array &$style): array
+    {
+        $kind = $settings['video_type'] ?? 'youtube';
+        if ($kind !== 'youtube' || preg_match(self::YOUTUBE, self::string($settings['youtube_url'] ?? ''), $match) !== 1) {
+            return ['missing', ['widget' => 'video']];
+        }
+        $ratios = ['169' => '16 / 9', '219' => '21 / 9', '43' => '4 / 3', '32' => '3 / 2', '11' => '1 / 1', '916' => '9 / 16'];
+        $this->put($style, 'desktop', 'frame.aspect-ratio', $ratios[$settings['aspect_ratio'] ?? ''] ?? null, 'video');
+        $overlay = $settings['image_overlay'] ?? null;
+        $poster = ($settings['show_image_overlay'] ?? '') === 'yes' && is_array($overlay) && is_numeric($overlay['id'] ?? null)
+            ? ($this->media)((int) $overlay['id'])
+            : ($this->poster === null ? null : ($this->poster)($match[1]));
+        $start = $settings['start'] ?? 0;
+
+        return ['video', [
+            'youtube' => $match[1],
+            'start' => is_numeric($start) ? max(0, min(86400, (int) $start)) : 0,
+            'media' => $poster['id'] ?? null,
+            'alt' => $poster['alt'] ?? '',
+        ]];
+    }
+
+    /**
      * A section's YouTube background video, its fallback image the poster the section shows until it plays, or
      * always where the site does not allow YouTube. A video from elsewhere is reported.
      *
@@ -1189,9 +1225,7 @@ final class Elementor
             $this->put($style, 'desktop', 'background-position', 'center center', 'section');
             $this->put($style, 'desktop', 'background-size', 'cover', 'section');
         }
-        $youtube = '~^https?://(?:www\.|m\.)?(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#]*&)?v=|embed/|shorts/|live/)|youtu\.be/)'
-            . '([A-Za-z0-9_-]{11})~';
-        if (preg_match($youtube, self::string($settings['background_video_link'] ?? ''), $match) !== 1) {
+        if (preg_match(self::YOUTUBE, self::string($settings['background_video_link'] ?? ''), $match) !== 1) {
             $this->missing['background video'] = ($this->missing['background video'] ?? 0) + 1;
 
             return [];

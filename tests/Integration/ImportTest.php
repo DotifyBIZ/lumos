@@ -18,6 +18,10 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[RunTestsInSeparateProcesses]
 final class ImportTest extends DatabaseTestCase
 {
+    /** YouTube's picture of a video: the smallest JPEG. */
+    public const JPEG = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////'
+        . '////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+
     private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
     private App $app;
@@ -89,11 +93,15 @@ final class ImportTest extends DatabaseTestCase
         ));
         self::assertSame(['s1', 'c1'], [$about->body['sections'][0]['id'], $about->body['sections'][0]['children'][0]['id']]);
         self::assertSame(
-            ['heading', 'text', 'missing', 'button'],
+            ['heading', 'text', 'missing', 'button', 'video'],
             array_column($about->body['sections'][0]['children'][0]['children'], 'type'),
             'Its Elementor layout, converted.',
         );
         self::assertSame(['eael-adv-accordion' => 1, 'wp-widget-calendar' => 1], $state['widgets']);
+        $video = $about->body['sections'][0]['children'][0]['children'][4]['content'];
+        $poster = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'youtube'");
+        self::assertSame(['O4n1idqdHyY', $poster], [$video['youtube'], $video['media']], 'YouTube\'s picture, copied in.');
+        self::assertNotNull($this->app->media()->image($poster));
         self::assertSame(['glowne' => 'Główne'], $this->app->menus()->own(), 'The old menu, as one of the site\'s own.');
         self::assertSame($menu, $this->app->menus()->items('glowne', 'pl'));
         $about = $entries->find($about->id) ?? self::fail('Gone.');
@@ -164,7 +172,11 @@ final class ImportTest extends DatabaseTestCase
 
             public function download(string $url, string $path, int $maxBytes): void
             {
-                file_put_contents($path, str_ends_with($url, '.png') ? $this->png : 'MZ not an image');
+                file_put_contents($path, match (true) {
+                    str_ends_with($url, '.png') => $this->png,
+                    $url === 'https://i.ytimg.com/vi/O4n1idqdHyY/hqdefault.jpg' => (string) base64_decode(ImportTest::JPEG),
+                    default => 'MZ not an image',
+                });
             }
         };
         $importer = new Importer($this->app, $client, null);
@@ -246,6 +258,9 @@ final class ImportTest extends DatabaseTestCase
                             ['id' => 'x1', 'elType' => 'widget', 'widgetType' => 'eael-adv-accordion', 'settings' => []],
                             ['id' => 'b1', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
                                 'text' => 'Czytaj', '__dynamic__' => ['link' => $toPost],
+                            ]],
+                            ['id' => 'v1', 'elType' => 'widget', 'widgetType' => 'video', 'settings' => [
+                                'youtube_url' => 'https://youtu.be/O4n1idqdHyY',
                             ]],
                         ]],
                     ]]]],

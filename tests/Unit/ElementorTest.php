@@ -571,6 +571,40 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testVideosKeepTheirYouTubeVideoStartShapeAndCover(): void
+    {
+        $asked = [];
+        $converter = new Elementor(
+            static fn (int $id): ?array => $id === 7 ? ['id' => 3, 'alt' => 'Biuro'] + self::HERO : null,
+            poster: static function (string $video) use (&$asked): array {
+                $asked[] = $video;
+
+                return ['id' => 5, 'alt' => '', 'src' => '/uploads/2026/12/' . $video . '.jpg', 'width' => 480, 'height' => 360];
+            },
+        );
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'video', 'settings' => $settings,
+        ];
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', ['youtube_url' => 'https://youtu.be/O4n1idqdHyY', 'start' => 15, 'aspect_ratio' => '43']),
+                $widget('b', [
+                    'youtube_url' => 'https://www.youtube.com/watch?v=Pbzn79TSRO0', 'show_image_overlay' => 'yes',
+                    'image_overlay' => ['url' => 'https://example.com/a.jpg', 'id' => 7],
+                ]),
+                $widget('d', ['video_type' => 'vimeo', 'vimeo_url' => 'https://vimeo.com/235215203']),
+            ]],
+        ]]]);
+
+        [$first, $second, $vimeo] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['youtube' => 'O4n1idqdHyY', 'start' => 15, 'media' => 5, 'alt' => ''], $first['content']);
+        self::assertSame(['frame.aspect-ratio' => '4 / 3'], $first['style']['desktop']);
+        self::assertSame(['youtube' => 'Pbzn79TSRO0', 'start' => 0, 'media' => 3, 'alt' => 'Biuro'], $second['content']);
+        self::assertSame(['O4n1idqdHyY'], $asked, 'YouTube\'s picture only where no cover is set.');
+        self::assertSame('missing', $vimeo['type']);
+        self::assertSame(['video' => 1], $converter->missing, 'Reported as not converted.');
+    }
+
     public function testYouTubeBackgroundsKeepTheirVideoStartAndPoster(): void
     {
         $section = static fn (string $id, array $settings): array => [

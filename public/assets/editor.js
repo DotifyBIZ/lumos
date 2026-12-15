@@ -160,6 +160,7 @@
       button: S.newButton, link: 'button', skin: 'classic', ribbon: '', zoom: true,
     }),
     gallery: () => ({ images: [], lightbox: true }),
+    video: () => ({ youtube: '', start: 0, media: null, alt: '', url: '' }),
     accordion: () => ({
       items: [{ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` }], single: true, open: true, icon: 'plus', active: 'minus',
       position: 'start', tag: 'span',
@@ -549,6 +550,10 @@
       ['borderColor', 'item.border-color', 'color'],
       ['padding', 'title.padding', 'box'],
     ],
+    video: [
+      ['aspectRatio', 'frame.aspect-ratio', 'select', ['16 / 9', '21 / 9', '4 / 3', '3 / 2', '1 / 1', '9 / 16'].map((ratio) => [ratio, ratio.replace(' / ', ':')])],
+      ['radius', 'frame.border-radius', 'box'],
+    ],
     gallery: [
       ['columns', 'grid.grid-template-columns', 'select', [1, 2, 3, 4, 5, 6].map((count) => [`repeat(${count},minmax(0,1fr))`, String(count)])],
       ['itemGap', 'grid.gap', 'length'],
@@ -774,12 +779,14 @@
     return field(S.sticky, control, control, true);
   };
 
+  // The id in a YouTube link: watch, youtu.be, embed, shorts or live; empty for anything else.
+  const youtubeId = (link) => /(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(link)?.[1] ?? '';
   // A YouTube video behind a section. It plays where the site's settings allow YouTube; elsewhere the background shows.
   const videoField = (node) => {
     const input = h('input', {
       class: 'input', type: 'url', placeholder: 'https://youtu.be/…', value: node.video ? `https://youtu.be/${node.video.youtube}` : '',
       onchange: (event) => {
-        const id = /(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(event.target.value)?.[1];
+        const id = youtubeId(event.target.value);
         remember();
         if (id) node.video = { youtube: id, start: node.video?.youtube === id ? node.video.start : 0 };
         else delete node.video;
@@ -799,7 +806,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['accordion', 'chevron-down'],
+    ['gallery', 'rectangle-stack'], ['video', 'play-circle'], ['accordion', 'chevron-down'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
@@ -881,7 +888,7 @@
         ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span'].map((tag) => h('option', { value: tag, selected: tag === content.tag }, tag.toUpperCase())));
       return [control, control];
     })());
-    const imageField = () => field(S.types.image, h('div', { class: 'ed__image' },
+    const imageField = (text = S.types.image) => field(text, h('div', { class: 'ed__image' },
         content.src ? h('img', { src: config.base + content.src, alt: '' }) : null,
         h('button', {
           type: 'button', class: 'button button--secondary button--small',
@@ -920,6 +927,11 @@
         })())];
       case 'text':
         return [hint(S.editOnPage), textTools()];
+      case 'video':
+        return [
+          textInput(S.youtubeLink, content.youtube ? `https://youtu.be/${content.youtube}` : '', (value) => set('youtube')(youtubeId(value))),
+          imageField(S.cover),
+        ];
       case 'image':
         return [
           imageField(),
