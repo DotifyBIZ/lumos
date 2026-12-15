@@ -571,6 +571,32 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testShareButtonsAndMapsKeepTheirNetworksLookAndPlace(): void
+    {
+        $converter = self::converter();
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'a', 'elType' => 'widget', 'widgetType' => 'share-buttons', 'settings' => [
+                    'share_buttons' => [['_id' => '1'], ['button' => 'twitter'], ['button' => 'whatsapp'], ['button' => 'print']],
+                    'view' => 'icon', 'shape' => 'circle', 'alignment' => 'center', 'color_source' => 'custom',
+                    '__globals__' => ['primary_color' => 'globals/colors?id=secondary'],
+                ]],
+                ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'google_maps', 'settings' => [
+                    'address' => 'Chorzów', 'zoom' => ['unit' => 'px', 'size' => 12], 'height' => ['unit' => 'px', 'size' => 400],
+                ]],
+            ]],
+        ]]]);
+
+        [$share, $map] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['networks' => ['facebook', 'x', 'print'], 'labels' => false], $share['content']);
+        self::assertSame([
+            'item.background-color' => '#54595F', 'item.border-radius' => '50%', 'list.justify-content' => 'center',
+        ], $share['style']['desktop']);
+        self::assertSame(['share-buttons: whatsapp' => 1], $converter->missing);
+        self::assertSame(['address' => 'Chorzów', 'zoom' => 12], $map['content']);
+        self::assertSame(['frame.height' => '400px'], $map['style']['desktop']);
+    }
+
     public function testVideosKeepTheirYouTubeVideoStartShapeAndCover(): void
     {
         $asked = [];

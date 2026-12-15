@@ -14,8 +14,11 @@ use Dotify\Lumos\Http\Response;
  */
 final class SecurityHeaders
 {
-    /** Video hosts a page may embed with the embed block. */
-    public const EMBED_SOURCES = ['https://www.youtube-nocookie.com', 'https://www.youtube.com', 'https://player.vimeo.com'];
+    /** What a page may embed: videos, and maps once a visitor opens one. */
+    public const EMBED_SOURCES = [
+        'https://www.youtube-nocookie.com', 'https://www.youtube.com', 'https://player.vimeo.com', 'https://maps.google.com',
+        'https://www.google.com',
+    ];
 
     /**
      * @param array<mixed> $extraSources CSP directive => list of extra sources, for the site area only.

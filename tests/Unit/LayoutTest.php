@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Tests\Unit;
 
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Translator;
 use Dotify\Lumos\View;
 use PHPUnit\Framework\TestCase;
@@ -292,6 +293,49 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString('<div class="l-image-box__box l-image-box__box--top"><div class="l-image-box__content">', $html);
         self::assertStringContainsString('.l-n-ca1 .l-call-to-action__box:hover .l-call-to-action__title{color:#b41618}', $page['css']);
         self::assertStringContainsString('.l-n-ca1 .l-call-to-action__box:hover .l-call-to-action__button{color:#fff}', $page['css']);
+    }
+
+    public function testShareButtonsLinkToEachNetworkWithThePageAddress(): void
+    {
+        $view = self::view();
+        $view->share('request', new Request('GET', '/o-nas', '', host: 'dotify.biz', secure: true));
+        $view->share('siteName', 'Dotify & Co');
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'sh1', 'type' => 'share', 'content' => ['networks' => ['print', 'x', 'email', 'whatsapp', 'x'], 'labels' => false]],
+        ]), null, true, true, self::images()), $view);
+        $html = $page['html'];
+
+        self::assertStringContainsString(
+            'href="https://x.com/intent/post?url=https%3A%2F%2Fdotify.biz%2Fo-nas&amp;text=Dotify+%26+Co" target="_blank"'
+            . ' rel="noopener" aria-label="X">',
+            $html,
+        );
+        self::assertStringContainsString('href="mailto:?subject=Dotify%20%26%20Co&amp;body=https%3A%2F%2Fdotify.biz%2Fo-nas"', $html);
+        $print = '<button class="l-share__item l-share__item--print" type="button" data-l-print aria-label="Print">';
+        self::assertStringContainsString($print, $html);
+        self::assertSame(3, substr_count($html, 'class="l-share__item'), 'Each network once, and none Lumos has no button for.');
+        self::assertStringNotContainsString('<span>', $html, 'Icons only.');
+        self::assertContains('assets/blocks/share.js', $page['scripts']);
+    }
+
+    public function testAMapAsksGoogleForNothingUntilItIsOpened(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'm1', 'type' => 'map', 'content' => ['address' => 'ul. Podmiejska 18/3, Chorzów', 'zoom' => 99],
+                'style' => ['desktop' => ['frame.height' => '450px']]],
+            ['id' => 'm2', 'type' => 'map', 'content' => []],
+        ]), null, true, true, self::images()), self::view());
+        $html = $page['html'];
+
+        self::assertStringContainsString(
+            '<a class="l-map__open" href="https://www.google.com/maps/search/?api=1&amp;query=ul.+Podmiejska+18%2F3%2C+Chorz%C3%B3w"'
+            . ' data-l-map="https://maps.google.com/maps?q=ul.+Podmiejska+18%2F3%2C+Chorz%C3%B3w&amp;z=20&amp;output=embed">',
+            $html,
+        );
+        self::assertSame(1, substr_count($html, 'l-map__frame'), 'Without an address, nothing.');
+        self::assertStringNotContainsString('<iframe', $html);
+        self::assertStringContainsString('.l-n-m1 .l-map__frame{height:450px}', $page['css']);
+        self::assertContains('assets/blocks/map.js', $page['scripts']);
     }
 
     public function testAVideoShowsItsCoverAndLoadsYouTubeOnlyWhenPlayed(): void

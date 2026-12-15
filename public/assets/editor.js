@@ -161,6 +161,8 @@
     }),
     gallery: () => ({ images: [], lightbox: true }),
     video: () => ({ youtube: '', start: 0, media: null, alt: '', url: '' }),
+    share: () => ({ networks: ['facebook', 'x', 'linkedin'], labels: true }),
+    map: () => ({ address: '', zoom: 14 }),
     accordion: () => ({
       items: [{ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` }], single: true, open: true, icon: 'plus', active: 'minus',
       position: 'start', tag: 'span',
@@ -550,6 +552,19 @@
       ['borderColor', 'item.border-color', 'color'],
       ['padding', 'title.padding', 'box'],
     ],
+    share: [
+      ['align', 'list.justify-content', 'select', [['flex-start', 'left'], ['center', 'center'], ['flex-end', 'right']]],
+      ['iconColor', 'item.color', 'color'],
+      ['backgroundColor', 'item.background-color', 'color'],
+      ['hoverIconColor', 'item:hover.color', 'color'],
+      ['hoverBackgroundColor', 'item:hover.background-color', 'color'],
+      ['spacing', 'list.gap', 'length'],
+      ['radius', 'item.border-radius', 'box'],
+    ],
+    map: [
+      ['height', 'frame.height', 'length'],
+      ['radius', 'frame.border-radius', 'box'],
+    ],
     video: [
       ['aspectRatio', 'frame.aspect-ratio', 'select', ['16 / 9', '21 / 9', '4 / 3', '3 / 2', '1 / 1', '9 / 16'].map((ratio) => [ratio, ratio.replace(' / ', ':')])],
       ['radius', 'frame.border-radius', 'box'],
@@ -806,7 +821,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['video', 'play-circle'], ['accordion', 'chevron-down'],
+    ['gallery', 'rectangle-stack'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['share', 'share'], ['map', 'map-pin'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
@@ -927,6 +942,24 @@
         })())];
       case 'text':
         return [hint(S.editOnPage), textTools()];
+      case 'share': {
+        const networks = ['facebook', 'x', 'linkedin', 'email', 'print'];
+        const pick = (network) => h('label', { class: 'check' }, h('input', {
+          class: 'checkbox', type: 'checkbox', checked: content.networks.includes(network),
+          onchange: (event) => set('networks')(networks.filter((each) => (each === network ? event.target.checked : content.networks.includes(each)))),
+        }), S.shares[network]);
+        return [
+          field(S.shareTo, h('div', {}, networks.map(pick))),
+          h('label', { class: 'check' }, h('input', {
+            class: 'checkbox', type: 'checkbox', checked: content.labels, onchange: (event) => set('labels')(event.target.checked),
+          }), S.showNames),
+        ];
+      }
+      case 'map':
+        return [
+          textInput(S.mapAddress, content.address, set('address')),
+          numberInput(S.mapZoom, content.zoom, set('zoom'), true),
+        ];
       case 'video':
         return [
           textInput(S.youtubeLink, content.youtube ? `https://youtu.be/${content.youtube}` : '', (value) => set('youtube')(youtubeId(value))),
