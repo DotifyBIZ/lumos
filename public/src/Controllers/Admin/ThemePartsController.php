@@ -42,7 +42,7 @@ final class ThemePartsController extends Controller
         } catch (ValidationException $exception) {
             return $this->form(null, $this->translateErrors($exception->errors), 422, $request->body);
         }
-        $this->app->themeParts()->save($entry->id, $part, ['include/general']);
+        $this->app->themeParts()->save($entry->id, $part, ['include/general'], $part === 'popup' ? ThemeParts::POPUP : null);
         $this->audit('theme.part_created', 'content:' . $entry->id, ['part' => $part]);
 
         $message = $this->t('%s is created. It shows once it is published.', $title);
@@ -75,7 +75,9 @@ final class ThemePartsController extends Controller
             return $this->form($entry, $this->translateErrors($exception->errors), 422);
         }
         $part = $this->app->themeParts()->of($entry->id) ?? throw HttpException::notFound();
-        $this->app->themeParts()->save($entry->id, $part['part'], $rules);
+        // A popup's settings come with where it shows.
+        $settings = $part['part'] === 'popup' ? ThemeParts::popup($request->body) : null;
+        $this->app->themeParts()->save($entry->id, $part['part'], $rules, $settings);
         $this->audit('theme.part_updated', 'content:' . $entry->id, ['conditions' => implode(' ', $rules)]);
 
         return $this->redirectWith('/admin/theme-parts/' . $entry->id, 'success', $this->t('Where it shows is saved.'));

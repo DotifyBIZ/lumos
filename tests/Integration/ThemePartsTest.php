@@ -9,6 +9,7 @@ use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
@@ -40,7 +41,10 @@ final class ThemePartsTest extends DatabaseTestCase
         self::assertSame(302, $this->post('/admin/theme-parts', ['title' => 'Nagłówek główny', 'part' => 'header'])->status);
         $id = (int) self::$db->value("SELECT id FROM content WHERE type = 'template'");
         $header = $this->app->entries()->find($id) ?? self::fail('Not created.');
-        self::assertSame(['part' => 'header', 'conditions' => ['include/general']], $this->app->themeParts()->of($header->id));
+        self::assertSame(
+            ['part' => 'header', 'conditions' => ['include/general'], 'settings' => ThemeParts::POPUP],
+            $this->app->themeParts()->of($header->id),
+        );
         self::assertStringContainsString('site-header', $this->get('/o-nas')->body, 'A draft shows nowhere.');
 
         $this->app->entries()->update($header, ['status' => Entries::PUBLISHED, 'body' => self::layout('Witaj w Dotify')]);
@@ -98,6 +102,36 @@ final class ThemePartsTest extends DatabaseTestCase
         $frame = $this->get('/o-nas', ['editor' => '1', 'template' => (string) $footer->id])->body;
         self::assertMatchesRegularExpression('#<div data-l-body>.*Kontakt z nami#s', $frame, 'The draft footer is what the editor marks.');
         self::assertSame(1, substr_count($frame, 'data-l-body'), 'The page under it is not marked.');
+    }
+
+    public function testAPopupWaitsClosedOnThePagesItShowsOnUntilItsLinkOrThePageLoadOpensIt(): void
+    {
+        $this->page('O nas');
+        $contact = $this->page('Kontakt');
+        $this->signIn('admin');
+        self::assertSame(302, $this->post('/admin/theme-parts', ['title' => 'Rejestracja', 'part' => 'popup'])->status);
+        $popup = $this->app->entries()->find((int) self::$db->value("SELECT id FROM content WHERE type = 'template'")) ?? self::fail();
+        self::assertSame(ThemeParts::POPUP, $this->app->themeParts()->of($popup->id)['settings'] ?? null, 'Opened by its link.');
+        self::assertStringContainsString('value="#popup-' . $popup->id . '"', $this->get('/admin/theme-parts/' . $popup->id)->body);
+
+        $this->app->entries()->update($popup, ['status' => Entries::PUBLISHED, 'body' => self::layout('Witaj podróżniku')]);
+        self::assertSame(302, $this->post('/admin/theme-parts/' . $popup->id, [
+            'mode' => ['include', 'exclude'], 'target' => ['general', 'singular/page/' . $contact->id],
+            'trigger' => 'load', 'delay' => '3', 'times' => '1', 'width' => '99999',
+        ])->status);
+        $settings = ['trigger' => 'load', 'delay' => 3, 'times' => 1, 'width' => 1600];
+        self::assertSame($settings, $this->app->themeParts()->of($popup->id)['settings'] ?? null, 'Within bounds.');
+
+        $html = $this->get('/o-nas')->body;
+        self::assertStringContainsString('<dialog class="l-popup" id="popup-' . $popup->id . '" aria-label="Rejestracja" data-l-popup="'
+            . htmlspecialchars((string) json_encode($settings)) . '">', $html);
+        self::assertStringContainsString('Witaj podróżniku', $html);
+        self::assertStringContainsString('#popup-' . $popup->id . '{width:min(1600px,calc(100% - 32px))}', $html);
+        self::assertStringContainsString('assets/blocks/popup.js', $html);
+        self::assertStringNotContainsString('l-popup', $this->get('/kontakt')->body, 'Excluded.');
+
+        $frame = $this->get('/o-nas', ['editor' => '1', 'template' => (string) $popup->id])->body;
+        self::assertMatchesRegularExpression('#<dialog class="l-popup l-popup--editing" open[^>]*>.*<div data-l-body>.*Witaj#s', $frame);
     }
 
     private function page(string $title): Entry

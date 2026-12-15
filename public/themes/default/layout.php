@@ -53,5 +53,6 @@ $parts = (array) $this->get('parts', []);
         <p><?= $this->t('Powered by Lumos') ?></p>
     </footer>
     <?php endif; ?>
+    <?= $parts['popups'] ?? '' ?>
 </body>
 </html>
