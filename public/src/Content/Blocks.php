@@ -66,7 +66,7 @@ final class Blocks
         'divider' => ['line'],
         'counter' => ['number', 'title'],
         'html' => [],
-        'posts' => ['card', 'title'],
+        'posts' => ['grid', 'card', 'image', 'text', 'title', 'date', 'excerpt', 'more'],
         'menu' => ['list', 'link', 'dropdown', 'toggle'],
         'site-logo' => ['img', 'name'],
         'anchor' => [],
@@ -138,7 +138,11 @@ final class Blocks
             'separator' => ['string'], 'title' => ['string'],
         ],
         'html' => ['html' => ['string']],
-        'posts' => ['count' => ['int']],
+        // Saved before posts had more than a count, the rest may be missing; the template fills it in.
+        'posts' => [
+            'count' => ['int'], 'category' => ['int', 'null'], 'look' => ['string', 'null'], 'image' => ['bool', 'null'],
+            'date' => ['bool', 'null'], 'excerpt' => ['bool', 'null'], 'more' => ['string', 'null'], 'tag' => ['string', 'null'],
+        ],
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'site-logo' => [],
         'anchor' => ['anchor' => ['string']],
@@ -398,7 +402,7 @@ final class Blocks
 
     /**
      * @param array<mixed> $content
-     * @return array{count: int}
+     * @return array{count: int, category: int|null, look: string, image: bool, date: bool, excerpt: bool, more: string, tag: string}
      */
     private static function posts(array $content): array
     {
@@ -407,7 +411,18 @@ final class Blocks
             throw Layout::unreadable();
         }
 
-        return ['count' => max(1, min(12, $count))];
+        $category = $content['category'] ?? null;
+
+        return [
+            'count' => max(1, min(12, $count)),
+            'category' => is_int($category) && $category > 0 ? $category : null,
+            'look' => ($content['look'] ?? 'plain') === 'card' ? 'card' : 'plain',
+            'image' => ($content['image'] ?? true) === true,
+            'date' => ($content['date'] ?? true) === true,
+            'excerpt' => ($content['excerpt'] ?? true) === true,
+            'more' => mb_substr(self::text($content['more'] ?? ''), 0, 100),
+            'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h3',
+        ];
     }
 
     /** A name of the icon set, media:<id>, an SVG of the library, or none; a name the set no longer has falls back. */

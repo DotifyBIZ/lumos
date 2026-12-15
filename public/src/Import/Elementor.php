@@ -83,6 +83,7 @@ final class Elementor
         private readonly array $fonts = [],
         private readonly string $address = '',
         private readonly ?\Closure $poster = null,
+        private readonly ?\Closure $category = null,
     ) {
     }
 
@@ -363,7 +364,7 @@ final class Elementor
             'divider' => $this->divider($settings, $style),
             'counter' => $this->counter($settings, $style),
             'html' => ['html', ['html' => self::string($settings['html'] ?? '')]],
-            'posts' => ['posts', ['count' => self::count($settings)]],
+            'posts' => $this->posts($settings, $style),
             'nav-menu' => $this->menu($settings, $style),
             'theme-site-logo' => $this->siteLogo($settings, $style),
             'menu-anchor' => ['anchor', ['anchor' => self::string($settings['anchor'] ?? '')]],
@@ -1309,6 +1310,64 @@ final class Elementor
             'button' => $button,
             'url' => $this->link($settings, $key('btn_link')),
             'ribbon' => $featured ? self::string($settings[$key('featured_tag_text')] ?? 'Featured') : '',
+        ]];
+    }
+
+    /**
+     * Elementor Pro's posts widget: how many, of which category, and what each card shows; its cards skin becomes
+     * the card look, with its columns, gaps, colours and type. Badges, avatars and other post types are not
+     * carried over.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function posts(array $settings, array &$style): array
+    {
+        $type = 'posts';
+        $kind = $settings['posts_post_type'] ?? 'post';
+        if ($kind !== 'post') {
+            // Lists posts until Lumos has the other type; reported, so the page is checked.
+            $name = 'posts: ' . (is_string($kind) ? $kind : '?');
+            $this->missing[$name] = ($this->missing[$name] ?? 0) + 1;
+        }
+        $skin = is_string($settings['_skin'] ?? null) && $settings['_skin'] !== '' ? $settings['_skin'] : 'classic';
+        $key = static fn (string $name): string => $skin . '_' . $name;
+        // Elementor's columns: three, two on a tablet, one on a phone.
+        $settings += [$key('columns') => '3', $key('columns') . '_tablet' => '2', $key('columns') . '_mobile' => '1'];
+        $this->each($settings, $key('columns'), $style, 'grid.grid-template-columns', $type, static fn (mixed $value): ?string
+            => is_numeric($value) && (int) $value >= 1 && (int) $value <= 6 ? 'repeat(' . (int) $value . ',minmax(0,1fr))' : null);
+        $row = self::slider($settings[$key('row_gap')] ?? null);
+        $column = self::slider($settings[$key('column_gap')] ?? null);
+        if ($row !== null || $column !== null) {
+            $this->put($style, 'desktop', 'grid.gap', ($row ?? '35px') . ' ' . ($column ?? '30px'), $type);
+        }
+        $this->put($style, 'desktop', 'card.background-color', $this->color($settings, $key('card_bg_color')), $type);
+        $this->each($settings, $key('card_border_radius'), $style, 'card.border-radius', $type, fn (mixed $value): ?string
+            => self::slider($value));
+        $this->align($settings, $key('alignment'), $style, $type);
+        $this->put($style, 'desktop', 'title.color', $this->color($settings, $key('title_color'), 'secondary'), $type);
+        $this->typography($settings, $key('title_typography'), 'title.', $style, $type, 'primary');
+        $this->put($style, 'desktop', 'excerpt.color', $this->color($settings, $key('excerpt_color')), $type);
+        $this->typography($settings, $key('excerpt_typography'), 'excerpt.', $style, $type);
+        $this->put($style, 'desktop', 'more.color', $this->color($settings, $key('read_more_color'), 'accent'), $type);
+        $this->typography($settings, $key('read_more_typography'), 'more.', $style, $type, 'accent');
+        $terms = ($settings['posts_include'] ?? []) === ['terms'] && is_array($settings['posts_include_term_ids'] ?? null)
+            ? $settings['posts_include_term_ids'] : [];
+        // ponytail: one category, the first; Lumos's list takes one.
+        $term = $terms !== [] && is_numeric(reset($terms)) && $this->category !== null ? ($this->category)((int) reset($terms)) : null;
+        $meta = $settings[$key('meta_data')] ?? ['date', 'comments'];
+
+        return [$type, [
+            'count' => self::count($settings),
+            'category' => is_int($term) ? $term : null,
+            'look' => $skin === 'cards' ? 'card' : 'plain',
+            'image' => ($settings[$key('thumbnail')] ?? 'top') !== 'none',
+            'date' => is_array($meta) && in_array('date', $meta, true),
+            'excerpt' => ($settings[$key('show_excerpt')] ?? 'yes') === 'yes',
+            'more' => ($settings[$key('show_read_more')] ?? 'yes') === 'yes'
+                ? mb_substr(self::string($settings[$key('read_more_text')] ?? 'Read More »'), 0, 100) : '',
+            'tag' => self::tag($settings[$key('title_tag')] ?? 'h3'),
         ]];
     }
 

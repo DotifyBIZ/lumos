@@ -214,6 +214,13 @@ $strings = [
     'parent' => $t->t('Parent page'),
     'path' => $t->t('Where the selected part is'),
     'postCount' => $t->t('Number of posts'),
+    'postCategory' => $t->t('Category'),
+    'allCategories' => $t->t('All categories'),
+    'looks' => ['plain' => $t->t('Plain'), 'card' => $t->t('Card')],
+    'showImage' => $t->t('Show the image'),
+    'showDate' => $t->t('Show the date'),
+    'showExcerpt' => $t->t('Show the summary'),
+    'readMore' => $t->t('Read more label'),
     'anchorName' => $t->t('Anchor name'),
     'anchorHint' => $t->t('Letters, digits, _ and -; a link to #name scrolls here'),
     'network' => $t->t('Network'),
@@ -327,6 +334,8 @@ $data = $config + [
     // The icons blocks draw, and their names for the icon picker.
     'blockIcons' => html_entity_decode($this->asset('assets/blocks/icons.svg'), ENT_QUOTES | ENT_HTML5),
     'iconNames' => \Dotify\Lumos\Content\Icons::names(),
+    // The categories a posts block can list, in the page's language.
+    'categories' => array_map(static fn (array $term): array => [$term['id'], $term['name']], $app->terms()->all('category', $entry->locale)),
     'base' => $app->request()->basePath,
 ];
 ?>
