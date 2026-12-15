@@ -1092,7 +1092,7 @@
           field(S.iconClosed, iconPicker(content, true)),
           field(S.iconOpen, iconPicker(content, true, 'active')),
           choose('position', [['start', S.values.left], ['end', S.values.right]], S.iconPosition),
-          choose('tag', ['span', 'h2', 'h3', 'h4', 'h5', 'h6'].map((tag) => [tag, tag === 'span' ? S.values.normal : tag.toUpperCase()]), S.tag),
+          choose('tag', ['span', 'h2', 'h3', 'h4', 'h5', 'h6'].map((tag) => [tag, tag === 'span' ? S.plainTag : tag.toUpperCase()]), S.tag),
         ];
       }
       case 'icon-box':

@@ -470,6 +470,7 @@ return [
     'Icon when closed' => 'Ikona po zamknięciu',
     'Icon when open' => 'Ikona po otwarciu',
     'Icon position' => 'Położenie ikony',
+    'Plain text' => 'Zwykły tekst',
     'Columns' => 'Kolumny',
     'Image shape' => 'Kształt obrazów',
     'Add an image' => 'Dodaj obraz',

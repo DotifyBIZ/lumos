@@ -229,6 +229,7 @@ $strings = [
     'iconClosed' => $t->t('Icon when closed'),
     'iconOpen' => $t->t('Icon when open'),
     'iconPosition' => $t->t('Icon position'),
+    'plainTag' => $t->t('Plain text'),
     'lightbox' => $t->t('Open images large on click'),
     'facts' => [
         'author' => $t->t('Author'), 'date' => $t->t('Date'), 'time' => $t->t('Time'), 'category' => $t->t('Categories'),
