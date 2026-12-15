@@ -376,6 +376,7 @@ final class Elementor
             'call-to-action' => $this->callToAction($settings, $style),
             'gallery', 'image-gallery' => $this->gallery($settings, $style, $widget === 'gallery'),
             'accordion', 'toggle' => $this->accordion($settings, $style, $widget === 'toggle'),
+            'tabs' => $this->tabs($settings, $style),
             'video' => $this->player($settings, $style),
             'share-buttons' => $this->share($settings, $style),
             'google_maps' => $this->map($settings, $style),
@@ -440,6 +441,40 @@ final class Elementor
             'position' => ($settings['icon_align'] ?? 'left') === 'right' ? 'end' : 'start',
             'tag' => in_array($tag, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], true) ? $tag : 'span',
         ]];
+    }
+
+    /**
+     * Elementor's tabs: titles in the kit's primary colour and style, the chosen one in its accent colour, and the text
+     * in its text colour and style, as Elementor draws them.
+     * ponytail: the titles keep to the start; centred, end and stretched titles need a second line beside them.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function tabs(array $settings, array &$style): array
+    {
+        $type = 'tabs';
+        $items = [];
+        foreach (array_slice(array_filter(is_array($settings['tabs'] ?? null) ? $settings['tabs'] : [], 'is_array'), 0, 50) as $tab) {
+            $items[] = ['title' => self::string($tab['tab_title'] ?? ''), 'text' => self::string($tab['tab_content'] ?? '')];
+        }
+        $vertical = ($settings['type'] ?? 'horizontal') === 'vertical';
+        $this->put($style, 'desktop', 'title.color', $this->color($settings, 'tab_color', 'primary'), $type);
+        $this->put($style, 'desktop', 'current.color', $this->color($settings, 'tab_active_color', 'accent'), $type);
+        $this->typography($settings, 'tab_typography', 'bar.', $style, $type, 'primary');
+        $this->put($style, 'desktop', 'panel.color', $this->color($settings, 'content_color', 'text'), $type);
+        $this->typography($settings, 'content_typography', 'panel.', $style, $type, 'text');
+        $this->put($style, 'desktop', 'box.border-color', $this->color($settings, 'border_color'), $type);
+        // Elementor fills the chosen title and the text with one background.
+        $background = $this->color($settings, 'background_color');
+        $this->put($style, 'desktop', 'current.background-color', $background, $type);
+        $this->put($style, 'desktop', 'panel.background-color', $background, $type);
+        if ($vertical) {
+            $this->each($settings, 'navigation_width', $style, 'bar.width', $type, fn (mixed $value): ?string => self::slider($value));
+        }
+
+        return [$type, ['items' => $items, 'layout' => $vertical ? 'vertical' : 'horizontal']];
     }
 
     /**

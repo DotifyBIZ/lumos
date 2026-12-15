@@ -456,6 +456,26 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString('.l-accordion__item{border:1px solid #d5d8dc}', $page['css']);
     }
 
+    public function testTabsShowTheFirstTextAndLoadTheirScript(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'tb1', 'type' => 'tabs', 'content' => ['items' => [
+                ['title' => 'Jeden', 'text' => '<p>Raz.</p>'], ['title' => 'Dwa', 'text' => '<p>Dwa razy.</p>'],
+            ], 'layout' => 'vertical']],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', (string) preg_replace('/\s+(?=[a-z-]+=")/', ' ', $page['html']));
+
+        self::assertStringContainsString('<div class="l-tabs__box l-tabs__box--vertical"><div class="l-tabs__bar" role="tablist"'
+            . ' aria-orientation="vertical"><button class="l-tabs__tab l-tabs__current" id="l-tab-tb1-0" type="button" role="tab"'
+            . ' aria-selected="true" aria-controls="l-panel-tb1-0">Jeden</button>', $html);
+        self::assertStringContainsString('<button class="l-tabs__tab l-tabs__title" id="l-tab-tb1-1" type="button" role="tab"'
+            . ' aria-selected="false" aria-controls="l-panel-tb1-1" tabindex="-1">Dwa</button>', $html);
+        self::assertStringContainsString('<div class="l-tabs__panel" id="l-panel-tb1-0" role="tabpanel" aria-labelledby="l-tab-tb1-0"'
+            . ' tabindex="0"><p>Raz.</p></div>', $html, 'The first text shows.');
+        self::assertStringContainsString('aria-labelledby="l-tab-tb1-1" tabindex="0" hidden><p>Dwa razy.</p></div>', $html);
+        self::assertContains('assets/blocks/tabs.js', $page['scripts']);
+    }
+
     public function testOnlyImagesBelowTheFirstSectionWait(): void
     {
         $image = ['type' => 'image', 'content' => ['media' => 7, 'alt' => 'Team "A"']];

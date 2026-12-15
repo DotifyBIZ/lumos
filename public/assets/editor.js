@@ -172,6 +172,7 @@
       items: [{ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` }], single: true, open: true, icon: 'plus', active: 'minus',
       position: 'start', tag: 'span',
     }),
+    tabs: () => ({ items: [1, 2].map(() => ({ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` })), layout: 'horizontal' }),
     'icon-list': () => ({ layout: 'vertical', items: [{ icon: 'check', text: escapeHtml(S.newItem), url: '' }] }),
     'post-title': () => ({ tag: 'h1' }),
     'post-content': () => ({}),
@@ -198,7 +199,7 @@
     if (node.type === 'icon-list') return (content.items || []).map((item) => plainText(item.text)).join(', ');
     if (node.type === 'headline') return [content.before, ...(content.words || []), content.after].join(' ').trim();
     if (node.type === 'pricing') return content.title;
-    if (node.type === 'accordion') return (content.items || []).map((item) => item.title).join(', ');
+    if (node.type === 'accordion' || node.type === 'tabs') return (content.items || []).map((item) => item.title).join(', ');
     return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
   };
 
@@ -561,6 +562,14 @@
       ['borderColor', 'item.border-color', 'color'],
       ['padding', 'title.padding', 'box'],
     ],
+    tabs: [
+      ['titleColor', 'title.color', 'color'],
+      ['activeColor', 'current.color', 'color'],
+      ['titleSize', 'bar.font-size', 'length'],
+      ['textColor', 'panel.color', 'color'],
+      ['textSize', 'panel.font-size', 'length'],
+      ['borderColor', 'box.border-color', 'color'],
+    ],
     share: [
       ['align', 'list.justify-content', 'select', [['flex-start', 'left'], ['center', 'center'], ['flex-end', 'right']]],
       ['iconColor', 'item.color', 'color'],
@@ -849,7 +858,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'],
+    ['gallery', 'rectangle-stack'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
@@ -1232,7 +1241,8 @@
           }), S.lightbox),
         ];
       }
-      case 'accordion': {
+      case 'accordion':
+      case 'tabs': {
         const items = content.items;
         const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
         // The text as paragraphs, a blank line between them; editing it keeps line breaks but not links or bold.
@@ -1261,12 +1271,14 @@
             type: 'button', class: 'button button--secondary button--small',
             onclick: () => edit(() => items.push({ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` })),
           }, icon('plus'), S.addItem) : null,
-          check('single', S.oneOpen),
-          check('open', S.firstOpen),
-          field(S.iconClosed, iconPicker(content, true)),
-          field(S.iconOpen, iconPicker(content, true, 'active')),
-          choose('position', [['start', S.values.left], ['end', S.values.right]], S.iconPosition),
-          choose('tag', ['span', 'h2', 'h3', 'h4', 'h5', 'h6'].map((tag) => [tag, tag === 'span' ? S.plainTag : tag.toUpperCase()]), S.tag),
+          ...(node.type === 'tabs' ? [choose('layout', [['horizontal', S.titlesAbove], ['vertical', S.titlesBeside]])] : [
+            check('single', S.oneOpen),
+            check('open', S.firstOpen),
+            field(S.iconClosed, iconPicker(content, true)),
+            field(S.iconOpen, iconPicker(content, true, 'active')),
+            choose('position', [['start', S.values.left], ['end', S.values.right]], S.iconPosition),
+            choose('tag', ['span', 'h2', 'h3', 'h4', 'h5', 'h6'].map((tag) => [tag, tag === 'span' ? S.plainTag : tag.toUpperCase()]), S.tag),
+          ]),
         ];
       }
       case 'icon-box':

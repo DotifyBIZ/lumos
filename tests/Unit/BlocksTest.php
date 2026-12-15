@@ -140,6 +140,12 @@ final class BlocksTest extends TestCase
             'One open at a time, the first at first, with plus and minus, as Elementor\'s.',
         );
         self::assertSame(
+            ['items' => [['title' => 'Jeden', 'text' => '<p>Tekst.</p>']], 'layout' => 'horizontal'],
+            $this->content('tabs', ['items' => [['title' => 'Jeden', 'text' => '<p onclick="x()">Tekst.</p>']], 'layout' => 'diagonal']),
+            'Titles in a row unless they say otherwise.',
+        );
+        self::assertSame('vertical', $this->content('tabs', ['layout' => 'vertical'])['layout']);
+        self::assertSame(
             ['single' => false, 'open' => false, 'icon' => '', 'active' => 'chevron-up', 'position' => 'end', 'tag' => 'h3'],
             array_diff_key($this->content('accordion', [
                 'single' => false, 'open' => false, 'icon' => '', 'active' => 'chevron-up', 'position' => 'end', 'tag' => 'h3',
@@ -211,6 +217,7 @@ final class BlocksTest extends TestCase
             ['accordion', ['items' => ['Co to jest?']]],
             ['accordion', ['items' => array_fill(0, 51, [])]],
             ['accordion', ['icon' => 'media:8']],
+            ['tabs', ['items' => array_fill(0, 51, [])]],
             ['gallery', ['images' => [['media' => '7']]]],
             ['gallery', ['images' => [['media' => 8]]]],
             ['gallery', ['images' => array_fill(0, 301, ['media' => 7])]],
