@@ -73,7 +73,7 @@ final class ImportTest extends DatabaseTestCase
         self::assertStringNotContainsString('old.example.com', (string) $html);
 
         $post = $entries->findByPath('pl', '/witaj') ?? self::fail('The post did not come in.');
-        self::assertSame('2025-03-01 10:00:00', $post->publishedAt);
+        self::assertSame(['2025-03-01 10:00:00', 'Anna Kowalska'], [$post->publishedAt, $post->authorName], 'Its old author\'s name.');
         $text = $post->body['sections'][0]['children'][0]['children'][0]['content']['html'];
         self::assertSame('<p>Pierwszy akapit.</p><p>Drugi<br>wiersz.</p>', $text, 'Paragraphs, as WordPress adds them.');
         self::assertSame(
@@ -259,7 +259,7 @@ final class ImportTest extends DatabaseTestCase
             ]],
             'entries:post' => ['items' => [[
                 'id' => 20, 'status' => 'publish', 'slug' => 'witaj', 'title' => $renamed['Witaj'] ?? 'Witaj',
-                'date' => '2025-03-01 10:00:00',
+                'date' => '2025-03-01 10:00:00', 'author' => 'Anna Kowalska',
                 'address' => $old . '/witaj/', 'content' => "Pierwszy akapit.\n\nDrugi\nwiersz.",
                 'terms' => ['category' => [5], 'post_tag' => [6]],
             ]]],

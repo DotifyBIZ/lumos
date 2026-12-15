@@ -278,6 +278,7 @@ final class Importer
             if ($type === 'post') {
                 $input['excerpt'] = mb_substr(trim(strip_tags((string) ($item['excerpt'] ?? ''))), 0, 1000);
                 $input['published_at'] = is_string($item['date'] ?? null) ? $item['date'] : null;
+                $input['author_name'] = is_string($item['author'] ?? null) ? $item['author'] : '';
             }
             try {
                 $mapped = $this->mapped($state['site'], $type, $id);

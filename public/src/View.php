@@ -204,7 +204,13 @@ final class View
         try {
             $time = new \DateTimeImmutable($utc, new \DateTimeZone('UTC'));
 
-            return $this->e($time->setTimezone(new \DateTimeZone(is_string($zone) ? $zone : 'UTC'))->format($format));
+            $text = $time->setTimezone(new \DateTimeZone(is_string($zone) ? $zone : 'UTC'))->format($format);
+            // A month's name in the site's language, as it reads after the day: 19 listopada 2020.
+            $months = '/January|February|March|April|May|June|July|August|September|October|November|December/';
+
+            return $this->e(str_contains($format, 'F')
+                ? (string) preg_replace_callback($months, fn (array $month): string => $this->translator->t($month[0]), $text)
+                : $text);
         } catch (\Exception) {
             return $this->e($utc);
         }
