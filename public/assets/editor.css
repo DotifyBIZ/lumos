@@ -34,6 +34,13 @@
 .ed__row{display:flex;align-items:center;gap:var(--space-2)}
 .ed__row>.input,.ed__row>.select{flex:1;min-width:0}
 .ed__social{display:flex;flex-direction:column;gap:var(--space-2)}
+.ed__icon-preview{flex:none;width:32px;height:32px}
+.ed__icons{width:min(40rem,calc(100vw - 2rem))}
+.ed__icon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(3rem,1fr));gap:var(--space-2);max-height:50vh;margin-top:var(--space-3);overflow:auto}
+.ed__icon-tile{display:flex;align-items:center;justify-content:center;aspect-ratio:1;padding:0;color:var(--color-text);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);cursor:pointer}
+.ed__icon-tile:hover{border-color:var(--color-border-strong)}
+.ed__icon-tile[hidden]{display:none}
+.ed__icon-glyph{width:24px;height:24px;pointer-events:none}
 .ed__unit{flex:none;width:5.5rem}
 .ed__swatch{flex:none;width:2.75rem;height:2.75rem;padding:2px;border:1px solid var(--color-border-strong);border-radius:var(--radius-md);background:var(--color-surface);cursor:pointer}
 .ed__box{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 5.5rem;gap:var(--space-2);align-items:start}

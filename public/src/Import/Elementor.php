@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Import;
 
 use Dotify\Lumos\Content\Blocks;
 use Dotify\Lumos\Content\Html;
+use Dotify\Lumos\Content\Icons;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Styles;
 use Dotify\Lumos\Exceptions\ValidationException;
@@ -53,6 +54,10 @@ final class Elementor
         'email' => ['/fa-envelope/', '/^mailto:/i'],
         'phone' => ['/fa-phone|fa-mobile/', '/^tel:/i'],
     ];
+
+    /** Where an icon box puts its icon, as Elementor wrote it before logical directions and after. */
+    private const POSITIONS_BESIDE = ['top' => 'top', 'block-start' => 'top', 'left' => 'left', 'inline-start' => 'left',
+        'right' => 'right', 'inline-end' => 'right'];
 
     private const BUTTON_SIZES = ['xs' => '10px 20px', 'sm' => '12px 24px', 'md' => '15px 30px', 'lg' => '20px 40px', 'xl' => '25px 50px'];
 
@@ -355,6 +360,9 @@ final class Elementor
             'theme-site-logo' => $this->siteLogo($settings, $style),
             'menu-anchor' => ['anchor', ['anchor' => self::string($settings['anchor'] ?? '')]],
             'social-icons' => $this->social($settings, $style),
+            'icon' => $this->icon($settings, $style),
+            'icon-box' => $this->iconBox($settings, $style),
+            'image-box' => $this->imageBox($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
             'theme-post-content' => ['post-content', []],
             'theme-post-featured-image' => ['post-image', []],
@@ -522,6 +530,159 @@ final class Elementor
         $this->put($style, 'desktop', 'icon.border-radius', self::dimensions($settings['border_radius'] ?? null), 'social');
 
         return ['social', ['items' => $items]];
+    }
+
+    /**
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function icon(array $settings, array &$style): array
+    {
+        $this->iconLook($settings, $style, 'icon');
+        $this->align($settings, 'align', $style, 'icon');
+
+        return ['icon', ['icon' => $this->iconOf($settings, 'icon'), 'url' => $this->link($settings, 'link')]];
+    }
+
+    /**
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function iconBox(array $settings, array &$style): array
+    {
+        $this->iconLook($settings, $style, 'icon-box');
+        $this->boxLook($settings, $style, 'icon-box', 'icon_space');
+
+        $content = ['icon' => $this->iconOf($settings, 'icon-box'), 'url' => $this->link($settings, 'link')];
+
+        return ['icon-box', $content + $this->boxContent($settings)];
+    }
+
+    /**
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function imageBox(array $settings, array &$style): array
+    {
+        $source = is_array($settings['image'] ?? null) ? $settings['image'] : [];
+        $image = is_numeric($source['id'] ?? null) ? ($this->media)((int) $source['id']) : null;
+        $this->each($settings, 'image_size', $style, 'media.width', 'image-box', fn (mixed $value): ?string => self::slider($value));
+        $this->put($style, 'desktop', 'img.border-radius', self::dimensions($settings['image_border_radius'] ?? null), 'image-box');
+        $this->boxLook($settings, $style, 'image-box', 'image_space');
+        $found = $image === null ? [] : ['src' => $image['src'], 'width' => $image['width'], 'height' => $image['height']];
+        $alt = is_string($source['alt'] ?? null) && $source['alt'] !== '' ? $source['alt'] : ($image['alt'] ?? '');
+
+        return ['image-box', ['media' => $image['id'] ?? null] + $found + [
+            'alt' => mb_substr($alt, 0, 300),
+            'url' => $this->link($settings, 'link'),
+        ] + $this->boxContent($settings)];
+    }
+
+    /**
+     * The icon a widget shows: an SVG it uploaded, or the icon of the set its Font Awesome one is most like. One the
+     * set has nothing like is reported with the widgets, and shows the fallback.
+     *
+     * @param array<string, mixed> $settings
+     */
+    private function iconOf(array $settings, string $widget): string
+    {
+        $chosen = $settings['selected_icon'] ?? ['value' => 'fas fa-star', 'library' => 'fa-solid'];
+        $value = is_array($chosen) ? ($chosen['value'] ?? '') : '';
+        if (is_array($value)) {
+            $found = is_numeric($value['id'] ?? null) ? ($this->media)((int) $value['id']) : null;
+            if ($found !== null && str_ends_with(strtolower($found['src']), '.svg')) {
+                return 'media:' . $found['id'];
+            }
+            $value = '';
+        }
+        $value = is_string($value) && $value !== '' ? $value : (is_string($settings['icon'] ?? null) ? $settings['icon'] : '');
+        if ($value === '') {
+            return '';
+        }
+        $icon = Icons::fromFontAwesome($value);
+        if ($icon === null) {
+            $this->missing[$widget . ': ' . $value] = ($this->missing[$widget . ': ' . $value] ?? 0) + 1;
+        }
+
+        return $icon ?? Icons::FALLBACK;
+    }
+
+    /**
+     * Elementor's icon views: the icon in the primary colour; stacked on a primary background; or framed by a
+     * primary border. Stacked and framed icons are padded and round unless the shape says square.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     */
+    private function iconLook(array $settings, array &$style, string $type): void
+    {
+        $view = $settings['view'] ?? 'default';
+        $primary = $this->color($settings, 'primary_color', 'primary');
+        $secondary = $this->color($settings, 'secondary_color');
+        if ($view === 'stacked') {
+            $this->put($style, 'desktop', 'icon.background-color', $primary, $type);
+            $this->put($style, 'desktop', 'icon.color', $secondary ?? '#ffffff', $type);
+            $this->put($style, 'desktop', 'icon:hover.background-color', $this->color($settings, 'hover_primary_color'), $type);
+            $this->put($style, 'desktop', 'icon:hover.color', $this->color($settings, 'hover_secondary_color'), $type);
+        } else {
+            $this->put($style, 'desktop', 'icon.color', $primary, $type);
+            $this->put($style, 'desktop', 'icon:hover.color', $this->color($settings, 'hover_primary_color'), $type);
+        }
+        if ($view === 'framed') {
+            $this->put($style, 'desktop', 'icon.border-style', 'solid', $type);
+            $this->put($style, 'desktop', 'icon.border-width', self::dimensions($settings['border_width'] ?? null) ?? '3px', $type);
+            $this->put($style, 'desktop', 'icon.border-color', $primary, $type);
+            $this->put($style, 'desktop', 'icon.background-color', $secondary, $type);
+        }
+        if ($view === 'stacked' || $view === 'framed') {
+            $this->put($style, 'desktop', 'icon.padding', '0.5em', $type);
+            $this->each($settings, 'icon_padding', $style, 'icon.padding', $type, fn (mixed $value): ?string => self::slider($value));
+            $round = ($settings['shape'] ?? 'circle') === 'circle' ? '50%' : null;
+            $this->put($style, 'desktop', 'icon.border-radius', self::dimensions($settings['border_radius'] ?? null) ?? $round, $type);
+        }
+        $this->each($settings, 'size', $style, 'icon.font-size', $type, fn (mixed $value): ?string => self::slider($value));
+    }
+
+    /**
+     * What an icon box and an image box share: the space beside the icon or image, the alignment, and the title's
+     * and text's look, in the kit's primary and text styles unless they set their own.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     */
+    private function boxLook(array $settings, array &$style, string $type, string $space): void
+    {
+        $this->each($settings, $space, $style, 'box.gap', $type, fn (mixed $value): ?string => self::slider($value));
+        $this->each($settings, 'text_align', $style, 'box.text-align', $type, self::keyword(...));
+        $vertical = ['top' => 'flex-start', 'middle' => 'center', 'bottom' => 'flex-end'];
+        $position = self::POSITIONS_BESIDE[$settings['position'] ?? ''] ?? 'top';
+        $align = $vertical[$settings['content_vertical_alignment'] ?? ''] ?? null;
+        $this->put($style, 'desktop', 'box.align-items', $position === 'top' ? null : $align, $type);
+        $bottom = self::slider($settings['title_bottom_space'] ?? null);
+        $this->put($style, 'desktop', 'title.margin', $bottom === null ? null : '0 0 ' . $bottom, $type);
+        $this->put($style, 'desktop', 'title.color', $this->color($settings, 'title_color', 'primary'), $type);
+        $this->typography($settings, 'title_typography', 'title.', $style, $type, 'primary');
+        $this->put($style, 'desktop', 'text.color', $this->color($settings, 'description_color', 'text'), $type);
+        $this->typography($settings, 'description_typography', 'text.', $style, $type, 'text');
+    }
+
+    /**
+     * An icon box's or an image box's title, text, title tag and where the icon or image is.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{title: string, text: string, tag: string, position: string}
+     */
+    private function boxContent(array $settings): array
+    {
+        return [
+            'title' => mb_substr(self::string($settings['title_text'] ?? ''), 0, 500),
+            'text' => str_replace(["\r\n", "\n"], '<br>', mb_substr(self::string($settings['description_text'] ?? ''), 0, 5000)),
+            'tag' => self::tag($settings['title_size'] ?? 'h3'),
+            'position' => self::POSITIONS_BESIDE[$settings['position'] ?? ''] ?? 'top',
+        ];
     }
 
     /** The network a social icon links to, by its icon or else by its address; link when neither tells. */

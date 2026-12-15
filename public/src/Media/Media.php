@@ -127,6 +127,15 @@ final class Media
         return ['src' => self::urlPath($item), 'width' => $item['width'], 'height' => $item['height']];
     }
 
+    /** An SVG of the library as an icon a page holds inline (Svg::inline()); null when it is not one. */
+    public function svg(int $id): ?string
+    {
+        $item = $this->find($id);
+        $xml = $item !== null && $item['mime'] === 'image/svg+xml' ? @file_get_contents($this->uploadsRoot . '/' . $item['path']) : false;
+
+        return is_string($xml) ? Svg::inline($xml) : null;
+    }
+
     /**
      * Newest first; the search matches the file name and the alt text.
      *

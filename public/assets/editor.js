@@ -57,12 +57,12 @@
     node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
     return node;
   };
-  const icon = (name) => {
+  const icon = (name, sprite = config.icons, className = 'icon') => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', 'icon');
+    svg.setAttribute('class', className);
     svg.setAttribute('aria-hidden', 'true');
     const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    use.setAttribute('href', `${config.icons}#${name}`);
+    use.setAttribute('href', `${sprite}#${name}`);
     svg.append(use);
     return svg;
   };
@@ -150,6 +150,11 @@
     'site-logo': () => ({}),
     anchor: () => ({ anchor: '' }),
     social: () => ({ items: [{ network: 'facebook', url: '' }] }),
+    icon: () => ({ icon: 'star-solid', url: '' }),
+    'icon-box': () => ({ icon: 'star-solid', url: '', title: escapeHtml(S.newHeading), text: escapeHtml(S.newText), tag: 'h3', position: 'top' }),
+    'image-box': () => ({
+      media: null, alt: '', url: '', title: escapeHtml(S.newHeading), text: escapeHtml(S.newText), tag: 'h3', position: 'top',
+    }),
     'post-title': () => ({ tag: 'h1' }),
     'post-content': () => ({}),
     'post-image': () => ({}),
@@ -167,6 +172,7 @@
   const snippet = (node) => {
     const content = node.content || {};
     if (node.type === 'heading' || node.type === 'text') return plainText(content.html || '');
+    if (node.type === 'icon-box' || node.type === 'image-box') return plainText(content.title || '');
     return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
   };
 
@@ -460,6 +466,39 @@
       ['spacing', 'list.gap', 'length'],
       ['radius', 'icon.border-radius', 'box'],
     ],
+    icon: [
+      ['align', 'text-align', 'select', ALIGN.slice(0, 3)],
+      ['iconSize', 'icon.font-size', 'length'],
+      ['iconColor', 'icon.color', 'color'],
+      ['backgroundColor', 'icon.background-color', 'color'],
+      ['hoverIconColor', 'icon:hover.color', 'color'],
+      ['hoverBackgroundColor', 'icon:hover.background-color', 'color'],
+      ['padding', 'icon.padding', 'length'],
+      ['radius', 'icon.border-radius', 'box'],
+    ],
+    'icon-box': [
+      ['align', 'box.text-align', 'select', ALIGN.slice(0, 3)],
+      ['textGap', 'box.gap', 'length'],
+      ['iconSize', 'icon.font-size', 'length'],
+      ['iconColor', 'icon.color', 'color'],
+      ['backgroundColor', 'icon.background-color', 'color'],
+      ['padding', 'icon.padding', 'length'],
+      ['radius', 'icon.border-radius', 'box'],
+      ['titleColor', 'title.color', 'color'],
+      ['titleSize', 'title.font-size', 'length'],
+      ['textColor', 'text.color', 'color'],
+      ['textSize', 'text.font-size', 'length'],
+    ],
+    'image-box': [
+      ['align', 'box.text-align', 'select', ALIGN.slice(0, 3)],
+      ['textGap', 'box.gap', 'length'],
+      ['imageWidth', 'media.width', 'length'],
+      ['radius', 'img.border-radius', 'box'],
+      ['titleColor', 'title.color', 'color'],
+      ['titleSize', 'title.font-size', 'length'],
+      ['textColor', 'text.color', 'color'],
+      ['textSize', 'text.font-size', 'length'],
+    ],
     'post-content': [
       ['align', 'text-align', 'select', ALIGN],
       ['color', 'color', 'color'],
@@ -659,6 +698,7 @@
     }, text)));
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
+    ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'],
     ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
   // A post template also places the parts of the post it draws.
@@ -708,12 +748,51 @@
         onmousedown: (event) => event.preventDefault(),
         onclick: () => runCommand(command),
       }, glyph)));
+  // A box's title and text are inline HTML; their fields edit them as text, with line breaks.
+  const plain = (html) => new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, '\n'), 'text/html').body.textContent;
+  const lines = (text) => escapeHtml(text).replace(/\n/g, '<br>');
   const contentFields = (node) => {
     const content = node.content;
     const set = (key) => (value) => {
       remember(`${node.id}:${key}`);
       content[key] = value;
       changed();
+    };
+    const iconField = () => {
+      const media = content.icon.startsWith('media:');
+      const preview = content.icon === '' ? null : media ? h('span', { class: 'muted' }, S.uploadedIcon)
+        : icon(content.icon, config.blockIcons, 'ed__icon-preview');
+      return field(S.types.icon, h('div', { class: 'ed__row' },
+        preview,
+        h('button', {
+          type: 'button', class: 'button button--secondary button--small',
+          onclick: async () => {
+            const icon = await pickIcon();
+            if (icon === null) return;
+            remember();
+            content.icon = icon;
+            changed(true);
+          },
+        }, content.icon === '' ? S.chooseIcon : S.change),
+        node.type === 'icon' || content.icon === '' ? null : tool('x-mark', S.noIcon, () => { remember(); content.icon = ''; changed(true); })));
+    };
+    const tagField = () => field(S.tag, ...(() => {
+      const control = h('select', { class: 'select', onchange: () => set('tag')(control.value) },
+        ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span'].map((tag) => h('option', { value: tag, selected: tag === content.tag }, tag.toUpperCase())));
+      return [control, control];
+    })());
+    const boxFields = () => {
+      const text = h('textarea', { class: 'textarea', rows: '4', oninput: () => set('text')(lines(text.value)) });
+      text.value = plain(content.text);
+      const position = h('select', { class: 'select', onchange: () => set('position')(position.value) },
+        ['top', 'left', 'right'].map((value) => h('option', { value, selected: value === content.position }, S.values[value])));
+      return [
+        textInput(S.title, plain(content.title), (value) => set('title')(lines(value))),
+        field(S.types.text, text, text),
+        textInput(S.link, content.url, set('url'), S.linkHint),
+        tagField(),
+        field(S.position, position, position),
+      ];
     };
     switch (node.type) {
       case 'heading':
@@ -817,6 +896,27 @@
           }, icon('plus'), S.addIcon) : null,
         ];
       }
+      case 'icon':
+        return [iconField(), textInput(S.link, content.url, set('url'), S.linkHint)];
+      case 'icon-box':
+        return [iconField(), ...boxFields()];
+      case 'image-box':
+        return [
+          field(S.types.image, h('div', { class: 'ed__image' },
+            content.src ? h('img', { src: config.base + content.src, alt: '' }) : null,
+            h('button', {
+              type: 'button', class: 'button button--secondary button--small',
+              onclick: async () => {
+                const item = await pickImage();
+                if (!item) return;
+                remember();
+                Object.assign(content, { media: item.id, src: item.path, alt: content.alt || item.alt });
+                changed(true);
+              },
+            }, content.media ? S.change : S.choose))),
+          textInput(S.alt, content.alt, set('alt')),
+          ...boxFields(),
+        ];
       case 'html': {
         if (!can.html) return [hint(S.htmlLocked)];
         const area = h('textarea', { class: 'textarea ed__code', spellcheck: 'false', oninput: () => set('html')(area.value) });
@@ -1173,6 +1273,44 @@ text-align:center;cursor:pointer}`;
     media.onclose = () => finish(null);
     media.showModal();
     load(true);
+  });
+
+  // An icon of the set, or an SVG of the media library as media:<id>; null when the dialog closes.
+  const icons = $('[data-ed-icons]');
+  const pickIcon = () => new Promise((resolve) => {
+    const grid = $('[data-ed-icons-grid]', icons);
+    const search = $('[data-ed-icons-search]', icons);
+    let settled = false;
+    const finish = (icon) => {
+      if (settled) return;
+      settled = true;
+      if (icons.open) icons.close();
+      resolve(icon);
+    };
+    if (!grid.children.length) {
+      grid.append(...config.iconNames.map((name) => h('button', { type: 'button', class: 'ed__icon-tile', title: name, 'aria-label': name, 'data-name': name },
+        icon(name, config.blockIcons, 'ed__icon-glyph'))));
+    }
+    grid.onclick = (event) => {
+      const tile = event.target.closest('[data-name]');
+      if (tile) finish(tile.dataset.name);
+    };
+    search.value = '';
+    search.oninput = () => {
+      const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      for (const tile of grid.children) tile.hidden = !words.every((word) => tile.dataset.name.includes(word));
+    };
+    search.oninput();
+    $('[data-ed-icons-library]', icons).onclick = async () => {
+      settled = true;
+      icons.close();
+      const item = await pickImage();
+      if (item && item.mime !== 'image/svg+xml') toast(S.svgOnly, 'danger');
+      resolve(item && item.mime === 'image/svg+xml' ? `media:${item.id}` : null);
+    };
+    icons.onclose = () => finish(null);
+    icons.showModal();
+    search.focus();
   });
 
   // ---- The bar ------------------------------------------------------------------------------

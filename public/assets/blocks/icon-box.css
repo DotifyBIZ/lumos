@@ -1,0 +1,11 @@
+/* An icon box: the icon above the title and text, or beside them, and above them again on phones. */
+.l-icon-box__box{display:flex;flex-direction:column;align-items:center;gap:15px;text-align:center}
+.l-icon-box__box--left{flex-direction:row;align-items:flex-start;text-align:left}
+.l-icon-box__box--right{flex-direction:row-reverse;align-items:flex-start;text-align:right}
+.l-icon-box__icon{display:inline-flex;flex:none;align-items:center;justify-content:center;box-sizing:content-box;font-size:50px;line-height:1;color:inherit;text-decoration:none}
+.l-icon-box__icon svg,.l-icon-box__icon img{display:block;width:1em;height:1em}
+.l-icon-box__content{flex:1 1 auto;min-width:0}
+.l-icon-box__title{margin:0 0 10px}
+.l-icon-box__title a{color:inherit;text-decoration:none}
+.l-icon-box__text{margin:0}
+@media (max-width:767px){.l-icon-box__box--left,.l-icon-box__box--right{flex-direction:column;align-items:center;text-align:center}}

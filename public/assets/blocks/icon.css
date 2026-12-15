@@ -1,0 +1,4 @@
+/* An icon block: an icon the size of its font, in the colour of its text. */
+.l-icon{text-align:center}
+.l-icon__icon{display:inline-flex;align-items:center;justify-content:center;box-sizing:content-box;font-size:50px;line-height:1;color:inherit;text-decoration:none}
+.l-icon__icon svg,.l-icon__icon img{display:block;width:1em;height:1em}
