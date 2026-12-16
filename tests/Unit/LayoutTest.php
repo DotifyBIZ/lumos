@@ -432,6 +432,28 @@ final class LayoutTest extends TestCase
         self::assertContains('assets/blocks/carousel.js', $page['scripts']);
     }
 
+    public function testEntranceAnimationsWaitForTheirScriptOutsideTheEditor(): void
+    {
+        $document = Layout::clean(self::page([
+            ['id' => 'mo1', 'type' => 'heading', 'content' => ['html' => 'Witaj'], 'style' => [
+                'desktop' => ['animation-name' => 'l-fade-in-up', 'animation-delay' => '400ms', 'animation-duration' => '2s'],
+                'mobile' => ['animation-name' => 'none'],
+            ]],
+        ]), null, true, true, self::images());
+        $page = Layout::render($document, self::view());
+
+        self::assertStringContainsString('.l-n-mo1{animation-delay:400ms;animation-duration:2s;animation-name:l-fade-in-up}', $page['css']);
+        self::assertStringContainsString('@keyframes l-fade-in-up', $page['css']);
+        self::assertContains('assets/blocks/motion.js', $page['scripts']);
+        $editor = Layout::render($document, self::view(), true);
+        self::assertStringNotContainsString('@keyframes', $editor['css'], 'The editor shows it still.');
+        self::assertNotContains('assets/blocks/motion.js', $editor['scripts']);
+        $this->expectException(ValidationException::class);
+        Layout::clean(self::page([
+            ['id' => 'mo2', 'type' => 'heading', 'content' => ['html' => 'x'], 'style' => ['desktop' => ['animation-name' => 'spin']]],
+        ]), null, true, true, self::images());
+    }
+
     public function testAGalleryLinksItsImagesForTheLightbox(): void
     {
         $page = Layout::render(Layout::clean(self::page([

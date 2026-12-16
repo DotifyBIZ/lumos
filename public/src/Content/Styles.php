@@ -47,6 +47,7 @@ final class Styles
             . self::COLOR . '(?: inset)?)',
         'image' => '(?:none|url\(\/uploads\/(?!.*\.\.)[A-Za-z0-9\/._-]{1,190}\)|' . self::GRADIENT . ')',
         'columns' => 'repeat\((?:[1-9]|1[0-2]),minmax\(0,1fr\)\)',
+        'time' => '(?:\d{1,5}ms|0)',
     ];
 
     private const BORDER = ['none', 'solid', 'double', 'dotted', 'dashed', 'groove'];
@@ -104,6 +105,16 @@ final class Styles
         'object-fit' => ['fill', 'contain', 'cover', 'none', 'scale-down'],
         'grid-template-columns' => 'columns',
         'aspect-ratio' => ['auto', '1 / 1', '3 / 2', '4 / 3', '9 / 16', '16 / 9', '21 / 9'],
+        // An entrance animation (motion.css), how long it plays and how long it waits once in view.
+        'animation-name' => ['none', ...self::ANIMATIONS],
+        'animation-duration' => ['0.75s', '1.25s', '2s'],
+        'animation-delay' => 'time',
+    ];
+
+    /** The entrance animations motion.css draws. */
+    public const ANIMATIONS = [
+        'l-fade-in', 'l-fade-in-up', 'l-fade-in-down', 'l-fade-in-left', 'l-fade-in-right', 'l-zoom-in', 'l-slide-in-up',
+        'l-slide-in-down', 'l-slide-in-left', 'l-slide-in-right', 'l-bounce-in',
     ];
 
     /**

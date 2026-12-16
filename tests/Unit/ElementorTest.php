@@ -584,6 +584,27 @@ final class ElementorTest extends TestCase
         self::assertArrayNotHasKey('style', $second, 'Three to a row, as the base style draws it.');
     }
 
+    public function testEntranceAnimationsComeAcrossAsTheNearestOfLumoss(): void
+    {
+        $layout = self::converter()->layout([[
+            'id' => 's', 'elType' => 'section', 'settings' => ['animation' => 'zoomInLeft', 'animation_duration' => 'slow'], 'elements' => [
+                ['id' => 'c', 'elType' => 'column', 'settings' => ['animation' => 'pulse'], 'elements' => [
+                    ['id' => 'h', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => [
+                        'title' => 'Witaj', '_animation' => 'fadeInUp', '_animation_mobile' => 'none', '_animation_delay' => 300,
+                    ]],
+                ]],
+            ],
+        ]]);
+
+        $section = $layout['sections'][0];
+        $desktop = $section['style']['desktop'];
+        self::assertSame(['l-zoom-in', '2s'], [$desktop['animation-name'], $desktop['animation-duration']]);
+        self::assertArrayNotHasKey('style', $section['children'][0], 'Attention seekers are left out.');
+        $heading = $section['children'][0]['children'][0]['style'];
+        self::assertSame(['l-fade-in-up', '300ms'], [$heading['desktop']['animation-name'], $heading['desktop']['animation-delay']]);
+        self::assertSame('none', $heading['mobile']['animation-name']);
+    }
+
     public function testGalleriesKeepTheirImagesColumnsAndLightbox(): void
     {
         $widget = static fn (string $id, string $type, array $settings): array => [

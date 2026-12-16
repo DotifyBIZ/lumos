@@ -650,9 +650,16 @@
   STYLES['post-info'] = STYLES['icon-list'];
   STYLES['post-image'] = STYLES.image;
   STYLES['post-excerpt'] = STYLES['post-content'];
+  // An entrance animation, its speed and its delay once in view (motion.css); the editor shows the element still.
+  const MOTION = [
+    ['animation', 'animation-name', 'select', ['none', 'l-fade-in', 'l-fade-in-up', 'l-fade-in-down', 'l-fade-in-left', 'l-fade-in-right', 'l-zoom-in',
+      'l-slide-in-up', 'l-slide-in-down', 'l-slide-in-left', 'l-slide-in-right', 'l-bounce-in'].map((name) => [name, name])],
+    ['animationSpeed', 'animation-duration', 'select', [['2s', 'slow'], ['1.25s', 'normal'], ['0.75s', 'fast']]],
+    ['animationDelay', 'animation-delay', 'select', [200, 400, 600, 800, 1000, 1500, 2000].map((ms) => [`${ms}ms`, `${ms} ms`])],
+  ];
   const BLOCK_ADVANCED = [['margin', 'margin', 'box'], ['padding', 'padding', 'box'], ['backgroundColor', 'background-color', 'color'],
-    ['radius', 'border-radius', 'box'], ['zIndex', 'z-index', 'integer']];
-  const BOX_ADVANCED = [['margin', 'margin', 'box'], ['zIndex', 'z-index', 'integer']];
+    ['radius', 'border-radius', 'box'], ['zIndex', 'z-index', 'integer'], ...MOTION];
+  const BOX_ADVANCED = [['margin', 'margin', 'box'], ['zIndex', 'z-index', 'integer'], ...MOTION];
 
   // ---- Fields -------------------------------------------------------------------------------
 
