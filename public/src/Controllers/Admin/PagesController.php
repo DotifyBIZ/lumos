@@ -340,11 +340,6 @@ final class PagesController extends Controller
         return $this->saved($saved, $entry, false, 'page.approved');
     }
 
-    private function nameOf(?int $userId): ?string
-    {
-        return $userId === null ? null : $this->app->users()->find($userId)?->name;
-    }
-
     /** What the editor learns of a save: the page as stored, or as its change waiting for review leaves it. */
     private function saved(Entry $saved, Entry $was, bool $merged, ?string $action = null): Response
     {

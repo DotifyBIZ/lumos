@@ -154,13 +154,13 @@ final class Entries
      * Entries of a type, newest first by their publishing date (or, for drafts never published, creation), a page at a time.
      *
      * @return array{items: list<array{id: int, locale: string, title: string, status: string, author_id: int|null, author: string|null,
-     *                                  published_at: string|null, updated_at: string}>, more: bool}
+     *                                  published_at: string|null, updated_at: string, pending: bool}>, more: bool}
      */
     public function newest(string $type, int $page, int $perPage): array
     {
         $rows = $this->db->all(
             'SELECT c.id, c.locale, c.title, c.status, c.author_id, COALESCE(NULLIF(c.author_name, \'\'), u.name) AS name,
-             c.published_at, c.updated_at FROM content c LEFT JOIN users u ON u.id = c.author_id WHERE c.type = :type
+             c.published_at, c.updated_at, c.pending_at FROM content c LEFT JOIN users u ON u.id = c.author_id WHERE c.type = :type
              ORDER BY COALESCE(c.published_at, c.created_at) DESC, c.id DESC
              LIMIT ' . ($perPage + 1) . ' OFFSET ' . (($page - 1) * $perPage),
             ['type' => $type],
@@ -176,6 +176,7 @@ final class Entries
                 'author' => $row['name'] === null ? null : (string) $row['name'],
                 'published_at' => $row['published_at'] === null ? null : (string) $row['published_at'],
                 'updated_at' => (string) $row['updated_at'],
+                'pending' => $row['pending_at'] !== null,
             ], array_slice($rows, 0, $perPage)),
             'more' => count($rows) > $perPage,
         ];
@@ -327,11 +328,12 @@ final class Entries
      * locked, and nothing waits for review any more.
      *
      * When $held says so, the checked input is not stored but waits for
-     * review, by $savedBy, in place of anything waiting before.
+     * review, by $savedBy, in place of anything waiting before; or what
+     * $held gives in its place, such as the form it came from.
      *
      * @param EntryInput                                 $input
      * @param (\Closure(Entry): (EntryInput|null))|null $guard
-     * @param (\Closure(Entry, EntryInput): bool)|null  $held  sees the stored entry and the input
+     * @param (\Closure(Entry, EntryInput): (bool|array<string, mixed>))|null $held sees the stored entry and the input
      */
     public function update(Entry $entry, array $input, ?\Closure $guard = null, ?int $savedBy = null, ?\Closure $held = null): Entry
     {
@@ -342,9 +344,10 @@ final class Entries
                 $input = $guard($current->proposed()) ?? $input;
             }
             $values = $this->values($current->type, $current->locale, $input, $current);
-            if ($held !== null && $held($current, $input)) {
+            $waits = $held === null ? false : $held($current, $input);
+            if ($waits !== false) {
                 $db->update('content', [
-                    'pending' => json_encode($input, self::JSON),
+                    'pending' => json_encode($waits === true ? $input : $waits, self::JSON),
                     'pending_by' => $savedBy,
                     'pending_at' => Database::now(),
                 ], ['id' => $current->id]);

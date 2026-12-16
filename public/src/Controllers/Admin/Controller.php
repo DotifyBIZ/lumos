@@ -64,6 +64,11 @@ abstract class Controller
         return $allowed && ($status !== Entries::PUBLISHED || $held || $user->can('content.publish'));
     }
 
+    protected function nameOf(?int $userId): ?string
+    {
+        return $userId === null ? null : $this->app->users()->find($userId)?->name;
+    }
+
     /** Whether changes by those who may not publish wait for a reviewer, as the site chooses. */
     protected function reviewing(): bool
     {

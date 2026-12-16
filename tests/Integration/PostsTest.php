@@ -245,6 +245,56 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame(404, $this->get('/de/feed')->status);
     }
 
+    public function testWithReviewsOnAChangeToALivePostGoesPublicOnlyOnceApproved(): void
+    {
+        $this->app->settings()->set('content.review', true);
+        $author = $this->signIn('author');
+        $this->post('/admin/posts', ['title' => 'Kawa', 'body' => '<p>Parzymy kawę.</p>', 'category' => 'Porady']);
+        $post = $this->app->entries()->findByPath('pl', '/kawa') ?? self::fail('Not created');
+        $form = $this->get('/admin/posts/' . $post->id)->body;
+        self::assertStringContainsString('name="status" value="published"', $form, 'Send for review.');
+
+        self::assertSame(302, $this->save($post, ['status' => 'published', 'categories' => [], 'category' => 'Porady'])->status);
+        $sent = $this->reload($post);
+        self::assertSame(Entries::DRAFT, $sent->status, 'Sent for review, not published.');
+        self::assertSame($author, $sent->pendingBy);
+        self::assertSame(403, $this->review($sent, 'approve')->status, 'An author cannot approve.');
+
+        $editor = $this->signIn('editor');
+        self::assertStringContainsString('value="approve"', $this->get('/admin/posts/' . $post->id)->body);
+        self::assertSame(302, $this->review($sent, 'approve')->status);
+        $live = $this->reload($post);
+        self::assertSame(Entries::PUBLISHED, $live->status);
+        self::assertNull($live->pending);
+        self::assertSame(['Porady'], array_column($this->app->terms()->of($post->id), 'name'));
+
+        $this->loginAs($author);
+        self::assertSame(200, $this->get('/admin/posts/' . $post->id)->status, 'With reviews on, an author may change their live post.');
+        $changed = ['title' => 'Kawa po turecku', 'body' => '<p>Parzymy kawę w tygielku.</p>', 'categories' => [], 'tags' => 'tygielek'];
+        $this->save($live, $changed);
+        self::assertSame('Kawa', $this->reload($post)->title, 'Not public yet.');
+        self::assertStringNotContainsString('tygielku', $this->get('/kawa')->body);
+        $form = $this->get('/admin/posts/' . $post->id)->body;
+        self::assertStringContainsString('Kawa po turecku', $form, 'The form shows the change.');
+        self::assertStringContainsString('value="tygielek"', $form);
+
+        $this->loginAs($editor);
+        self::assertSame(302, $this->review($this->reload($post), 'reject')->status);
+        self::assertNull($this->reload($post)->pending);
+        self::assertSame('Kawa', $this->reload($post)->title);
+
+        $this->loginAs($author);
+        $this->save($this->reload($post), ['title' => 'Kawa po turecku', 'categories' => [], 'tags' => 'tygielek']);
+        $this->loginAs($editor);
+        $waiting = $this->reload($post);
+        $this->post('/admin/posts/' . $post->id . '/review', ['decision' => 'approve', 'updated_at' => '2000-01-01 00:00:00']);
+        self::assertNotNull($this->reload($post)->pending, 'Not a change the reviewer did not see.');
+        $this->review($waiting, 'approve');
+        self::assertSame('Kawa po turecku', $this->reload($post)->title);
+        self::assertSame(['tygielek'], array_column($this->app->terms()->of($post->id), 'name'), 'Filed as the author sent it.');
+        self::assertStringContainsString('Kawa po turecku', $this->get('/kawa')->body);
+    }
+
     public function testACategoryIsRenamedMergedAndDeletedKeepingItsPostsAndAddresses(): void
     {
         $this->signIn('editor');
@@ -528,12 +578,24 @@ final class PostsTest extends DatabaseTestCase
         return $this->app->entries()->find($entry->id) ?? self::fail('Gone: ' . $entry->id);
     }
 
-    private function signIn(string $role): void
+    private function signIn(string $role): int
     {
         $roleId = (int) (new Roles(self::$db))->idOf($role);
         $id = $this->app->users()->create($role . '@example.com', ucfirst($role), $roleId, 'correct horse battery staple');
+        $this->loginAs($id);
+
+        return $id;
+    }
+
+    private function loginAs(int $id): void
+    {
         $this->get('/admin/login');
         $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');
+    }
+
+    private function review(Entry $post, string $decision): Response
+    {
+        return $this->post('/admin/posts/' . $post->id . '/review', ['decision' => $decision, 'updated_at' => (string) $post->pendingAt]);
     }
 
     /** @param array<string, string> $query */

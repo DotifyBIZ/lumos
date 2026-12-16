@@ -500,6 +500,7 @@ final class App
             $r->post($entries, [Admin\PostsController::class, 'store'], $admin + ['permission' => 'content.create']);
             $r->get($entries . '/{id:\d+}', [Admin\PostsController::class, 'edit'], $pages);
             $r->post($entries . '/{id:\d+}', [Admin\PostsController::class, 'update'], $pages);
+            $r->post($entries . '/{id:\d+}/review', [Admin\PostsController::class, 'review'], $pages);
             $r->post($entries . '/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages);
             $r->post(
                 $entries . '/{id:\d+}/delete',
