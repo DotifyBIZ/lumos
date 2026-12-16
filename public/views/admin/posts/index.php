@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 /**
- * The site's posts, newest first, a page at a time.
+ * The site's posts, or an added type's entries, newest first, a page at a time.
  *
  * @var \Dotify\Lumos\View $this
+ * @var string $base /admin/posts, or /admin/content/<key> for an added type
+ * @var array{key: string, name: string, plural: string, base: string, public: bool}|null $kind the added type; null for posts
  * @var list<array{id: int, locale: string, title: string, status: string, author_id: int|null, author: string|null,
  *                 published_at: string|null, updated_at: string}> $posts
  * @var list<bool> $editable whether the signed-in user may change each one
@@ -15,23 +17,24 @@ declare(strict_types=1);
  * @var bool $canCreate
  * @var bool $canDesign
  */
-$this->layout('admin/layout', ['title' => $this->translator()->t('Posts')]);
+$heading = $kind === null ? $this->translator()->t('Posts') : $kind['plural'];
+$this->layout('admin/layout', ['title' => $heading]);
 $now = gmdate('Y-m-d H:i:s');
 ?>
 <header class="page__header">
-    <h1 class="page__title"><?= $this->t('Posts') ?></h1>
+    <h1 class="page__title"><?= $this->e($heading) ?></h1>
     <div class="page__actions">
-        <?php if ($canDesign) : ?>
+        <?php if ($canDesign && $kind === null) : ?>
         <a class="button button--secondary" href="<?= $this->url('/admin/posts/template') ?>"><?= $this->icon('paint-brush') ?> <?= $this->t('Post template') ?></a>
         <?php endif; ?>
         <?php if ($canCreate) : ?>
-        <a class="button button--primary" href="<?= $this->url('/admin/posts/new') ?>"><?= $this->icon('plus') ?> <?= $this->t('New post') ?></a>
+        <a class="button button--primary" href="<?= $this->url($base . '/new') ?>"><?= $this->icon('plus') ?> <?= $kind === null ? $this->t('New post') : $this->t('New entry') ?></a>
         <?php endif; ?>
     </div>
 </header>
 <?php if ($posts === []) : ?>
 <div class="empty">
-    <p class="empty__title"><?= $this->t('No posts yet') ?></p>
+    <p class="empty__title"><?= $kind === null ? $this->t('No posts yet') : $this->t('No entries yet') ?></p>
 </div>
 <?php else : ?>
 <div class="table-wrap">
@@ -50,7 +53,7 @@ $now = gmdate('Y-m-d H:i:s');
                 <td>
                     <span class="cluster">
                         <?php if ($editable[$index] ?? false) : ?>
-                        <a class="table__primary" href="<?= $this->url('/admin/posts/' . $post['id']) ?>"><?= $this->e($post['title']) ?></a>
+                        <a class="table__primary" href="<?= $this->url($base . '/' . $post['id']) ?>"><?= $this->e($post['title']) ?></a>
                         <?php else : ?>
                         <span class="table__primary"><?= $this->e($post['title']) ?></span>
                         <?php endif; ?>
@@ -76,10 +79,10 @@ $now = gmdate('Y-m-d H:i:s');
 <?php if ($page > 1 || $more) : ?>
 <nav class="cluster" aria-label="<?= $this->t('Pages of the list') ?>">
     <?php if ($page > 1) : ?>
-    <a class="button button--ghost" href="<?= $this->url('/admin/posts', ['page' => $page - 1]) ?>"><?= $this->icon('chevron-left') ?> <?= $this->t('Newer') ?></a>
+    <a class="button button--ghost" href="<?= $this->url($base, ['page' => $page - 1]) ?>"><?= $this->icon('chevron-left') ?> <?= $this->t('Newer') ?></a>
     <?php endif; ?>
     <?php if ($more) : ?>
-    <a class="button button--ghost" href="<?= $this->url('/admin/posts', ['page' => $page + 1]) ?>"><?= $this->t('Older') ?> <?= $this->icon('chevron-right') ?></a>
+    <a class="button button--ghost" href="<?= $this->url($base, ['page' => $page + 1]) ?>"><?= $this->t('Older') ?> <?= $this->icon('chevron-right') ?></a>
     <?php endif; ?>
 </nav>
 <?php endif; ?>

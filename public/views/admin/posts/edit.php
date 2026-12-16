@@ -9,12 +9,14 @@ declare(strict_types=1);
  *
  * @var \Dotify\Lumos\View $this
  * @var \Dotify\Lumos\Content\Entry|null $entry null for a new post
+ * @var string $base where the type's entries are listed: /admin/posts, or /admin/content/<key> for an added type
+ * @var array{key: string, name: string, plural: string, base: string, public: bool}|null $kind the added type; null for posts
  * @var array{title: string, slug: string, excerpt: string, published_at: string, body: string, locale: string, category: string, tags: string} $values
  * @var list<array{id: int, taxonomy: string, name: string, slug: string}> $categories in the post's language
  * @var list<int> $chosen ids of the ticked categories
  * @var array{src: string, width: int|null, height: int|null, id: int}|null $image
  * @var string $updatedAt
- * @var array<string, mixed>|null $base the stored post as this form shows it, so a later save can merge with one made meanwhile
+ * @var array<string, mixed>|null $saved the stored post as this form shows it, so a later save can merge with one made meanwhile
  * @var array<string, string> $yours what this person had in fields that clashed with someone else's save
  * @var list<string> $locales
  * @var array<string, string> $errors already translated
@@ -24,9 +26,10 @@ declare(strict_types=1);
  * @var bool $scheduled
  */
 $t = $this->translator();
-$this->layout('admin/layout', ['title' => $entry === null ? $t->t('New post') : $entry->title]);
+$new = $kind === null ? $t->t('New post') : $t->t('New entry');
+$this->layout('admin/layout', ['title' => $entry === null ? $new : $entry->title]);
 $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-invalid="true" aria-describedby="' . $key . '-error"' : '';
-$action = $entry === null ? '/admin/posts' : '/admin/posts/' . $entry->id;
+$action = $entry === null ? $base : $base . '/' . $entry->id;
 // A field's error and, where it clashed with someone else's save, what this person had there: the text as cleaned HTML, the rest as plain text.
 $error = function (string $key) use ($errors, $yours): string {
     $html = $this->insert('partials/error', ['message' => $errors[$key] ?? null, 'id' => $key . '-error']);
@@ -41,8 +44,8 @@ $error = function (string $key) use ($errors, $yours): string {
 ?>
 <header class="page__header">
     <div>
-        <p class="text-sm"><a href="<?= $this->url('/admin/posts') ?>"><?= $this->icon('arrow-left', 'icon icon--sm') ?> <?= $this->t('Posts') ?></a></p>
-        <h1 class="page__title"><?= $entry === null ? $this->t('New post') : $this->t('Edit post') ?></h1>
+        <p class="text-sm"><a href="<?= $this->url($base) ?>"><?= $this->icon('arrow-left', 'icon icon--sm') ?> <?= $kind === null ? $this->t('Posts') : $this->e($kind['plural']) ?></a></p>
+        <h1 class="page__title"><?= $entry === null ? $this->e($new) : ($kind === null ? $this->t('Edit post') : $this->t('Edit entry')) ?></h1>
     </div>
     <span class="badge badge--warning" data-post-editors hidden></span>
 </header>
@@ -53,8 +56,8 @@ $error = function (string $key) use ($errors, $yours): string {
 <form class="post-editor" method="post" action="<?= $this->url($action) ?>" data-post-form>
     <?= $this->insert('partials/csrf') ?>
     <input type="hidden" name="updated_at" value="<?= $this->e($updatedAt) ?>">
-    <?php if ($base !== null) : ?>
-    <input type="hidden" name="base" value="<?= $this->e((string) json_encode($base, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
+    <?php if ($saved !== null) : ?>
+    <input type="hidden" name="base" value="<?= $this->e((string) json_encode($saved, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
     <?php endif; ?>
     <section class="card card__body post-editor__main">
         <input class="post-editor__title" name="title" required maxlength="300" autocomplete="off" placeholder="<?= $this->t('Title') ?>"
@@ -132,6 +135,7 @@ $error = function (string $key) use ($errors, $yours): string {
                 title="<?= $this->t('Shown in lists of posts') ?>"<?= $invalid('excerpt') ?>><?= $this->e($values['excerpt']) ?></textarea>
             <?= $error('excerpt') ?>
         </div>
+        <?php if ($kind === null) : ?>
         <fieldset class="field post-editor__terms">
             <legend class="field__label"><?= $this->t('Categories') ?></legend>
             <?php foreach ($categories as $category) : ?>
@@ -148,19 +152,20 @@ $error = function (string $key) use ($errors, $yours): string {
                 title="<?= $this->t('Separated by commas') ?>"<?= $invalid('tags') ?>>
             <?= $error('tags') ?>
         </div>
+        <?php endif; ?>
         <?= $this->insert('partials/image-field', [
             'name' => 'image_id', 'label' => $t->t('Main image'), 'image' => $image, 'error' => $error('image_id'),
         ]) ?>
     </aside>
 </form>
 <?php if ($canDelete && $entry !== null) : ?>
-<form method="post" action="<?= $this->url('/admin/posts/' . $entry->id . '/delete') ?>" data-confirm="<?= $this->t('Delete the post “%s”? This cannot be undone.', $entry->title) ?>">
+<form method="post" action="<?= $this->url($base . '/' . $entry->id . '/delete') ?>" data-confirm="<?= $this->t('Delete “%s”? This cannot be undone.', $entry->title) ?>">
     <?= $this->insert('partials/csrf') ?>
-    <button class="button button--ghost button--small" type="submit"><?= $this->icon('trash', 'icon icon--sm') ?> <?= $this->t('Delete the post') ?></button>
+    <button class="button button--ghost button--small" type="submit"><?= $this->icon('trash', 'icon icon--sm') ?> <?= $kind === null ? $this->t('Delete the post') : $this->t('Delete the entry') ?></button>
 </form>
 <?php endif; ?>
 <script type="application/json" id="post-config"><?= json_encode([
-    'editing' => $entry === null ? null : $this->url('/admin/posts/' . $entry->id . '/editing'),
+    'editing' => $entry === null ? null : $this->url($base . '/' . $entry->id . '/editing'),
     'updatedAt' => $updatedAt,
     'base' => $this->basePath(),
     'sprite' => $this->asset('assets/icons.svg'),

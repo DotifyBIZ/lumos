@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Content;
+
+use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Settings;
+use Dotify\Lumos\Utils\Slug;
+
+/**
+ * The content types admins add beside pages and posts, such as events. Each
+ * has a key its entries are stored under, which never changes; a name and a
+ * plural for the admin; a base, the first part of its entries' addresses
+ * (/events/<slug>); and whether it is public: a public type's entries have
+ * pages on the site and its base lists them, newest first. An internal
+ * type's entries are kept in the admin only.
+ *
+ * @phpstan-type Type array{key: string, name: string, plural: string, base: string, public: bool}
+ */
+final class Types
+{
+    public const SETTING = 'content.types';
+
+    /** The keys Lumos itself stores entries under. */
+    public const BUILT_IN = ['page', 'post', 'template'];
+
+    public const MAX = 30;
+
+    /**
+     * Every type, by key.
+     *
+     * @return array<string, Type>
+     */
+    public static function all(Settings $settings): array
+    {
+        $types = [];
+        $stored = $settings->get(self::SETTING);
+        foreach (is_array($stored) ? $stored : [] as $type) {
+            if (
+                is_array($type) && is_string($type['key'] ?? null) && is_string($type['name'] ?? null)
+                && is_string($type['plural'] ?? null) && is_string($type['base'] ?? null)
+            ) {
+                $types[$type['key']] = [
+                    'key' => $type['key'], 'name' => $type['name'], 'plural' => $type['plural'], 'base' => $type['base'],
+                    'public' => ($type['public'] ?? false) === true,
+                ];
+            }
+        }
+
+        return $types;
+    }
+
+    /** @return Type|null */
+    public static function find(Settings $settings, string $key): ?array
+    {
+        return self::all($settings)[$key] ?? null;
+    }
+
+    /**
+     * The base of every type, by key, as Entries places their entries.
+     *
+     * @return array<string, string>
+     */
+    public static function bases(Settings $settings): array
+    {
+        return array_map(static fn (array $type): string => $type['base'], self::all($settings));
+    }
+
+    /**
+     * Adds a type, or changes the one with this key. Its base stays while it has entries, as their addresses
+     * start with it.
+     *
+     * @param array{name: string, plural: string, base: string, public: bool} $input
+     * @param list<string>                                                     $languages the site's language codes
+     * @return Type
+     * @throws ValidationException
+     */
+    public static function save(Settings $settings, ?string $key, array $input, bool $hasEntries, array $languages): array
+    {
+        $types = self::all($settings);
+        $name = trim((string) preg_replace('/\s+/u', ' ', $input['name']));
+        $plural = trim((string) preg_replace('/\s+/u', ' ', $input['plural']));
+        $errors = [];
+        if ($name === '' || mb_strlen($name) > 60) {
+            $errors['name'] = 'Enter a name of up to 60 characters.';
+        }
+        if ($plural === '' || mb_strlen($plural) > 60) {
+            $errors['plural'] = 'Enter a name of up to 60 characters.';
+        }
+        $base = Slug::make($input['base'] === '' ? $plural : $input['base'], 40);
+        $current = $key === null ? null : $types[$key] ?? null;
+        $taken = array_column(array_filter($types, static fn (array $type): bool => $type['key'] !== $key), 'base');
+        if ($current !== null && $hasEntries && $base !== $current['base']) {
+            $errors['base'] = 'The address cannot change while it has entries.';
+        } elseif ($base === '' || in_array($base, [...Entries::RESERVED, ...$languages, 'category', 'tag', 'feed'], true)) {
+            $errors['base'] = 'This address is used by the system. Choose another one.';
+        } elseif (in_array($base, $taken, true)) {
+            $errors['base'] = 'Another content type already uses this address.';
+        }
+        if ($current === null) {
+            $key = Slug::make($name, 40);
+            if ($key === '' || in_array($key, self::BUILT_IN, true) || isset($types[$key])) {
+                $key = $base;
+            }
+            // As Entries stores a type: starting with a letter.
+            $key = preg_match('/^[a-z]/', $key) === 1 ? $key : 'type-' . $key;
+            if (count($types) >= self::MAX) {
+                $errors['name'] = 'A site has at most 30 content types.';
+            } elseif (isset($types[$key]) || in_array($key, self::BUILT_IN, true)) {
+                $errors['name'] = 'Another content type already has this name.';
+            }
+        }
+        if ($errors !== []) {
+            throw new ValidationException($errors);
+        }
+        $type = ['key' => (string) $key, 'name' => $name, 'plural' => $plural, 'base' => $base, 'public' => $input['public']];
+        $types[$type['key']] = $type;
+        $settings->set(self::SETTING, array_values($types));
+
+        return $type;
+    }
+
+    public static function delete(Settings $settings, string $key): void
+    {
+        $types = self::all($settings);
+        unset($types[$key]);
+        $settings->set(self::SETTING, array_values($types));
+    }
+}
