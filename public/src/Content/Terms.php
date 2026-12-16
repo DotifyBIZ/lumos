@@ -12,6 +12,8 @@ use Dotify\Lumos\Utils\Slug;
  * Categories and tags. A term has a name in one language and an address of
  * its own, /category/<slug> or /tag/<slug>, below that language's prefix.
  * Typing a name that is already there files the entry under that term.
+ * A renamed term keeps its old addresses, as does one merged into another
+ * (term_slugs): they lead to its address now.
  *
  * @phpstan-type Term array{id: int, taxonomy: string, name: string, slug: string}
  */
@@ -126,6 +128,136 @@ final class Terms
                 $db->insert('content_terms', ['content_id' => $contentId, 'term_id' => $id]);
             }
         });
+    }
+
+    /**
+     * Every term in every language, for the screen that manages them: by language, categories first, by name.
+     *
+     * @return list<array{id: int, taxonomy: string, locale: string, name: string, slug: string, entries: int}>
+     */
+    public function listing(): array
+    {
+        return array_map(static fn (array $row): array => self::term($row) + [
+            'locale' => (string) $row['locale'],
+            'entries' => (int) $row['entries'],
+        ], $this->db->all(
+            'SELECT t.id, t.taxonomy, t.locale, t.name, t.slug, COUNT(ct.content_id) AS entries
+             FROM terms t LEFT JOIN content_terms ct ON ct.term_id = t.id
+             GROUP BY t.id, t.taxonomy, t.locale, t.name, t.slug ORDER BY t.locale, t.taxonomy, t.name, t.id',
+        ));
+    }
+
+    /** @return array{id: int, taxonomy: string, locale: string, name: string, slug: string}|null */
+    public function get(int $id): ?array
+    {
+        $row = $this->db->one('SELECT id, taxonomy, locale, name, slug FROM terms WHERE id = ?', [$id]);
+
+        return $row === null ? null : self::term($row) + ['locale' => (string) $row['locale']];
+    }
+
+    /**
+     * The term an address led to before it was renamed or merged; null if none.
+     *
+     * @return Term|null
+     */
+    public function moved(string $taxonomy, string $locale, string $slug): ?array
+    {
+        $row = $this->db->one(
+            'SELECT t.id, t.taxonomy, t.name, t.slug FROM term_slugs s JOIN terms t ON t.id = s.term_id
+             WHERE s.taxonomy = ? AND s.locale = ? AND s.slug = ?',
+            [$taxonomy, $locale, $slug],
+        );
+
+        return $row === null ? null : self::term($row);
+    }
+
+    /**
+     * A new name and address; the old address leads to the new one. An empty address is made from the name.
+     *
+     * @throws ValidationException
+     */
+    public function rename(int $id, string $name, string $slug): void
+    {
+        $name = trim((string) preg_replace('/\s+/u', ' ', $name));
+        $slug = Slug::make($slug === '' ? $name : $slug, 100);
+        if ($name === '' || mb_strlen($name) > 100) {
+            throw new ValidationException(['name' => 'Enter a name of at most 100 characters.']);
+        }
+        if ($slug === '') {
+            throw new ValidationException(['slug' => 'An address needs a letter or a digit.']);
+        }
+        $this->db->transaction(function (Database $db) use ($id, $name, $slug): void {
+            $term = $this->lock($id);
+            $taken = $db->value('SELECT id FROM terms WHERE taxonomy = ? AND locale = ? AND slug = ? AND id <> ?', [
+                $term['taxonomy'], $term['locale'], $slug, $id,
+            ]);
+            if ($taken !== null) {
+                throw new ValidationException(['slug' => 'Another one has this address. Merge them instead.']);
+            }
+            $db->update('terms', ['name' => $name, 'slug' => $slug], ['id' => $id]);
+            if ($slug !== $term['slug']) {
+                $this->keep($term, $id);
+                // The new address is its own now, not one that leads elsewhere.
+                $db->run('DELETE FROM term_slugs WHERE taxonomy = ? AND locale = ? AND slug = ?', [
+                    $term['taxonomy'], $term['locale'], $slug,
+                ]);
+            }
+        });
+    }
+
+    /**
+     * Files everything under one term under another of the same kind and language, then deletes it: its
+     * addresses lead to the other one.
+     *
+     * @throws ValidationException
+     */
+    public function merge(int $from, int $into): void
+    {
+        $this->db->transaction(function (Database $db) use ($from, $into): void {
+            $term = $this->lock($from);
+            $target = $this->lock($into);
+            if ($from === $into || $target['taxonomy'] !== $term['taxonomy'] || $target['locale'] !== $term['locale']) {
+                throw new ValidationException(['into' => 'Choose another one of the same kind and language.']);
+            }
+            $db->run(
+                'INSERT IGNORE INTO content_terms (content_id, term_id) SELECT content_id, ? FROM content_terms WHERE term_id = ?',
+                [$into, $from],
+            );
+            $db->run('UPDATE term_slugs SET term_id = ? WHERE term_id = ?', [$into, $from]);
+            $this->keep($term, $into);
+            $db->delete('terms', ['id' => $from]);
+        });
+    }
+
+    /** Deletes a term; its entries stay, filed under it no longer. */
+    public function delete(int $id): void
+    {
+        $this->db->delete('terms', ['id' => $id]);
+    }
+
+    /**
+     * A term's address, kept as leading to \$to.
+     *
+     * @param array{taxonomy: string, locale: string, slug: string} $term
+     */
+    private function keep(array $term, int $to): void
+    {
+        $this->db->run(
+            'INSERT INTO term_slugs (taxonomy, locale, slug, term_id) VALUES (?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE term_id = VALUES(term_id)',
+            [$term['taxonomy'], $term['locale'], $term['slug'], $to],
+        );
+    }
+
+    /** @return array{id: int, taxonomy: string, locale: string, name: string, slug: string} */
+    private function lock(int $id): array
+    {
+        $row = $this->db->one('SELECT id, taxonomy, locale, name, slug FROM terms WHERE id = ? FOR UPDATE', [$id]);
+        if ($row === null) {
+            throw new ValidationException(['into' => 'It is no longer there. Reload the page.']);
+        }
+
+        return self::term($row) + ['locale' => (string) $row['locale']];
     }
 
     /**

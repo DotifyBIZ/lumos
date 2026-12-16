@@ -465,6 +465,11 @@ final class App
         $settings = $admin + ['permission' => 'settings.manage'];
         $r->get('/admin/settings', [Admin\SettingsController::class, 'edit'], $settings);
         $r->post('/admin/settings', [Admin\SettingsController::class, 'update'], $settings + ['confirm' => true]);
+        $terms = $admin + ['permission' => 'content.edit_any'];
+        $r->get('/admin/terms', [Admin\TermsController::class, 'index'], $terms);
+        $r->get('/admin/terms/{id:\d+}', [Admin\TermsController::class, 'edit'], $terms);
+        $r->post('/admin/terms/{id:\d+}', [Admin\TermsController::class, 'update'], $terms);
+        $r->post('/admin/terms/{id:\d+}/delete', [Admin\TermsController::class, 'delete'], $terms);
         $r->get('/admin/types', [Admin\TypesController::class, 'index'], $settings);
         $r->post('/admin/types', [Admin\TypesController::class, 'store'], $settings);
         $r->get('/admin/types/{key:[a-z][a-z0-9_-]*}', [Admin\TypesController::class, 'edit'], $settings);

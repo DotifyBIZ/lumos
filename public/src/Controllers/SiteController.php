@@ -163,6 +163,10 @@ final class SiteController
     private function archive(Request $request, string $taxonomy, string $slug, string $locale, string $home): Response
     {
         $term = $this->app->terms()->find($taxonomy, $locale, $slug);
+        $moved = $term === null ? $this->app->terms()->moved($taxonomy, $locale, $slug) : null;
+        if ($moved !== null) {
+            return Response::redirect($this->app->url(rtrim($home, '/') . '/' . $taxonomy . '/' . $moved['slug']), 301);
+        }
         $page = max(1, (int) $request->queryString('page', '1'));
         $offset = ($page - 1) * self::PER_PAGE;
         $posts = $term === null ? [] : $this->app->entries()->latest('post', $locale, self::PER_PAGE + 1, $term['id'], $offset);

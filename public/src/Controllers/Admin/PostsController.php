@@ -62,6 +62,7 @@ final class PostsController extends Controller
             'languages' => count($this->app->contentLocales()) > 1,
             'canCreate' => $this->user()->can('content.create'),
             'canDesign' => $this->user()->can('content.design'),
+            'canTerms' => $this->user()->can('content.edit_any'),
         ]);
     }
 
