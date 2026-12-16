@@ -10,6 +10,8 @@ use Dotify\Lumos\Auth\Throttle;
 use Dotify\Lumos\Auth\TwoFactor;
 use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
@@ -59,6 +61,55 @@ abstract class Controller
         $allowed = $user->can('content.edit_any') || ($user->can('content.edit_own') && $authorId === $user->id);
 
         return $allowed && ($status !== Entries::PUBLISHED || $user->can('content.publish'));
+    }
+
+    /**
+     * For each of the site's other languages, the entry's version there and the entries of its kind it may be;
+     * empty on a site with one language.
+     *
+     * @return list<array{locale: string, chosen: int|null, choices: array<int, string>}>
+     */
+    protected function translationChoices(Entry $entry): array
+    {
+        $entries = $this->app->entries();
+        $versions = $entries->translations($entry);
+        $listing = $entries->listing($entry->type);
+        $choices = [];
+        foreach ($this->app->contentLocales() as $locale) {
+            if ($locale !== $entry->locale) {
+                $choices[] = [
+                    'locale' => $locale,
+                    'chosen' => isset($versions[$locale]) ? $versions[$locale]->id : null,
+                    'choices' => array_column(
+                        array_filter($listing, static fn (array $row): bool => $row['locale'] === $locale),
+                        'title',
+                        'id',
+                    ),
+                ];
+            }
+        }
+
+        return count($this->app->contentLocales()) > 1 ? $choices : [];
+    }
+
+    /**
+     * Makes an entry the version of another in its language, or leaves it without one there (id 0); only an
+     * entry this user may change can be chosen.
+     *
+     * @throws ValidationException
+     */
+    protected function linkTranslation(Entry $entry, string $locale, int $id): void
+    {
+        $current = $this->app->entries()->translation($entry, $locale);
+        if ($current?->id === ($id === 0 ? null : $id)) {
+            return;
+        }
+        $other = $id === 0 ? null : $this->app->entries()->find($id);
+        if ($id !== 0 && ($other === null || !$this->mayEdit($other->authorId, $other->status))) {
+            throw new ValidationException(['translations' => 'Choose an entry of the same kind in that language.']);
+        }
+        $this->app->entries()->link($entry, $locale, $other);
+        $this->audit('entry.translated', 'entry:' . $entry->id, ['locale' => $locale, 'to' => $other?->id]);
     }
 
     /** Shows a message on the next page and goes there. The message is already translated. */

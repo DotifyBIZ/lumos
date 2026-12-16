@@ -1082,4 +1082,11 @@ return [
     'In a group' => 'W grupie',
     'Inside the group or repeater above' => 'W grupie lub liście powyżej',
     'Choose one of the entries.' => 'Wybierz jeden z wpisów.',
+    'Translations' => 'Tłumaczenia',
+    'The translation is linked.' => 'Tłumaczenie jest połączone.',
+    'Language switcher' => 'Przełącznik języka',
+    'Current language colour' => 'Kolor bieżącego języka',
+    'Linked a translation' => 'Połączono tłumaczenie',
+    'Choose an entry of the same kind in that language.' => 'Wybierz wpis tego samego rodzaju w tym języku.',
+    'Saved, but a translation could not be linked: choose an entry of the same kind in that language.' => 'Zapisano, ale nie udało się połączyć tłumaczenia: wybierz wpis tego samego rodzaju w tym języku.',
 ];
