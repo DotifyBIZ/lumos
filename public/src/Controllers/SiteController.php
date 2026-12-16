@@ -203,6 +203,22 @@ final class SiteController
         ], $locale, $home);
     }
 
+    /**
+     * A published entry an entry field points to: its title, and its address when it has a page.
+     *
+     * @return array{title: string, path: string}|null
+     */
+    private function linked(int $id, string $home): ?array
+    {
+        $entry = $this->app->entries()->find($id);
+        if ($entry === null || $entry->status !== Entries::PUBLISHED) {
+            return null;
+        }
+        $page = in_array($entry->type, ['page', 'post'], true) || ($this->types()[$entry->type]['public'] ?? false);
+
+        return ['title' => $entry->title, 'path' => $page ? rtrim($home, '/') . $entry->path : ''];
+    }
+
     /** @return array<string, Type> */
     private function types(): array
     {
@@ -396,6 +412,7 @@ final class SiteController
                     $this->types()[$data['entry']->type]['fields'] ?? [],
                     $data['entry']->fields,
                     fn (int $id): ?array => $this->app->media()->find($id),
+                    fn (int $id): ?array => $this->linked($id, $home),
                 );
                 $text = Layout::onlyText($data['entry']->body);
             }

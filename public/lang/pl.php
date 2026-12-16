@@ -1076,4 +1076,10 @@ return [
     'List' => 'Lista',
     'Other entries' => 'Inne wpisy',
     'Its post type could not become a content type.' => 'Jego typ wpisu nie mógł zostać typem treści.',
+    'Entry' => 'Wpis',
+    'Group' => 'Grupa',
+    'Repeater' => 'Lista powtarzana',
+    'In a group' => 'W grupie',
+    'Inside the group or repeater above' => 'W grupie lub liście powyżej',
+    'Choose one of the entries.' => 'Wybierz jeden z wpisów.',
 ];

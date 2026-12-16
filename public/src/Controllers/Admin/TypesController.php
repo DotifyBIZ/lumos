@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Controllers\Admin;
 
+use Dotify\Lumos\Content\Fields;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Exceptions\ValidationException;
@@ -68,6 +69,7 @@ final class TypesController extends Controller
                 'kind' => is_string($row['kind'] ?? null) ? $row['kind'] : '',
                 'options' => is_string($row['options'] ?? null) ? $row['options'] : '',
                 'required' => ($row['required'] ?? null) === '1',
+                'inside' => ($row['inside'] ?? null) === '1',
             ] : [], is_array($request->body['fields'] ?? null) ? $request->body['fields'] : [])),
         ];
         try {
@@ -120,10 +122,9 @@ final class TypesController extends Controller
                 'public' => $old === [] ? $type['public'] ?? true : ($old['public'] ?? '') === '1',
                 // As sent, after a refused save; else as stored, the choices joined.
                 'fields' => is_array($old['fields'] ?? null) ? array_values(array_filter($old['fields'], is_array(...))) : array_map(
-                    static fn (array $field): array => [
-                        'options' => implode(', ', $field['options']), 'required' => $field['required'] ? '1' : '',
-                    ] + $field,
-                    $type['fields'] ?? [],
+                    static fn (array $row): array
+                        => ['required' => $row['required'] ? '1' : '', 'inside' => $row['inside'] ? '1' : ''] + $row,
+                    Fields::rows($type['fields'] ?? []),
                 ),
             ],
             'errors' => $errors,

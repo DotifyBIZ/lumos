@@ -121,7 +121,8 @@ final class Types
             }
         }
         try {
-            $fields = Fields::define($input['fields'] ?? []);
+            // An entry field points to pages, posts or a content type's entries, this one's too.
+            $fields = Fields::define($input['fields'] ?? [], ['page', 'post', ...array_keys($types), (string) $key]);
         } catch (ValidationException $exception) {
             $errors += $exception->errors;
             $fields = [];
@@ -168,6 +169,7 @@ final class Types
                     'key' => $field['key'], 'label' => $field['label'], 'kind' => (string) $field['kind'],
                     'options' => array_values(array_filter($field['options'], is_string(...))),
                     'required' => ($field['required'] ?? false) === true,
+                    'parent' => is_string($field['parent'] ?? null) ? $field['parent'] : '',
                 ];
             }
         }

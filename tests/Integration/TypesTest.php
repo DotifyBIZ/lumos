@@ -134,6 +134,47 @@ final class TypesTest extends DatabaseTestCase
         self::assertStringContainsString('src="/uploads/2026/06/plakat.jpg"', $page);
     }
 
+    public function testARepeaterOfGroupsWithARelationSavesAndShowsInATemplate(): void
+    {
+        $this->signIn('admin');
+        $talk = $this->app->entries()->create('post', 'pl', ['title' => 'O lesie', 'status' => 'published'], null);
+        $draft = $this->app->entries()->create('post', 'pl', ['title' => 'Szkic'], null);
+        $type = ['name' => 'Wydarzenie', 'plural' => 'Wydarzenia', 'base' => '', 'public' => '1'];
+        self::assertSame(302, $this->post('/admin/types', $type + ['fields' => [
+            ['key' => '', 'label' => 'Prelegenci', 'kind' => 'repeater'],
+            ['key' => '', 'label' => 'Imię', 'kind' => 'text', 'required' => '1', 'inside' => '1'],
+            ['key' => '', 'label' => 'Wykład', 'kind' => 'entry:post', 'inside' => '1'],
+        ]])->status);
+        $form = $this->get('/admin/types/wydarzenie')->body;
+        self::assertStringContainsString('<option value="entry:post" selected>', $form, 'Kept as it was chosen.');
+        self::assertSame(2, preg_match_all('/name="fields\[[12]\]\[inside\]"[^>]*checked>/', $form), 'Both inside the repeater.');
+
+        $editor = $this->get('/admin/content/wydarzenie/new')->body;
+        self::assertStringContainsString('name="fields[prelegenci.0.imie]"', $editor, 'An empty row to start the list with.');
+        self::assertStringContainsString('<option value="' . $talk->id . '">O lesie</option>', $editor, 'The posts to point to.');
+
+        $entry = ['title' => 'Zlot', 'body' => '', 'excerpt' => '', 'image_id' => '', 'published_at' => '', 'status' => 'published'];
+        self::assertSame(302, $this->post('/admin/content/wydarzenie', $entry + ['fields' => [
+            'prelegenci.0.imie' => 'Anna', 'prelegenci.0.wyklad' => (string) $talk->id,
+            'prelegenci.1.imie' => '', 'prelegenci.1.wyklad' => '',
+            'prelegenci.2.imie' => 'Jan', 'prelegenci.2.wyklad' => (string) $draft->id,
+        ]])->status);
+        $stored = $this->app->entries()->findByPath('pl', '/wydarzenia/zlot') ?? self::fail('Not saved.');
+        self::assertSame(
+            ['prelegenci.0.imie' => 'Anna', 'prelegenci.0.wyklad' => (string) $talk->id, 'prelegenci.1.imie' => 'Jan',
+                'prelegenci.1.wyklad' => (string) $draft->id],
+            $stored->fields,
+        );
+        $editor = $this->get('/admin/content/wydarzenie/' . $stored->id)->body;
+        self::assertStringContainsString('name="fields[prelegenci.2.imie]"', $editor, 'Its rows and one more.');
+
+        $page = $this->get('/wydarzenia/zlot')->body;
+        self::assertStringContainsString('<dt>Prelegenci</dt>', $page);
+        self::assertSame(2, substr_count($page, '<dl class="entry__row">'));
+        self::assertStringContainsString('<dd><a href="' . $talk->path . '">O lesie</a></dd>', $page, 'The talk, linked.');
+        self::assertStringNotContainsString('Szkic', $page, 'A draft is not shown.');
+    }
+
     public function testRefusesWhatItCannotUse(): void
     {
         $this->signIn('editor');

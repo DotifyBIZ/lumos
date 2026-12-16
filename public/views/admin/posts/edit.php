@@ -14,9 +14,10 @@ declare(strict_types=1);
  * @var array{title: string, slug: string, excerpt: string, published_at: string, body: string, locale: string, category: string, tags: string} $values
  * @var list<array{id: int, taxonomy: string, name: string, slug: string}> $categories in the post's language
  * @var list<int> $chosen ids of the ticked categories
- * @var list<array{key: string, label: string, kind: string, options: list<string>, required: bool}> $fields the type's own (Fields)
- * @var array<string, string> $fieldValues
- * @var array<string, array{id: int, src: string, name: string}> $fieldFiles what each image or file field holds
+ * @var list<array{key: string, label: string, kind: string, options: list<string>, required: bool, parent: string}> $fields the type's own (Fields)
+ * @var array<string, string> $fieldValues by input name
+ * @var array<string, array{id: int, src: string, name: string}> $fieldFiles what each image or file input holds
+ * @var array<string, array<int, string>> $fieldChoices the entries an entry field may point to, by content type
  * @var array{src: string, width: int|null, height: int|null, id: int}|null $image
  * @var string $updatedAt
  * @var array<string, mixed>|null $saved the stored post as this form shows it, so a later save can merge with one made meanwhile
@@ -139,15 +140,27 @@ $error = function (string $key) use ($errors, $yours): string {
             <?= $error('excerpt') ?>
         </div>
         <?= $error('fields') ?>
-        <?php foreach ($fields as $field) :
-            $id = 'field_' . $field['key'];
-            $name = 'fields[' . $field['key'] . ']';
-            $value = $fieldValues[$field['key']] ?? '';
-            $required = $field['required'] ? ' required' : '';
+        <?php
+        // A group's fields, and each row of a repeater's, in a fieldset; a repeater has one empty row more, to add one.
+        $labels = array_column($fields, 'label', 'key');
+        $open = null;
+        foreach (\Dotify\Lumos\Content\Fields::inputs($fields, $fieldValues) as $field) :
+            $set = $field['in'] === '' ? null : $field['in'] . '.' . ($field['row'] ?? '');
+            if ($set !== $open) {
+                echo $open === null ? '' : '</fieldset>';
+                echo $set === null ? '' : '<fieldset class="field post-editor__group"><legend class="field__label">'
+                    . $this->e(($labels[$field['in']] ?? '') . ($field['row'] === null ? '' : ' ' . ($field['row'] + 1))) . '</legend>';
+                $open = $set;
+            }
+            $id = 'field_' . $field['name'];
+            $name = 'fields[' . $field['name'] . ']';
+            $value = $fieldValues[$field['name']] ?? '';
+            // A repeater's row is checked only when something is in it.
+            $required = $field['required'] && $field['row'] === null ? ' required' : '';
             ?>
             <?php if (in_array($field['kind'], ['image', 'file'], true)) : ?>
         <?= $this->insert('partials/image-field', [
-            'name' => $name, 'label' => $field['label'], 'image' => $fieldFiles[$field['key']] ?? null, 'any' => $field['kind'] === 'file',
+            'name' => $name, 'label' => $field['label'], 'image' => $fieldFiles[$field['name']] ?? null, 'any' => $field['kind'] === 'file',
             'error' => $error($id),
         ]) ?>
             <?php elseif ($field['kind'] === 'bool') : ?>
@@ -167,6 +180,13 @@ $error = function (string $key) use ($errors, $yours): string {
                 <option<?= $option === $value ? ' selected' : '' ?>><?= $this->e($option) ?></option>
                     <?php endforeach; ?>
             </select>
+                <?php elseif ($field['kind'] === 'entry') : ?>
+            <select class="select" id="<?= $id ?>" name="<?= $this->e($name) ?>"<?= $required ?><?= $invalid($id) ?>>
+                <option value=""></option>
+                    <?php foreach ($fieldChoices[$field['options'][0]] ?? [] as $choice => $title) : ?>
+                <option value="<?= $choice ?>"<?= (string) $choice === $value ? ' selected' : '' ?>><?= $this->e($title) ?></option>
+                    <?php endforeach; ?>
+            </select>
                 <?php else : ?>
             <input class="input" id="<?= $id ?>" name="<?= $this->e($name) ?>" autocomplete="off"<?= $required ?><?= $invalid($id) ?>
                 type="<?= ['number' => 'number', 'date' => 'date'][$field['kind']] ?? 'text' ?>"<?= $field['kind'] === 'number' ? ' step="any"' : '' ?>
@@ -176,6 +196,7 @@ $error = function (string $key) use ($errors, $yours): string {
         </div>
             <?php endif; ?>
         <?php endforeach; ?>
+        <?= $open === null ? '' : '</fieldset>' ?>
         <?php if ($kind === null) : ?>
         <fieldset class="field post-editor__terms">
             <legend class="field__label"><?= $this->t('Categories') ?></legend>

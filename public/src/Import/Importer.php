@@ -31,6 +31,7 @@ use Dotify\Lumos\Utils\Slug;
  * entries of the site's own post types come in as content types' (Types),
  * their custom fields as text fields; they are mapped as kind entry.
  *
+ * @phpstan-import-type Type from Types
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
@@ -386,8 +387,7 @@ final class Importer
      *
      * @param State                $state
      * @param array<string, mixed> $item
-     * @return array{key: string, name: string, plural: string, base: string, public: bool,
-     *               fields: list<array{key: string, label: string, kind: string, options: list<string>, required: bool}>}|null
+     * @return Type|null
      */
     private function type(array &$state, string $wordpress, array $item): ?array
     {
@@ -421,12 +421,9 @@ final class Importer
      * An entry's custom fields as its type's text fields, added to the type when it first meets them, and their
      * values: a list, as a repeater keeps it, does not come in.
      *
-     * @param array{key: string, name: string, plural: string, base: string, public: bool,
-     *              fields: list<array{key: string, label: string, kind: string, options: list<string>, required: bool}>} $type
+     * @param Type         $type
      * @param array<mixed> $fields
-     * @return array{0: array{key: string, name: string, plural: string, base: string, public: bool,
-     *              fields: list<array{key: string, label: string, kind: string, options: list<string>, required: bool}>},
-     *               1: array<string, string>}
+     * @return array{0: Type, 1: array<string, string>}
      */
     private function fields(array $type, array $fields): array
     {
@@ -450,7 +447,7 @@ final class Importer
             }
         }
         if ($added !== []) {
-            $rows = array_map(static fn (array $field): array => ['options' => implode(', ', $field['options'])] + $field, $type['fields']);
+            $rows = Fields::rows($type['fields']);
             $type = Types::save($this->app->settings(), $type['key'], [
                 'name' => $type['name'], 'plural' => $type['plural'], 'base' => $type['base'], 'public' => $type['public'],
                 'fields' => [...$rows, ...$added],

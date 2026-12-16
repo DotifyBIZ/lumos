@@ -12,6 +12,8 @@ declare(strict_types=1);
  * @var array<string, string> $errors already translated
  */
 $t = $this->translator();
+// What an entry field may point to: pages, posts and every content type.
+$targets = ['page' => $t->t('Pages'), 'post' => $t->t('Posts')] + array_column($types, 'plural', 'key');
 $this->layout('admin/layout', ['title' => $type === null ? $t->t('Content types') : $type['plural']]);
 $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-invalid="true" aria-describedby="' . $key . '-error"' : '';
 $error = fn (string $key): string => $this->insert('partials/error', ['message' => $errors[$key] ?? null, 'id' => $key . '-error']);
@@ -99,6 +101,7 @@ $error = fn (string $key): string => $this->insert('partials/error', ['message' 
                             <th scope="col"><?= $this->t('Holds') ?></th>
                             <th scope="col"><?= $this->t('Choices') ?></th>
                             <th scope="col"><?= $this->t('Required') ?></th>
+                            <th scope="col" title="<?= $this->t('Inside the group or repeater above') ?>"><?= $this->t('In a group') ?></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -115,15 +118,24 @@ $error = fn (string $key): string => $this->insert('partials/error', ['message' 
                                     <?php foreach ([
                                         'text' => $t->t('Text'), 'number' => $t->t('Number'), 'choice' => $t->t('Choice'), 'date' => $t->t('Date'),
                                         'link' => $t->t('Link'), 'bool' => $t->t('Yes or no'), 'image' => $t->t('Image'), 'file' => $t->t('File'),
+                                        'group' => $t->t('Group'), 'repeater' => $t->t('Repeater'),
                                     ] as $kind => $text) : ?>
                                     <option value="<?= $kind ?>"<?= ($field['kind'] ?? 'text') === $kind ? ' selected' : '' ?>><?= $this->e($text) ?></option>
                                     <?php endforeach; ?>
+                                    <optgroup label="<?= $this->t('Entry') ?>">
+                                        <?php foreach ($targets as $target => $text) : ?>
+                                        <option value="entry:<?= $this->e($target) ?>"<?= ($field['kind'] ?? '') === 'entry:' . $target ? ' selected' : '' ?>><?=
+                                            $this->e($text) ?></option>
+                                        <?php endforeach; ?>
+                                    </optgroup>
                                 </select>
                             </td>
                             <td><input class="input" name="<?= $name('options') ?>" autocomplete="off" aria-label="<?= $this->t('Choices') ?>"
                                 title="<?= $this->t('For a choice: separated by commas') ?>" value="<?= $this->e((string) ($field['options'] ?? '')) ?>"></td>
                             <td><input class="checkbox" type="checkbox" name="<?= $name('required') ?>" value="1" aria-label="<?= $this->t('Required') ?>"<?=
                                 ($field['required'] ?? '') === '1' ? ' checked' : '' ?>></td>
+                            <td><input class="checkbox" type="checkbox" name="<?= $name('inside') ?>" value="1" aria-label="<?= $this->t('In a group') ?>"<?=
+                                ($field['inside'] ?? '') === '1' ? ' checked' : '' ?>></td>
                         </tr>
                         <?php endforeach; ?>
                     </tbody>
