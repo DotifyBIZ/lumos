@@ -1110,4 +1110,5 @@ return [
     'Style changed' => 'Zmieniono styl',
     'No differences.' => 'Brak różnic.',
     'Restore' => 'Przywróć',
+    'Changes by authors who may not publish can wait for approval.' => 'Zmiany autorów bez prawa publikacji mogą czekać na zatwierdzenie.',
 ];
