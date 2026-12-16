@@ -24,6 +24,9 @@ final class Entries
     /** Where a language's post template is kept: entries of type template are never shown on their own. */
     public const POST_TEMPLATE = '/lumos-post-template';
 
+    /** The template a missing address shows once it is published (SiteController::notFound()). */
+    public const NOT_FOUND = '/lumos-not-found';
+
     public const DRAFT = 'draft';
 
     public const PUBLISHED = 'published';

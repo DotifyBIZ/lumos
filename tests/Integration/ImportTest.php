@@ -144,7 +144,10 @@ final class ImportTest extends DatabaseTestCase
             $reasons,
             'Shown in the category that holds the post, so it is the post template.',
         );
-        self::assertSame(['created' => 4, 'updated' => 0, 'skipped' => 0], $state['counts']['part']);
+        self::assertSame(['created' => 5, 'updated' => 0, 'skipped' => 0], $state['counts']['part']);
+        $missing = $entries->findByPath('pl', Entries::NOT_FOUND) ?? self::fail('No page-not-found template.');
+        self::assertSame(['404', 'published', 'full', false], [$missing->title, $missing->status, $missing->frame, $missing->showTitle]);
+        self::assertSame('heading', $missing->body['sections'][0]['children'][0]['children'][0]['type']);
         $raw = self::$db->value("SELECT data FROM import_map WHERE kind = 'page' AND source_id = 10");
         self::assertStringContainsString('"widgetType":"heading"', (string) $raw, 'The Elementor layout is kept, to convert again.');
     }
@@ -158,7 +161,7 @@ final class ImportTest extends DatabaseTestCase
         $state = $this->import(['Witaj' => 'Witaj ponownie']);
 
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $state['counts']['post']);
-        self::assertSame(['created' => 0, 'updated' => 4, 'skipped' => 0], $state['counts']['part']);
+        self::assertSame(['created' => 0, 'updated' => 5, 'skipped' => 0], $state['counts']['part']);
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 1], $state['counts']['media']);
         self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'post'"));
         self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
@@ -221,7 +224,7 @@ final class ImportTest extends DatabaseTestCase
         return [
             'manifest' => [
                 'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
-                'counts' => ['page' => 2, 'post' => 1, 'elementor_library' => 4],
+                'counts' => ['page' => 2, 'post' => 1, 'elementor_library' => 6],
                 'media' => 2,
             ],
             'entries:elementor_library' => ['items' => [
@@ -260,6 +263,21 @@ final class ImportTest extends DatabaseTestCase
                 ]),
                 // No conditions and no triggers: only the button opens it.
                 self::popup(53, [], null),
+                [
+                    'id' => 54, 'status' => 'publish', 'title' => '404',
+                    'elementor' => ['mode' => 'builder', 'type' => 'error-404', 'data' => [
+                        ['id' => 'nf', 'elType' => 'section', 'settings' => [], 'elements' => [
+                            ['id' => 'nc', 'elType' => 'column', 'settings' => [], 'elements' => [
+                                ['id' => 'nh', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => 'Nie ma tu nic']],
+                            ]],
+                        ]],
+                    ]],
+                ],
+                // A draft one is left out.
+                [
+                    'id' => 55, 'status' => 'draft', 'title' => '404 stary',
+                    'elementor' => ['mode' => 'builder', 'type' => 'error-404', 'data' => []],
+                ],
             ]],
             'terms:category' => ['items' => [['id' => 5, 'name' => 'Aktualności', 'slug' => 'aktualnosci', 'language' => null]]],
             'terms:post_tag' => ['items' => [['id' => 6, 'name' => 'kawa', 'slug' => 'kawa', 'language' => null]]],

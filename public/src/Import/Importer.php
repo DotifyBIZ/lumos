@@ -423,7 +423,8 @@ final class Importer
     /**
      * Elementor's Theme Builder: each header and footer becomes a theme part, converted, published if it was, and shown
      * where its conditions say, their pages and posts the ones that came in. A single template for posts becomes the
-     * post template. Kept in import_map as part and single.
+     * post template, and a published 404 template the page-not-found template, whole width without its title. Kept in
+     * import_map as part, single and missing.
      *
      * @param State $state
      */
@@ -438,14 +439,21 @@ final class Importer
             $kind = (string) ($item['elementor']['type'] ?? '');
             $conditions = $this->conditions($state, $item['elementor']['conditions'] ?? []);
             $single = in_array($kind, self::SINGLE, true);
-            if ($single ? (int) ($item['id'] ?? 0) !== $postTemplate : !in_array($kind, ThemeParts::PARTS, true)) {
+            $missing = $kind === 'error-404';
+            $skip = match (true) {
+                $single => (int) ($item['id'] ?? 0) !== $postTemplate,
+                $missing => ($item['status'] ?? '') !== 'publish',
+                default => !in_array($kind, ThemeParts::PARTS, true),
+            };
+            if ($skip) {
                 continue;
             }
             $input = [
                 'title' => mb_substr(trim((string) ($item['title'] ?? '')) ?: $kind, 0, 300),
                 'status' => ($item['status'] ?? '') === 'publish' ? Entries::PUBLISHED : Entries::DRAFT,
                 'body' => $this->layout($state, $item),
-            ];
+            ] + ($missing ? ['frame' => 'full', 'show_title' => false] : []);
+            $map = $single ? 'single' : ($missing ? 'missing' : 'part');
             // A part still holding widgets Lumos lacks waits as a draft, so the theme's own keeps showing until it is whole.
             if (str_contains(json_encode($input['body'], self::JSON), '"type":"missing"')) {
                 $input['status'] = Entries::DRAFT;
@@ -453,9 +461,13 @@ final class Importer
             }
             $id = (int) ($item['id'] ?? 0);
             try {
-                $mapped = $this->mapped($state['site'], $single ? 'single' : 'part', $id);
+                $mapped = $this->mapped($state['site'], $map, $id);
                 $current = $mapped === null ? null : $entries->find($mapped);
-                $slug = $single ? ltrim(Entries::POST_TEMPLATE, '/') : 'lumos-' . $kind . '-' . $id;
+                $slug = match ($map) {
+                    'single' => ltrim(Entries::POST_TEMPLATE, '/'),
+                    'missing' => ltrim(Entries::NOT_FOUND, '/'),
+                    default => 'lumos-' . $kind . '-' . $id,
+                };
                 // Not kept yet, as when a run stopped between making it and mapping it: the template at its address.
                 $found = $current === null ? $entries->findByPath($locale, '/' . $slug) : null;
                 $current ??= $found?->type === 'template' ? $found : null;
@@ -467,7 +479,7 @@ final class Importer
                 $this->problem($state, 'part', $item, $exception->first());
                 continue;
             }
-            if (!$single) {
+            if ($map === 'part') {
                 $popup = $kind === 'popup' ? $this->popup($state, $item) : null;
                 // Elementor prints a popup without conditions only where a link opens it: here, on every page.
                 if ($popup !== null && $conditions === []) {
@@ -475,7 +487,7 @@ final class Importer
                 }
                 $this->app->themeParts()->save($entry->id, $kind, $conditions, $popup);
             }
-            $this->map($state['site'], $single ? 'single' : 'part', $item, $entry->id);
+            $this->map($state['site'], $map, $item, $entry->id);
         }
 
         return false;
@@ -734,7 +746,7 @@ final class Importer
      */
     private function links(array &$state): bool
     {
-        $rows = $this->maps($state['site'], null, ['page', 'post', 'part', 'single'], $state['offset'], 50);
+        $rows = $this->maps($state['site'], null, ['page', 'post', 'part', 'single', 'missing'], $state['offset'], 50);
         $replace = $this->linkMap($state);
         $entries = $this->app->entries();
         foreach ($rows as $row) {

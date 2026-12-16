@@ -94,7 +94,9 @@ final class SiteController
                 return $this->archive($request, $match[1], $match[2], $locale, $home);
             }
 
-            return $path === '/feed' ? $this->feed($locale, $home) : $this->notFound($request, $locale, $home);
+            $edited = $editor ? (int) $request->queryString('template', '0') : 0;
+
+            return $path === '/feed' ? $this->feed($locale, $home) : $this->notFound($request, $locale, $home, $edited);
         }
         $data = ['entry' => $entry, 'front' => $entry->id === $front?->id];
         if ($entry->type === 'post') {
@@ -113,11 +115,27 @@ final class SiteController
         return $this->notFound($request, $locale, $home);
     }
 
-    /** The theme's page for people; the core JSON error for programs. */
-    private function notFound(Request $request, string $locale, string $home): Response
+    /**
+     * The page-not-found template once it is published, else the theme's page, for people; the core JSON error for
+     * programs. The editor shows the template it edits, saved or not.
+     */
+    private function notFound(Request $request, string $locale, string $home, int $edited = 0): Response
     {
         if ($request->wantsJson()) {
             throw HttpException::notFound();
+        }
+        $entries = $this->app->entries();
+        $asked = $edited > 0 ? $entries->find($edited) : null;
+        if ($asked?->type === 'template' && $asked->path === Entries::NOT_FOUND) {
+            return $this->render('page', ['entry' => $asked, 'missing' => true], $locale, $home, 200, true)
+                ->withHeader('Cache-Control', 'no-store')
+                ->withHeader('X-Robots-Tag', 'noindex');
+        }
+        foreach (array_unique([$locale, $this->app->contentLocales()[0]]) as $language) {
+            $template = $entries->findByPath($language, Entries::NOT_FOUND);
+            if ($template?->type === 'template' && $template->status === Entries::PUBLISHED) {
+                return $this->render('page', ['entry' => $template, 'missing' => true], $locale, $home, 404);
+            }
         }
 
         return $this->render('404', [], $locale, $home, 404);
@@ -339,7 +357,7 @@ final class SiteController
             'entry' => ($data['entry'] ?? null) instanceof Entry ? $data['entry'] : null,
             'front' => ($data['front'] ?? false) === true || $template === 'welcome',
             'archive' => $template === 'archive',
-            'missing' => $template === '404',
+            'missing' => $template === '404' || ($data['missing'] ?? false) === true,
         ], $head, $csp, $printed));
         $view->share('head', $head);
         $response = Response::html($view->render($template, $data), $status);
