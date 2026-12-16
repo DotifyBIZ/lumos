@@ -206,6 +206,28 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
     }
 
+    public function testItsTranslationsComeInLinkedWithTheirLanguage(): void
+    {
+        $state = $this->import();
+
+        self::assertSame(['pl', 'en'], $this->app->contentLocales(), 'English, as the old site had it.');
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0], $state['counts']['language']);
+        $entries = $this->app->entries();
+        $about = $entries->findByPath('pl', '/o-nas') ?? self::fail('No Polish page.');
+        $english = $entries->findByPath('en', '/about-us') ?? self::fail('No English page.');
+        self::assertSame($english->id, $entries->translation($about, 'en')?->id);
+        $switcher = $english->body['sections'][0]['children'][0]['children'][0];
+        self::assertSame('languages', $switcher['type'], 'Polylang\'s switcher, converted.');
+        // The front page's version: the English home, whose switcher leads to the Polish one.
+        self::assertMatchesRegularExpression('#href="/"\s+hreflang="pl"#', $this->app->handle(new Request('GET', '/en', ''))->body);
+
+        Importer::clear($this->app);
+        $state = $this->import();
+        self::assertArrayNotHasKey('language', $state['counts'], 'Kept from the first import.');
+        $linked = $entries->translation($entries->find($about->id) ?? self::fail('Gone.'), 'en');
+        self::assertSame($english->id, $linked?->id, 'Still linked.');
+    }
+
     public function testItsOwnPostTypeComesInAsAContentType(): void
     {
         $state = $this->import();
@@ -296,7 +318,7 @@ final class ImportTest extends DatabaseTestCase
             'manifest' => [
                 'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
                 // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
-                'counts' => ['page' => 3, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 1, 'acf-field-group' => 2],
+                'counts' => ['page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 1, 'acf-field-group' => 2],
                 'media' => 2,
                 'kit' => 49,
             ],
@@ -369,7 +391,7 @@ final class ImportTest extends DatabaseTestCase
             'entries:page' => ['items' => [
                 [
                     'id' => 10, 'status' => 'publish', 'slug' => 'o-nas', 'parent' => 0, 'title' => 'O nas', 'image' => 30,
-                    'address' => $old . '/o-nas/',
+                    'address' => $old . '/o-nas/', 'language' => ['code' => 'pl', 'translations' => ['pl' => 10, 'en' => 13]],
                     'content' => '<h2>Kim jesteśmy</h2><p>Poznaj <a href="' . $old . '/o-nas/zespol/">zespół</a>.</p>'
                         . '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo.png" alt="Logo"></p>',
                     'elementor' => ['mode' => 'builder', 'data' => [['id' => 's1', 'elType' => 'section', 'settings' => [], 'elements' => [
@@ -403,6 +425,17 @@ final class ImportTest extends DatabaseTestCase
                             ['id' => 'k3', 'elType' => 'widget', 'widgetType' => 'posts', 'settings' => [
                                 'posts_post_type' => 'wydarzenie',
                             ]],
+                        ]],
+                    ]]]],
+                ],
+                // Its English version, in Polylang, with Polylang's switcher.
+                [
+                    'id' => 13, 'status' => 'publish', 'slug' => 'about-us', 'parent' => 0, 'title' => 'About us',
+                    'address' => $old . '/en/about-us/', 'content' => '',
+                    'language' => ['code' => 'en', 'translations' => ['pl' => 10, 'en' => 13]],
+                    'elementor' => ['mode' => 'builder', 'data' => [['id' => 'e1', 'elType' => 'section', 'settings' => [], 'elements' => [
+                        ['id' => 'e2', 'elType' => 'column', 'settings' => [], 'elements' => [
+                            ['id' => 'e3', 'elType' => 'widget', 'widgetType' => 'polylang-language-switcher', 'settings' => []],
                         ]],
                     ]]]],
                 ],

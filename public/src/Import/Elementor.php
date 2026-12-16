@@ -391,6 +391,8 @@ final class Elementor
             'posts' => $this->posts($settings, $style),
             'nav-menu' => $this->menu($settings, $style),
             'theme-site-logo' => $this->siteLogo($settings, $style),
+            // Polylang's and WPML's language switchers: the site's languages, as Lumos lists them.
+            'polylang-language-switcher', 'wpml-language-switcher', 'wp-widget-polylang' => ['languages', []],
             'menu-anchor' => ['anchor', ['anchor' => self::string($settings['anchor'] ?? '')]],
             'social-icons' => $this->social($settings, $style),
             'icon' => $this->icon($settings, $style),
