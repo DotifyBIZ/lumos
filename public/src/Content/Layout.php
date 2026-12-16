@@ -106,6 +106,11 @@ final class Layout
             $html .= self::draw($section, $view, $used, $rules, $index > 0, $base, $editor);
         }
 
+        // An entrance animation waits for motion.js to play it as it comes into view; the editor shows it still.
+        $motion = !$editor && str_contains(implode('', $rules), 'animation-name:');
+        if ($motion) {
+            $used['motion'] = true;
+        }
         $css = '';
         foreach (array_keys($used) as $type) {
             if (!isset($printed[$type])) {
@@ -123,6 +128,10 @@ final class Layout
             if (isset($used[$type])) {
                 $scripts[] = 'assets/blocks/' . $type . '.js';
             }
+        }
+
+        if ($motion) {
+            $scripts[] = 'assets/blocks/motion.js';
         }
 
         return ['html' => $html, 'css' => $css, 'scripts' => $scripts];

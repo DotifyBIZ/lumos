@@ -1244,6 +1244,7 @@ final class Elementor
         $z = $settings[$prefix . 'z_index'] ?? null;
         $this->put($style, 'desktop', 'z-index', is_numeric($z) ? (string) (int) $z : null, $type);
         $this->sticky($settings, $style, $type, !is_numeric($z));
+        $this->animation($settings, $style, $type, $prefix);
         foreach (self::DEVICES as $device => $suffix) {
             if (($settings['hide_' . $device] ?? '') !== '') {
                 $this->put($style, $device, 'display', 'none', $type);
@@ -1761,6 +1762,41 @@ final class Elementor
     }
 
     /** A setting that names a CSS keyword as it is, such as an alignment. */
+    /**
+     * Elementor's entrance animation per device, as the nearest of Lumos's, with its speed and delay. Animations that
+     * only draw attention (pulse, shake and the like) are left out.
+     *
+     * @param array<string, mixed>                  $settings
+     * @param array<string, array<string, string>>  $style
+     */
+    private function animation(array $settings, array &$style, string $type, string $prefix): void
+    {
+        $name = static fn (mixed $value): ?string => is_string($value) ? match (true) {
+            $value === 'none' => 'none',
+            preg_match('/^(?:fade|slide)In(?:Up|Down|Left|Right)$/D', $value) === 1
+                => 'l-' . strtolower((string) preg_replace('/(?<!^)[A-Z]/', '-$0', $value)),
+            str_starts_with($value, 'zoomIn') => 'l-zoom-in',
+            str_starts_with($value, 'bounceIn') => 'l-bounce-in',
+            $value === 'fadeIn' || str_starts_with($value, 'rotateIn') || str_starts_with($value, 'lightSpeedIn') || $value === 'rollIn'
+                => 'l-fade-in',
+            default => null,
+        } : null;
+        $before = $style;
+        $this->each($settings, $prefix . 'animation', $style, 'animation-name', $type, $name);
+        if ($style === $before) {
+            return;
+        }
+        $speed = $settings['animation_duration'] ?? '';
+        $speed = match ($speed) {
+            'slow' => '2s',
+            'fast' => '0.75s',
+            default => null,
+        };
+        $this->put($style, 'desktop', 'animation-duration', $speed, $type);
+        $delay = $settings[$prefix . 'animation_delay'] ?? null;
+        $this->put($style, 'desktop', 'animation-delay', is_numeric($delay) && $delay > 0 ? min(99999, (int) $delay) . 'ms' : null, $type);
+    }
+
     private static function keyword(mixed $value): ?string
     {
         return is_string($value) && $value !== '' ? $value : null;
