@@ -267,7 +267,7 @@ final class Blocks
                 'effect' => in_array($content['effect'] ?? null, self::EFFECTS, true) ? $content['effect'] : 'typing',
                 'delay' => is_int($content['delay'] ?? null) ? max(500, min(20000, $content['delay'])) : 2500,
             ],
-            'text' => ['html' => Html::rich(self::raw($content['html'] ?? ''))],
+            'text' => ['html' => Html::rich(self::raw($content['html'] ?? ''), $image)],
             'image' => self::image($content, $image),
             'button' => ['label' => self::text($content['label'] ?? ''), 'url' => self::link($content['url'] ?? '')],
             'counter' => self::counter($content),

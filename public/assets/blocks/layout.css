@@ -11,5 +11,6 @@
 .l-wrap>*{width:100%}
 .l-w{position:relative}
 .l-w:not(:last-child){margin-bottom:20px}
+.l-w img[data-media]{max-width:100%;height:auto}
 @media(max-width:1024px){.l-container{flex-wrap:wrap}}
 @media(max-width:767px){.l-column{flex:none;width:100%}}

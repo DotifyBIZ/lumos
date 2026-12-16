@@ -146,8 +146,8 @@ final class PostsController extends Controller
             }
             if (is_array($base)) {
                 $theirs = $this->values($current);
-                $mine = self::comparable($form);
-                $merge = Merge::fields(array_intersect_key(self::comparable($base), $theirs), $mine, $theirs);
+                $mine = $this->comparable($form);
+                $merge = Merge::fields(array_intersect_key($this->comparable($base), $theirs), $mine, $theirs);
                 $form = $merge['values'] + $form;
                 if ($merge['conflicts'] !== []) {
                     $held = ['entry' => $current, 'mine' => array_intersect_key($mine, array_flip($merge['conflicts']))];
@@ -281,7 +281,7 @@ final class PostsController extends Controller
             'excerpt' => self::text($form, 'excerpt'),
             'image_id' => $imageId > 0 ? $imageId : null,
             'published_at' => $this->utc(self::text($form, 'published_at')),
-            'body' => self::body(self::text($form, 'body')),
+            'body' => $this->body(self::text($form, 'body')),
             'status' => $status,
         ];
         if ($this->kind !== null) {
@@ -329,7 +329,7 @@ final class PostsController extends Controller
      * @return array{title: string, slug: string, excerpt: string, published_at: string, body: string, image_id: string,
      *               categories: list<string>, tags: string, fields: string}
      */
-    private static function comparable(array $form): array
+    private function comparable(array $form): array
     {
         $categories = is_array($form['categories'] ?? null) ? $form['categories'] : [];
         $categories = array_map(strval(...), array_filter($categories, is_scalar(...)));
@@ -345,7 +345,7 @@ final class PostsController extends Controller
             'slug' => self::text($form, 'slug'),
             'excerpt' => self::text($form, 'excerpt'),
             'published_at' => self::text($form, 'published_at'),
-            'body' => Layout::onlyText(self::body(self::text($form, 'body'))) ?? '',
+            'body' => Layout::onlyText($this->body(self::text($form, 'body'))) ?? '',
             'image_id' => $imageId > 0 ? (string) $imageId : '',
             'categories' => array_values(array_unique($categories)),
             'tags' => implode(', ', $tags),
@@ -390,7 +390,7 @@ final class PostsController extends Controller
         $filed = $this->app->terms()->of($entry->id);
         $of = static fn (string $taxonomy): array => array_filter($filed, static fn (array $term): bool => $term['taxonomy'] === $taxonomy);
 
-        return self::comparable([
+        return $this->comparable([
             'title' => $entry->title,
             'slug' => $entry->slug,
             'excerpt' => $entry->excerpt,
@@ -495,14 +495,14 @@ final class PostsController extends Controller
      *
      * @return array<string, mixed>
      */
-    private static function body(string $html): array
+    private function body(string $html): array
     {
         $text = ['id' => 'text', 'type' => 'text', 'content' => ['html' => $html]];
         $column = ['id' => 'column', 'type' => 'column', 'children' => [$text]];
 
         $document = ['v' => 1, 'sections' => [['id' => 'post', 'type' => 'section', 'children' => [$column]]]];
 
-        return Layout::clean($document, null, false, false, static fn (int $id): ?array => null);
+        return Layout::clean($document, null, false, false, fn (int $id): ?array => $this->app->media()->image($id));
     }
 
     /** The rich text of a post: its text block's HTML. */
@@ -580,7 +580,10 @@ final class PostsController extends Controller
                 'excerpt' => is_string($old['excerpt'] ?? null) ? $old['excerpt'] : $entry->excerpt ?? '',
                 'published_at' => is_string($old['published_at'] ?? null) ? $old['published_at'] : $date,
                 // Cleaned again: what was sent is shown, never run.
-                'body' => Html::rich(is_string($old['body'] ?? null) ? $old['body'] : ($entry === null ? '' : self::html($entry))),
+                'body' => Html::rich(
+                    is_string($old['body'] ?? null) ? $old['body'] : ($entry === null ? '' : self::html($entry)),
+                    fn (int $id): ?array => $this->app->media()->image($id),
+                ),
                 'locale' => $locale,
                 'category' => is_string($old['category'] ?? null) ? $old['category'] : '',
                 'tags' => is_string($old['tags'] ?? null) ? $old['tags'] : implode(', ', $tags),

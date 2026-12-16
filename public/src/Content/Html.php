@@ -26,10 +26,16 @@ final class Html
         return self::sanitise($html, false);
     }
 
-    /** Inline formatting inside paragraphs, lists, quotes and headings. */
-    public static function rich(string $html): string
+    /**
+     * Inline formatting inside paragraphs, lists, quotes and headings, and images of the media library: an img with
+     * data-media, its address and size copied from the library by $image, so drawing the text needs no lookup.
+     * Any other image is dropped.
+     *
+     * @param (\Closure(int): (array{src: string, width: int|null, height: int|null}|null))|null $image
+     */
+    public static function rich(string $html, ?\Closure $image = null): string
     {
-        return self::sanitise($html, true);
+        return self::sanitise($html, true, $image);
     }
 
     /**
@@ -50,7 +56,7 @@ final class Html
         return preg_match('/^[a-z][a-z0-9+.-]*:/i', $url) === 1 ? null : $url;
     }
 
-    private static function sanitise(string $html, bool $rich): string
+    private static function sanitise(string $html, bool $rich, ?\Closure $image = null): string
     {
         if (trim($html) === '') {
             return '';
@@ -67,30 +73,33 @@ final class Html
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
 
-        return trim(self::children($document, $rich));
+        return trim(self::children($document, $rich, $image));
     }
 
-    private static function children(\DOMNode $node, bool $rich): string
+    private static function children(\DOMNode $node, bool $rich, ?\Closure $image): string
     {
         $html = '';
         foreach ($node->childNodes as $child) {
             if ($child instanceof \DOMText) {
                 $html .= htmlspecialchars($child->data, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
             } elseif ($child instanceof \DOMElement) {
-                $html .= self::element($child, $rich);
+                $html .= self::element($child, $rich, $image);
             }
         }
 
         return $html;
     }
 
-    private static function element(\DOMElement $element, bool $rich): string
+    private static function element(\DOMElement $element, bool $rich, ?\Closure $image): string
     {
         $tag = strtolower($element->tagName);
         if (in_array($tag, self::DROP, true)) {
             return '';
         }
-        $inner = self::children($element, $rich);
+        if ($tag === 'img') {
+            return $rich && $image !== null ? self::image($element, $image) : '';
+        }
+        $inner = self::children($element, $rich, $image);
         if ($rich && in_array($tag, self::RICH, true)) {
             return trim($inner) === '' ? '' : "<$tag>$inner</$tag>";
         }
@@ -112,5 +121,26 @@ final class Html
         }
 
         return $inner === '' ? '' : "<$keep>$inner</$keep>";
+    }
+
+    /**
+     * An image of the library, as the text keeps it; empty when it is not one.
+     * ponytail: a root path, as links in text are; a site in a subfolder would need its base added when drawn.
+     */
+    private static function image(\DOMElement $element, \Closure $image): string
+    {
+        $id = $element->getAttribute('data-media');
+        $found = ctype_digit($id) ? $image((int) $id) : null;
+        if (!is_array($found)) {
+            return '';
+        }
+        $alt = mb_substr(trim((string) preg_replace('/\s+/u', ' ', $element->getAttribute('alt'))), 0, 300);
+        $size = isset($found['width'], $found['height'])
+            ? ' width="' . (int) $found['width'] . '" height="' . (int) $found['height'] . '"'
+            : '';
+
+        return '<img src="' . htmlspecialchars($found['src'], ENT_QUOTES | ENT_HTML5, 'UTF-8') . '"'
+            . ' alt="' . htmlspecialchars($alt, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8') . '"' . $size
+            . ' loading="lazy" decoding="async" data-media="' . (int) $id . '">';
     }
 }

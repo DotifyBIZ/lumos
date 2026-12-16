@@ -79,12 +79,16 @@ $error = function (string $key) use ($errors, $yours): string {
                 ['insertOrderedList', '', $t->t('Numbered list'), null],
                 ['formatBlock', 'blockquote', $t->t('Quote'), '“'],
                 ['createLink', '', $t->t('Link'), null],
+                ['insertImage', '', $t->t('Image'), null],
                 ['removeFormat', '', $t->t('Clear formatting'), null],
             ] as [$command, $argument, $label, $glyph]) : ?>
             <button class="button button--ghost button--small button--icon" type="button" data-command="<?= $command ?>" data-argument="<?= $argument ?>"
                 aria-label="<?= $this->e($label) ?>" title="<?= $this->e($label) ?>">
                 <?php if ($glyph !== null) : ?><span class="post-editor__glyph post-editor__glyph--<?= $command === 'italic' ? 'italic' : 'plain' ?>"><?= $glyph ?></span><?php else : ?>
-                <?= $this->icon(['insertUnorderedList' => 'list-bullet', 'insertOrderedList' => 'numbered-list', 'createLink' => 'link', 'removeFormat' => 'x-mark'][$command]) ?>
+                <?= $this->icon([
+                    'insertUnorderedList' => 'list-bullet', 'insertOrderedList' => 'numbered-list', 'createLink' => 'link',
+                    'insertImage' => 'photo', 'removeFormat' => 'x-mark',
+                ][$command]) ?>
                 <?php endif; ?>
             </button>
             <?php endforeach; ?>
@@ -92,6 +96,9 @@ $error = function (string $key) use ($errors, $yours): string {
         <div class="post-editor__text entry" contenteditable="true" role="textbox" aria-multiline="true" aria-label="<?= $this->t('Text') ?>"
             data-post-text><?= $values['body'] ?></div>
         <input type="hidden" name="body" data-post-body>
+        <div hidden data-post-image><?= $this->insert('partials/image-field', [
+            'name' => 'text_image', 'label' => $t->t('Image'), 'image' => null, 'error' => '',
+        ]) ?></div>
         <?= $error('body') ?>
     </section>
     <aside class="card card__body post-editor__side stack">
