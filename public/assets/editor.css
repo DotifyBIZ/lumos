@@ -81,4 +81,6 @@
 .ed__media-grid .media-tile{font:inherit;text-align:left;cursor:pointer}
 .ed__dialog-close{margin-left:auto}
 
+.ed__palette{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.ed__chip{width:22px;height:22px;padding:0;border:1px solid var(--color-border);border-radius:50%;cursor:pointer}
 @media (max-width:900px){.ed{grid-template-columns:300px minmax(0,1fr)}}

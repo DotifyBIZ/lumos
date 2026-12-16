@@ -1001,4 +1001,10 @@ return [
     'Enter the name of a font as Google Fonts writes it.' => 'Wpisz nazwę fontu tak, jak zapisuje ją Google Fonts.',
     'Google Fonts has no font by this name.' => 'W Google Fonts nie ma fontu o tej nazwie.',
     'The font could not be downloaded. Try again in a moment.' => 'Nie udało się pobrać fontu. Spróbuj ponownie za chwilę.',
+    'Site icon' => 'Ikona witryny',
+    'Colours' => 'Kolory',
+    'The brand is saved.' => 'Zapisano markę.',
+    'A colour could not be read. Give each a name and a colour.' => 'Nie udało się odczytać koloru. Nadaj każdemu nazwę i kolor.',
+    'The site has at most 24 colours.' => 'Witryna może mieć najwyżej 24 kolory.',
+    'Colour name' => 'Nazwa koloru',
 ];

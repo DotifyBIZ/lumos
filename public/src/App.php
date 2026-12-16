@@ -8,6 +8,7 @@ use Dotify\Lumos\Auth\Auth;
 use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Menus;
+use Dotify\Lumos\Content\Palette;
 use Dotify\Lumos\Content\Terms;
 use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Controllers\Admin;
@@ -76,6 +77,8 @@ final class App
     private ?ThemeParts $themeParts = null;
 
     private ?Fonts $fonts = null;
+
+    private ?Palette $palette = null;
 
     /** @var (\Closure(string): ?string)|null what reads Google Fonts; tests set their own */
     public ?\Closure $fetchFonts = null;
@@ -203,6 +206,11 @@ final class App
             Media::limitBytes($this->settings()->int('media.max_upload_mb', 20)),
             max(1, $this->settings()->int('media.max_upload_mb', 20)) * 1048576,
         );
+    }
+
+    public function palette(): Palette
+    {
+        return $this->palette ??= new Palette($this->settings());
     }
 
     public function fonts(): Fonts
@@ -501,6 +509,7 @@ final class App
         $r->post('/admin/theme-parts/{id:\d+}/delete', [Admin\ThemePartsController::class, 'delete'], $parts);
         $brand = $admin + ['permission' => 'themes.manage'];
         $r->get('/admin/brand', [Admin\BrandController::class, 'edit'], $brand);
+        $r->post('/admin/brand', [Admin\BrandController::class, 'update'], $brand);
         $r->post('/admin/brand/fonts', [Admin\BrandController::class, 'addFont'], $brand);
         $r->post('/admin/brand/fonts/delete', [Admin\BrandController::class, 'removeFont'], $brand);
         $import = $admin + ['permission' => 'import.run'];

@@ -8,6 +8,7 @@ use Dotify\Lumos\Content\Blocks;
 use Dotify\Lumos\Content\Html;
 use Dotify\Lumos\Content\Icons;
 use Dotify\Lumos\Content\Menus;
+use Dotify\Lumos\Content\Palette;
 use Dotify\Lumos\Content\Styles;
 use Dotify\Lumos\Exceptions\ValidationException;
 
@@ -113,6 +114,28 @@ final class Elementor
         }
 
         return ['colors' => $colors, 'fonts' => $fonts];
+    }
+
+    /**
+     * The kit's global colours as brand colours (Palette): keyed by their ids, as global() points at them.
+     *
+     * @param array<mixed> $settings
+     * @return list<array{key: string, name: string, value: string}>
+     */
+    public static function palette(array $settings): array
+    {
+        $palette = [];
+        foreach (['system_colors', 'custom_colors'] as $list) {
+            foreach (is_array($settings[$list] ?? null) ? $settings[$list] : [] as $color) {
+                $key = is_array($color) && is_string($color['_id'] ?? null) ? Palette::key($color['_id']) : null;
+                if ($key !== null && is_string($color['color'] ?? null) && Palette::valid($color['color'])) {
+                    $title = is_string($color['title'] ?? null) && trim($color['title']) !== '' ? trim($color['title']) : $key;
+                    $palette[] = ['key' => $key, 'name' => mb_substr($title, 0, 60), 'value' => $color['color']];
+                }
+            }
+        }
+
+        return $palette;
     }
 
     /**
@@ -665,7 +688,7 @@ final class Elementor
         $this->align($settings, 'align', $style, 'button');
         $this->put($style, 'desktop', 'link.color', $this->color($settings, 'button_text_color') ?? '#ffffff', 'button');
         $background = $this->color($settings, 'background_color') ?? $this->color($settings, 'button_background_color');
-        $background ??= $this->colors['accent'] ?? null;
+        $background ??= $this->global('accent');
         $this->put($style, 'desktop', 'link.background-color', $background, 'button');
         if (($settings['background_background'] ?? '') === 'gradient') {
             $this->put($style, 'desktop', 'link.background-image', $this->gradient($settings, 'background_'), 'button');
@@ -1659,7 +1682,7 @@ final class Elementor
     {
         $global = $settings['__globals__'][$key] ?? null;
         if (is_string($global) && preg_match('/[?&]id=([A-Za-z0-9_-]+)/', $global, $match) === 1 && isset($this->colors[$match[1]])) {
-            return $this->colors[$match[1]];
+            return $this->global($match[1]);
         }
         $value = $settings[$key] ?? null;
         if (is_string($value) && $value !== '') {
@@ -1667,7 +1690,18 @@ final class Elementor
         }
 
         // A widget that sets no colour takes its kind's default from the kit, as Elementor does.
-        return $default === null ? null : ($this->colors[$default] ?? null);
+        return $default === null ? null : $this->global($default);
+    }
+
+    /** One of the kit's global colours, as the brand colour the import makes of it (Palette), so it changes in one place. */
+    private function global(string $id): ?string
+    {
+        if (!isset($this->colors[$id])) {
+            return null;
+        }
+        $key = Palette::key($id);
+
+        return $key === null ? $this->colors[$id] : 'var(--l-c-' . $key . ')';
     }
 
     /**

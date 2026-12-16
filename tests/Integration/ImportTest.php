@@ -151,6 +151,10 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['heading', 'menu', 'missing'], array_column($blocks, 'type'));
         $expected = ['menu' => 'glowne', 'layout' => 'horizontal', 'toggle' => 'tablet'];
         self::assertSame($expected, $blocks[1]['content'], 'Its menu block shows the old menu.');
+        // The kit's colours, as the brand's, which its layouts point at.
+        self::assertSame([['key' => 'primary', 'name' => 'Główny', 'value' => '#B4610E']], $this->app->palette()->all());
+        $heading = $about->body['sections'][0]['children'][0]['children'][0];
+        self::assertSame('var(--l-c-primary)', $heading['style']['desktop']['title.color'] ?? null);
         // Its fonts, kept here; one Google Fonts does not have is noted.
         self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['font']);
         self::assertContains('Google Fonts has no font by this name.', array_column($state['problems'], 'reason'));
@@ -257,10 +261,16 @@ final class ImportTest extends DatabaseTestCase
         return [
             'manifest' => [
                 'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
-                'counts' => ['page' => 2, 'post' => 1, 'elementor_library' => 6],
+                'counts' => ['page' => 2, 'post' => 1, 'elementor_library' => 7],
                 'media' => 2,
+                'kit' => 49,
             ],
             'entries:elementor_library' => ['items' => [
+                ['id' => 49, 'status' => 'publish', 'title' => 'Kit', 'elementor' => [
+                    'mode' => 'builder', 'type' => 'kit', 'data' => [], 'settings' => [
+                        'system_colors' => [['_id' => 'primary', 'title' => 'Główny', 'color' => '#B4610E']],
+                    ]],
+                ],
                 [
                     'id' => 50, 'status' => 'publish', 'title' => 'Nagłówek',
                     'elementor' => [
@@ -331,6 +341,7 @@ final class ImportTest extends DatabaseTestCase
                         ['id' => 'c1', 'elType' => 'column', 'settings' => ['_column_size' => 100], 'elements' => [
                             ['id' => 'h1', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => [
                                 'title' => 'Kim jesteśmy', 'typography_typography' => 'custom', 'typography_font_family' => 'Montserrat',
+                                '__globals__' => ['title_color' => 'globals/colors?id=primary'],
                             ]],
                             ['id' => 't1', 'elType' => 'widget', 'widgetType' => 'text-editor', 'settings' => [
                                 'editor' => '<p>Poznaj <a href="' . $old . '/o-nas/zespol/">zespół</a>.</p>',

@@ -8,12 +8,37 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 
-/** The site's brand: the fonts it serves itself (Fonts). */
+/** The site's brand: its icon, its colours (Palette) and the fonts it serves itself (Fonts). */
 final class BrandController extends Controller
 {
     public function edit(): Response
     {
         return $this->form([]);
+    }
+
+    public function update(Request $request): Response
+    {
+        $icon = (int) $request->input('favicon');
+        $colors = [];
+        foreach ($request->inputArray('color_name') as $index => $name) {
+            $colors[] = [
+                'key' => $request->inputArray('color_key')[$index] ?? null,
+                'name' => $name,
+                'value' => $request->inputArray('color_value')[$index] ?? null,
+            ];
+        }
+        if ($icon > 0 && $this->app->media()->image($icon) === null) {
+            return $this->form(['favicon' => $this->t('Choose an image from the media library.')], 422);
+        }
+        try {
+            $this->app->palette()->save($colors);
+        } catch (ValidationException $exception) {
+            return $this->form($this->translateErrors($exception->errors), 422);
+        }
+        $this->app->settings()->set('site.favicon', $icon > 0 ? $icon : null);
+        $this->audit('brand.updated', 'settings:brand');
+
+        return $this->redirectWith('/admin/brand', 'success', $this->t('The brand is saved.'));
     }
 
     public function addFont(Request $request): Response
@@ -40,6 +65,15 @@ final class BrandController extends Controller
     /** @param array<string, string> $errors already translated */
     private function form(array $errors, int $status = 200, string $typed = ''): Response
     {
-        return $this->page('admin/brand', ['fonts' => $this->app->fonts()->all(), 'errors' => $errors, 'typed' => $typed], $status);
+        $icon = $this->app->settings()->int('site.favicon');
+        $image = $icon > 0 ? $this->app->media()->image($icon) : null;
+
+        return $this->page('admin/brand', [
+            'favicon' => $image === null ? null : $image + ['id' => $icon],
+            'colors' => $this->app->palette()->all(),
+            'fonts' => $this->app->fonts()->all(),
+            'errors' => $errors,
+            'typed' => $typed,
+        ], $status);
     }
 }

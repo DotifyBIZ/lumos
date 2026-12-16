@@ -240,6 +240,20 @@ final class Importer
         $list = $this->client->get('entries', ['type' => 'elementor_library', 'page' => $state['page']]);
         foreach (self::items($list) as $item) {
             $this->map($state['site'], 'template', $item, 0);
+            $settings = $item['elementor']['settings'] ?? null;
+            if ((int) ($item['id'] ?? 0) === ($state['kit'] ?? 0) && is_array($settings)) {
+                // The kit's colours become the brand's, which the converted layouts point at; the site's own stay.
+                $palette = $this->app->palette();
+                $colors = array_column($palette->all(), null, 'key');
+                foreach (Elementor::palette($settings) as $color) {
+                    $colors[$color['key']] = $color;
+                }
+                try {
+                    $palette->save(array_values($colors));
+                } catch (ValidationException $exception) {
+                    $this->note($state, 'template', $item, $exception->first());
+                }
+            }
         }
 
         return $this->next($state, $list);

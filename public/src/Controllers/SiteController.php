@@ -325,11 +325,16 @@ final class SiteController
         ));
         $head = '<link rel="alternate" type="application/rss+xml" href="' . $view->url(rtrim($home, '/') . '/feed') . '">';
         $csp = [];
-        // The site's own fonts, which the browser downloads only where a page uses them.
-        $fonts = $this->app->fonts()->css(rtrim($view->url('/uploads'), '/'));
-        if ($fonts !== '') {
-            $head .= '<style>' . $fonts . '</style>';
-            $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $fonts, true)) . "'";
+        // The brand's colours, and its own fonts, which the browser downloads only where a page uses them.
+        $brand = $this->app->palette()->css() . $this->app->fonts()->css(rtrim($view->url('/uploads'), '/'));
+        if ($brand !== '') {
+            $head .= '<style>' . $brand . '</style>';
+            $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $brand, true)) . "'";
+        }
+        $icon = $this->app->settings()->int('site.favicon');
+        $image = $icon > 0 ? $this->app->media()->image($icon) : null;
+        if ($image !== null) {
+            $head .= '<link rel="icon" href="' . $view->e($view->url($image['src'])) . '">';
         }
         $page = null;
         $printed = [];
