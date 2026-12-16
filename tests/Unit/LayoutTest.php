@@ -699,7 +699,8 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString('.l-n-s1{padding:8px}', $site['css']);
 
         $editor = Layout::render($document, $view, true)['html'];
-        self::assertStringStartsWith('<div class="l-synced" data-l-id="p1"><section class="l-section l-n-s1">', $editor, 'One part, unmarked inside.');
+        $start = '<div class="l-synced" data-l-id="p1"><section class="l-section l-n-s1">';
+        self::assertStringStartsWith($start, $editor, 'One part, unmarked inside.');
         self::assertStringEndsWith('<div class="l-synced" data-l-id="p2"></div>', $editor, 'Unpublished: empty.');
     }
 

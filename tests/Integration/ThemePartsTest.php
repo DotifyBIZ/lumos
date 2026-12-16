@@ -145,7 +145,8 @@ final class ThemePartsTest extends DatabaseTestCase
         self::assertSame('section', $this->app->themeParts()->of($id)['part'] ?? null);
         $section = $this->app->entries()->find($id) ?? self::fail('Not created.');
         self::assertSame(Entries::PUBLISHED, $section->status, 'Its author may publish.');
-        self::assertSame(422, $this->post('/admin/pages/sections', ['title' => 'Kolumna', 'section' => ['id' => 'c1', 'type' => 'column']])->status);
+        $column = ['title' => 'Kolumna', 'section' => ['id' => 'c1', 'type' => 'column']];
+        self::assertSame(422, $this->post('/admin/pages/sections', $column)->status);
 
         $synced = ['v' => 1, 'sections' => [['id' => 'p1', 'type' => 'synced', 'content' => ['entry' => $id]]]];
         $this->app->entries()->update($about, ['body' => $synced]);
