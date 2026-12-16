@@ -55,6 +55,17 @@ $languages = count($locales) > 1;
                     </select>
                     <?= $this->insert('partials/error', ['message' => $errors['parent_id'] ?? null, 'id' => 'parent-error']) ?>
                 </div>
+                <div class="field">
+                    <label class="field__label" for="from"><?= $this->t('Start from') ?></label>
+                    <select class="select" id="from" name="from">
+                        <option value=""><?= $this->t('An empty page') ?></option>
+                        <?php foreach ($pages as $page) : ?>
+                        <option value="<?= $page['id'] ?>"<?= $value('from') === (string) $page['id'] ? ' selected' : '' ?>>
+                            <?= $this->e($page['title']) . ($languages ? ' (' . $this->e(strtoupper($page['locale'])) . ')' : '') ?>
+                        </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
             </div>
             <div class="form-actions">
                 <button class="button button--primary" type="submit"><?= $this->t('Create and open the editor') ?></button>

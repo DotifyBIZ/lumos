@@ -279,9 +279,10 @@
     changed(true);
   };
   // A synced section shows a template's sections wherever it is placed; it is changed in its own editor.
-  const addSynced = (entryId) => {
+  // A theme's ready section is placed as a copy of its own.
+  const addSynced = (entryId, ready = null) => {
     remember();
-    const node = { id: newId(takenIds()), type: 'synced', content: { entry: entryId } };
+    const node = ready ? copyOf(ready, takenIds()) : { id: newId(takenIds()), type: 'synced', content: { entry: entryId } };
     let top = selected ? find(selected) : null;
     while (top?.parent) top = find(top.parent.id);
     body.sections.splice(top ? top.index + 1 : body.sections.length, 0, node);
@@ -921,6 +922,10 @@
     config.sections.length ? h('div', { class: 'ed__widgets' }, config.sections.map((item) => h('button', {
       type: 'button', class: 'ed__widget', onclick: () => addSynced(item.id),
     }, icon('link'), h('span', {}, item.title)))) : null,
+    config.ready.length ? h('p', { class: 'ed__heading' }, S.readySections) : null,
+    config.ready.length ? h('div', { class: 'ed__widgets' }, config.ready.map((item) => h('button', {
+      type: 'button', class: 'ed__widget', onclick: () => addSynced(null, item.section),
+    }, icon('sparkles'), h('span', {}, item.title)))) : null,
     h('p', { class: 'ed__heading' }, S.widgets),
     h('div', { class: 'ed__widgets' }, WIDGETS.filter(([type]) => type !== 'html' || can.html).map(([type, glyph]) => h('button', {
       type: 'button', class: 'ed__widget', onclick: () => addWidget(type),
@@ -1369,9 +1374,9 @@
         const add = h('button', { type: 'button', class: 'button button--secondary button--small', onclick: () => addColumn(node) }, icon('plus'), S.addColumn);
         if (!can.design || isInner(node)) return [add];
         const name = h('input', { class: 'input', maxlength: 300, placeholder: S.title, 'aria-label': S.title });
-        return [add, h('div', { class: 'ed__row' }, name, h('button', {
+        return [add, name, h('button', {
           type: 'button', class: 'button button--secondary button--small', onclick: () => saveSynced(node, name.value),
-        }, icon('link'), S.saveSynced))];
+        }, icon('link'), S.saveSynced)];
       }
       case 'synced':
         return [h('a', {

@@ -1,0 +1,22 @@
+{
+    "id": "features",
+    "type": "section",
+    "style": {"desktop": {"padding": "64px 24px"}},
+    "children": [
+        {"id": "feature1", "type": "column", "children": [{"id": "featurebox1", "type": "icon-box", "content": {
+            "icon": "bolt", "url": "", "tag": "h3", "position": "top",
+            "title": {"en": "Fast", "pl": "Szybko"},
+            "text": {"en": "One sentence about the first benefit.", "pl": "Jedno zdanie o pierwszej korzyści."}
+        }}]},
+        {"id": "feature2", "type": "column", "children": [{"id": "featurebox2", "type": "icon-box", "content": {
+            "icon": "shield-check", "url": "", "tag": "h3", "position": "top",
+            "title": {"en": "Safe", "pl": "Bezpiecznie"},
+            "text": {"en": "One sentence about the second benefit.", "pl": "Jedno zdanie o drugiej korzyści."}
+        }}]},
+        {"id": "feature3", "type": "column", "children": [{"id": "featurebox3", "type": "icon-box", "content": {
+            "icon": "sparkles", "url": "", "tag": "h3", "position": "top",
+            "title": {"en": "Simple", "pl": "Prosto"},
+            "text": {"en": "One sentence about the third benefit.", "pl": "Jedno zdanie o trzeciej korzyści."}
+        }}]}
+    ]
+}

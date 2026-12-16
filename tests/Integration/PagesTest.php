@@ -247,6 +247,21 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame('canvas', $this->json($this->save($this->reload($page), []))['saved']['frame']);
     }
 
+    public function testANewPageMayStartFromAnotherPagesLayout(): void
+    {
+        $offer = $this->page('Oferta', ['body' => self::body([['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Cennik']]])]);
+        $this->entries()->update($offer, ['frame' => 'full', 'show_title' => false]);
+        $this->signIn('editor');
+        self::assertStringContainsString('<option value="' . $offer->id . '"', $this->get('/admin/pages/new')->body);
+
+        self::assertSame(302, $this->post('/admin/pages', ['title' => 'Oferta zimowa', 'from' => (string) $offer->id])->status);
+        $copy = $this->entries()->findByPath('pl', '/oferta-zimowa') ?? self::fail('Not created.');
+        self::assertSame([$this->reload($offer)->body, 'full', false], [$copy->body, $copy->frame, $copy->showTitle]);
+
+        self::assertSame(302, $this->post('/admin/pages', ['title' => 'Pusta', 'from' => ''])->status);
+        self::assertSame(Layout::EMPTY, ($this->entries()->findByPath('pl', '/pusta') ?? self::fail())->body);
+    }
+
     public function testAnUnreadableSaveIsRefused(): void
     {
         $page = $this->page('Kariera');
