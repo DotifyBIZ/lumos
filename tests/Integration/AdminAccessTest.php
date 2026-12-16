@@ -55,7 +55,7 @@ final class AdminAccessTest extends DatabaseTestCase
         $this->signIn('owner');
         $pages = [
             '/admin', '/admin/account', '/admin/account/two-factor', '/admin/users', '/admin/users/new', '/admin/users/1',
-            '/admin/roles', '/admin/activity',
+            '/admin/roles', '/admin/activity', '/admin/brand',
         ];
 
         foreach ($pages as $path) {

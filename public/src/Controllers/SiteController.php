@@ -325,6 +325,12 @@ final class SiteController
         ));
         $head = '<link rel="alternate" type="application/rss+xml" href="' . $view->url(rtrim($home, '/') . '/feed') . '">';
         $csp = [];
+        // The site's own fonts, which the browser downloads only where a page uses them.
+        $fonts = $this->app->fonts()->css(rtrim($view->url('/uploads'), '/'));
+        if ($fonts !== '') {
+            $head .= '<style>' . $fonts . '</style>';
+            $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $fonts, true)) . "'";
+        }
         $page = null;
         $printed = [];
         if (($data['entry'] ?? null) instanceof Entry) {
