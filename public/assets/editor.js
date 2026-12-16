@@ -160,6 +160,7 @@
       button: S.newButton, link: 'button', skin: 'classic', ribbon: '', zoom: true,
     }),
     gallery: () => ({ images: [], lightbox: true }),
+    carousel: () => ({ images: [], arrows: true, dots: true, autoplay: true, delay: 5000, loop: true }),
     video: () => ({ youtube: '', start: 0, media: null, alt: '', url: '' }),
     share: () => ({ networks: ['facebook', 'x', 'linkedin'], labels: true }),
     map: () => ({ address: '', zoom: 14 }),
@@ -612,6 +613,14 @@
       ['imageShape', 'img.aspect-ratio', 'select', [['auto', 'auto'], ...['1 / 1', '3 / 2', '4 / 3', '16 / 9', '9 / 16', '21 / 9'].map((ratio) => [ratio, ratio.replace(' / ', ':')])]],
       ['radius', 'img.border-radius', 'box'],
     ],
+    carousel: [
+      ['slidesShown', 'slide.width', 'select', [1, 2, 3, 4, 5, 6].map((count) => [`${Number((100 / count).toFixed(4))}%`, String(count)])],
+      ['imageShape', 'img.aspect-ratio', 'select', [['auto', 'auto'], ...['1 / 1', '3 / 2', '4 / 3', '16 / 9', '9 / 16', '21 / 9'].map((ratio) => [ratio, ratio.replace(' / ', ':')])]],
+      ['radius', 'img.border-radius', 'box'],
+      ['arrowColor', 'arrow.color', 'color'],
+      ['arrowSize', 'arrow.font-size', 'length'],
+      ['dotColor', 'dots.color', 'color'],
+    ],
     'post-content': [
       ['align', 'text-align', 'select', ALIGN],
       ['color', 'color', 'color'],
@@ -858,7 +867,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'],
+    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
@@ -1222,9 +1231,13 @@
           check('category', S.sameCategory),
         ];
       }
-      case 'gallery': {
+      case 'gallery':
+      case 'carousel': {
         const images = content.images;
         const edit = (apply) => { remember(); apply(); changed(true); };
+        const check = (key, text) => h('label', { class: 'check' }, h('input', {
+          class: 'checkbox', type: 'checkbox', checked: content[key], onchange: (event) => set(key)(event.target.checked),
+        }), text);
         return [
           images.length ? h('div', { class: 'ed__gallery' }, images.map((image, index) => h('div', { class: 'ed__gallery-item' },
             h('img', { src: config.base + image.src, alt: '' }),
@@ -1236,9 +1249,13 @@
               if (item) edit(() => images.push({ media: item.id, src: item.path, alt: item.alt || '' }));
             },
           }, icon('plus'), S.addImage) : null,
-          h('label', { class: 'check' }, h('input', {
-            class: 'checkbox', type: 'checkbox', checked: content.lightbox, onchange: (event) => set('lightbox')(event.target.checked),
-          }), S.lightbox),
+          ...(node.type === 'gallery' ? [check('lightbox', S.lightbox)] : [
+            check('arrows', S.showArrows),
+            check('dots', S.showDots),
+            check('autoplay', S.autoplay),
+            numberInput(S.pause, content.delay, set('delay'), true),
+            check('loop', S.loop),
+          ]),
         ];
       }
       case 'accordion':

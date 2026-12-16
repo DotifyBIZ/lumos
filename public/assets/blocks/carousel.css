@@ -1,0 +1,17 @@
+/* A carousel as Elementor's: three images to a row, two on tablets and one on phones, 20px apart. */
+.l-carousel__box{position:relative}
+.l-carousel__track{display:flex;margin:0 -10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.l-carousel__track::-webkit-scrollbar{display:none}
+.l-carousel__slide{flex:none;box-sizing:border-box;width:33.3333%;padding:0 10px;scroll-snap-align:start}
+@media (max-width:1024px){.l-carousel__slide{width:50%}}
+@media (max-width:767px){.l-carousel__slide{width:100%}}
+.l-carousel__img{display:block;width:100%;height:auto;object-fit:cover}
+.l-carousel__arrow{position:absolute;top:50%;display:flex;padding:0;border:0;background:none;color:#eeeeee;font-size:25px;transform:translateY(-50%);cursor:pointer;filter:drop-shadow(0 0 2px rgba(0,0,0,.5))}
+.l-carousel__arrow[hidden]{display:none}
+.l-carousel__arrow--previous{left:10px}
+.l-carousel__arrow--next{right:10px}
+.l-carousel__arrow svg{width:1em;height:1em}
+.l-carousel__dots{display:flex;justify-content:center;gap:12px;margin-top:16px;color:#000000}
+.l-carousel__dots[hidden]{display:none}
+.l-carousel__dot{width:8px;height:8px;padding:0;border:0;border-radius:50%;background:currentColor;opacity:.2;cursor:pointer}
+.l-carousel__dot[aria-current="true"]{opacity:1}
