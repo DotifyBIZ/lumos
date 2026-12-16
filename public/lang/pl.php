@@ -1089,4 +1089,11 @@ return [
     'Linked a translation' => 'Połączono tłumaczenie',
     'Choose an entry of the same kind in that language.' => 'Wybierz wpis tego samego rodzaju w tym języku.',
     'Saved, but a translation could not be linked: choose an entry of the same kind in that language.' => 'Zapisano, ale nie udało się połączyć tłumaczenia: wybierz wpis tego samego rodzaju w tym języku.',
+    'Compare versions' => 'Porównaj wersje',
+    'That version' => 'Tamta wersja',
+    'Now' => 'Teraz',
+    'Removed' => 'Usunięto',
+    'Style changed' => 'Zmieniono styl',
+    'No differences.' => 'Brak różnic.',
+    'Restore' => 'Przywróć',
 ];

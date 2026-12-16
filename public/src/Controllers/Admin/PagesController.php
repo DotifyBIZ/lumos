@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Controllers\Admin;
 
+use Dotify\Lumos\Content\Compare;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
@@ -369,6 +370,22 @@ final class PagesController extends Controller
         $revision = $this->app->entries()->revision($this->entry($params), (int) ($params['revision'] ?? 0));
 
         return $revision === null ? throw HttpException::notFound() : Response::json($revision);
+    }
+
+    /**
+     * What restoring a saved version would change: its title and widgets beside the page's, word by word (Compare).
+     *
+     * @param array<string, string> $params
+     */
+    public function compare(Request $request, array $params): Response
+    {
+        $entry = $this->entry($params);
+        $revision = $this->app->entries()->revision($entry, (int) ($params['revision'] ?? 0)) ?? throw HttpException::notFound();
+
+        return Response::json([
+            'title' => $revision['title'] === $entry->title ? null : Compare::words($revision['title'], $entry->title),
+            'changes' => Compare::layouts($revision['body'], $entry->body),
+        ]);
     }
 
     /**

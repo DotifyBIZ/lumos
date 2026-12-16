@@ -1507,11 +1507,40 @@
       toast(error.message, 'danger');
     }
   };
+  // A saved version beside the page as saved now, before restoring it: what it would take back, word by word.
+  const compareDialog = $('[data-ed-compare]');
+  const marks = (words) => h('div', { class: 'ed__compare-side' },
+    words.map(([mark, text]) => (mark === 'same' ? text : h(mark === 'gone' ? 'del' : 'ins', {}, text))));
+  const pair = (text) => h('div', { class: 'ed__compare-pair' }, marks(text.old), marks(text.new));
+  const tones = { added: 'success', removed: 'danger', changed: 'neutral' };
+  const compare = async (id) => {
+    try {
+      const { title, changes } = await request(`${config.urls.revisions}/${id}/compare`);
+      const rows = [
+        title ? h('section', { class: 'ed__compare-change' }, h('h3', { class: 'ed__compare-name' }, S.title), pair(title)) : null,
+        ...changes.map((item) => h('section', { class: 'ed__compare-change' },
+          h('h3', { class: 'ed__compare-name' }, S.types[item.type] ?? item.type,
+            h('span', { class: `badge badge--${tones[item.change]}` }, S.changes[item.change]),
+            item.styled ? h('span', { class: 'badge badge--neutral' }, S.styleChanged) : null),
+          item.texts.map(pair))),
+      ].filter(Boolean);
+      $('[data-ed-compare-body]', compareDialog).replaceChildren(...(rows.length
+        ? [h('div', { class: 'ed__compare-pair ed__compare-heads' }, h('span', {}, S.thatVersion), h('span', {}, S.now)), ...rows]
+        : [hint(S.noDifferences)]));
+      $('[data-ed-compare-restore]', compareDialog).onclick = () => {
+        compareDialog.close();
+        restore(id);
+      };
+      compareDialog.showModal();
+    } catch (error) {
+      toast(error.message, 'danger');
+    }
+  };
   const historyPanel = () => {
     const box = h('div', { class: 'ed__section' }, hint(S.loading));
     request(config.urls.revisions).then(({ revisions }) => box.replaceChildren(
       revisions.length ? h('ul', { class: 'ed__tree' }, revisions.map((item, index) => h('li', {}, h('button', {
-        type: 'button', class: 'ed__node ed__version', onclick: () => restore(item.id),
+        type: 'button', class: 'ed__node ed__version', onclick: () => compare(item.id),
       }, h('span', {}, index === 0 ? `${when(item.created_at)} · ${S.current}` : when(item.created_at)),
       h('span', { class: 'ed__snippet' }, `${item.saved_by ?? S.someone} · ${item.title}`))))) : hint(S.noHistory),
     )).catch((error) => box.replaceChildren(hint(error.message)));
