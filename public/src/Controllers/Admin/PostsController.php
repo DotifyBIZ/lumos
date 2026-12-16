@@ -26,6 +26,7 @@ use Dotify\Lumos\Media\Media;
  * at /admin/content/<key>, without categories and tags, with its fields (Fields).
  *
  * @phpstan-import-type Type from Types
+ * @phpstan-import-type Field from Fields
  */
 final class PostsController extends Controller
 {
@@ -256,7 +257,8 @@ final class PostsController extends Controller
         ];
         if ($this->kind !== null) {
             $media = fn (int $id): ?array => $this->app->media()->find($id);
-            $input['fields'] = Fields::values($this->kind['fields'], self::fields($form), $media);
+            $entries = fn (int $id): ?string => $this->app->entries()->find($id)?->type;
+            $input['fields'] = Fields::values($this->kind['fields'], self::fields($form), $media, $entries);
         }
 
         return $input;
@@ -394,24 +396,46 @@ final class PostsController extends Controller
     }
 
     /**
-     * The image or file each media field holds, as the form shows it.
+     * The image or file each media field holds, as the form shows it, by input name.
      *
-     * @param list<array{key: string, label: string, kind: string, options: list<string>, required: bool}> $fields
+     * @param list<Field>           $fields
      * @param array<string, string> $values
      * @return array<string, array{id: int, src: string, name: string}>
      */
     private function files(array $fields, array $values): array
     {
         $files = [];
-        foreach ($fields as $field) {
-            $id = (int) ($values[$field['key']] ?? 0);
+        foreach (Fields::inputs($fields, $values) as $field) {
+            $id = (int) ($values[$field['name']] ?? 0);
             $item = in_array($field['kind'], ['image', 'file'], true) ? $this->app->media()->find($id) : null;
             if ($item !== null) {
-                $files[$field['key']] = ['id' => $item['id'], 'src' => Media::urlPath($item), 'name' => $item['filename']];
+                $files[$field['name']] = ['id' => $item['id'], 'src' => Media::urlPath($item), 'name' => $item['filename']];
             }
         }
 
         return $files;
+    }
+
+    /**
+     * The entries each entry field may point to, in the entry's language, by content type: id => title.
+     *
+     * @param list<Field> $fields
+     * @return array<string, array<int, string>>
+     */
+    private function choices(array $fields, string $locale): array
+    {
+        $choices = [];
+        foreach ($fields as $field) {
+            if ($field['kind'] === 'entry' && !isset($choices[$field['options'][0]])) {
+                $rows = array_filter(
+                    $this->app->entries()->listing($field['options'][0]),
+                    static fn (array $row): bool => $row['locale'] === $locale,
+                );
+                $choices[$field['options'][0]] = array_column($rows, 'title', 'id');
+            }
+        }
+
+        return $choices;
     }
 
     /** @param array<string, array{ids: list<int>, names: list<string>}> $terms */
@@ -536,6 +560,7 @@ final class PostsController extends Controller
             'fields' => $this->kind['fields'] ?? [],
             'fieldValues' => $fieldValues,
             'fieldFiles' => $this->files($this->kind['fields'] ?? [], $fieldValues),
+            'fieldChoices' => $this->choices($this->kind['fields'] ?? [], $locale),
             'chosen' => $chosen,
             'image' => $image === null ? null : $image + ['id' => $imageId],
             'updatedAt' => $entry->updatedAt ?? '',
