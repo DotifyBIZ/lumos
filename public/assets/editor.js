@@ -13,7 +13,7 @@
   // Desktop styles start above 1024px, so a narrower screen shows the desktop page scaled down.
   const WIDTHS = { desktop: 1200, tablet: 768, mobile: 360 };
   const NUMBER = /^-?(\d{1,5}(\.\d{1,4})?|\.\d{1,4})$/;
-  const COLOR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|transparent)$/i;
+  const COLOR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|transparent|var\(--l-[a-z0-9-]{1,40}\))$/i;
   const UNITS = ['px', '%', 'em', 'rem', 'vh', 'vw'];
 
   let body = config.body;
@@ -770,7 +770,9 @@
     return [control, inputs[0]];
   };
   const colorControl = (value, placeholder, apply) => {
-    const hex = (color) => (/^#[0-9a-f]{6}$/i.test(color) ? color : '#000000');
+    // A brand colour is used by its variable, so changing it in Brand changes it here too.
+    const brand = (color) => config.palette.find((item) => `var(--l-c-${item.key})` === color)?.value ?? color;
+    const hex = (color) => (/^#[0-9a-f]{6}$/i.test(brand(color)) ? brand(color) : '#000000');
     const text = h('input', { class: 'input', value, placeholder, spellcheck: 'false', maxlength: '9' });
     const swatch = h('input', { class: 'ed__swatch', type: 'color', value: hex(value || placeholder), 'aria-label': S.props.color });
     text.addEventListener('input', () => {
@@ -778,7 +780,7 @@
       const ok = color === '' || COLOR.test(color);
       invalid(text, !ok);
       if (!ok) return;
-      if (/^#[0-9a-f]{6}$/i.test(color)) swatch.value = color;
+      swatch.value = hex(color);
       apply(color);
     });
     swatch.addEventListener('input', () => {
@@ -790,7 +792,17 @@
       type: 'button', class: 'button button--ghost button--small button--icon', 'aria-label': S.clear, title: S.clear,
       onclick: () => { text.value = ''; invalid(text, false); apply(''); },
     }, icon('x-mark'));
-    return [h('div', { class: 'ed__row' }, swatch, text, clear), text];
+    const chips = config.palette.map((item) => {
+      const chip = h('button', {
+        type: 'button', class: 'ed__chip', title: item.name, 'aria-label': item.name,
+        onclick: () => { text.value = `var(--l-c-${item.key})`; invalid(text, false); swatch.value = hex(text.value); apply(text.value); },
+      });
+      // Set through the style object, which the editor's content security policy allows.
+      chip.style.backgroundColor = item.value;
+      return chip;
+    });
+    const row = h('div', { class: 'ed__row' }, swatch, text, clear);
+    return [chips.length ? h('div', {}, row, h('div', { class: 'ed__palette' }, chips)) : row, text];
   };
   const numberControl = (value, placeholder, apply, integer) => {
     const input = h('input', { class: 'input', type: 'number', step: integer ? '1' : '0.1', value, placeholder });

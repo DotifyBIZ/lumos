@@ -159,6 +159,7 @@ final class PagesController extends Controller
                 'body' => $entry->body,
                 'parents' => $parents,
                 'template' => $postTemplate,
+                'palette' => $this->app->palette()->all(),
                 'ready' => ThemeParts::ready($this->app->root . '/themes/' . $this->app->theme(), $entry->locale),
                 // The synced sections it may place: not itself.
                 'sections' => array_values(array_map(

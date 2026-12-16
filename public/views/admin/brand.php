@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 /**
- * The site's brand: its own fonts, added by name from Google Fonts and served from the site.
+ * The site's brand: its icon, its colours, and its own fonts, added by name from Google Fonts and served from the site.
  *
  * @var \Dotify\Lumos\View $this
+ * @var array{id: int, src: string}|null $favicon
+ * @var list<array{key: string, name: string, value: string}> $colors
  * @var list<array{family: string, faces: list<array{style: string, weight: string, range: string, file: string}>}> $fonts
  * @var array<string, string> $errors already translated
  * @var string $typed
@@ -18,6 +20,42 @@ $this->layout('admin/layout', ['title' => $this->translator()->t('Brand')]);
     </div>
 </header>
 <div class="page__body stack">
+    <?php if (isset($errors['colors'])) : ?>
+    <div class="alert alert--danger" role="alert"><?= $this->icon('x-circle') ?><div><p class="alert__text"><?= $this->e($errors['colors']) ?></p></div></div>
+    <?php endif; ?>
+    <section class="card">
+        <form class="card__body form" method="post" action="<?= $this->url('/admin/brand') ?>">
+            <?= $this->insert('partials/csrf') ?>
+            <?= $this->insert('partials/image-field', [
+                'name' => 'favicon', 'label' => $this->translator()->t('Site icon'), 'image' => $favicon,
+                'error' => $this->insert('partials/error', ['message' => $errors['favicon'] ?? null, 'id' => 'favicon-error']),
+            ]) ?>
+            <p class="field__label"><?= $this->t('Colours') ?></p>
+            <div class="table-wrap">
+                <table class="table">
+                    <tbody>
+                        <?php foreach ([...$colors, ['key' => '', 'name' => '', 'value' => '#000000'], ['key' => '', 'name' => '', 'value' => '#000000']] as $color) : ?>
+                        <?php $hex = preg_match('/^#[0-9a-fA-F]{6}$/D', $color['value']) === 1; ?>
+                        <tr>
+                            <td class="brand__swatch">
+                                <input type="hidden" name="color_key[]" value="<?= $this->e($color['key']) ?>">
+                                <?php /* A colour picker holds #rrggbb only: one with transparency stays as text. */ ?>
+                                <input class="<?= $hex ? 'brand__color' : 'input' ?>" type="<?= $hex ? 'color' : 'text' ?>" name="color_value[]"
+                                    aria-label="<?= $this->t('Colour') ?>" maxlength="60" value="<?= $this->e($color['value']) ?>">
+                            </td>
+                            <td><input class="input" name="color_name[]" maxlength="60" aria-label="<?= $this->t('Colour name') ?>"
+                                placeholder="<?= $this->t('Colour name') ?>" value="<?= $this->e($color['name']) ?>"></td>
+                            <td class="text-sm"><?php if ($color['key'] !== '') : ?><code>var(--l-c-<?= $this->e($color['key']) ?>)</code><?php endif; ?></td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div class="form-actions">
+                <button class="button button--primary" type="submit"><?= $this->t('Save') ?></button>
+            </div>
+        </form>
+    </section>
     <section class="card">
         <div class="card__body stack">
             <h2 class="card__title"><?= $this->t('Fonts') ?></h2>

@@ -13,6 +13,18 @@ final class ElementorTest extends TestCase
 {
     private const HERO = ['src' => '/uploads/2025/03/hero.jpg', 'width' => 1600, 'height' => 900];
 
+    public function testTheKitsColoursBecomeBrandColoursThatLayoutsPointAt(): void
+    {
+        $settings = [
+            'system_colors' => [['_id' => 'primary', 'title' => 'Primary', 'color' => '#6EC1E4'], ['_id' => 'bad', 'color' => 'red;}']],
+            'custom_colors' => [['_id' => 'a1b2c3d', 'title' => '', 'color' => '#00000080']],
+        ];
+        self::assertSame([
+            ['key' => 'primary', 'name' => 'Primary', 'value' => '#6EC1E4'],
+            ['key' => 'a1b2c3d', 'name' => 'a1b2c3d', 'value' => '#00000080'],
+        ], Elementor::palette($settings));
+    }
+
     public function testASectionOfColumnsAndWidgetsComesAcrossWithItsStyles(): void
     {
         $converter = self::converter();
@@ -25,7 +37,8 @@ final class ElementorTest extends TestCase
         self::assertSame('4a1b2c3', $section['id'], 'Elementor ids are kept, so a second import keeps them too.');
         self::assertSame([
             'desktop' => [
-                'align-items' => 'center', 'background-color' => '#54595F', 'background-image' => 'url(/uploads/2025/03/hero.jpg)',
+                'align-items' => 'center', 'background-color' => 'var(--l-c-secondary)',
+                'background-image' => 'url(/uploads/2025/03/hero.jpg)',
                 'background-size' => 'cover', 'gap' => '20px', 'min-height' => '60vh', 'padding' => '80px 0px 80px 0px',
             ],
             'mobile' => ['display' => 'none', 'padding' => '40px 0px 40px 0px'],
@@ -37,7 +50,9 @@ final class ElementorTest extends TestCase
         $link = '<a href="https://old.example.com/o-nas/">Kim <em>jesteśmy</em></a>';
         self::assertSame(['html' => $link, 'tag' => 'h1'], $heading['content']);
         self::assertSame([
-            'desktop' => ['text-align' => 'center', 'title.color' => '#6EC1E4', 'title.font-size' => '48px', 'title.line-height' => '1.2'],
+            'desktop' => [
+                'text-align' => 'center', 'title.color' => 'var(--l-c-primary)', 'title.font-size' => '48px', 'title.line-height' => '1.2',
+            ],
             'mobile' => ['title.font-size' => '28px'],
         ], $heading['style']);
         $kitText = ['color' => '#333333', 'font-family' => '"Roboto"', 'font-weight' => '400'];
@@ -45,7 +60,7 @@ final class ElementorTest extends TestCase
         self::assertSame(['label' => 'Napisz', 'url' => '/kontakt/'], $button['content']);
         self::assertSame('15px 30px', $button['style']['desktop']['link.padding'], 'Elementor\'s medium size.');
         // The kit's accent, as Elementor colours a button.
-        self::assertSame('#61CE70', $button['style']['desktop']['link.background-color']);
+        self::assertSame('var(--l-c-accent)', $button['style']['desktop']['link.background-color']);
         self::assertSame(['id' => 'aa14', 'type' => 'missing', 'content' => ['widget' => 'eael-adv-accordion']], $missing);
 
         [$image, $spacer, $divider, $counter] = $right['children'];
@@ -103,7 +118,7 @@ final class ElementorTest extends TestCase
         self::assertSame(
             // Hidden on desktop, shown on the rest; coloured as the kit colours headings by default.
             [
-                'desktop' => ['display' => 'none', 'title.color' => '#6EC1E4'],
+                'desktop' => ['display' => 'none', 'title.color' => 'var(--l-c-primary)'],
                 'tablet' => ['display' => 'block'],
                 'mobile' => ['display' => 'block'],
             ],
@@ -237,7 +252,7 @@ final class ElementorTest extends TestCase
         self::assertSame(['menu' => 'main', 'layout' => 'horizontal', 'toggle' => 'mobile'], $menu['content']);
         self::assertSame('center', $menu['style']['desktop']['list.justify-content']);
         self::assertSame('#222222', $menu['style']['desktop']['link.color']);
-        self::assertSame('#61CE70', $menu['style']['desktop']['link:hover.color'], 'Elementor\'s default: the accent.');
+        self::assertSame('var(--l-c-accent)', $menu['style']['desktop']['link:hover.color'], 'Elementor\'s default: the accent.');
         $other = $layout['sections'][1]['children'][0]['children'][0];
         self::assertSame('stopka-2025', $other['content']['menu'], 'The key the import gives it.');
     }
@@ -291,13 +306,13 @@ final class ElementorTest extends TestCase
             ['network' => 'email', 'url' => ''],
         ]]], [$first['type'], $first['content']], 'An address without a scheme is one on the web, as WordPress printed it.');
         self::assertSame(
-            ['icon.background-color' => '#54595F', 'icon.border-radius' => '50%', 'list.justify-content' => 'flex-start'],
+            ['icon.background-color' => 'var(--l-c-secondary)', 'icon.border-radius' => '50%', 'list.justify-content' => 'flex-start'],
             $first['style']['desktop'],
             'The colour every icon sets for itself.',
         );
         self::assertSame(['x', 'instagram'], array_column($second['content']['items'], 'network'));
         self::assertSame(
-            ['icon.background-color' => '#61CE70', 'icon.font-size' => '18px', 'list.justify-content' => 'center'],
+            ['icon.background-color' => 'var(--l-c-accent)', 'icon.font-size' => '18px', 'list.justify-content' => 'center'],
             $second['style']['desktop'],
             'Icons that differ take the widget\'s colour; Elementor centres them.',
         );
@@ -353,7 +368,7 @@ final class ElementorTest extends TestCase
         );
         self::assertSame('center', $box['style']['desktop']['box.align-items']);
         self::assertSame('20px', $box['style']['desktop']['box.gap']);
-        self::assertSame('#6EC1E4', $box['style']['desktop']['icon.color'], 'The kit\'s primary colour.');
+        self::assertSame('var(--l-c-primary)', $box['style']['desktop']['icon.color'], 'The kit\'s primary colour.');
         self::assertSame(Icons::FALLBACK, $unknown['content']['icon']);
         self::assertSame(1, $converter->missing['icon-box: fab fa-whatsapp'], 'Reported with the widgets.');
         self::assertSame(
@@ -472,7 +487,8 @@ final class ElementorTest extends TestCase
         ], 'layout' => 'vertical']], [$list['type'], $list['content']]);
         self::assertSame(
             [
-                'icon.color' => '#B41618', 'icon:hover.color' => '#61CE70', 'list.gap' => '9px', 'text.color' => '#54595F',
+                'icon.color' => '#B41618', 'icon:hover.color' => 'var(--l-c-accent)', 'list.gap' => '9px',
+                'text.color' => 'var(--l-c-secondary)',
                 'text.font-family' => '"Roboto"', 'text.font-weight' => '400',
             ],
             $list['style']['desktop'],
@@ -481,7 +497,7 @@ final class ElementorTest extends TestCase
         self::assertSame(['items' => [], 'layout' => 'horizontal'], $across['content']);
         self::assertSame('center', $across['style']['desktop']['list.justify-content']);
         self::assertSame('12px', $across['style']['desktop']['item.gap']);
-        self::assertSame('#6EC1E4', $across['style']['desktop']['icon.color'], 'The kit\'s primary colour.');
+        self::assertSame('var(--l-c-primary)', $across['style']['desktop']['icon.color'], 'The kit\'s primary colour.');
     }
 
     public function testPostInfoKeepsItsFactsAndTheirIcons(): void
@@ -516,8 +532,8 @@ final class ElementorTest extends TestCase
             ['type' => 'custom', 'icon' => 'star-solid', 'before' => '', 'taxonomy' => 'category', 'text' => 'Hej'],
             ['type' => 'author', 'icon' => 'user-circle', 'before' => '', 'taxonomy' => 'category', 'text' => ''],
         ], 'layout' => 'vertical']], [$info['type'], $info['content']], 'Each fact with its kind\'s icon unless it chose another.');
-        self::assertSame('#61CE70', $info['style']['desktop']['icon.color']);
-        self::assertSame('#54595F', $info['style']['desktop']['text.color'], 'Styled as an icon list.');
+        self::assertSame('var(--l-c-accent)', $info['style']['desktop']['icon.color']);
+        self::assertSame('var(--l-c-secondary)', $info['style']['desktop']['text.color'], 'Styled as an icon list.');
         self::assertSame(1, $converter->missing['post-info: comments'], 'Comments have no place in Lumos.');
     }
 
@@ -542,7 +558,10 @@ final class ElementorTest extends TestCase
             'previous' => 'Poprzedni artykuł', 'next' => 'Następny artykuł', 'titles' => true, 'arrows' => true, 'category' => true,
         ]], [$labelled['type'], $labelled['content']]);
         self::assertSame(
-            ['arrow.font-size' => '24px', 'arrow:hover.color' => '#61CE70', 'label.color' => '#6EC1E4', 'title.color' => '#54595F'],
+            [
+                'arrow.font-size' => '24px', 'arrow:hover.color' => 'var(--l-c-accent)', 'label.color' => 'var(--l-c-primary)',
+                'title.color' => 'var(--l-c-secondary)',
+            ],
             $labelled['style']['desktop'],
             'The label in the kit\'s primary colour, the title in its secondary colour.',
         );
@@ -663,7 +682,8 @@ final class ElementorTest extends TestCase
         ]], [$accordion['type'], $accordion['content']]);
         self::assertSame(
             [
-                'icon.color' => '#6EC1E4', 'text.font-family' => '"Roboto"', 'text.font-weight' => '400', 'title.color' => '#6EC1E4',
+                'icon.color' => 'var(--l-c-primary)', 'text.font-family' => '"Roboto"', 'text.font-weight' => '400',
+                'title.color' => 'var(--l-c-primary)',
             ],
             $accordion['style']['desktop'],
             'Titles and icons in the kit\'s primary colour, the text in its text style.',
@@ -702,9 +722,9 @@ final class ElementorTest extends TestCase
         self::assertSame(
             [
                 'bar.width' => '30%', 'box.border-color' => '#cccccc', 'current.background-color' => '#fafafa',
-                'current.color' => '#61CE70',
+                'current.color' => 'var(--l-c-accent)',
                 'panel.background-color' => '#fafafa', 'panel.font-family' => '"Roboto"', 'panel.font-weight' => '400',
-                'title.color' => '#6EC1E4',
+                'title.color' => 'var(--l-c-primary)',
             ],
             array_diff_key($tabs['style']['desktop'], ['bar.font-family' => true, 'bar.font-weight' => true, 'panel.color' => true]),
             'Titles in the kit\'s primary colour, the chosen one in its accent, one background for it and the text.',
@@ -733,8 +753,8 @@ final class ElementorTest extends TestCase
             'before' => 'Jesteśmy', 'words' => ['kompetentni.', 'zaangażowani.', 'otwarci.'], 'after' => '', 'tag' => 'h2',
             'effect' => 'typing', 'delay' => 1250,
         ], $rotate['content']);
-        self::assertSame('#6EC1E4', $rotate['style']['desktop']['words.color']);
-        self::assertSame('#6EC1E4', $rotate['style']['desktop']['title.color']);
+        self::assertSame('var(--l-c-primary)', $rotate['style']['desktop']['words.color']);
+        self::assertSame('var(--l-c-primary)', $rotate['style']['desktop']['title.color']);
         self::assertSame(['świetna'], $highlight['content']['words']);
         self::assertSame(['h3', 'fade'], [$highlight['content']['tag'], $highlight['content']['effect']]);
         self::assertSame([], $converter->missing);
@@ -775,7 +795,7 @@ final class ElementorTest extends TestCase
             'button' => 'Chcę go!', 'url' => 'mailto:hi@example.com', 'ribbon' => 'Hobby',
         ], $bronze['content']);
         self::assertSame([
-            'button.background-color' => '#6EC1E4', 'button.border-radius' => '15px', 'price.color' => '#222222',
+            'button.background-color' => 'var(--l-c-primary)', 'button.border-radius' => '15px', 'price.color' => '#222222',
         ], $bronze['style']['desktop']);
         self::assertSame(['99', '89', '$', '', ''], [
             $plain['content']['price'], $plain['content']['sale'], $plain['content']['currency'], $plain['content']['button'],
@@ -803,7 +823,7 @@ final class ElementorTest extends TestCase
         [$share, $map] = $layout['sections'][0]['children'][0]['children'];
         self::assertSame(['networks' => ['facebook', 'x', 'print'], 'labels' => false], $share['content']);
         self::assertSame([
-            'item.background-color' => '#54595F', 'item.border-radius' => '50%', 'list.justify-content' => 'center',
+            'item.background-color' => 'var(--l-c-secondary)', 'item.border-radius' => '50%', 'list.justify-content' => 'center',
         ], $share['style']['desktop']);
         self::assertSame(['share-buttons: whatsapp' => 1], $converter->missing);
         self::assertSame(['address' => 'Chorzów', 'zoom' => 12], $map['content']);
@@ -907,7 +927,7 @@ final class ElementorTest extends TestCase
             $layout['sections'][0]['children'][0]['children'][0]['style']['desktop']['link.background-image'],
         );
         self::assertSame([
-            'background-color' => 'transparent', 'background-image' => 'linear-gradient(90deg, #000000 0%, #54595F 56%)',
+            'background-color' => 'transparent', 'background-image' => 'linear-gradient(90deg, #000000 0%, var(--l-c-secondary) 56%)',
             'overlay.background-color' => '#000000', 'overlay.opacity' => '0.5',
         ], $layout['sections'][1]['style']['desktop'], 'Half as opaque unless set, as in Elementor.');
         self::assertArrayNotHasKey('style', $layout['sections'][2], 'No first colour, nothing drawn.');
@@ -994,8 +1014,8 @@ final class ElementorTest extends TestCase
         ], $card['content']);
         self::assertSame(
             [
-                'border-radius' => '15px 15px 15px 15px', 'content.background-color' => '#61CE70', 'media.min-height' => '35vh',
-                'ribbon.background-color' => '#54595F', 'ribbon.margin' => '49px 0 0 49px', 'text.font-family' => '"Roboto"',
+                'border-radius' => '15px 15px 15px 15px', 'content.background-color' => 'var(--l-c-accent)', 'media.min-height' => '35vh',
+                'ribbon.background-color' => 'var(--l-c-secondary)', 'ribbon.margin' => '49px 0 0 49px', 'text.font-family' => '"Roboto"',
                 'text.font-weight' => '400',
             ],
             $card['style']['desktop'],
