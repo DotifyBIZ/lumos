@@ -17,8 +17,8 @@ declare(strict_types=1);
  * @var bool $live
  */
 $t = $this->translator();
-$this->layout('admin/layout', ['title' => $entry?->title ?? $t->t('Headers, footers and popups')]);
-$names = ['header' => $t->t('Header'), 'footer' => $t->t('Footer'), 'popup' => $t->t('Popup')];
+$this->layout('admin/layout', ['title' => $entry?->title ?? $t->t('Theme parts')]);
+$names = ['header' => $t->t('Header'), 'footer' => $t->t('Footer'), 'popup' => $t->t('Popup'), 'section' => $t->t('Synced section')];
 $where = static function (array $rules) use ($targets, $t): string {
     $shown = [];
     foreach ($rules as $rule) {
@@ -33,9 +33,9 @@ $where = static function (array $rules) use ($targets, $t): string {
 <header class="page__header">
     <div>
         <?php if ($entry !== null) : ?>
-        <p class="text-sm"><a href="<?= $this->url('/admin/theme-parts') ?>"><?= $this->icon('arrow-left', 'icon icon--sm') ?> <?= $this->t('Headers, footers and popups') ?></a></p>
+        <p class="text-sm"><a href="<?= $this->url('/admin/theme-parts') ?>"><?= $this->icon('arrow-left', 'icon icon--sm') ?> <?= $this->t('Theme parts') ?></a></p>
         <?php endif; ?>
-        <h1 class="page__title"><?= $entry === null ? $this->t('Headers, footers and popups') : $this->e($entry->title) ?></h1>
+        <h1 class="page__title"><?= $entry === null ? $this->t('Theme parts') : $this->e($entry->title) ?></h1>
     </div>
 </header>
 <div class="page__body stack">
@@ -54,7 +54,7 @@ $where = static function (array $rules) use ($targets, $t): string {
                     <td><span class="badge badge--neutral"><?= $this->e($names[$item['part']] ?? $item['part']) ?></span></td>
                     <td><span class="badge <?= $item['status'] === 'published' ? 'badge--success' : 'badge--neutral' ?>">
                         <?= $item['status'] === 'published' ? $this->t('Published') : $this->t('Draft') ?></span></td>
-                    <td class="text-sm"><?= $this->e($where($item['conditions'])) ?></td>
+                    <td class="text-sm"><?= $item['part'] === 'section' ? '' : $this->e($where($item['conditions'])) ?></td>
                 </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -90,6 +90,7 @@ $where = static function (array $rules) use ($targets, $t): string {
                     title="<?= $this->t('Build it and publish it in the editor') ?>"><?= $this->icon('pencil') ?> <?= $this->t('Open in the editor') ?></a>
                 <?php endif; ?>
             </div>
+            <?php if (($part['part'] ?? '') !== 'section') : ?>
             <form class="form" method="post" action="<?= $this->url('/admin/theme-parts/' . $entry->id) ?>">
                 <?= $this->insert('partials/csrf') ?>
                 <p class="field__label"><?= $this->t('Where it shows') ?></p>
@@ -139,6 +140,7 @@ $where = static function (array $rules) use ($targets, $t): string {
                     <button class="button button--primary" type="submit"><?= $this->t('Save') ?></button>
                 </div>
             </form>
+            <?php endif; ?>
         </div>
     </section>
     <form method="post" action="<?= $this->url('/admin/theme-parts/' . $entry->id . '/delete') ?>" data-confirm="<?= $this->t('Delete %s? This cannot be undone.', $entry->title) ?>">

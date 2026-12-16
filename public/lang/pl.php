@@ -971,7 +971,7 @@ return [
     'Page: %s' => 'Strona: %s',
     'Post: %s' => 'Wpis: %s',
     'Headers and footers' => 'Nagłówki i stopki',
-    'Headers, footers and popups' => 'Nagłówki, stopki i okna',
+    'Theme parts' => 'Części motywu',
     'Header' => 'Nagłówek',
     'Footer' => 'Stopka',
     'not: %s' => 'nie: %s',
@@ -984,4 +984,9 @@ return [
     'Show or hide' => 'Pokaż lub ukryj',
     'Show on' => 'Pokaż na',
     'Where' => 'Gdzie',
+    'Synced section' => 'Sekcja synchronizowana',
+    'Synced sections' => 'Sekcje synchronizowane',
+    'Save as synced section' => 'Zapisz jako sekcję synchronizowaną',
+    'Saved as a synced section.' => 'Zapisano jako sekcję synchronizowaną.',
+    'Edit synced section' => 'Edytuj sekcję synchronizowaną',
 ];

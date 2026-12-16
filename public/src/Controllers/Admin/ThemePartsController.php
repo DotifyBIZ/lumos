@@ -37,12 +37,16 @@ final class ThemePartsController extends Controller
                 'title' => $title,
                 // Templates are never shown at their own address; this one only needs to be free.
                 'slug' => 'lumos-' . $part . '-' . bin2hex(random_bytes(4)),
+                'frame' => 'full',
+                'show_title' => false,
                 'body' => Layout::EMPTY,
             ], $this->user()->id);
         } catch (ValidationException $exception) {
             return $this->form(null, $this->translateErrors($exception->errors), 422, $request->body);
         }
-        $this->app->themeParts()->save($entry->id, $part, ['include/general'], $part === 'popup' ? ThemeParts::POPUP : null);
+        // A synced section shows where a layout places it, not by conditions.
+        $rules = $part === 'section' ? [] : ['include/general'];
+        $this->app->themeParts()->save($entry->id, $part, $rules, $part === 'popup' ? ThemeParts::POPUP : null);
         $this->audit('theme.part_created', 'content:' . $entry->id, ['part' => $part]);
 
         $message = $this->t('%s is created. It shows once it is published.', $title);

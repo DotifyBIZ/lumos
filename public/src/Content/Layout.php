@@ -14,9 +14,12 @@ use Dotify\Lumos\View;
  *   {"v": 1, "sections": [node, ...]}
  *   node: {"id": "k3x9a2mq", "type": "section" | "column" | a block type,
  *          "content": {...} (blocks), "style": {...}, "children": [...] (sections and columns)}
+ *   synced section: {"id": "p2m8x0qa", "type": "synced", "content": {"entry": 42}}
  *
  * A section holds 1 to 10 columns; a column holds blocks, or inner sections
- * whose columns hold blocks. clean() keeps a document only in this shape;
+ * whose columns hold blocks. A synced section stands where a section does and
+ * shows the sections of a template (ThemeParts, part "section"), so a change
+ * to it shows wherever it is placed. clean() keeps a document only in this shape;
  * render() draws it and gathers the CSS and scripts the page needs.
  */
 final class Layout
@@ -103,7 +106,9 @@ final class Layout
         $html = '';
         foreach (array_values($sections) as $index => $section) {
             // The first section is in view when the page opens: its images load at once.
-            $html .= self::draw($section, $view, $used, $rules, $index > 0, $base, $editor);
+            $html .= is_array($section) && ($section['type'] ?? null) === 'synced'
+                ? self::synced($section, $view, $used, $rules, $index > 0, $base, $editor)
+                : self::draw($section, $view, $used, $rules, $index > 0, $base, $editor);
         }
 
         // An entrance animation waits for motion.js to play it as it comes into view; the editor shows it still.
@@ -190,7 +195,7 @@ final class Layout
         $type = is_array($node) ? ($node['type'] ?? null) : null;
         $id = is_array($node) ? ($node['id'] ?? null) : null;
         $fits = match ($parent) {
-            'root' => $type === 'section',
+            'root' => $type === 'section' || $type === 'synced',
             'section' => $type === 'column',
             'column' => is_string($type) && (isset(Blocks::TYPES[$type]) || ($type === 'section' && !$inner)),
         };
@@ -202,6 +207,14 @@ final class Layout
         }
         $this->seen[$id] = true;
 
+        if ($type === 'synced') {
+            $entry = is_array($node['content'] ?? null) ? ($node['content']['entry'] ?? null) : null;
+            if (!is_int($entry) || $entry < 1) {
+                throw self::unreadable();
+            }
+
+            return ['id' => $id, 'type' => $type, 'content' => ['entry' => $entry]];
+        }
         $clean = ['id' => $id, 'type' => $type];
         if (isset(Blocks::TYPES[$type])) {
             $clean['content'] = Blocks::content($type, $node['content'] ?? [], $this->html ? null : $this->kept, $this->image);
@@ -303,6 +316,33 @@ final class Layout
             }
             $this->remember($node['children'] ?? null);
         }
+    }
+
+    /**
+     * A synced section: the sections of its template, as the view's "sections" finds it published. Not one of its
+     * own synced sections, which could hold it again. In the editor it is one part, marked with its own id.
+     *
+     * @param array<mixed>          $node
+     * @param array<string, true>   $used
+     * @param array<string, string> $rules
+     */
+    private static function synced(array $node, View $view, array &$used, array &$rules, bool $lazy, string $base, bool $editor): string
+    {
+        $id = $node['id'] ?? null;
+        $entry = is_array($node['content'] ?? null) ? ($node['content']['entry'] ?? null) : null;
+        if (!is_string($id) || preg_match(self::ID, $id) !== 1 || !is_int($entry)) {
+            return '';
+        }
+        $find = $view->get('sections');
+        $body = $find instanceof \Closure ? $find($entry) : null;
+        $html = '';
+        foreach (is_array($body) && is_array($body['sections'] ?? null) ? $body['sections'] : [] as $section) {
+            if (is_array($section) && ($section['type'] ?? null) === 'section') {
+                $html .= self::draw($section, $view, $used, $rules, $lazy, $base, false);
+            }
+        }
+
+        return $editor ? '<div class="l-synced" data-l-id="' . $id . '">' . $html . '</div>' : $html;
     }
 
     /**

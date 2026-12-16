@@ -8,8 +8,8 @@ use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\ValidationException;
 
 /**
- * A theme's header, footer and popups built in the page editor, as Elementor's
- * Theme Builder builds them. Each is an entry of type template with a row in
+ * A theme's header, footer, popups and synced sections built in the page editor,
+ * as Elementor's Theme Builder builds them. Each is an entry of type template with a row in
  * theme_parts: which part it is, and where it shows. Conditions are written as
  * Elementor writes them, so imported ones keep their meaning:
  *
@@ -24,14 +24,15 @@ use Dotify\Lumos\Exceptions\ValidationException;
  * and none of its excludes does. Where several headers show, the one whose
  * matching include is most specific wins, as in Elementor; then the newest.
  * Every popup that matches is on the page, closed until a link to #popup-<id>
- * opens it, or the page loads if its settings say so.
+ * opens it, or the page loads if its settings say so. A synced section has no
+ * conditions: it shows where a layout places it (Layout).
  *
  * @phpstan-type Place array{entry: Entry|null, front: bool, archive: bool, missing: bool}
  * @phpstan-type Popup array{trigger: string, delay: int, times: int, width: int}
  */
 final class ThemeParts
 {
-    public const PARTS = ['header', 'footer', 'popup'];
+    public const PARTS = ['header', 'footer', 'popup', 'section'];
 
     /**
      * A popup's settings: link (opened by a link to it) or load (opened when the page loads, after delay seconds);
@@ -161,6 +162,22 @@ final class ThemeParts
         }
 
         return $shown;
+    }
+
+    /**
+     * The layout of a published synced section, or null.
+     *
+     * @return array<mixed>|null
+     */
+    public function section(int $id): ?array
+    {
+        $row = $this->db->one(
+            "SELECT c.body FROM theme_parts p JOIN content c ON c.id = p.content_id WHERE p.part = 'section' AND c.id = ? AND c.status = ?",
+            [$id, Entries::PUBLISHED],
+        );
+        $body = $row === null ? null : json_decode((string) $row['body'], true);
+
+        return is_array($body) ? $body : null;
     }
 
     /** @return array<mixed> */

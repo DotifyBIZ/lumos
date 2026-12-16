@@ -201,6 +201,7 @@
     if (node.type === 'headline') return [content.before, ...(content.words || []), content.after].join(' ').trim();
     if (node.type === 'pricing') return content.title;
     if (node.type === 'accordion' || node.type === 'tabs') return (content.items || []).map((item) => item.title).join(', ');
+    if (node.type === 'synced') return config.sections.find((item) => item.id === content.entry)?.title ?? '';
     return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
   };
 
@@ -236,7 +237,7 @@
     const entry = selected ? find(selected) : null;
     if (entry?.node.type === 'column') return { list: entry.node.children, index: entry.node.children.length, owner: entry.parent };
     if (entry && entry.parent?.type === 'column') return { list: entry.list, index: entry.index + 1, owner: find(entry.parent.id).parent };
-    const holder = entry?.node.type === 'section' ? entry.node : body.sections.at(-1);
+    const holder = entry?.node.type === 'section' ? entry.node : body.sections.findLast((node) => node.type === 'section');
     if (holder) {
       const last = holder.children.at(-1);
       return { list: last.children, index: last.children.length, owner: holder };
@@ -276,6 +277,34 @@
     view = 'element';
     tab = 'content';
     changed(true);
+  };
+  // A synced section shows a template's sections wherever it is placed; it is changed in its own editor.
+  const addSynced = (entryId) => {
+    remember();
+    const node = { id: newId(takenIds()), type: 'synced', content: { entry: entryId } };
+    let top = selected ? find(selected) : null;
+    while (top?.parent) top = find(top.parent.id);
+    body.sections.splice(top ? top.index + 1 : body.sections.length, 0, node);
+    selected = node.id;
+    view = 'element';
+    tab = 'content';
+    changed(true);
+  };
+  const saveSynced = async (node, title) => {
+    try {
+      const saved = await post(config.urls.sections, { title, section: node });
+      config.sections.push(saved);
+      const entry = find(node.id);
+      if (!entry) return;
+      remember();
+      const synced = { id: newId(takenIds()), type: 'synced', content: { entry: saved.id } };
+      entry.list.splice(entry.index, 1, synced);
+      selected = synced.id;
+      changed(true);
+      toast(S.syncedSaved, 'success');
+    } catch (error) {
+      toast(error.message, 'danger');
+    }
   };
   const addColumn = (node) => {
     if (node.children.length >= 10) {
@@ -888,6 +917,10 @@
     h('div', { class: 'ed__layouts' }, [1, 2, 3, 4].map((count) => h('button', {
       type: 'button', class: 'ed__layout', title: S.layouts[count - 1], 'aria-label': S.layouts[count - 1], onclick: () => addSection(count),
     }, Array.from({ length: count }, () => h('span'))))),
+    config.sections.length ? h('p', { class: 'ed__heading' }, S.syncedSections) : null,
+    config.sections.length ? h('div', { class: 'ed__widgets' }, config.sections.map((item) => h('button', {
+      type: 'button', class: 'ed__widget', onclick: () => addSynced(item.id),
+    }, icon('link'), h('span', {}, item.title)))) : null,
     h('p', { class: 'ed__heading' }, S.widgets),
     h('div', { class: 'ed__widgets' }, WIDGETS.filter(([type]) => type !== 'html' || can.html).map(([type, glyph]) => h('button', {
       type: 'button', class: 'ed__widget', onclick: () => addWidget(type),
@@ -1332,8 +1365,18 @@
         area.value = content.html;
         return [field(S.html, area, area)];
       }
-      case 'section':
-        return [h('button', { type: 'button', class: 'button button--secondary button--small', onclick: () => addColumn(node) }, icon('plus'), S.addColumn)];
+      case 'section': {
+        const add = h('button', { type: 'button', class: 'button button--secondary button--small', onclick: () => addColumn(node) }, icon('plus'), S.addColumn);
+        if (!can.design || isInner(node)) return [add];
+        const name = h('input', { class: 'input', maxlength: 300, placeholder: S.title, 'aria-label': S.title });
+        return [add, h('div', { class: 'ed__row' }, name, h('button', {
+          type: 'button', class: 'button button--secondary button--small', onclick: () => saveSynced(node, name.value),
+        }, icon('link'), S.saveSynced))];
+      }
+      case 'synced':
+        return [h('a', {
+          class: 'button button--secondary button--small', href: `${config.urls.pages}/${node.content.entry}`, target: '_blank', rel: 'noopener',
+        }, icon('pencil'), S.editSynced)];
       default:
         return [hint(S.columnHint)];
     }
@@ -1345,7 +1388,8 @@
     const node = entry.node;
     const path = trail(node.id);
     const kinds = [['content', S.tabContent]];
-    if (can.design) kinds.push(['style', S.tabStyle], ['advanced', S.tabAdvanced]);
+    if (node.type === 'synced') tab = 'content';
+    else if (can.design) kinds.push(['style', S.tabStyle], ['advanced', S.tabAdvanced]);
     const fields = tab === 'style'
       ? [...STYLES[node.type].map((spec) => styleField(node, spec)), node.type === 'section' ? videoField(node) : null]
       : tab === 'advanced'
@@ -1477,6 +1521,7 @@ html:not([data-ed-preview]) .l-missing::before{content:'Elementor: ' attr(data-w
 html:not([data-ed-preview]) .l-anchor__target{padding:2px 8px;outline:1px dashed #b8ad9c;outline-offset:-1px;color:#6b6257;font:600 12px/1.4 system-ui,sans-serif}
 html:not([data-ed-preview]) .l-anchor__target::before{content:'#' attr(id)}
 html:not([data-ed-preview]) [data-ed-clash]{outline:2px dashed #c2410c;outline-offset:-2px}
+html:not([data-ed-preview]) .l-synced{display:block;min-height:56px;outline:1px dashed #6d5bd0;outline-offset:-1px}
 html:not([data-ed-preview]) [data-ed-selected]{outline:2px solid #f2a81d;outline-offset:-2px}
 html:not([data-ed-preview]) .l-wrap:empty{min-height:80px;outline:1px dashed #b8ad9c;outline-offset:-8px}
 [contenteditable]{cursor:text}
