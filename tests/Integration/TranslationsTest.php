@@ -60,6 +60,12 @@ final class TranslationsTest extends DatabaseTestCase
         self::assertStringContainsString('href="/de"', $page, 'No German one: to the German home page.');
         self::assertStringContainsString('href="/en"', $this->get('/')->body, 'The front page leads to the English home, not its address.');
         self::assertStringContainsString('href="/o-nas"', $this->get('/en/about-us')->body);
+        $this->app->settings()->set('site.url', 'https://example.com/');
+        $alternates = '<link rel="alternate" hreflang="pl" href="https://example.com/o-nas">'
+            . '<link rel="alternate" hreflang="en" href="https://example.com/en/about-us">';
+        self::assertStringContainsString($alternates, $this->get('/o-nas')->body, 'Search engines learn both versions, from each.');
+        self::assertStringContainsString($alternates, $this->get('/en/about-us')->body);
+        self::assertStringContainsString('hreflang="pl" href="https://example.com/">', $this->get('/en')->body, 'The front pages.');
 
         // Another English page instead: the first is left without a Polish version.
         $this->postJson('/admin/pages/' . $about->id . '/translations', ['locale' => 'en', 'id' => $other->id]);
@@ -69,6 +75,7 @@ final class TranslationsTest extends DatabaseTestCase
         $this->postJson('/admin/pages/' . $about->id . '/translations', ['locale' => 'en', 'id' => 0]);
         self::assertNull($this->entries()->translation($this->reload($about), 'en'));
         self::assertStringContainsString('href="/en"', $this->get('/o-nas')->body);
+        self::assertStringNotContainsString('<link rel="alternate" hreflang', $this->get('/o-nas')->body, 'Alone in its language.');
 
         $refused = $this->postJson('/admin/pages/' . $about->id . '/translations', ['locale' => 'de', 'id' => $us->id]);
         self::assertSame(422, $refused->status, 'Not a German page.');
