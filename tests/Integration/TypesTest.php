@@ -9,6 +9,7 @@ use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Types;
+use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
@@ -38,7 +39,10 @@ final class TypesTest extends DatabaseTestCase
         self::assertSame(302, $made->status);
         self::assertStringEndsWith('/admin/types/wydarzenie', (string) $made->header('Location'));
         self::assertSame(
-            ['key' => 'wydarzenie', 'name' => 'Wydarzenie', 'plural' => 'Wydarzenia', 'base' => 'wydarzenia', 'public' => true],
+            [
+                'key' => 'wydarzenie', 'name' => 'Wydarzenie', 'plural' => 'Wydarzenia', 'base' => 'wydarzenia', 'public' => true,
+                'fields' => [],
+            ],
             Types::find($this->app->settings(), 'wydarzenie'),
             'The address made from the name of many.',
         );
@@ -82,6 +86,52 @@ final class TypesTest extends DatabaseTestCase
         self::assertSame(302, $this->post('/admin/types/wydarzenie/delete', [])->status);
         self::assertSame([], Types::all($this->app->settings()));
         self::assertSame(404, $this->get('/admin/content/wydarzenie')->status);
+    }
+
+    public function testAnEntryKeepsItsTypesFieldsCheckedAndTheThemeShowsThem(): void
+    {
+        $this->signIn('admin');
+        $poster = self::$db->insert('media', [
+            'path' => '2026/06/plakat.jpg', 'filename' => 'plakat.jpg', 'mime' => 'image/jpeg', 'size' => 100,
+            'width' => 800, 'height' => 600, 'created_at' => Database::now(),
+        ]);
+        $type = ['name' => 'Wydarzenie', 'plural' => 'Wydarzenia', 'base' => '', 'public' => '1'];
+        $refused = $this->post('/admin/types', $type + ['fields' => [['label' => 'Rodzaj', 'kind' => 'choice', 'options' => '']]]);
+        self::assertSame(422, $refused->status, 'A choice needs choices.');
+        self::assertStringContainsString('id="fields-error"', $refused->body);
+        self::assertSame(302, $this->post('/admin/types', $type + ['fields' => [
+            ['key' => '', 'label' => 'Dzień', 'kind' => 'date', 'options' => '', 'required' => '1'],
+            ['key' => '', 'label' => 'Rodzaj', 'kind' => 'choice', 'options' => 'Zlot, Warsztat'],
+            ['key' => '', 'label' => 'Plakat', 'kind' => 'image'],
+            ['key' => '', 'label' => '', 'kind' => 'text'],
+        ]])->status);
+        $fields = Types::find($this->app->settings(), 'wydarzenie')['fields'] ?? [];
+        self::assertSame(['dzien', 'rodzaj', 'plakat'], array_column($fields, 'key'));
+        $form = $this->get('/admin/types/wydarzenie')->body;
+        self::assertStringContainsString('value="Zlot, Warsztat"', $form, 'The choices, joined again.');
+
+        $entry = [
+            'title' => 'Zlot', 'body' => '<p>W lesie.</p>', 'excerpt' => '', 'image_id' => '', 'published_at' => '',
+            'status' => 'published',
+        ];
+        $bad = $this->post('/admin/content/wydarzenie', $entry + ['fields' => ['dzien' => '', 'rodzaj' => 'Koncert']]);
+        self::assertSame(422, $bad->status);
+        self::assertStringContainsString('id="field_dzien-error"', $bad->body, 'Required.');
+        self::assertStringContainsString('id="field_rodzaj-error"', $bad->body, 'Not one of the choices.');
+        self::assertNull($this->app->entries()->findByPath('pl', '/wydarzenia/zlot'), 'Nothing was saved.');
+
+        $values = ['dzien' => '2026-06-21', 'rodzaj' => 'Zlot', 'plakat' => (string) $poster];
+        $saved = $this->post('/admin/content/wydarzenie', $entry + ['fields' => $values]);
+        self::assertSame(302, $saved->status);
+        $stored = $this->app->entries()->findByPath('pl', '/wydarzenia/zlot') ?? self::fail('Not saved.');
+        self::assertSame(['dzien' => '2026-06-21', 'rodzaj' => 'Zlot', 'plakat' => (string) $poster], $stored->fields);
+        self::assertStringContainsString('value="2026-06-21"', $this->get('/admin/content/wydarzenie/' . $stored->id)->body);
+
+        $page = $this->get('/wydarzenia/zlot')->body;
+        self::assertStringContainsString('<dt>Dzień</dt>', $page);
+        self::assertStringContainsString('<dd>21.06.2026</dd>', $page);
+        self::assertStringContainsString('<dd>Zlot</dd>', $page);
+        self::assertStringContainsString('src="/uploads/2026/06/plakat.jpg"', $page);
     }
 
     public function testRefusesWhatItCannotUse(): void

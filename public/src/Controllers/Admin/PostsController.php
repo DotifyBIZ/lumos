@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Controllers\Admin;
 
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Fields;
 use Dotify\Lumos\Content\Html;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Merge;
@@ -14,6 +15,7 @@ use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Media\Media;
 
 /**
  * Posts: the list, newest first, and the article editor: a title, rich text,
@@ -21,7 +23,9 @@ use Dotify\Lumos\Http\Response;
  * text block, so a post draws like a page and a theme's post template can
  * place it. Saves made at the same time merge field by field, as pages do.
  * The entries of a content type admins add (Types) are written the same way,
- * at /admin/content/<key>, without categories and tags.
+ * at /admin/content/<key>, without categories and tags, with its fields (Fields).
+ *
+ * @phpstan-import-type Type from Types
  */
 final class PostsController extends Controller
 {
@@ -30,7 +34,7 @@ final class PostsController extends Controller
     /** Where this type's entries are listed in the admin. */
     private string $base = '/admin/posts';
 
-    /** @var array{key: string, name: string, plural: string, base: string, public: bool}|null the added type, for others */
+    /** @var Type|null the added type, for others */
     private ?array $kind = null;
 
     private const PER_PAGE = 50;
@@ -222,7 +226,7 @@ final class PostsController extends Controller
      *
      * @param array<mixed> $form
      * @return array{title: string, slug: string, excerpt: string, image_id: int|null, published_at: string|null,
-     *               body: array<string, mixed>, status: string}
+     *               body: array<string, mixed>, status: string, fields?: array<string, string>}
      * @throws ValidationException
      */
     private function input(array $form, string $status): array
@@ -241,7 +245,7 @@ final class PostsController extends Controller
             throw new ValidationException(['image_id' => 'Choose an image from the media library.']);
         }
 
-        return [
+        $input = [
             'title' => self::text($form, 'title'),
             'slug' => self::text($form, 'slug'),
             'excerpt' => self::text($form, 'excerpt'),
@@ -250,6 +254,12 @@ final class PostsController extends Controller
             'body' => self::body(self::text($form, 'body')),
             'status' => $status,
         ];
+        if ($this->kind !== null) {
+            $media = fn (int $id): ?array => $this->app->media()->find($id);
+            $input['fields'] = Fields::values($this->kind['fields'], self::fields($form), $media);
+        }
+
+        return $input;
     }
 
     /**
@@ -286,7 +296,7 @@ final class PostsController extends Controller
      *
      * @param array<mixed> $form
      * @return array{title: string, slug: string, excerpt: string, published_at: string, body: string, image_id: string,
-     *               categories: list<string>, tags: string}
+     *               categories: list<string>, tags: string, fields: string}
      */
     private static function comparable(array $form): array
     {
@@ -308,14 +318,37 @@ final class PostsController extends Controller
             'image_id' => $imageId > 0 ? (string) $imageId : '',
             'categories' => array_values(array_unique($categories)),
             'tags' => implode(', ', $tags),
+            // Merged as one: a save takes all of its fields, or none.
+            'fields' => (string) json_encode(self::fields($form), JSON_UNESCAPED_UNICODE),
         ];
+    }
+
+    /**
+     * The fields' values sent, filled ones only, by key; after a merge, the JSON comparable() made of them.
+     *
+     * @param array<mixed> $form
+     * @return array<string, string>
+     */
+    private static function fields(array $form): array
+    {
+        $sent = $form['fields'] ?? [];
+        $sent = is_string($sent) ? json_decode($sent, true) : $sent;
+        $fields = [];
+        foreach (is_array($sent) ? $sent : [] as $key => $value) {
+            if (is_string($key) && is_scalar($value) && trim((string) $value) !== '') {
+                $fields[$key] = trim((string) $value);
+            }
+        }
+        ksort($fields);
+
+        return $fields;
     }
 
     /**
      * The stored post as its form shows it, the date in the site's time zone.
      *
      * @return array{title: string, slug: string, excerpt: string, published_at: string, body: string, image_id: string,
-     *               categories: list<string>, tags: string}
+     *               categories: list<string>, tags: string, fields: string}
      */
     private function values(Entry $entry): array
     {
@@ -335,6 +368,7 @@ final class PostsController extends Controller
             'image_id' => (string) ($entry->imageId ?? ''),
             'categories' => array_column($of('category'), 'id'),
             'tags' => implode(', ', array_column($of('tag'), 'name')),
+            'fields' => $entry->fields,
         ]);
     }
 
@@ -357,6 +391,27 @@ final class PostsController extends Controller
         }
 
         return $shown;
+    }
+
+    /**
+     * The image or file each media field holds, as the form shows it.
+     *
+     * @param list<array{key: string, label: string, kind: string, options: list<string>, required: bool}> $fields
+     * @param array<string, string> $values
+     * @return array<string, array{id: int, src: string, name: string}>
+     */
+    private function files(array $fields, array $values): array
+    {
+        $files = [];
+        foreach ($fields as $field) {
+            $id = (int) ($values[$field['key']] ?? 0);
+            $item = in_array($field['kind'], ['image', 'file'], true) ? $this->app->media()->find($id) : null;
+            if ($item !== null) {
+                $files[$field['key']] = ['id' => $item['id'], 'src' => Media::urlPath($item), 'name' => $item['filename']];
+            }
+        }
+
+        return $files;
     }
 
     /** @param array<string, array{ids: list<int>, names: list<string>}> $terms */
@@ -460,6 +515,8 @@ final class PostsController extends Controller
             ? array_map(intval(...), $old['categories'])
             : array_column(array_filter($filed, static fn (array $term): bool => $term['taxonomy'] === 'category'), 'id');
 
+        $fieldValues = is_array($old['fields'] ?? null) ? self::fields($old) : $entry->fields ?? [];
+
         return $this->page('admin/posts/edit', [
             'entry' => $entry,
             'base' => $this->base,
@@ -476,6 +533,9 @@ final class PostsController extends Controller
                 'tags' => is_string($old['tags'] ?? null) ? $old['tags'] : implode(', ', $tags),
             ],
             'categories' => $this->type === 'post' ? $this->app->terms()->all('category', $locale) : [],
+            'fields' => $this->kind['fields'] ?? [],
+            'fieldValues' => $fieldValues,
+            'fieldFiles' => $this->files($this->kind['fields'] ?? [], $fieldValues),
             'chosen' => $chosen,
             'image' => $image === null ? null : $image + ['id' => $imageId],
             'updatedAt' => $entry->updatedAt ?? '',

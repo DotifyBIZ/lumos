@@ -7,6 +7,7 @@ namespace Dotify\Lumos\Controllers;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Fields;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Content\Types;
@@ -22,6 +23,7 @@ use Dotify\Lumos\View;
  * drawn by the active theme, whose templates come before the core views.
  *
  * @phpstan-import-type Popup from \Dotify\Lumos\Content\ThemeParts
+ * @phpstan-import-type Type from Types
  */
 final class SiteController
 {
@@ -181,7 +183,7 @@ final class SiteController
     /**
      * A public content type's live entries at its address, newest first, a page at a time, unless a page has that address.
      *
-     * @param array{key: string, name: string, plural: string, base: string, public: bool} $type
+     * @param Type $type
      */
     private function entries(Request $request, array $type, string $locale, string $home): Response
     {
@@ -201,7 +203,7 @@ final class SiteController
         ], $locale, $home);
     }
 
-    /** @return array<string, array{key: string, name: string, plural: string, base: string, public: bool}> */
+    /** @return array<string, Type> */
     private function types(): array
     {
         return Types::all($this->app->settings());
@@ -390,6 +392,11 @@ final class SiteController
                 $template = $view->exists('post') ? 'post' : $template;
                 $data['image'] = $data['entry']->imageId === null ? null : $this->app->media()->image($data['entry']->imageId);
                 $data['terms'] = $this->app->terms()->of($data['entry']->id);
+                $data['fields'] = Fields::shown(
+                    $this->types()[$data['entry']->type]['fields'] ?? [],
+                    $data['entry']->fields,
+                    fn (int $id): ?array => $this->app->media()->find($id),
+                );
                 $text = Layout::onlyText($data['entry']->body);
             }
             $layout = $design instanceof Entry ? $design->body : $data['entry']->body;

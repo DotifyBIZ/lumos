@@ -8,7 +8,7 @@ declare(strict_types=1);
  * @var \Dotify\Lumos\View $this
  * @var array{key: string, name: string, plural: string, base: string, public: bool}|null $type the one edited; null for a new one
  * @var list<array{key: string, name: string, plural: string, base: string, public: bool, count: int}> $types
- * @var array{name: string, plural: string, base: string, public: bool} $values
+ * @var array{name: string, plural: string, base: string, public: bool, fields: list<array<string, mixed>>} $values
  * @var array<string, string> $errors already translated
  */
 $t = $this->translator();
@@ -89,6 +89,46 @@ $error = fn (string $key): string => $this->insert('partials/error', ['message' 
                 <input class="switch" type="checkbox" name="public" value="1"<?= $values['public'] ? ' checked' : '' ?>>
                 <span><?= $this->t('Public') ?></span>
             </label>
+            <p class="field__label" id="fields-label"><?= $this->t('Fields') ?></p>
+            <?= $error('fields') ?>
+            <div class="table-wrap">
+                <table class="table" aria-labelledby="fields-label">
+                    <thead>
+                        <tr>
+                            <th scope="col"><?= $this->t('Label') ?></th>
+                            <th scope="col"><?= $this->t('Holds') ?></th>
+                            <th scope="col"><?= $this->t('Choices') ?></th>
+                            <th scope="col"><?= $this->t('Required') ?></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ([...$values['fields'], [], []] as $index => $field) : ?>
+                        <?php $name = static fn (string $key): string => 'fields[' . $index . '][' . $key . ']'; ?>
+                        <tr>
+                            <td>
+                                <input type="hidden" name="<?= $name('key') ?>" value="<?= $this->e((string) ($field['key'] ?? '')) ?>">
+                                <input class="input" name="<?= $name('label') ?>" maxlength="60" autocomplete="off" aria-label="<?= $this->t('Label') ?>"
+                                    value="<?= $this->e((string) ($field['label'] ?? '')) ?>">
+                            </td>
+                            <td>
+                                <select class="select" name="<?= $name('kind') ?>" aria-label="<?= $this->t('Holds') ?>">
+                                    <?php foreach ([
+                                        'text' => $t->t('Text'), 'number' => $t->t('Number'), 'choice' => $t->t('Choice'), 'date' => $t->t('Date'),
+                                        'link' => $t->t('Link'), 'bool' => $t->t('Yes or no'), 'image' => $t->t('Image'), 'file' => $t->t('File'),
+                                    ] as $kind => $text) : ?>
+                                    <option value="<?= $kind ?>"<?= ($field['kind'] ?? 'text') === $kind ? ' selected' : '' ?>><?= $this->e($text) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </td>
+                            <td><input class="input" name="<?= $name('options') ?>" autocomplete="off" aria-label="<?= $this->t('Choices') ?>"
+                                title="<?= $this->t('For a choice: separated by commas') ?>" value="<?= $this->e((string) ($field['options'] ?? '')) ?>"></td>
+                            <td><input class="checkbox" type="checkbox" name="<?= $name('required') ?>" value="1" aria-label="<?= $this->t('Required') ?>"<?=
+                                ($field['required'] ?? '') === '1' ? ' checked' : '' ?>></td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
             <div class="form-actions">
                 <button class="button button--primary" type="submit"><?= $type === null ? $this->t('Add') : $this->t('Save') ?></button>
             </div>

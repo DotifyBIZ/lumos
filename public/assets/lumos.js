@@ -70,12 +70,16 @@
     const field = root.querySelector('[data-image-value]');
     const preview = root.querySelector('[data-image-preview]');
     const unset = root.querySelector('[data-image-unset]');
+    const name = root.querySelector('[data-image-name]');
+    const any = 'any' in root.dataset;
     let next = 1;
     let wait = 0;
     const choose = (item) => {
       field.value = item ? String(item.id) : '';
-      preview.hidden = !item;
-      if (item) preview.src = item.url;
+      const image = !!item && item.mime.startsWith('image/');
+      preview.hidden = !image;
+      if (image) preview.src = item.url;
+      if (name) name.textContent = item ? item.filename : '';
       unset.hidden = !item;
       // A form that notes unsaved changes sees this one too.
       field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -89,16 +93,20 @@
       const query = new URLSearchParams({ q: search.value.trim(), page: String(next) });
       const response = await fetch(`${root.dataset.library}?${query}`, { headers: { Accept: 'application/json' } });
       const result = await response.json();
-      for (const item of result.items.filter((entry) => entry.mime.startsWith('image/'))) {
+      for (const item of result.items.filter((entry) => any || entry.mime.startsWith('image/'))) {
         const tile = document.createElement('button');
         tile.type = 'button';
         tile.className = 'media-tile';
         tile.title = item.alt || item.filename;
-        const image = document.createElement('img');
-        image.src = item.url;
-        image.alt = '';
-        image.loading = 'lazy';
-        tile.append(image);
+        if (item.mime.startsWith('image/')) {
+          const image = document.createElement('img');
+          image.src = item.url;
+          image.alt = '';
+          image.loading = 'lazy';
+          tile.append(image);
+        } else {
+          tile.textContent = item.filename;
+        }
         tile.addEventListener('click', () => choose(item));
         grid.append(tile);
       }
