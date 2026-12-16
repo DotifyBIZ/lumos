@@ -41,6 +41,10 @@ a:hover{color:var(--accent)}
 .entry__title,.entry h2,.entry h3,.entry h4{font-family:var(--font-display);font-weight:540;line-height:1.2;letter-spacing:-.01em}
 .entry__title{font-size:clamp(2rem,5vw,2.75rem);margin:0 0 .6em}
 .entry__title+.entry__date{margin-top:-1.2em;color:var(--muted);font-size:.9375rem}
+.entry__fields{display:grid;gap:.75rem;margin:2rem 0 0;padding-top:1.25rem;border-top:1px solid var(--line)}
+.entry__fields dt{color:var(--muted);font-size:.875rem}
+.entry__fields dd{margin:0}
+.entry__fields img{max-width:100%;height:auto;border-radius:8px}
 .entry__image{display:block;width:100%;height:auto;border-radius:12px}
 .entry__terms{display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-size:.9375rem}
 .l-post-title__title{font-family:var(--font-display);font-size:clamp(2rem,5vw,2.75rem);font-weight:540;letter-spacing:-.01em}

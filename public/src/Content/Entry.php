@@ -30,6 +30,8 @@ final class Entry
         public readonly bool $showTitle = true,
         /** The author's name when that is not one of the site's people, as an imported post's; empty otherwise. */
         public readonly string $authorName = '',
+        /** @var array<string, string> the values of its type's fields (Fields), by key */
+        public readonly array $fields = [],
     ) {
     }
 
@@ -37,6 +39,7 @@ final class Entry
     public static function fromRow(array $row): self
     {
         $body = json_decode((string) $row['body'], true);
+        $fields = json_decode((string) ($row['fields'] ?? ''), true);
 
         return new self(
             (int) $row['id'],
@@ -58,6 +61,7 @@ final class Entry
             in_array($row['frame'] ?? null, Entries::FRAMES, true) ? (string) $row['frame'] : 'theme',
             (bool) ($row['show_title'] ?? true),
             (string) ($row['author_name'] ?? ''),
+            is_array($fields) ? array_map(strval(...), array_filter($fields, is_scalar(...))) : [],
         );
     }
 

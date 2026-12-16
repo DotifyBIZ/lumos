@@ -17,7 +17,7 @@ use Dotify\Lumos\Utils\Slug;
  * Input for create() and update(), the body already cleaned by Layout::clean():
  * @phpstan-type EntryInput array{title?: string, slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string,
  *                                 excerpt?: string, image_id?: int|null, published_at?: string|null, frame?: string,
- *                                 show_title?: bool, author_name?: string}
+ *                                 show_title?: bool, author_name?: string, fields?: array<string, string>}
  */
 final class Entries
 {
@@ -549,6 +549,9 @@ final class Entries
             throw new ValidationException(['frame' => 'Choose how the theme frames the page.']);
         }
 
+        // Checked by the caller against the entry's type (Fields::values()).
+        $fields = $input['fields'] ?? $current->fields ?? [];
+
         return [
             'parent_id' => $parent?->id,
             'slug' => $slug,
@@ -567,6 +570,7 @@ final class Entries
                 0,
                 190,
             ),
+            'fields' => $fields === [] ? null : json_encode($fields, self::JSON),
         ];
     }
 }

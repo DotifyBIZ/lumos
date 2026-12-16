@@ -14,9 +14,11 @@ use Dotify\Lumos\Utils\Slug;
  * plural for the admin; a base, the first part of its entries' addresses
  * (/events/<slug>); and whether it is public: a public type's entries have
  * pages on the site and its base lists them, newest first. An internal
- * type's entries are kept in the admin only.
+ * type's entries are kept in the admin only. Its fields (Fields) are what
+ * its entries hold beside their title and text.
  *
- * @phpstan-type Type array{key: string, name: string, plural: string, base: string, public: bool}
+ * @phpstan-import-type Field from Fields
+ * @phpstan-type Type array{key: string, name: string, plural: string, base: string, public: bool, fields: list<Field>}
  */
 final class Types
 {
@@ -44,6 +46,7 @@ final class Types
                 $types[$type['key']] = [
                     'key' => $type['key'], 'name' => $type['name'], 'plural' => $type['plural'], 'base' => $type['base'],
                     'public' => ($type['public'] ?? false) === true,
+                    'fields' => self::fields($type['fields'] ?? []),
                 ];
             }
         }
@@ -71,8 +74,9 @@ final class Types
      * Adds a type, or changes the one with this key. Its base stays while it has entries, as their addresses
      * start with it.
      *
-     * @param array{name: string, plural: string, base: string, public: bool} $input
-     * @param list<string>                                                     $languages the site's language codes
+     * @param array{name: string, plural: string, base: string, public: bool, fields?: list<array<string, mixed>>} $input
+     *        fields: the rows of the fields form, as Fields::define() takes them
+     * @param list<string> $languages the site's language codes
      * @return Type
      * @throws ValidationException
      */
@@ -111,14 +115,47 @@ final class Types
                 $errors['name'] = 'Another content type already has this name.';
             }
         }
+        try {
+            $fields = Fields::define($input['fields'] ?? []);
+        } catch (ValidationException $exception) {
+            $errors += $exception->errors;
+            $fields = [];
+        }
         if ($errors !== []) {
             throw new ValidationException($errors);
         }
-        $type = ['key' => (string) $key, 'name' => $name, 'plural' => $plural, 'base' => $base, 'public' => $input['public']];
+        $type = [
+            'key' => (string) $key, 'name' => $name, 'plural' => $plural, 'base' => $base, 'public' => $input['public'],
+            'fields' => $fields,
+        ];
         $types[$type['key']] = $type;
         $settings->set(self::SETTING, array_values($types));
 
         return $type;
+    }
+
+    /**
+     * The stored fields that have the shape Fields::define() gives them.
+     *
+     * @return list<Field>
+     */
+    private static function fields(mixed $stored): array
+    {
+        $fields = [];
+        foreach (is_array($stored) ? $stored : [] as $field) {
+            if (
+                is_array($field) && is_string($field['key'] ?? null) && is_string($field['label'] ?? null)
+                && in_array($field['kind'] ?? null, Fields::KINDS, true) && is_array($field['options'] ?? null)
+            ) {
+                $fields[] = [
+                    'key' => $field['key'], 'label' => $field['label'], 'kind' => (string) $field['kind'],
+                    'options' => array_values(array_filter($field['options'], is_string(...))),
+                    'required' => ($field['required'] ?? false) === true,
+                ];
+            }
+        }
+
+        return $fields;
     }
 
     public static function delete(Settings $settings, string $key): void

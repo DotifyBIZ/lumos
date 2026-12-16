@@ -14,6 +14,9 @@ declare(strict_types=1);
  * @var array{title: string, slug: string, excerpt: string, published_at: string, body: string, locale: string, category: string, tags: string} $values
  * @var list<array{id: int, taxonomy: string, name: string, slug: string}> $categories in the post's language
  * @var list<int> $chosen ids of the ticked categories
+ * @var list<array{key: string, label: string, kind: string, options: list<string>, required: bool}> $fields the type's own (Fields)
+ * @var array<string, string> $fieldValues
+ * @var array<string, array{id: int, src: string, name: string}> $fieldFiles what each image or file field holds
  * @var array{src: string, width: int|null, height: int|null, id: int}|null $image
  * @var string $updatedAt
  * @var array<string, mixed>|null $saved the stored post as this form shows it, so a later save can merge with one made meanwhile
@@ -135,6 +138,44 @@ $error = function (string $key) use ($errors, $yours): string {
                 title="<?= $this->t('Shown in lists of posts') ?>"<?= $invalid('excerpt') ?>><?= $this->e($values['excerpt']) ?></textarea>
             <?= $error('excerpt') ?>
         </div>
+        <?= $error('fields') ?>
+        <?php foreach ($fields as $field) :
+            $id = 'field_' . $field['key'];
+            $name = 'fields[' . $field['key'] . ']';
+            $value = $fieldValues[$field['key']] ?? '';
+            $required = $field['required'] ? ' required' : '';
+            ?>
+            <?php if (in_array($field['kind'], ['image', 'file'], true)) : ?>
+        <?= $this->insert('partials/image-field', [
+            'name' => $name, 'label' => $field['label'], 'image' => $fieldFiles[$field['key']] ?? null, 'any' => $field['kind'] === 'file',
+            'error' => $error($id),
+        ]) ?>
+            <?php elseif ($field['kind'] === 'bool') : ?>
+        <div class="field">
+            <input type="hidden" name="<?= $this->e($name) ?>" value="">
+            <label class="check"><input class="switch" type="checkbox" id="<?= $id ?>" name="<?= $this->e($name) ?>" value="1"<?=
+                $value === '1' ? ' checked' : '' ?>> <span><?= $this->e($field['label']) ?></span></label>
+            <?= $error($id) ?>
+        </div>
+            <?php else : ?>
+        <div class="field">
+            <label class="field__label" for="<?= $id ?>"><?= $this->e($field['label']) ?></label>
+                <?php if ($field['kind'] === 'choice') : ?>
+            <select class="select" id="<?= $id ?>" name="<?= $this->e($name) ?>"<?= $required ?><?= $invalid($id) ?>>
+                <option value=""></option>
+                    <?php foreach ($field['options'] as $option) : ?>
+                <option<?= $option === $value ? ' selected' : '' ?>><?= $this->e($option) ?></option>
+                    <?php endforeach; ?>
+            </select>
+                <?php else : ?>
+            <input class="input" id="<?= $id ?>" name="<?= $this->e($name) ?>" autocomplete="off"<?= $required ?><?= $invalid($id) ?>
+                type="<?= ['number' => 'number', 'date' => 'date'][$field['kind']] ?? 'text' ?>"<?= $field['kind'] === 'number' ? ' step="any"' : '' ?>
+                <?= $field['kind'] === 'link' ? ' spellcheck="false" placeholder="https://…"' : ' maxlength="1000"' ?> value="<?= $this->e($value) ?>">
+                <?php endif; ?>
+            <?= $error($id) ?>
+        </div>
+            <?php endif; ?>
+        <?php endforeach; ?>
         <?php if ($kind === null) : ?>
         <fieldset class="field post-editor__terms">
             <legend class="field__label"><?= $this->t('Categories') ?></legend>

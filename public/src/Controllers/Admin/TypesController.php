@@ -14,6 +14,8 @@ use Dotify\Lumos\Http\Response;
  * The content types admins add beside pages and posts (Types): the list with a
  * form for a new one, and each one's own form. A type with entries keeps its
  * address and cannot be deleted.
+ *
+ * @phpstan-import-type Type from Types
  */
 final class TypesController extends Controller
 {
@@ -52,7 +54,7 @@ final class TypesController extends Controller
         return $this->redirectWith('/admin/types', 'success', $this->t('%s is deleted.', $type['plural']));
     }
 
-    /** @param array{key: string, name: string, plural: string, base: string, public: bool}|null $type */
+    /** @param Type|null $type */
     private function save(?array $type, Request $request): Response
     {
         $input = [
@@ -60,6 +62,13 @@ final class TypesController extends Controller
             'plural' => $request->input('plural'),
             'base' => $request->input('base'),
             'public' => $request->input('public') === '1',
+            'fields' => array_values(array_map(static fn (mixed $row): array => is_array($row) ? [
+                'key' => is_string($row['key'] ?? null) ? $row['key'] : '',
+                'label' => is_string($row['label'] ?? null) ? $row['label'] : '',
+                'kind' => is_string($row['kind'] ?? null) ? $row['kind'] : '',
+                'options' => is_string($row['options'] ?? null) ? $row['options'] : '',
+                'required' => ($row['required'] ?? null) === '1',
+            ] : [], is_array($request->body['fields'] ?? null) ? $request->body['fields'] : [])),
         ];
         try {
             $saved = Types::save(
@@ -79,7 +88,7 @@ final class TypesController extends Controller
 
     /**
      * @param array<string, string> $params
-     * @return array{key: string, name: string, plural: string, base: string, public: bool}
+     * @return Type
      */
     private function type(array $params): array
     {
@@ -93,7 +102,7 @@ final class TypesController extends Controller
     }
 
     /**
-     * @param array{key: string, name: string, plural: string, base: string, public: bool}|null $type the one edited
+     * @param Type|null $type the one edited
      * @param array<string, mixed>  $old
      * @param array<string, string> $errors already translated
      */
@@ -109,6 +118,13 @@ final class TypesController extends Controller
                 'plural' => is_string($old['plural'] ?? null) ? $old['plural'] : $type['plural'] ?? '',
                 'base' => is_string($old['base'] ?? null) ? $old['base'] : $type['base'] ?? '',
                 'public' => $old === [] ? $type['public'] ?? true : ($old['public'] ?? '') === '1',
+                // As sent, after a refused save; else as stored, the choices joined.
+                'fields' => is_array($old['fields'] ?? null) ? array_values(array_filter($old['fields'], is_array(...))) : array_map(
+                    static fn (array $field): array => [
+                        'options' => implode(', ', $field['options']), 'required' => $field['required'] ? '1' : '',
+                    ] + $field,
+                    $type['fields'] ?? [],
+                ),
             ],
             'errors' => $errors,
         ], $status);
