@@ -13,6 +13,7 @@ declare(strict_types=1);
  * @var list<string> $locales
  * @var bool $canCreate
  * @var bool $canDelete
+ * @var bool $canDesign
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Pages')]);
 $languages = count($locales) > 1;
@@ -21,11 +22,14 @@ $languages = count($locales) > 1;
     <div>
         <h1 class="page__title"><?= $this->t('Pages') ?></h1>
     </div>
-    <?php if ($canCreate) : ?>
     <div class="page__actions">
+        <?php if ($canDesign) : ?>
+        <a class="button button--secondary" href="<?= $this->url('/admin/pages/not-found') ?>"><?= $this->icon('paint-brush') ?> <?= $this->t('Page not found') ?></a>
+        <?php endif; ?>
+        <?php if ($canCreate) : ?>
         <a class="button button--primary" href="<?= $this->url('/admin/pages/new') ?>"><?= $this->icon('plus') ?> <?= $this->t('New page') ?></a>
+        <?php endif; ?>
     </div>
-    <?php endif; ?>
 </header>
 <?php if ($pages === []) : ?>
 <div class="empty">

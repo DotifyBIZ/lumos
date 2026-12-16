@@ -37,12 +37,43 @@ final class PagesController extends Controller
             'locales' => $this->app->contentLocales(),
             'canCreate' => $user->can('content.create'),
             'canDelete' => $user->can('content.delete'),
+            'canDesign' => $user->can('content.design'),
         ]);
     }
 
     public function create(): Response
     {
         return $this->form([], []);
+    }
+
+    /**
+     * The page-not-found template of the site's first language, made the first time, as the theme's own page: a
+     * missing address shows it once it is published. It opens in the editor.
+     */
+    public function notFound(): Response
+    {
+        $locale = $this->app->contentLocales()[0];
+        $entry = $this->app->entries()->findByPath($locale, Entries::NOT_FOUND);
+        if ($entry === null) {
+            $blocks = [
+                ['id' => 'title', 'type' => 'heading', 'content' => ['html' => $this->t('Page not found'), 'tag' => 'h1']],
+                ['id' => 'text', 'type' => 'text', 'content' => [
+                    'html' => '<p>' . $this->t('This page does not exist or has moved.') . '</p>',
+                ]],
+                ['id' => 'home', 'type' => 'button', 'content' => ['label' => $this->t('Go to the home page'), 'url' => '/']],
+            ];
+            $body = ['v' => 1, 'sections' => [['id' => 'missing', 'type' => 'section', 'children' => [
+                ['id' => 'column', 'type' => 'column', 'children' => $blocks],
+            ]]]];
+            $entry = $this->app->entries()->create('template', $locale, [
+                'title' => $this->t('Page not found'),
+                'slug' => ltrim(Entries::NOT_FOUND, '/'),
+                'show_title' => false,
+                'body' => Layout::clean($body, null, false, false, static fn (int $id): ?array => null),
+            ], $this->user()->id);
+        }
+
+        return $this->app->redirect('/admin/pages/' . $entry->id);
     }
 
     public function store(Request $request): Response
@@ -67,7 +98,7 @@ final class PagesController extends Controller
         $entry = $this->entry($params);
         $template = $entry->type === 'template';
         // A header or footer is a template too, but not of posts: it needs no post to be shown on, nor their parts.
-        $postTemplate = $template && $this->app->themeParts()->of($entry->id) === null;
+        $postTemplate = $template && $this->app->themeParts()->of($entry->id) === null && $entry->path !== Entries::NOT_FOUND;
         if ($postTemplate && $this->sample($entry) === null) {
             return $this->redirectWith('/admin/posts', 'warning', $this->t('Publish a post first: the template is shown on it.'));
         }
@@ -399,8 +430,13 @@ final class PagesController extends Controller
         $locales = $this->app->contentLocales();
         $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
         if ($entry->type === 'template') {
-            // A header or footer on the home page; the post template on the newest post.
-            $path = $this->app->themeParts()->of($entry->id) !== null ? ($home === '' ? '/' : '') : ($this->sample($entry)->path ?? '/');
+            // A header or footer on the home page; the page-not-found template at its own address, which shows nothing
+            // else; the post template on the newest post.
+            $path = match (true) {
+                $this->app->themeParts()->of($entry->id) !== null => $home === '' ? '/' : '',
+                $entry->path === Entries::NOT_FOUND => Entries::NOT_FOUND,
+                default => $this->sample($entry)->path ?? '/',
+            };
 
             return $this->app->url($home . $path, ['editor' => '1', 'template' => (string) $entry->id]);
         }

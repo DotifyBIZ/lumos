@@ -424,6 +424,7 @@ final class App
         $pages = $admin + ['permission' => 'content.view'];
         $r->get('/admin/pages', [Admin\PagesController::class, 'index'], $pages);
         $r->get('/admin/pages/new', [Admin\PagesController::class, 'create'], $admin + ['permission' => 'content.create']);
+        $r->get('/admin/pages/not-found', [Admin\PagesController::class, 'notFound'], $admin + ['permission' => 'content.design']);
         $r->post('/admin/pages', [Admin\PagesController::class, 'store'], $admin + ['permission' => 'content.create']);
         // Who may change which page is checked per page, in the controller.
         $r->get('/admin/pages/{id:\d+}', [Admin\PagesController::class, 'edit'], $pages);

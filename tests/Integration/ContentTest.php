@@ -228,6 +228,28 @@ final class ContentTest extends DatabaseTestCase
         self::assertSame(404, $this->app->handle(new Request('GET', '/api/v1/nothing', ''))->status);
     }
 
+    public function testAPublishedNotFoundTemplateShowsAtMissingAddresses(): void
+    {
+        $template = $this->entries()->create('template', 'pl', [
+            'title' => 'Zgubiłeś się', 'slug' => ltrim(Entries::NOT_FOUND, '/'), 'show_title' => false,
+            'body' => self::body([['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Nie ma tu nic']]]),
+        ], null);
+        self::assertStringNotContainsString('Nie ma tu nic', $this->get('/nie-ma')->body, 'A draft waits.');
+
+        $this->entries()->update($template, ['status' => Entries::PUBLISHED], null, null);
+        foreach (['/nie-ma', '/en/nothing', Entries::NOT_FOUND] as $path) {
+            $missing = $this->get($path);
+            self::assertSame(404, $missing->status, $path);
+            self::assertStringContainsString('Nie ma tu nic', $missing->body, 'In the first language when there is none in this: ' . $path);
+        }
+
+        $this->get('/admin/login');
+        $this->signIn('designer@example.com', (int) (new Roles(self::$db))->idOf('admin'));
+        $editor = $this->get(Entries::NOT_FOUND, ['editor' => '1', 'template' => (string) $template->id]);
+        self::assertSame([200, 'no-store'], [$editor->status, $editor->header('Cache-Control')], 'The editor shows it to work on.');
+        self::assertStringContainsString('data-l-body', $editor->body);
+    }
+
     public function testEditorsPreviewDrafts(): void
     {
         $this->page('Kariera');
