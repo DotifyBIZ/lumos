@@ -30,6 +30,11 @@ use Dotify\Lumos\Media\Media;
  */
 final class PostsController extends Controller
 {
+    /** What a change waiting for review keeps of the form: what the post editor sends, but its languages. */
+    private const PENDING = [
+        'title', 'slug', 'excerpt', 'published_at', 'body', 'image_id', 'categories', 'category', 'tags', 'fields', 'status',
+    ];
+
     private string $type = 'post';
 
     /** Where this type's entries are listed in the admin. */
@@ -121,7 +126,10 @@ final class PostsController extends Controller
     /** @param array<string, string> $params */
     public function edit(Request $request, array $params): Response
     {
-        return $this->form($this->entry($params), [], []);
+        $entry = $this->entry($params);
+
+        // A change waiting for review is the form as its author sent it.
+        return $this->form($entry, $entry->pending ?? [], []);
     }
 
     /** @param array<string, string> $params */
@@ -132,13 +140,27 @@ final class PostsController extends Controller
         $form = $request->body;
         $terms = [];
         $merged = false;
-        $held = null;
+        $clash = null;
+        // With reviews on, a change by someone who may not publish to a live post, or their wish to publish,
+        // waits for a reviewer as the form they sent.
+        $sent = false;
+        $held = !$this->reviewing() || $user->can('content.publish') ? null
+            : static function (Entry $stored, array $input) use (&$form, &$sent): array|false {
+                if ($stored->status !== Entries::PUBLISHED && ($input['status'] ?? $stored->status) !== Entries::PUBLISHED) {
+                    return false;
+                }
+                $sent = true;
+
+                // Nothing ticked sends no categories: kept as none, not as those filed now.
+                return array_intersect_key($form, array_flip(self::PENDING)) + ['categories' => [], 'tags' => ''];
+            };
         // Who may edit was checked on $entry; any change since then moves updated_at. Then the form carries base,
         // the post as it was opened, and the two saves merge field by field, as pages do.
-        $guard = function (Entry $current) use (&$form, &$terms, &$merged, &$held): array {
+        $guard = function (Entry $current) use (&$form, &$terms, &$merged, &$clash): array {
             $stale = self::text($form, 'updated_at') !== $current->updatedAt;
             $base = $stale ? json_decode(self::text($form, 'base'), true) : null;
-            if ($stale && !is_array($base)) {
+            // A change waiting for review is a form, not the post: there is nothing to merge with.
+            if ($stale && (!is_array($base) || $current->pending !== null)) {
                 throw new HttpException(
                     409,
                     'Someone else saved this post after you opened it. Reload the page to see their version; your changes are not saved.',
@@ -150,7 +172,7 @@ final class PostsController extends Controller
                 $merge = Merge::fields(array_intersect_key($this->comparable($base), $theirs), $mine, $theirs);
                 $form = $merge['values'] + $form;
                 if ($merge['conflicts'] !== []) {
-                    $held = ['entry' => $current, 'mine' => array_intersect_key($mine, array_flip($merge['conflicts']))];
+                    $clash = ['entry' => $current, 'mine' => array_intersect_key($mine, array_flip($merge['conflicts']))];
                     throw new HttpException(
                         409,
                         'Not saved: someone else changed the same things. Theirs is kept and marked; your version is shown beside it.',
@@ -163,20 +185,25 @@ final class PostsController extends Controller
             return $this->input($form, $current->status);
         };
         try {
-            $saved = $this->app->entries()->update($entry, [], $guard, $user->id);
+            $saved = $this->app->entries()->update($entry, [], $guard, $user->id, $held);
         } catch (ValidationException $exception) {
             return $this->form($entry, $form, $this->translateErrors($exception->errors), 422);
         } catch (HttpException $exception) {
             if ($exception->status !== 409) {
                 throw $exception;
             }
-            if ($held === null) {
+            if ($clash === null) {
                 return $this->form($entry, $form, ['form' => $this->t($exception->getMessage())], 409);
             }
-            $clash = $this->t('Changed on both sides: theirs is kept');
-            $errors = ['form' => $this->t($exception->getMessage())] + array_map(static fn (): string => $clash, $held['mine']);
+            $both = $this->t('Changed on both sides: theirs is kept');
+            $errors = ['form' => $this->t($exception->getMessage())] + array_map(static fn (): string => $both, $clash['mine']);
 
-            return $this->form($held['entry'], $form, $errors, 409, $this->yours($held['entry'], $held['mine']));
+            return $this->form($clash['entry'], $form, $errors, 409, $this->yours($clash['entry'], $clash['mine']));
+        }
+        if ($sent) {
+            $this->audit($this->action('submitted'), 'content:' . $saved->id, ['path' => $saved->path]);
+
+            return $this->redirectWith($this->base . '/' . $saved->id, 'success', $this->t('Sent for review.'));
         }
         $this->file($saved, $terms);
         $action = $this->action(match (true) {
@@ -196,6 +223,56 @@ final class PostsController extends Controller
         $tone = $problem === null ? 'success' : 'warning';
 
         return $this->redirectWith($this->base . '/' . $saved->id, $tone, $this->t($problem ?? $message));
+    }
+
+    /**
+     * A reviewer approves the change waiting for review, saved as its author sent it, or rejects it. The form's
+     * updated_at names the change the reviewer saw: a newer one is never approved unseen.
+     *
+     * @param array<string, string> $params
+     */
+    public function review(Request $request, array $params): Response
+    {
+        $entry = $this->entry($params);
+        if (!$this->user()->can('content.publish')) {
+            throw HttpException::forbidden('You do not have permission to publish.');
+        }
+        $at = $request->input('updated_at');
+        $changed = 'The change waiting for review is not the one you saw. Reload the page to see it.';
+        if ($request->input('decision') !== 'approve') {
+            if (!$this->app->entries()->dismiss($entry, $at)) {
+                return $this->redirectWith($this->base . '/' . $entry->id, 'warning', $this->t($changed));
+            }
+            $this->audit($this->action('rejected'), 'content:' . $entry->id, ['path' => $entry->path]);
+
+            return $this->redirectWith($this->base . '/' . $entry->id, 'success', $this->t('Rejected: the post is as it was.'));
+        }
+        $form = $entry->pending ?? [];
+        $terms = [];
+        $guard = function (Entry $current) use ($at, $changed, &$form, &$terms): array {
+            if ($current->pendingAt !== $at || $current->pending === null) {
+                throw new HttpException(409, $changed);
+            }
+            $form = $current->pending;
+            $terms = $this->terms($form, $current->locale);
+
+            return $this->input($form, $current->status);
+        };
+        try {
+            $saved = $this->app->entries()->update($entry, [], $guard, $entry->pendingBy);
+        } catch (ValidationException $exception) {
+            return $this->form($entry, $form, $this->translateErrors($exception->errors), 422);
+        } catch (HttpException $exception) {
+            if ($exception->status !== 409) {
+                throw $exception;
+            }
+
+            return $this->redirectWith($this->base . '/' . $entry->id, 'warning', $this->t($changed));
+        }
+        $this->file($saved, $terms);
+        $this->audit($this->action('approved'), 'content:' . $saved->id, ['path' => $saved->path]);
+
+        return $this->redirectWith($this->base . '/' . $saved->id, 'success', $this->t('Approved: the change is saved.'));
     }
 
     /**
@@ -235,7 +312,10 @@ final class PostsController extends Controller
             return Response::json(['editors' => []]);
         }
 
-        return Response::json(['editors' => $this->app->entries()->editing($entry, $this->user()->id), 'updatedAt' => $entry->updatedAt]);
+        return Response::json([
+            'editors' => $this->app->entries()->editing($entry, $this->user()->id),
+            'updatedAt' => $entry->proposed()->updatedAt,
+        ]);
     }
 
     /** @param array<string, string> $params */
@@ -267,7 +347,8 @@ final class PostsController extends Controller
             Entries::DRAFT => Entries::DRAFT,
             default => $status,
         };
-        if ($status === Entries::PUBLISHED && !$user->can('content.publish')) {
+        // With reviews on, what they may not publish waits for a reviewer instead (update()).
+        if ($status === Entries::PUBLISHED && !$user->can('content.publish') && !$this->reviewing()) {
             throw HttpException::forbidden('You do not have permission to publish.');
         }
         $imageId = (int) self::text($form, 'image_id');
@@ -540,7 +621,7 @@ final class PostsController extends Controller
         if ($entry === null || $entry->type !== $this->type) {
             throw HttpException::notFound();
         }
-        if (!$this->mayEdit($entry->authorId, $entry->status)) {
+        if (!$this->mayEdit($entry->authorId, $entry->status, $this->reviewing())) {
             throw HttpException::forbidden('You do not have permission to change this post.');
         }
 
@@ -596,7 +677,12 @@ final class PostsController extends Controller
             'translations' => $entry === null ? [] : $this->translationChoices($entry),
             'chosen' => $chosen,
             'image' => $image === null ? null : $image + ['id' => $imageId],
-            'updatedAt' => $entry->updatedAt ?? '',
+            'updatedAt' => $entry?->proposed()->updatedAt ?? '',
+            'review' => [
+                'on' => $this->reviewing(),
+                'at' => $entry?->pendingAt,
+                'by' => $this->nameOf($entry?->pendingBy),
+            ],
             'saved' => $entry === null ? null : $this->values($entry),
             'yours' => $yours,
             'locales' => $this->app->contentLocales(),

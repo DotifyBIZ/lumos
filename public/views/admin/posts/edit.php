@@ -28,6 +28,7 @@ declare(strict_types=1);
  * @var bool $canPublish
  * @var bool $canDelete
  * @var bool $live
+ * @var array{on: bool, at: string|null, by: string|null} $review a change waiting for review: when, by whom
  * @var bool $scheduled
  */
 $t = $this->translator();
@@ -103,6 +104,10 @@ $error = function (string $key) use ($errors, $yours): string {
     </section>
     <aside class="card card__body post-editor__side stack">
         <div class="cluster">
+            <?php if ($review['at'] !== null) : ?>
+            <span class="badge badge--warning"<?= $review['by'] === null ? '' : ' title="' . $this->t('Sent by %s', $review['by']) . '"' ?>>
+                <?= $this->t('Awaiting review') ?></span>
+            <?php endif; ?>
             <?php if ($entry === null || !$live) : ?>
             <span class="badge badge--neutral"><?= $this->t('Draft') ?></span>
             <?php elseif ($scheduled) : ?>
@@ -113,10 +118,18 @@ $error = function (string $key) use ($errors, $yours): string {
         </div>
         <div class="cluster">
             <button class="button button--secondary" type="submit"><?= $this->t('Save') ?></button>
-            <?php if ($canPublish) : ?>
+            <?php if ($canPublish && $review['at'] !== null) : ?>
+            <?php $decide = $this->url($base . '/' . $entry->id . '/review'); ?>
+            <button class="button button--secondary" type="submit" formaction="<?= $decide ?>" formnovalidate name="decision" value="reject">
+                <?= $this->t('Reject') ?></button>
+            <button class="button button--primary" type="submit" formaction="<?= $decide ?>" formnovalidate name="decision" value="approve">
+                <?= $this->t('Approve') ?></button>
+            <?php elseif ($canPublish) : ?>
             <button class="button button--primary" type="submit" name="status" value="<?= $live ? 'draft' : 'published' ?>">
                 <?= $live ? $this->t('Unpublish') : $this->t('Publish') ?>
             </button>
+            <?php elseif ($review['on'] && $entry !== null && !$live && $review['at'] === null) : ?>
+            <button class="button button--primary" type="submit" name="status" value="published"><?= $this->t('Send for review') ?></button>
             <?php endif; ?>
         </div>
         <?php if ($entry === null && count($locales) > 1) : ?>

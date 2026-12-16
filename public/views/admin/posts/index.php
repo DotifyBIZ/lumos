@@ -69,6 +69,9 @@ $now = gmdate('Y-m-d H:i:s');
                     <?php else : ?>
                     <span class="badge badge--success"><?= $this->t('Published') ?></span>
                     <?php endif; ?>
+                    <?php if ($post['pending']) : ?>
+                    <span class="badge badge--warning"><?= $this->t('Awaiting review') ?></span>
+                    <?php endif; ?>
                 </td>
                 <td><?= $this->date($post['published_at'] ?? $post['updated_at']) ?></td>
             </tr>

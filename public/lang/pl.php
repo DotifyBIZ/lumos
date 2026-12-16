@@ -1111,4 +1111,11 @@ return [
     'No differences.' => 'Brak różnic.',
     'Restore' => 'Przywróć',
     'Changes by authors who may not publish can wait for approval.' => 'Zmiany autorów bez prawa publikacji mogą czekać na zatwierdzenie.',
+    'Rejected: the post is as it was.' => 'Odrzucono: wpis jest jak wcześniej.',
+    'Sent an entry for review' => 'Wysłano wpis do sprawdzenia',
+    'Approved a change to an entry' => 'Zatwierdzono zmianę wpisu',
+    'Rejected a change to an entry' => 'Odrzucono zmianę wpisu',
+    'Sent a post for review' => 'Wysłanie wpisu do sprawdzenia',
+    'Approved a change to a post' => 'Zatwierdzenie zmiany wpisu',
+    'Rejected a change to a post' => 'Odrzucenie zmiany wpisu',
 ];
