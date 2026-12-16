@@ -33,6 +33,9 @@ a:hover{color:var(--accent)}
 .entry__title--full{max-width:1140px;margin:clamp(2rem,6vw,4rem) auto 0;padding:0 clamp(1rem,4vw,2.5rem)}
 .site-footer{border-top:1px solid var(--line);color:var(--muted);font-size:.875rem}
 .site-footer p{margin:0}
+.site-footer__contact{margin-bottom:.75rem;font-style:normal}
+.site-footer a{color:inherit}
+.site-footer__profiles{display:flex;flex-wrap:wrap;gap:.25rem 1rem;margin:0 0 .75rem;padding:0;list-style:none}
 .entry>*+*{margin-top:1.1em}
 .entry--centred{text-align:center}
 .entry__title,.entry h2,.entry h3,.entry h4{font-family:var(--font-display);font-weight:540;line-height:1.2;letter-spacing:-.01em}

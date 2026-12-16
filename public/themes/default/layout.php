@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Dotify\Lumos\Content\Contact;
+
 /**
  * The frame of every page of the default theme. A theme is a folder in
  * themes/ with this file, page.php, welcome.php and 404.php; it may also
@@ -12,7 +14,8 @@ declare(strict_types=1);
  * "frame" is how the entry asks to be framed: theme (in the theme's column),
  * full (across the whole width) or canvas (full width, without the header
  * and footer). A header or footer built in the editor (ThemeParts) comes in
- * "parts", drawn; a theme prints it in place of its own.
+ * "parts", drawn; a theme prints it in place of its own. Its own footer shows
+ * the company and contact details of the site's settings (Contact).
  *
  * @var \Dotify\Lumos\View $this
  * @var string $content
@@ -50,6 +53,32 @@ $parts = (array) $this->get('parts', []);
     <?php else : ?>
     <footer class="site-footer">
         <?= $this->menu('footer') ?>
+        <?php
+        /** @var \Dotify\Lumos\App $app */
+        $app = $this->get('app');
+        $contact = Contact::all($app->settings());
+        $lines = array_filter([
+            $this->e($contact['company']),
+            nl2br($this->e($contact['address']), false),
+            implode(' · ', array_filter([
+                $contact['phone'] === '' ? '' : '<a href="' . $this->e(Contact::tel($contact['phone'])) . '">' . $this->e($contact['phone']) . '</a>',
+                $contact['email'] === '' ? '' : '<a href="mailto:' . $this->e($contact['email']) . '">' . $this->e($contact['email']) . '</a>',
+            ])),
+            $contact['tax_id'] === '' ? '' : $this->t('Tax ID') . ': ' . $this->e($contact['tax_id']),
+        ]);
+        $profiles = Contact::profiles($app->settings());
+        $names = ['facebook' => 'Facebook', 'instagram' => 'Instagram', 'x' => 'X', 'linkedin' => 'LinkedIn', 'youtube' => 'YouTube', 'tiktok' => 'TikTok'];
+        ?>
+        <?php if ($lines !== []) : ?>
+        <address class="site-footer__contact"><?= implode('<br>', $lines) ?></address>
+        <?php endif; ?>
+        <?php if ($profiles !== []) : ?>
+        <ul class="site-footer__profiles">
+            <?php foreach ($profiles as $profile) : ?>
+            <li><a href="<?= $this->e($profile['url']) ?>" target="_blank" rel="noopener"><?= $names[$profile['network']] ?></a></li>
+            <?php endforeach; ?>
+        </ul>
+        <?php endif; ?>
         <p><?= $this->t('Powered by Lumos') ?></p>
     </footer>
     <?php endif; ?>

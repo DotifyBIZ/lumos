@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Controllers\Admin;
 
+use Dotify\Lumos\Content\Contact;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Http\Request;
@@ -11,7 +12,8 @@ use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Translator;
 
 /**
- * The site's settings: its name, logo, languages, front page, theme and time zone.
+ * The site's settings: its name, logo, languages, front page, theme and time zone,
+ * and its company and contact details (Contact).
  * The first language is the main one, with addresses that have no prefix; the
  * others start with their code. A language that still has content cannot be
  * removed, and a new prefix cannot hide a page that already has that address.
@@ -74,6 +76,10 @@ final class SettingsController extends Controller
                     $errors['front_page'] = $error;
                 }
             }
+            [$contact, $contactErrors] = Contact::clean(is_array($request->body['contact'] ?? null) ? $request->body['contact'] : []);
+            foreach ($contactErrors as $field => $message) {
+                $errors['contact_' . $field] = $this->t($message, Contact::FIELDS[$field] ?? 500);
+            }
             if ($errors !== []) {
                 return $this->form($errors, $request->body, 422);
             }
@@ -86,6 +92,7 @@ final class SettingsController extends Controller
             $settings->set('site.theme', $theme);
             $settings->set('site.timezone', $timezone);
             $settings->set('privacy.youtube', $youtube);
+            $settings->set(Contact::SETTING, $contact);
             $this->audit('settings.updated', 'settings', [
                 'languages' => implode(', ', $locales),
                 'front_page' => $front?->id,
@@ -126,6 +133,7 @@ final class SettingsController extends Controller
                 static fn (array $page): bool => $page['locale'] === $locales[0] && $page['status'] === Entries::PUBLISHED,
             )),
             'themes' => $this->themes(),
+            'contact' => Contact::all($settings),
             'logo' => $image === null ? null : $image + ['id' => $logo],
             'timezones' => \DateTimeZone::listIdentifiers(),
         ], $status);

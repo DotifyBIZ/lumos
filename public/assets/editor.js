@@ -149,7 +149,8 @@
     menu: () => ({ menu: Object.keys(config.menus)[0] || '', layout: 'horizontal', toggle: 'tablet' }),
     'site-logo': () => ({}),
     anchor: () => ({ anchor: '' }),
-    social: () => ({ items: [{ network: 'facebook', url: '' }] }),
+    social: () => ({ items: [{ network: 'facebook', url: '' }], site: true }),
+    contact: () => ({ field: 'phone' }),
     icon: () => ({ icon: 'star-solid', url: '' }),
     'icon-box': () => ({ icon: 'star-solid', url: '', title: escapeHtml(S.newHeading), text: escapeHtml(S.newText), tag: 'h3', position: 'top' }),
     'image-box': () => ({
@@ -515,6 +516,13 @@
       ['toggleColor', 'toggle.color', 'color'],
     ],
     anchor: [],
+    contact: [
+      ['align', 'text-align', 'select', ALIGN.slice(0, 3)],
+      ['color', 'color', 'color'],
+      ['linkColor', 'link.color', 'color'],
+      ['fontSize', 'font-size', 'length'],
+      ['lineHeight', 'line-height', 'lineHeight'],
+    ],
     social: [
       ['align', 'list.justify-content', 'select', [['flex-start', 'left'], ['center', 'center'], ['flex-end', 'right']]],
       ['iconSize', 'icon.font-size', 'length'],
@@ -918,7 +926,7 @@
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
     ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'],
     ['call-to-action', 'megaphone'],
-    ['social', 'users'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
+    ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
   // A post template also places the parts of the post it draws.
   if (config.template) {
@@ -1197,10 +1205,20 @@
         });
         return [field(S.anchorName, input, input)];
       }
+      case 'contact': {
+        const which = h('select', { class: 'select', onchange: () => set('field')(which.value) },
+          Object.entries(S.contactFields).map(([value, text]) => h('option', { value, selected: value === content.field }, text)));
+        return [field(S.detail, which, which)];
+      }
       case 'social': {
         const items = content.items;
         const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
+        const site = h('label', { class: 'check', title: S.siteProfilesHint }, h('input', {
+          class: 'checkbox', type: 'checkbox', checked: content.site === true, onchange: (event) => edit(() => { content.site = event.target.checked; }),
+        }), S.siteProfiles);
+        if (content.site === true) return [site];
         return [
+          site,
           ...items.map((item, index) => {
             const network = h('select', { class: 'select', 'aria-label': S.network, onchange: () => edit(() => { item.network = network.value; }) },
               Object.entries(S.networks).map(([value, text]) => h('option', { value, selected: value === item.network }, text)));

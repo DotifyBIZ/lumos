@@ -56,13 +56,17 @@ final class BlocksTest extends TestCase
         self::assertSame(
             ['items' => [
                 ['network' => 'facebook', 'url' => 'https://facebook.com/lumos'], ['network' => 'email', 'url' => 'mailto:hi@example.com'],
-            ]],
+            ], 'site' => false],
             $this->content('social', ['items' => [
                 ['network' => 'facebook', 'url' => ' https://facebook.com/lumos ', 'color' => 'red'],
                 ['network' => 'email', 'url' => 'mailto:hi@example.com'],
             ]]),
         );
-        self::assertSame(['items' => []], $this->content('social', []));
+        self::assertSame(['items' => [], 'site' => false], $this->content('social', []));
+        $site = ['items' => [], 'site' => true];
+        self::assertSame($site, $this->content('social', $site), "The site's profiles.");
+        self::assertSame(['field' => 'email'], $this->content('contact', ['field' => 'email']));
+        self::assertSame(['field' => 'phone'], $this->content('contact', ['field' => 'password']), 'Only a contact detail.');
         $phone = ['icon' => 'phone-solid', 'url' => '/kontakt'];
         self::assertSame($phone, $this->content('icon', $phone));
         self::assertSame(

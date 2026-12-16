@@ -304,7 +304,7 @@ final class ElementorTest extends TestCase
             ['network' => 'link', 'url' => 'http://discord.gg/C5fez7nu'],
             ['network' => 'youtube', 'url' => 'https://youtu.be/abc'],
             ['network' => 'email', 'url' => ''],
-        ]]], [$first['type'], $first['content']], 'An address without a scheme is one on the web, as WordPress printed it.');
+        ], 'site' => false]], [$first['type'], $first['content']], 'Without a scheme, an address on the web, as WordPress printed it.');
         self::assertSame(
             ['icon.background-color' => 'var(--l-c-secondary)', 'icon.border-radius' => '50%', 'list.justify-content' => 'flex-start'],
             $first['style']['desktop'],
