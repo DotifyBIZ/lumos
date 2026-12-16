@@ -85,8 +85,11 @@ final class PostsController extends Controller
         $this->audit($action, 'content:' . $entry->id, ['path' => $entry->path]);
 
         $message = $entry->status === Entries::PUBLISHED ? 'The post is published.' : 'The post is saved.';
+        $problem = $this->translate($entry, $request->body);
 
-        return $this->redirectWith($this->base . '/' . $entry->id, 'success', $this->t($message));
+        $tone = $problem === null ? 'success' : 'warning';
+
+        return $this->redirectWith($this->base . '/' . $entry->id, $tone, $this->t($problem ?? $message));
     }
 
     /**
@@ -188,8 +191,34 @@ final class PostsController extends Controller
             $merged => 'Saved, together with changes someone else saved meanwhile.',
             default => 'The post is saved.',
         };
+        $problem = $this->translate($saved, $form);
 
-        return $this->redirectWith($this->base . '/' . $saved->id, 'success', $this->t($message));
+        $tone = $problem === null ? 'success' : 'warning';
+
+        return $this->redirectWith($this->base . '/' . $saved->id, $tone, $this->t($problem ?? $message));
+    }
+
+    /**
+     * Links the versions changed in the form's other languages, after the entry is saved; one left as the form
+     * showed it stays as it is now, whatever someone else linked meanwhile. What could not be linked, or null.
+     *
+     * @param array<mixed> $form
+     */
+    private function translate(Entry $entry, array $form): ?string
+    {
+        $sent = is_array($form['translations'] ?? null) ? $form['translations'] : [];
+        $were = is_array($form['translations_were'] ?? null) ? $form['translations_were'] : [];
+        try {
+            foreach ($sent as $locale => $id) {
+                if (is_string($locale) && is_string($id) && ctype_digit($id === '' ? '0' : $id) && $id !== ($were[$locale] ?? null)) {
+                    $this->linkTranslation($entry, $locale, (int) $id);
+                }
+            }
+        } catch (ValidationException) {
+            return 'Saved, but a translation could not be linked: choose an entry of the same kind in that language.';
+        }
+
+        return null;
     }
 
     /**
@@ -561,6 +590,7 @@ final class PostsController extends Controller
             'fieldValues' => $fieldValues,
             'fieldFiles' => $this->files($this->kind['fields'] ?? [], $fieldValues),
             'fieldChoices' => $this->choices($this->kind['fields'] ?? [], $locale),
+            'translations' => $entry === null ? [] : $this->translationChoices($entry),
             'chosen' => $chosen,
             'image' => $image === null ? null : $image + ['id' => $imageId],
             'updatedAt' => $entry->updatedAt ?? '',

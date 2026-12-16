@@ -102,6 +102,55 @@ final class Entries
     }
 
     /**
+     * Every language's version of an entry, itself included, by language.
+     *
+     * @return array<string, Entry>
+     */
+    public function translations(Entry $entry): array
+    {
+        if ($entry->translationGroup === null) {
+            return [$entry->locale => $entry];
+        }
+        $all = [];
+        foreach ($this->db->all('SELECT * FROM content WHERE translation_group = :group', ['group' => $entry->translationGroup]) as $row) {
+            $one = Entry::fromRow($row);
+            $all[$one->locale] = $one;
+        }
+
+        return $all;
+    }
+
+    /**
+     * Makes $other the entry's version in its language, or, with null, leaves the entry without one there. The
+     * version it had there before, and $other's own versions, stay as they are, apart from each other.
+     *
+     * @throws ValidationException
+     */
+    public function link(Entry $entry, string $locale, ?Entry $other): void
+    {
+        if (
+            $locale === $entry->locale || !in_array($locale, $this->languages(), true)
+            || ($other !== null && ($other->locale !== $locale || $other->type !== $entry->type))
+        ) {
+            throw new ValidationException(['translations' => 'Choose an entry of the same kind in that language.']);
+        }
+        $this->db->transaction(function (Database $db) use ($entry, $locale, $other): void {
+            $current = $this->lock($entry->id) ?? throw new \LogicException('The entry is gone: ' . $entry->id);
+            // A new group gets a number no group has: an entry that left a group may have named it.
+            $group = $current->translationGroup
+                ?? (int) $db->value('SELECT COALESCE(MAX(translation_group), 0) + 1 FROM content FOR UPDATE');
+            $db->run('UPDATE content SET translation_group = :group WHERE id = :id', ['group' => $group, 'id' => $current->id]);
+            $db->run(
+                'UPDATE content SET translation_group = NULL WHERE translation_group = :group AND locale = :locale',
+                ['group' => $group, 'locale' => $locale],
+            );
+            if ($other !== null) {
+                $db->run('UPDATE content SET translation_group = :group WHERE id = :id', ['group' => $group, 'id' => $other->id]);
+            }
+        });
+    }
+
+    /**
      * Entries of a type, newest first by their publishing date (or, for drafts never published, creation), a page at a time.
      *
      * @return array{items: list<array{id: int, locale: string, title: string, status: string, author_id: int|null, author: string|null,

@@ -148,6 +148,7 @@
     posts: () => ({ count: 3, category: null, look: 'card', image: true, date: true, excerpt: true, more: '', tag: 'h3' }),
     menu: () => ({ menu: Object.keys(config.menus)[0] || '', layout: 'horizontal', toggle: 'tablet' }),
     'site-logo': () => ({}),
+    languages: () => ({}),
     anchor: () => ({ anchor: '' }),
     social: () => ({ items: [{ network: 'facebook', url: '' }], site: true }),
     contact: () => ({ field: 'phone' }),
@@ -514,6 +515,14 @@
       ['padding', 'link.padding', 'box'],
       ['dropdownBackground', 'dropdown.background-color', 'color'],
       ['toggleColor', 'toggle.color', 'color'],
+    ],
+    languages: [
+      ['align', 'list.justify-content', 'select', [['flex-start', 'left'], ['center', 'center'], ['flex-end', 'right']]],
+      ['itemGap', 'list.gap', 'length'],
+      ['textColor', 'link.color', 'color'],
+      ['currentColor', 'current.color', 'color'],
+      ['fontSize', 'list.font-size', 'length'],
+      ['fontWeight', 'list.font-weight', 'select', WEIGHTS],
     ],
     anchor: [],
     contact: [
@@ -922,7 +931,7 @@
       class: 'tabs__tab', type: 'button', role: 'tab', 'aria-selected': String(key === current), onclick: () => choose(key),
     }, text)));
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
-    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'],
+    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
     ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'],
     ['call-to-action', 'megaphone'],
@@ -972,7 +981,27 @@
       })(),
       config.template ? null : h('label', { class: 'check' }, h('input', {
         class: 'checkbox', type: 'checkbox', checked: page.show_title, onchange: (event) => { page.show_title = event.target.checked; settings(); },
-      }), S.showTitle));
+      }), S.showTitle),
+      // Its versions in the site's other languages, linked at once, apart from the page's own saves.
+      config.translations.length ? h('p', { class: 'ed__heading' }, S.translations) : null,
+      ...config.translations.map((item) => {
+        const select = h('select', {
+          class: 'select',
+          onchange: async () => {
+            try {
+              await post(config.urls.translations, { locale: item.locale, id: Number(select.value) });
+              item.chosen = Number(select.value) || null;
+              toast(S.translationSaved, 'success');
+            } catch (error) {
+              select.value = String(item.chosen ?? 0);
+              toast(error.message, 'danger');
+            }
+          },
+        }, h('option', { value: '0' }, '—'), Object.entries(item.choices).map(([id, title]) => h('option', {
+          value: id, selected: Number(id) === item.chosen,
+        }, title)));
+        return field(item.locale.toUpperCase(), select, select);
+      }));
   };
   const textTools = () => h('div', { class: 'ed__toolbar', role: 'toolbar', 'aria-label': S.formatting },
     [['bold', S.bold, h('strong', {}, 'B')], ['italic', S.italic, h('em', {}, 'I')], ['insertUnorderedList', S.bulletList, icon('list-bullet')],
@@ -1179,6 +1208,7 @@
         ];
       }
       case 'site-logo':
+      case 'languages':
         return [];
       case 'menu': {
         const choose = (key, options) => {

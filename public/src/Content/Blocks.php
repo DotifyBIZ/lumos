@@ -76,6 +76,8 @@ final class Blocks
         'posts' => ['grid', 'card', 'image', 'text', 'title', 'date', 'excerpt', 'more'],
         'menu' => ['list', 'link', 'dropdown', 'toggle'],
         'site-logo' => ['img', 'name'],
+        // The language shown is current, not link, so its colour holds whatever order styles come in.
+        'languages' => ['list', 'link', 'current'],
         'anchor' => [],
         'social' => ['list', 'icon'],
         'contact' => ['link'],
@@ -157,6 +159,7 @@ final class Blocks
         ],
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'site-logo' => [],
+        'languages' => [],
         'anchor' => ['anchor' => ['string']],
         'social' => ['items' => ['array'], 'site' => ['bool', 'null']],
         'contact' => ['field' => ['string']],
@@ -360,7 +363,7 @@ final class Blocks
                 'arrows' => ($content['arrows'] ?? true) === true,
                 'category' => ($content['category'] ?? false) === true,
             ],
-            'spacer', 'divider', 'site-logo', 'post-content', 'post-image', 'post-excerpt', 'post-date', 'post-terms' => [],
+            'spacer', 'divider', 'site-logo', 'languages', 'post-content', 'post-image', 'post-excerpt', 'post-date', 'post-terms' => [],
             'missing' => ['widget' => self::widget($content['widget'] ?? '')],
             default => throw new \LogicException('Unknown block type: ' . $type),
         };

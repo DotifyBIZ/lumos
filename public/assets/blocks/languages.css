@@ -1,0 +1,5 @@
+/* A language switcher: the languages' codes in a row, the one shown bold. */
+.l-languages__list{display:flex;flex-wrap:wrap;gap:12px;margin:0;padding:0;list-style:none;font-weight:500}
+.l-languages__link{color:inherit;text-decoration:none}
+.l-languages__link:hover{text-decoration:underline;text-underline-offset:4px}
+.l-languages__current{font-weight:700}

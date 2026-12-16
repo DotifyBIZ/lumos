@@ -43,6 +43,7 @@ $labels = [
     'entry.updated' => $t->t('Changed an entry'),
     'entry.published' => $t->t('Published an entry'),
     'entry.unpublished' => $t->t('Unpublished an entry'),
+    'entry.translated' => $t->t('Linked a translation'),
     'entry.deleted' => $t->t('Deleted an entry'),
     'type.saved' => $t->t('Saved a content type'),
     'type.deleted' => $t->t('Deleted a content type'),

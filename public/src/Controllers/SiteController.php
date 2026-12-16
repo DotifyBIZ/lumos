@@ -204,6 +204,29 @@ final class SiteController
     }
 
     /**
+     * Where a language switcher leads in each of the site's languages: to the entry's published version there, its
+     * front page at its home, or else to that language's home page.
+     *
+     * @return list<array{locale: string, url: string}>
+     */
+    private function languages(?Entry $entry): array
+    {
+        $locales = $this->app->contentLocales();
+        $versions = $entry === null ? [] : $this->app->entries()->translations($entry);
+        $languages = [];
+        foreach ($locales as $locale) {
+            $home = $locale === $locales[0] ? '/' : '/' . $locale;
+            $version = $versions[$locale] ?? null;
+            $shown = $version !== null && $version->status === Entries::PUBLISHED
+                && (in_array($version->type, ['page', 'post'], true) || ($this->types()[$version->type]['public'] ?? false));
+            $url = !$shown || $version->id === $this->frontPage($locale)?->id ? $home : rtrim($home, '/') . $version->path;
+            $languages[] = ['locale' => $locale, 'url' => $url];
+        }
+
+        return $languages;
+    }
+
+    /**
      * A published entry an entry field points to: its title, and its address when it has a page.
      *
      * @return array{title: string, path: string}|null
@@ -366,6 +389,7 @@ final class SiteController
         $view->share('theme', $theme);
         $view->share('locale', $locale);
         $view->share('home', $home);
+        $view->share('languages', $this->languages(($data['entry'] ?? null) instanceof Entry ? $data['entry'] : null));
         $view->share('siteName', $this->app->settings()->string('site.name', 'Lumos'));
         $view->share('youtube', $this->app->settings()->bool('privacy.youtube'));
         $view->share('sections', fn (int $id): ?array => $this->app->themeParts()->section($id));

@@ -18,6 +18,7 @@ declare(strict_types=1);
  * @var array<string, string> $fieldValues by input name
  * @var array<string, array{id: int, src: string, name: string}> $fieldFiles what each image or file input holds
  * @var array<string, array<int, string>> $fieldChoices the entries an entry field may point to, by content type
+ * @var list<array{locale: string, chosen: int|null, choices: array<int, string>}> $translations its versions in the other languages
  * @var array{src: string, width: int|null, height: int|null, id: int}|null $image
  * @var string $updatedAt
  * @var array<string, mixed>|null $saved the stored post as this form shows it, so a later save can merge with one made meanwhile
@@ -214,6 +215,23 @@ $error = function (string $key) use ($errors, $yours): string {
                 title="<?= $this->t('Separated by commas') ?>"<?= $invalid('tags') ?>>
             <?= $error('tags') ?>
         </div>
+        <?php endif; ?>
+        <?php if ($translations !== []) : ?>
+        <fieldset class="field post-editor__terms">
+            <legend class="field__label"><?= $this->t('Translations') ?></legend>
+            <?php foreach ($translations as $item) : ?>
+            <div class="field">
+                <label class="field__label" for="translation-<?= $item['locale'] ?>"><?= strtoupper($item['locale']) ?></label>
+                <input type="hidden" name="translations_were[<?= $item['locale'] ?>]" value="<?= (int) $item['chosen'] ?>">
+                <select class="select" id="translation-<?= $item['locale'] ?>" name="translations[<?= $item['locale'] ?>]">
+                    <option value="0">—</option>
+                    <?php foreach ($item['choices'] as $id => $title) : ?>
+                    <option value="<?= $id ?>"<?= $id === $item['chosen'] ? ' selected' : '' ?>><?= $this->e($title) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <?php endforeach; ?>
+        </fieldset>
         <?php endif; ?>
         <?= $this->insert('partials/image-field', [
             'name' => 'image_id', 'label' => $t->t('Main image'), 'image' => $image, 'error' => $error('image_id'),

@@ -158,6 +158,7 @@ final class PagesController extends Controller
                 'updatedAt' => $entry->updatedAt,
                 'body' => $entry->body,
                 'parents' => $parents,
+                'translations' => $template ? [] : $this->translationChoices($entry),
                 'template' => $postTemplate,
                 'palette' => $this->app->palette()->all(),
                 'ready' => ThemeParts::ready($this->app->root . '/themes/' . $this->app->theme(), $entry->locale),
@@ -181,6 +182,7 @@ final class PagesController extends Controller
                     'library' => $this->app->url('/admin/media/library'),
                     'revisions' => $this->app->url('/admin/pages/' . $entry->id . '/revisions'),
                     'editing' => $this->app->url('/admin/pages/' . $entry->id . '/editing'),
+                    'translations' => $this->app->url('/admin/pages/' . $entry->id . '/translations'),
                     'sections' => $this->app->url('/admin/pages/sections'),
                     'pages' => $this->app->url('/admin/pages'),
                 ],
@@ -385,6 +387,28 @@ final class PagesController extends Controller
         }
 
         return Response::json(['editors' => $this->app->entries()->editing($entry, $this->user()->id), 'updatedAt' => $entry->updatedAt]);
+    }
+
+    /**
+     * Links the page to its version in another language, or unlinks it: JSON {locale, id}, id 0 for none.
+     *
+     * @param array<string, string> $params
+     */
+    public function translate(Request $request, array $params): Response
+    {
+        $entry = $this->entry($params);
+        $locale = $request->body['locale'] ?? null;
+        $id = $request->body['id'] ?? null;
+        if (!is_string($locale) || !is_int($id) || $entry->type !== self::TYPE) {
+            return Response::jsonError(422, 'invalid', $this->t('Choose an entry of the same kind in that language.'));
+        }
+        try {
+            $this->linkTranslation($entry, $locale, $id);
+        } catch (ValidationException $exception) {
+            return $this->invalid($exception);
+        }
+
+        return Response::json(['translations' => $this->translationChoices($entry)]);
     }
 
     /** @param array<string, string> $params */
