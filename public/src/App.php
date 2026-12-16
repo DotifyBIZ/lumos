@@ -6,6 +6,7 @@ namespace Dotify\Lumos;
 
 use Dotify\Lumos\Auth\Auth;
 use Dotify\Lumos\Auth\Users;
+use Dotify\Lumos\Content\Comments;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Palette;
@@ -74,6 +75,8 @@ final class App
     private ?Menus $menus = null;
 
     private ?Terms $terms = null;
+
+    private ?Comments $comments = null;
 
     private ?ThemeParts $themeParts = null;
 
@@ -257,6 +260,11 @@ final class App
     public function menus(): Menus
     {
         return $this->menus ??= new Menus($this->db(), $this->settings());
+    }
+
+    public function comments(): Comments
+    {
+        return $this->comments ??= new Comments($this->db());
     }
 
     public function terms(): Terms
@@ -465,6 +473,11 @@ final class App
         $settings = $admin + ['permission' => 'settings.manage'];
         $r->get('/admin/settings', [Admin\SettingsController::class, 'edit'], $settings);
         $r->post('/admin/settings', [Admin\SettingsController::class, 'update'], $settings + ['confirm' => true]);
+        // Approving a comment publishes it.
+        $moderate = $admin + ['permission' => 'content.publish'];
+        $r->get('/admin/comments', [Admin\CommentsController::class, 'index'], $moderate);
+        $r->post('/admin/comments/{id:\d+}/approve', [Admin\CommentsController::class, 'approve'], $moderate);
+        $r->post('/admin/comments/{id:\d+}/delete', [Admin\CommentsController::class, 'delete'], $moderate);
         $terms = $admin + ['permission' => 'content.edit_any'];
         $r->get('/admin/terms', [Admin\TermsController::class, 'index'], $terms);
         $r->get('/admin/terms/{id:\d+}', [Admin\TermsController::class, 'edit'], $terms);
@@ -551,6 +564,8 @@ final class App
 
         // Last, after the modules' routes: any other address is looked up as content,
         // except below the admin, API and installer, which keep their own 404.
+        // Deliberately public: anyone may send a comment, which waits for approval.
+        $r->post('/comments', [SiteController::class, 'comment']);
         $r->get('/', [SiteController::class, 'show'], ['fallback' => true]);
         $r->get('/{path:(?!(?:admin|api|install)(?:/|$)).+}', [SiteController::class, 'show'], ['fallback' => true]);
     }

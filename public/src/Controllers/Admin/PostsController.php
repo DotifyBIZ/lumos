@@ -32,7 +32,7 @@ final class PostsController extends Controller
 {
     /** What a change waiting for review keeps of the form: what the post editor sends, but its languages. */
     private const PENDING = [
-        'title', 'slug', 'excerpt', 'published_at', 'body', 'image_id', 'categories', 'category', 'tags', 'fields', 'status',
+        'title', 'slug', 'excerpt', 'published_at', 'body', 'image_id', 'categories', 'category', 'tags', 'fields', 'status', 'comments',
     ];
 
     private string $type = 'post';
@@ -366,6 +366,10 @@ final class PostsController extends Controller
             'body' => $this->body(self::text($form, 'body')),
             'status' => $status,
         ];
+        // Sent only while the site takes comments: turning them off there leaves each post's choice as it is.
+        if ($this->type === 'post' && array_key_exists('comments', $form)) {
+            $input['comments'] = self::text($form, 'comments') === '1';
+        }
         if ($this->kind !== null) {
             $media = fn (int $id): ?array => $this->app->media()->find($id);
             $entries = fn (int $id): ?string => $this->app->entries()->find($id)?->type;
@@ -669,6 +673,7 @@ final class PostsController extends Controller
                 'locale' => $locale,
                 'category' => is_string($old['category'] ?? null) ? $old['category'] : '',
                 'tags' => is_string($old['tags'] ?? null) ? $old['tags'] : implode(', ', $tags),
+                'comments' => is_string($old['comments'] ?? null) ? $old['comments'] === '1' : $entry->comments ?? true,
             ],
             'categories' => $this->type === 'post' ? $this->app->terms()->all('category', $locale) : [],
             'fields' => $this->kind['fields'] ?? [],
@@ -689,6 +694,7 @@ final class PostsController extends Controller
             'locales' => $this->app->contentLocales(),
             'errors' => $errors,
             'canPublish' => $user->can('content.publish'),
+            'commentsOn' => $this->type === 'post' && $this->app->settings()->bool('comments.enabled'),
             'canDelete' => $entry !== null && $user->can('content.delete'),
             'live' => $entry !== null && $entry->status === Entries::PUBLISHED,
             'scheduled' => $entry !== null && $entry->status === Entries::PUBLISHED && !$entry->isLive(gmdate('Y-m-d H:i:s')),

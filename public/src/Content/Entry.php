@@ -36,6 +36,8 @@ final class Entry
         public readonly ?array $pending = null,
         public readonly ?int $pendingBy = null,
         public readonly ?string $pendingAt = null,
+        /** It takes comments, when the site does (Comments). */
+        public readonly bool $comments = true,
     ) {
     }
 
@@ -69,6 +71,7 @@ final class Entry
             is_array($pending = json_decode((string) ($row['pending'] ?? ''), true)) ? $pending : null,
             isset($row['pending_by']) ? (int) $row['pending_by'] : null,
             isset($row['pending_at']) ? (string) $row['pending_at'] : null,
+            (bool) ($row['comments'] ?? true),
         );
     }
 
@@ -108,6 +111,7 @@ final class Entry
             $p,
             $this->pendingBy,
             $this->pendingAt,
+            $this->comments,
         );
     }
 

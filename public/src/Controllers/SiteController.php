@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Controllers;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Fields;
@@ -13,6 +14,7 @@ use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\HttpException;
+use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\View;
@@ -35,6 +37,46 @@ final class SiteController
 
     public function __construct(private readonly App $app)
     {
+    }
+
+    /**
+     * A visitor's comment on a post, deliberately public: kept waiting for approval, then back to the post. The
+     * form carries a signed token of when it was drawn, and a field people never fill in, so a form sent by a
+     * script at once, or with that field filled, is not kept.
+     */
+    public function comment(Request $request): Response
+    {
+        $entry = $this->app->entries()->find((int) $request->input('entry'));
+        if ($entry === null || !$this->commentsOpen($entry) || !$entry->isLive(Database::now())) {
+            throw HttpException::notFound();
+        }
+        $locales = $this->app->contentLocales();
+        $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
+        $back = fn (string $result): Response => Response::redirect(
+            $this->app->url($home . $entry->path, ['comment' => $result]) . '#comments',
+            303,
+        );
+        $user = $this->visitor();
+        if ($this->app->settings()->string('comments.who', 'everyone') === 'signed-in' && $user === null) {
+            throw HttpException::forbidden('Sign in to comment.');
+        }
+        $token = $this->app->crypto()->verify('comment', $request->input('token'));
+        if ($request->input('website') !== '') {
+            // Filled in by a script: it is told the comment is sent, and nothing is kept.
+            return $back('sent');
+        }
+        $at = $token['at'] ?? null;
+        if (($token['entry'] ?? null) !== $entry->id || !is_int($at) || time() - $at < 3) {
+            return $back('expired');
+        }
+        try {
+            $name = $user->name ?? $request->input('name');
+            $this->app->comments()->add($entry->id, $name, $request->input('email'), $request->input('body'), $user?->id);
+        } catch (ValidationException) {
+            return $back('invalid');
+        }
+
+        return $back('sent');
     }
 
     /** @param array<string, string> $params */
@@ -286,6 +328,35 @@ final class SiteController
     }
 
     /** The front page in this language: the one chosen in the settings, or its translation. */
+    /** Whether the post takes comments: the site's choice, then the post's own. */
+    private function commentsOpen(Entry $entry): bool
+    {
+        return $entry->type === 'post' && $entry->comments && $this->app->settings()->bool('comments.enabled');
+    }
+
+    /** Someone signed in, for someone with a session already: a visitor's request starts none. */
+    private function visitor(): ?User
+    {
+        $request = $this->app->request();
+
+        return isset($request->cookies[$this->app->session()->cookieName()]) ? $this->app->auth()->user() : null;
+    }
+
+    /** A post's approved comments and the form for a new one, below its text. */
+    private function comments(View $view, Entry $entry): string
+    {
+        $user = $this->visitor();
+
+        return $view->insert('partials/comments', [
+            'entry' => $entry,
+            'comments' => $this->app->comments()->shown($entry->id),
+            'user' => $user,
+            'open' => $user !== null || $this->app->settings()->string('comments.who', 'everyone') !== 'signed-in',
+            'token' => $this->app->crypto()->sign('comment', ['entry' => $entry->id, 'at' => time()], 86400),
+            'result' => $this->app->request()->queryString('comment'),
+        ]);
+    }
+
     private function frontPage(string $locale): ?Entry
     {
         $id = $this->app->settings()->int('site.front_page');
@@ -449,6 +520,10 @@ final class SiteController
             $page = $text === null ? Layout::render($layout, $view, $marked, $printed) : ['html' => $text, 'css' => '', 'scripts' => []];
             // The editor finds the layout and its CSS by these attributes, and replaces both as the page changes.
             $data['body'] = $marked ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
+            if (!$marked && $this->commentsOpen($data['entry'])) {
+                $data['body'] .= $this->comments($view, $data['entry']);
+                $page['css'] .= Layout::baseCss('comments');
+            }
         } elseif ($template === 'archive') {
             // Its cards are the posts block's.
             $page = ['html' => '', 'css' => Layout::baseCss('posts'), 'scripts' => []];
