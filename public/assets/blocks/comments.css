@@ -1,0 +1,17 @@
+/* Comments below a post (views/partials/comments.php): plain, in the theme's own type and colours.
+   Inlined into each post that takes comments. One selector per line: line breaks are removed when it is inlined. */
+.l-comments{max-width:720px;margin:3rem auto 0;padding-top:1.5rem;border-top:1px solid currentColor;border-top-color:color-mix(in srgb,currentColor 20%,transparent)}
+.l-comments__title{margin:0 0 1rem}
+.l-comments__list{margin:0 0 2rem;padding:0;list-style:none}
+.l-comment+.l-comment{margin-top:1.25rem}
+.l-comment__meta{margin:0 0 .25rem;display:flex;gap:.75rem;align-items:baseline}
+.l-comment__meta time{opacity:.7;font-size:.875em}
+.l-comment__body{overflow-wrap:anywhere}
+.l-comments__notice{margin:0 0 1rem;font-weight:600}
+.l-comments__form{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:0 1rem}
+.l-comments__form>p{margin:0 0 1rem}
+.l-comments__field label{display:block;margin-bottom:.25rem;font-size:.875em;font-weight:600}
+.l-comments__field input,.l-comments__field textarea{width:100%;box-sizing:border-box;padding:.6rem .75rem;font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:8px}
+.l-comments__field--wide{grid-column:1/-1}
+.l-comments__send{padding:.6rem 1.25rem;font:inherit;font-weight:600;color:inherit;background:transparent;border:1px solid currentColor;border-radius:999px;cursor:pointer}
+.l-comments__trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}

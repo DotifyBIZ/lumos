@@ -11,7 +11,8 @@ declare(strict_types=1);
  * @var \Dotify\Lumos\Content\Entry|null $entry null for a new post
  * @var string $base where the type's entries are listed: /admin/posts, or /admin/content/<key> for an added type
  * @var array{key: string, name: string, plural: string, base: string, public: bool}|null $kind the added type; null for posts
- * @var array{title: string, slug: string, excerpt: string, published_at: string, body: string, locale: string, category: string, tags: string} $values
+ * @var array{title: string, slug: string, excerpt: string, published_at: string, body: string, locale: string, category: string, tags: string,
+ *            comments: bool} $values
  * @var list<array{id: int, taxonomy: string, name: string, slug: string}> $categories in the post's language
  * @var list<int> $chosen ids of the ticked categories
  * @var list<array{key: string, label: string, kind: string, options: list<string>, required: bool, parent: string}> $fields the type's own (Fields)
@@ -26,6 +27,7 @@ declare(strict_types=1);
  * @var list<string> $locales
  * @var array<string, string> $errors already translated
  * @var bool $canPublish
+ * @var bool $commentsOn the site takes comments on posts: each post may still say no
  * @var bool $canDelete
  * @var bool $live
  * @var array{on: bool, at: string|null, by: string|null} $review a change waiting for review: when, by whom
@@ -252,6 +254,13 @@ $error = function (string $key) use ($errors, $yours): string {
             </div>
             <?php endforeach; ?>
         </fieldset>
+        <?php endif; ?>
+        <?php if ($commentsOn) : ?>
+        <input type="hidden" name="comments" value="">
+        <label class="check">
+            <input class="switch" type="checkbox" name="comments" value="1"<?= $values['comments'] ? ' checked' : '' ?>>
+            <span><?= $this->t('Comments') ?></span>
+        </label>
         <?php endif; ?>
         <?= $this->insert('partials/image-field', [
             'name' => 'image_id', 'label' => $t->t('Main image'), 'image' => $image, 'error' => $error('image_id'),

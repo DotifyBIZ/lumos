@@ -88,6 +88,17 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                 <input class="switch" type="checkbox" name="review" value="1"<?= $value('review') === '1' ? ' checked' : '' ?>>
                 <span><?= $this->t('Review changes before they go live') ?></span>
             </label>
+            <div class="cluster">
+                <input type="hidden" name="comments" value="">
+                <label class="check" title="<?= $this->t('Each is shown once approved') ?>">
+                    <input class="switch" type="checkbox" name="comments" value="1"<?= $value('comments') === '1' ? ' checked' : '' ?>>
+                    <span><?= $this->t('Comments on posts') ?></span>
+                </label>
+                <select class="select" name="comments_who" aria-label="<?= $this->t('Who may comment') ?>">
+                    <option value="everyone"<?= $value('comments_who') !== 'signed-in' ? ' selected' : '' ?>><?= $this->t('Anyone with a name and email') ?></option>
+                    <option value="signed-in"<?= $value('comments_who') === 'signed-in' ? ' selected' : '' ?>><?= $this->t('Only people signed in') ?></option>
+                </select>
+            </div>
             <h2 class="card__title"><?= $this->t('Company and contact') ?></h2>
             <div class="grid grid--2">
                 <?php foreach ([

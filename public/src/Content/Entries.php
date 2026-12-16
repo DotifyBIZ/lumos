@@ -17,7 +17,7 @@ use Dotify\Lumos\Utils\Slug;
  * Input for create() and update(), the body already cleaned by Layout::clean():
  * @phpstan-type EntryInput array{title?: string, slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string,
  *                                 excerpt?: string, image_id?: int|null, published_at?: string|null, frame?: string,
- *                                 show_title?: bool, author_name?: string, fields?: array<string, string>}
+ *                                 show_title?: bool, author_name?: string, fields?: array<string, string>, comments?: bool}
  */
 final class Entries
 {
@@ -644,6 +644,7 @@ final class Entries
             'image_id' => array_key_exists('image_id', $input) ? $input['image_id'] : $current?->imageId,
             'frame' => $frame,
             'show_title' => ($input['show_title'] ?? $current->showTitle ?? true) ? 1 : 0,
+            'comments' => ($input['comments'] ?? $current->comments ?? true) ? 1 : 0,
             'author_name' => mb_substr(
                 trim((string) preg_replace('/\s+/u', ' ', $input['author_name'] ?? $current->authorName ?? '')),
                 0,

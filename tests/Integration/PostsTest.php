@@ -336,6 +336,55 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame(403, $this->get('/admin/terms')->status);
     }
 
+    public function testACommentShowsOnlyOnceApprovedAndSwitchingCommentsOffHidesTheForm(): void
+    {
+        $this->signIn('editor');
+        $this->post('/admin/posts', ['title' => 'Kawa', 'body' => '<p>Parzymy kawę.</p>', 'status' => 'published']);
+        $post = $this->app->entries()->findByPath('pl', '/kawa') ?? self::fail('Not created');
+        $visitor = fn (): string => $this->app->handle(new Request('GET', '/kawa', ''))->body;
+        self::assertStringNotContainsString('id="comments"', $visitor(), 'Off until the site takes comments.');
+
+        $this->app->settings()->set('comments.enabled', true);
+        self::assertStringContainsString('name="email"', $visitor());
+        // Drawn ten seconds ago: a form sent at once is a script's.
+        $token = $this->app->crypto()->sign('comment', ['entry' => $post->id, 'at' => time() - 10], 86400);
+        $comment = ['entry' => (string) $post->id, 'token' => $token, 'website' => '', 'name' => 'Anna', 'email' => 'anna@example.com'];
+        $sent = $this->post('/comments', $comment + ['body' => "Pyszna!\n<b>Polecam</b>"]);
+        self::assertSame(303, $sent->status);
+        self::assertStringEndsWith('/kawa?comment=sent#comments', (string) $sent->header('Location'));
+        self::assertStringNotContainsString('Pyszna!', $visitor(), 'Not before it is approved.');
+        $thanked = $this->app->handle(new Request('GET', '/kawa', '', ['comment' => 'sent']))->body;
+        self::assertStringContainsString('Komentarz pojawi się po zatwierdzeniu', $thanked);
+
+        $this->post('/comments', ['website' => 'https://spam.example'] + $comment + ['body' => 'Spam']);
+        $quick = $this->app->crypto()->sign('comment', ['entry' => $post->id, 'at' => time()], 86400);
+        $this->post('/comments', ['token' => $quick, 'body' => 'Za szybko'] + $comment);
+        $invalid = $this->post('/comments', ['email' => 'nie'] + $comment + ['body' => 'x']);
+        self::assertStringEndsWith('comment=invalid#comments', (string) $invalid->header('Location'));
+        self::assertSame(1, (int) self::$db->value('SELECT COUNT(*) FROM comments'), 'Not the trap, the hurried one or the invalid one.');
+
+        $waiting = $this->app->comments()->listing('pending', 1)['items'];
+        self::assertSame(['Anna', 'anna@example.com'], [$waiting[0]['name'], $waiting[0]['email']]);
+        self::assertStringContainsString('Pyszna!', $this->get('/admin/comments')->body);
+        self::assertSame(302, $this->post('/admin/comments/' . $waiting[0]['id'] . '/approve', [])->status);
+        $page = $visitor();
+        self::assertStringContainsString("Pyszna!<br>\n&lt;b&gt;Polecam&lt;/b&gt;", $page, 'Approved, and shown as text.');
+        self::assertStringNotContainsString('anna@example.com', $page, 'The email address is never shown.');
+
+        self::assertSame(302, $this->save($post, ['comments' => '', 'status' => 'published'])->status);
+        self::assertFalse($this->reload($post)->comments);
+        self::assertStringNotContainsString('id="comments"', $visitor(), 'Switched off for the post.');
+        self::assertSame(404, $this->post('/comments', $comment + ['body' => 'Jeszcze'])->status);
+
+        $this->save($this->reload($post), ['comments' => '1', 'status' => 'published']);
+        $this->app->settings()->set('comments.who', 'signed-in');
+        self::assertStringNotContainsString('name="email"', $visitor(), 'Only people signed in.');
+        self::assertSame(403, $this->post('/comments', $comment + ['body' => 'Anonim'])->status);
+
+        $this->signIn('author');
+        self::assertSame(403, $this->get('/admin/comments')->status, 'Approving a comment publishes it.');
+    }
+
     public function testAPostIsFiledUnderCategoriesAndTags(): void
     {
         $this->app->settings()->set('content.locales', ['pl', 'en']);
