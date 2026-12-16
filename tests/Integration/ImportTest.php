@@ -6,10 +6,12 @@ namespace Dotify\Lumos\Tests\Integration;
 
 use Dotify\Lumos\App;
 use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Import\Client;
 use Dotify\Lumos\Import\Importer;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -204,6 +206,38 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
     }
 
+    public function testItsOwnPostTypeComesInAsAContentType(): void
+    {
+        $state = $this->import();
+
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0], $state['counts']['type']);
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0], $state['counts']['entry']);
+        $type = Types::find($this->app->settings(), 'wydarzenie') ?? self::fail('No content type.');
+        self::assertSame(['Wydarzenie', 'wydarzenie', true], [$type['name'], $type['base'], $type['public']]);
+        self::assertSame(
+            [['data_wydarzenia', 'data_wydarzenia', 'text'], ['miejsce', 'Miejsce', 'text']],
+            array_map(static fn (array $field): array => [$field['key'], $field['label'], $field['kind']], $type['fields']),
+            'Its custom fields, as text; a list does not come in.',
+        );
+        $entries = $this->app->entries();
+        $event = $entries->findByPath('pl', '/wydarzenie/zlot') ?? self::fail('The event is not at its old address.');
+        self::assertSame(['wydarzenie', '2026-05-01 12:00:00'], [$event->type, $event->publishedAt]);
+        self::assertSame(['data_wydarzenia' => '20260621', 'miejsce' => 'Kraków'], $event->fields);
+
+        $calendar = $entries->findByPath('pl', '/kalendarz') ?? self::fail('No calendar.');
+        self::assertSame('wydarzenie', $calendar->body['sections'][0]['children'][0]['children'][0]['content']['type']);
+        $page = $this->app->handle(new Request('GET', '/kalendarz', ''));
+        self::assertStringContainsString('href="/wydarzenie/zlot"', $page->body, 'Its list shows the event.');
+        self::assertSame(200, $this->app->handle(new Request('GET', '/wydarzenie/zlot', ''))->status);
+
+        Importer::clear($this->app);
+        $state = $this->import();
+        self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $state['counts']['entry']);
+        self::assertArrayNotHasKey('type', $state['counts'], 'The type made before is used again.');
+        self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'wydarzenie'"));
+        self::assertSame(['wydarzenie'], array_keys(Types::all($this->app->settings())), 'The plugin\'s type stays out.');
+    }
+
     /**
      * Runs an import from the site below to the end.
      *
@@ -261,7 +295,8 @@ final class ImportTest extends DatabaseTestCase
         return [
             'manifest' => [
                 'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
-                'counts' => ['page' => 2, 'post' => 1, 'elementor_library' => 7],
+                // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
+                'counts' => ['page' => 3, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 1, 'acf-field-group' => 2],
                 'media' => 2,
                 'kit' => 49,
             ],
@@ -359,6 +394,18 @@ final class ImportTest extends DatabaseTestCase
                         ]],
                     ]]]],
                 ],
+                // Its calendar: Elementor's list of the events.
+                [
+                    'id' => 12, 'status' => 'publish', 'slug' => 'kalendarz', 'parent' => 0, 'title' => 'Kalendarz',
+                    'address' => $old . '/kalendarz/', 'content' => '',
+                    'elementor' => ['mode' => 'builder', 'data' => [['id' => 'k1', 'elType' => 'section', 'settings' => [], 'elements' => [
+                        ['id' => 'k2', 'elType' => 'column', 'settings' => [], 'elements' => [
+                            ['id' => 'k3', 'elType' => 'widget', 'widgetType' => 'posts', 'settings' => [
+                                'posts_post_type' => 'wydarzenie',
+                            ]],
+                        ]],
+                    ]]]],
+                ],
                 // A draft below its parent.
                 [
                     'id' => 11, 'status' => 'draft', 'slug' => 'zespol', 'parent' => 10, 'title' => 'Zespół',
@@ -366,6 +413,11 @@ final class ImportTest extends DatabaseTestCase
                     'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo.png"></p>',
                 ],
             ]],
+            'entries:wydarzenie' => ['items' => [[
+                'id' => 60, 'status' => 'publish', 'slug' => 'zlot', 'title' => 'Zlot', 'date' => '2026-05-01 12:00:00',
+                'address' => $old . '/wydarzenie/zlot/', 'content' => 'Zapraszamy.',
+                'fields' => ['data_wydarzenia' => '20260621', 'Miejsce' => 'Kraków', 'galeria' => [1, 2]],
+            ]]],
             'entries:post' => ['items' => [[
                 'id' => 20, 'status' => 'publish', 'slug' => 'witaj', 'title' => $renamed['Witaj'] ?? 'Witaj',
                 'date' => '2025-03-01 10:00:00', 'author' => 'Anna Kowalska',

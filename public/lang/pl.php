@@ -1073,4 +1073,7 @@ return [
     'Enter at most 1000 characters.' => 'Wpisz najwyżej 1000 znaków.',
     'Yes' => 'Tak',
     "Entries keep the values of their content type's fields." => "Wpisy przechowują wartości pól swojego typu treści.",
+    'List' => 'Lista',
+    'Other entries' => 'Inne wpisy',
+    'Its post type could not become a content type.' => 'Jego typ wpisu nie mógł zostać typem treści.',
 ];

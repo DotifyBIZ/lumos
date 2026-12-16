@@ -7,9 +7,11 @@ namespace Dotify\Lumos\Import;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Fields;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\ThemeParts;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Media\Media;
@@ -25,13 +27,15 @@ use Dotify\Lumos\Utils\Slug;
  *
  * Pages and posts built with Elementor come in as Lumos layouts (Elementor);
  * the rest as their text. Elementor's templates and kit come in first, kept in
- * import_map, so the kit's global colours and fonts can be resolved.
+ * import_map, so the kit's global colours and fonts can be resolved. The
+ * entries of the site's own post types come in as content types' (Types),
+ * their custom fields as text fields; they are mapped as kind entry.
  *
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
  *                           front: array{shows: string, page: int}, logo?: int, kit?: int, types?: list<string>,
- *                           widgets?: array<string, int>, started_at: string, finished_at: string|null}
+ *                           widgets?: array<string, int>, custom?: list<string>, started_at: string, finished_at: string|null}
  */
 final class Importer
 {
@@ -40,7 +44,16 @@ final class Importer
     public const TOKEN = 'import.token';
 
     /** The steps, in order: what entries point at comes in before them, and links are rewritten last. */
-    public const STEPS = ['category', 'tag', 'media', 'templates', 'page', 'post', 'parents', 'parts', 'menus', 'links', 'fonts', 'done'];
+    public const STEPS = [
+        'category', 'tag', 'media', 'templates', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'links', 'fonts', 'done',
+    ];
+
+    /**
+     * Post types that hold a plugin's or WordPress's own things, not a site's content: left out of the import.
+     * ponytail: a list of the ones seen; a site with another plugin's type gets it as a content type to delete.
+     */
+    private const NOT_CONTENT = '/^(attachment|revision|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|'
+        . 'wp_|acf-|elementor_|e-|ea_|jetpack|ppma|wpcf7|wpforms|jet-|elementskit)/';
 
     /** Media files downloaded in one step. */
     private const FILES_PER_STEP = 5;
@@ -109,6 +122,11 @@ final class Importer
             'logo' => (int) ($site['logo'] ?? 0),
             'kit' => (int) ($manifest['kit'] ?? 0),
             'types' => array_map(strval(...), array_keys($counts)),
+            'custom' => array_values(array_filter(
+                array_map(strval(...), array_keys($counts)),
+                static fn (string $type): bool => !in_array($type, ['post', 'page'], true) && preg_match(self::NOT_CONTENT, $type) !== 1
+                    && (int) $counts[$type] > 0,
+            )),
             'widgets' => [],
             'started_at' => Database::now(),
             'finished_at' => null,
@@ -132,6 +150,7 @@ final class Importer
             'media' => $this->media($state),
             'templates' => $this->templates($state),
             'page', 'post' => $this->entries($state),
+            'custom' => $this->custom($state),
             'parents' => $this->parents($state),
             'parts' => $this->parts($state),
             'menus' => $this->menus($state),
@@ -259,13 +278,45 @@ final class Importer
         return $this->next($state, $list);
     }
 
-    /** @param State $state */
-    private function entries(array &$state): bool
+    /**
+     * The entries of the site's own post types, one type after another: offset counts the types done.
+     *
+     * @param State $state
+     */
+    private function custom(array &$state): bool
     {
-        $type = $state['step'];
-        $list = $this->client->get('entries', ['type' => $type, 'page' => $state['page']]);
+        $custom = $state['custom'] ?? [];
+        if (!isset($custom[$state['offset']])) {
+            return false;
+        }
+        if ($this->entries($state, $custom[$state['offset']])) {
+            return true;
+        }
+        $state['offset']++;
+        $state['page'] = 1;
+
+        return isset($custom[$state['offset']]);
+    }
+
+    /**
+     * Pages or posts, as the step says, or the entries of one of the site's own post types.
+     *
+     * @param State $state
+     */
+    private function entries(array &$state, ?string $wordpress = null): bool
+    {
+        $type = $wordpress === null ? $state['step'] : 'entry';
+        $list = $this->client->get('entries', ['type' => $wordpress ?? $type, 'page' => $state['page']]);
         $entries = $this->app->entries();
+        $kind = null;
         foreach (self::items($list) as $item) {
+            if ($wordpress !== null) {
+                $kind ??= $this->type($state, $wordpress, $item);
+                if ($kind === null) {
+                    $this->problem($state, 'entry', $item, 'Its post type could not become a content type.');
+                    continue;
+                }
+            }
             $id = (int) ($item['id'] ?? 0);
             $locale = $this->locale(is_array($item['language'] ?? null) ? ($item['language']['code'] ?? null) : null);
             $title = trim((string) ($item['title'] ?? ''));
@@ -290,10 +341,13 @@ final class Importer
             };
             $input['show_title'] = !in_array($template, ['elementor_canvas', 'elementor_header_footer'], true)
                 && (($elementor['settings']['hide_title'] ?? '') !== 'yes');
-            if ($type === 'post') {
+            if ($type !== 'page') {
                 $input['excerpt'] = mb_substr(trim(strip_tags((string) ($item['excerpt'] ?? ''))), 0, 1000);
                 $input['published_at'] = is_string($item['date'] ?? null) ? $item['date'] : null;
                 $input['author_name'] = is_string($item['author'] ?? null) ? $item['author'] : '';
+            }
+            if ($kind !== null) {
+                [$kind, $input['fields']] = $this->fields($kind, is_array($item['fields'] ?? null) ? $item['fields'] : []);
             }
             try {
                 $mapped = $this->mapped($state['site'], $type, $id);
@@ -302,7 +356,7 @@ final class Importer
                     $entry = $entries->update($current, $input, null, $this->userId);
                     $this->count($state, $type, 'updated');
                 } else {
-                    $entry = $entries->create($type, $locale, $input, $this->userId);
+                    $entry = $entries->create($kind['key'] ?? $type, $locale, $input, $this->userId);
                     $this->count($state, $type, 'created');
                 }
             } catch (ValidationException $exception) {
@@ -324,6 +378,93 @@ final class Importer
         }
 
         return $this->next($state, $list);
+    }
+
+    /**
+     * The content type a WordPress post type comes in as: the one made before, or one made now, named after it,
+     * at the address its first entry's has, without the entry's own part; internal when it has no address of its own.
+     *
+     * @param State                $state
+     * @param array<string, mixed> $item
+     * @return array{key: string, name: string, plural: string, base: string, public: bool,
+     *               fields: list<array{key: string, label: string, kind: string, options: list<string>, required: bool}>}|null
+     */
+    private function type(array &$state, string $wordpress, array $item): ?array
+    {
+        $settings = $this->app->settings();
+        $key = Types::keyOf($wordpress);
+        $type = Types::find($settings, $key);
+        if ($type !== null) {
+            return $type;
+        }
+        $address = (string) ($item['address'] ?? '');
+        $segments = array_values(array_filter(explode('/', trim((string) parse_url($address, PHP_URL_PATH), '/'))));
+        array_pop($segments);
+        $public = $segments !== [] && !str_contains($address, '?');
+        $name = mb_substr(ucfirst(str_replace(['_', '-'], ' ', $wordpress)), 0, 60);
+        try {
+            $type = Types::save($settings, $key, [
+                'name' => $name, 'plural' => $name, 'base' => $public ? implode('-', array_map(rawurldecode(...), $segments)) : $key,
+                'public' => $public,
+            ], false, $this->app->contentLocales());
+        } catch (ValidationException $exception) {
+            $this->note($state, 'entry', $item, $exception->first());
+
+            return null;
+        }
+        $this->count($state, 'type', 'created');
+
+        return $type;
+    }
+
+    /**
+     * An entry's custom fields as its type's text fields, added to the type when it first meets them, and their
+     * values: a list, as a repeater keeps it, does not come in.
+     *
+     * @param array{key: string, name: string, plural: string, base: string, public: bool,
+     *              fields: list<array{key: string, label: string, kind: string, options: list<string>, required: bool}>} $type
+     * @param array<mixed> $fields
+     * @return array{0: array{key: string, name: string, plural: string, base: string, public: bool,
+     *              fields: list<array{key: string, label: string, kind: string, options: list<string>, required: bool}>},
+     *               1: array<string, string>}
+     */
+    private function fields(array $type, array $fields): array
+    {
+        $keys = array_column($type['fields'], 'key', 'label');
+        $values = [];
+        $added = [];
+        foreach ($fields as $name => $value) {
+            if (!is_scalar($value) || trim((string) $value) === '' || mb_strlen((string) $name) > 60) {
+                continue;
+            }
+            $name = (string) $name;
+            $key = $keys[$name] ?? null;
+            if ($key === null && count($type['fields']) + count($added) < Fields::MAX) {
+                $key = substr((string) preg_replace('/[^a-z0-9_]+/', '_', strtolower($name)), 0, 40);
+                $key = preg_match('/^[a-z]/', $key) === 1 ? $key : 'field_' . substr($key, 0, 34);
+                $added[] = ['key' => $key, 'label' => $name, 'kind' => 'text'];
+                $keys[$name] = $key;
+            }
+            if ($key !== null) {
+                $values[$key] = mb_substr(trim((string) $value), 0, 1000);
+            }
+        }
+        if ($added !== []) {
+            $rows = array_map(static fn (array $field): array => ['options' => implode(', ', $field['options'])] + $field, $type['fields']);
+            $type = Types::save($this->app->settings(), $type['key'], [
+                'name' => $type['name'], 'plural' => $type['plural'], 'base' => $type['base'], 'public' => $type['public'],
+                'fields' => [...$rows, ...$added],
+            ], true, $this->app->contentLocales());
+            // A key made twice gets a suffix: values follow the key the type kept for each label.
+            $kept = array_column($type['fields'], 'key', 'label');
+            foreach ($added as $field) {
+                if (($kept[$field['label']] ?? $field['key']) !== $field['key'] && isset($values[$field['key']])) {
+                    $values[$kept[$field['label']]] = $values[$field['key']];
+                }
+            }
+        }
+
+        return [$type, array_intersect_key($values, array_flip(array_column($type['fields'], 'key')))];
     }
 
     /**
@@ -734,7 +875,7 @@ final class Importer
             foreach ($children[$parent] ?? [] as $item) {
                 $object = (string) ($item['object'] ?? '');
                 $objectId = (int) ($item['object_id'] ?? 0);
-                $entryId = in_array($object, ['page', 'post'], true) ? $this->mapped($state['site'], $object, $objectId) : null;
+                $entryId = $this->mapped($state['site'], in_array($object, ['page', 'post'], true) ? $object : 'entry', $objectId);
                 $entry = $entryId === null ? null : $entries->find($entryId);
                 $label = trim((string) ($item['title'] ?? ''));
                 $list[] = [
@@ -761,7 +902,7 @@ final class Importer
      */
     private function links(array &$state): bool
     {
-        $rows = $this->maps($state['site'], null, ['page', 'post', 'part', 'single', 'missing'], $state['offset'], 50);
+        $rows = $this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing'], $state['offset'], 50);
         $replace = $this->linkMap($state);
         $entries = $this->app->entries();
         foreach ($rows as $row) {
@@ -807,7 +948,7 @@ final class Importer
     private function fonts(array &$state): bool
     {
         $families = [];
-        foreach ($this->maps($state['site'], null, ['page', 'post', 'part', 'single', 'missing']) as $row) {
+        foreach ($this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing']) as $row) {
             $body = $this->app->entries()->find($row['target'])?->body;
             preg_match_all('/font-family":"\\\\"([A-Za-z0-9 ]{1,60})\\\\"/', $body === null ? '' : json_encode($body, self::JSON), $match);
             foreach ($match[1] as $family) {
@@ -844,7 +985,7 @@ final class Importer
     {
         $map = [];
         $locales = $this->app->contentLocales();
-        foreach ($this->maps($state['site'], null, ['page', 'post']) as $row) {
+        foreach ($this->maps($state['site'], null, ['page', 'post', 'entry']) as $row) {
             $entry = $this->app->entries()->find($row['target']);
             $old = (string) ($row['item']['address'] ?? '');
             if ($entry !== null && $old !== '') {

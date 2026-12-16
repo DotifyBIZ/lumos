@@ -10,6 +10,7 @@ use Dotify\Lumos\Content\Icons;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Palette;
 use Dotify\Lumos\Content\Styles;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Exceptions\ValidationException;
 
 /**
@@ -1430,12 +1431,9 @@ final class Elementor
     private function posts(array $settings, array &$style): array
     {
         $type = 'posts';
+        // Another post type's entries come in as a content type's (Importer), under the key Types::keyOf() gives it.
         $kind = $settings['posts_post_type'] ?? 'post';
-        if ($kind !== 'post') {
-            // Lists posts until Lumos has the other type; reported, so the page is checked.
-            $name = 'posts: ' . (is_string($kind) ? $kind : '?');
-            $this->missing[$name] = ($this->missing[$name] ?? 0) + 1;
-        }
+        $kind = is_string($kind) && $kind !== '' && $kind !== 'post' ? Types::keyOf($kind) : 'post';
         $skin = is_string($settings['_skin'] ?? null) && $settings['_skin'] !== '' ? $settings['_skin'] : 'classic';
         $key = static fn (string $name): string => $skin . '_' . $name;
         // Elementor's columns: three, two on a tablet, one on a phone.
@@ -1465,7 +1463,8 @@ final class Elementor
 
         return [$type, [
             'count' => self::count($settings),
-            'category' => is_int($term) ? $term : null,
+            // Categories are posts' own: another type's terms do not come in.
+            'category' => is_int($term) && $kind === 'post' ? $term : null,
             'look' => $skin === 'cards' ? 'card' : 'plain',
             'image' => ($settings[$key('thumbnail')] ?? 'top') !== 'none',
             'date' => is_array($meta) && in_array('date', $meta, true),
@@ -1473,6 +1472,7 @@ final class Elementor
             'more' => ($settings[$key('show_read_more')] ?? 'yes') === 'yes'
                 ? mb_substr(self::string($settings[$key('read_more_text')] ?? 'Read More »'), 0, 100) : '',
             'tag' => self::tag($settings[$key('title_tag')] ?? 'h3'),
+            'type' => $kind,
         ]];
     }
 

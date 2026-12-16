@@ -33,11 +33,14 @@ final class BlocksTest extends TestCase
         );
         $posts = [
             'count' => 3, 'category' => null, 'look' => 'plain', 'image' => true, 'date' => true, 'excerpt' => true, 'more' => '',
-            'tag' => 'h3',
+            'tag' => 'h3', 'type' => 'post',
         ];
         self::assertSame($posts, $this->content('posts', []));
         self::assertSame(['count' => 12, 'category' => 4] + $posts, $this->content('posts', ['count' => 50, 'category' => 4]));
         self::assertSame(['count' => 1] + $posts, $this->content('posts', ['count' => 0, 'category' => -2]));
+        $events = array_replace($posts, ['type' => 'wydarzenie']);
+        self::assertSame($events, $this->content('posts', ['type' => 'wydarzenie']), 'A content type\'s entries.');
+        self::assertSame($posts, $this->content('posts', ['type' => 'template']), 'Never templates.');
         self::assertSame(
             array_replace($posts, ['look' => 'card', 'date' => false, 'more' => 'Sprawdź »', 'tag' => 'h2']),
             $this->content('posts', ['look' => 'card', 'date' => false, 'more' => ' Sprawdź » ', 'tag' => 'h2']),

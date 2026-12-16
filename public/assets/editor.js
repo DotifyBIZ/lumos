@@ -1164,9 +1164,13 @@
         const category = h('select', { class: 'select', onchange: () => set('category')(category.value === '' ? null : Number(category.value)) },
           h('option', { value: '' }, S.allCategories),
           config.categories.map(([id, name]) => h('option', { value: String(id), selected: id === content.category }, name)));
+        const type = content.type ?? 'post';
+        const kind = h('select', { class: 'select', onchange: () => { remember(); content.type = kind.value; changed(true); } },
+          [['post', S.postsKind], ...config.contentTypes].map(([value, text]) => h('option', { value, selected: value === type }, text)));
         return [
+          config.contentTypes.length > 0 ? field(S.listOf, kind, kind) : null,
           numberInput(S.postCount, content.count, (count) => set('count')(Math.min(12, Math.max(1, count))), true),
-          field(S.postCategory, category, category),
+          type === 'post' ? field(S.postCategory, category, category) : null,
           choose('look', Object.entries(S.looks), S.look),
           check('image', S.showImage),
           check('date', S.showDate),
