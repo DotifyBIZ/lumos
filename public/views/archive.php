@@ -4,22 +4,26 @@ declare(strict_types=1);
 
 /**
  * A category's or a tag's posts, newest first, a page at a time, at
- * /category/<slug> and /tag/<slug>. Drawn inside the theme's layout; a theme
- * replaces it by shipping its own archive.php.
+ * /category/<slug> and /tag/<slug>; or a public content type's entries at
+ * its address. Drawn inside the theme's layout; a theme replaces it by
+ * shipping its own archive.php.
  *
  * @var \Dotify\Lumos\View $this
- * @var array{id: int, taxonomy: string, name: string, slug: string} $term
+ * @var string $heading the term's name, or the type's plural
+ * @var string|null $kind category or tag; null for a content type
+ * @var string $address of the list's first page
  * @var list<array{title: string, path: string, published_at: string, excerpt: string,
  *                 image: array{src: string, width: int|null, height: int|null}|null}> $posts
  * @var int $page
  * @var bool $more
  */
-$this->layout('layout', ['title' => $term['name']]);
-$address = rtrim((string) $this->get('home', '/'), '/') . '/' . $term['taxonomy'] . '/' . $term['slug'];
+$this->layout('layout', ['title' => $heading]);
 ?>
 <section class="archive">
-    <p class="archive__kind"><?= $term['taxonomy'] === 'tag' ? $this->t('Tag') : $this->t('Category') ?></p>
-    <h1 class="archive__title"><?= $this->e($term['name']) ?></h1>
+    <?php if ($kind !== null) : ?>
+    <p class="archive__kind"><?= $kind === 'tag' ? $this->t('Tag') : $this->t('Category') ?></p>
+    <?php endif; ?>
+    <h1 class="archive__title"><?= $this->e($heading) ?></h1>
     <?= $this->insert('partials/post-cards', ['posts' => $posts, 'home' => (string) $this->get('home', '/'), 'lazy' => false]) ?>
     <?php if ($page > 1 || $more) : ?>
     <nav class="archive__pages" aria-label="<?= $this->t('Pages of the list') ?>">

@@ -1,0 +1,137 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Tests\Integration;
+
+use Dotify\Lumos\App;
+use Dotify\Lumos\Auth\Permissions;
+use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Types;
+use Dotify\Lumos\Database\Migrator;
+use Dotify\Lumos\Http\Request;
+use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Security\Csrf;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+/** Content types made in the admin: their entries' list and editor, and their pages on the site. */
+#[RunTestsInSeparateProcesses]
+final class TypesTest extends DatabaseTestCase
+{
+    private App $app;
+
+    protected function setUp(): void
+    {
+        (new Migrator(self::$db))->migrate(['' => LUMOS_ROOT . '/database/migrations']);
+        $this->app = new App(LUMOS_ROOT, self::config());
+        (new Roles(self::$db))->seedDefaults(Permissions::keys($this->app->events));
+        $this->app->settings()->set('site.name', 'Dotify');
+        $this->app->settings()->set('site.locale', 'pl');
+        $this->app->settings()->set('content.locales', ['pl']);
+    }
+
+    public function testATypeMadeInTheAdminGetsAListAnEditorAndPages(): void
+    {
+        $this->signIn('admin');
+        $made = $this->post('/admin/types', ['name' => 'Wydarzenie', 'plural' => 'Wydarzenia', 'base' => '', 'public' => '1']);
+        self::assertSame(302, $made->status);
+        self::assertStringEndsWith('/admin/types/wydarzenie', (string) $made->header('Location'));
+        self::assertSame(
+            ['key' => 'wydarzenie', 'name' => 'Wydarzenie', 'plural' => 'Wydarzenia', 'base' => 'wydarzenia', 'public' => true],
+            Types::find($this->app->settings(), 'wydarzenie'),
+            'The address made from the name of many.',
+        );
+        self::assertStringContainsString('href="/admin/content/wydarzenie"', $this->get('/admin')->body, 'In the menu.');
+
+        self::assertSame(200, $this->get('/admin/content/wydarzenie/new')->status);
+        $created = $this->post('/admin/content/wydarzenie', [
+            'title' => 'Zlot', 'body' => '<p>Spotykamy się w lesie.</p>', 'excerpt' => '', 'image_id' => '', 'published_at' => '',
+            'status' => 'published', 'categories' => ['1'], 'tags' => 'las',
+        ]);
+        self::assertSame(302, $created->status);
+        $entry = $this->app->entries()->findByPath('pl', '/wydarzenia/zlot') ?? self::fail('Not under the type\'s address.');
+        self::assertSame(['wydarzenie', Entries::PUBLISHED], [$entry->type, $entry->status]);
+        self::assertStringEndsWith('/admin/content/wydarzenie/' . $entry->id, (string) $created->header('Location'));
+        self::assertSame([], $this->app->terms()->of($entry->id), 'No categories or tags.');
+        self::assertSame('entry.published', self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
+        self::assertStringContainsString('Zlot', $this->get('/admin/content/wydarzenie')->body);
+        self::assertSame(404, $this->get('/admin/posts/' . $entry->id)->status, 'Not a post.');
+        self::assertSame(200, $this->get('/admin/content/wydarzenie/' . $entry->id)->status);
+
+        $page = $this->get('/wydarzenia/zlot');
+        self::assertSame(200, $page->status);
+        self::assertStringContainsString('<p>Spotykamy się w lesie.</p>', $page->body);
+        $list = $this->get('/wydarzenia');
+        self::assertSame(200, $list->status);
+        self::assertStringContainsString('Wydarzenia', $list->body);
+        self::assertStringContainsString('href="/wydarzenia/zlot"', $list->body, 'Its entries, at its address.');
+
+        $type = ['name' => 'Wydarzenie', 'plural' => 'Wydarzenia'];
+        $moved = $this->post('/admin/types/wydarzenie', $type + ['base' => 'zloty', 'public' => '1']);
+        self::assertSame(422, $moved->status, 'Its entries keep their addresses.');
+        self::assertStringContainsString('id="base-error"', $moved->body);
+        self::assertSame(422, $this->post('/admin/types/wydarzenie/delete', [])->status, 'Not while it has entries.');
+
+        $internal = $this->post('/admin/types/wydarzenie', $type + ['base' => 'wydarzenia', 'public' => '']);
+        self::assertSame(302, $internal->status);
+        self::assertSame(404, $this->get('/wydarzenia/zlot')->status, 'An internal type has no pages on the site.');
+        self::assertSame(404, $this->get('/wydarzenia')->status);
+
+        $this->app->entries()->delete($entry);
+        self::assertSame(302, $this->post('/admin/types/wydarzenie/delete', [])->status);
+        self::assertSame([], Types::all($this->app->settings()));
+        self::assertSame(404, $this->get('/admin/content/wydarzenie')->status);
+    }
+
+    public function testRefusesWhatItCannotUse(): void
+    {
+        $this->signIn('editor');
+        self::assertSame(403, $this->get('/admin/types')->status, 'Only those who manage settings.');
+
+        $this->signIn('admin');
+        $this->app->entries()->create('page', 'pl', ['title' => 'Zespół'], null);
+        foreach (
+            [
+                [['name' => 'Wpis', 'plural' => 'Wpisy', 'base' => 'admin'], 'base'],
+                [['name' => 'Wpis', 'plural' => 'Wpisy', 'base' => 'category'], 'base'],
+                [['name' => '', 'plural' => 'Wpisy', 'base' => ''], 'name'],
+                [['name' => 'Post', 'plural' => str_repeat('x', 61), 'base' => 'posty'], 'plural'],
+            ] as [$input, $field]
+        ) {
+            $refused = $this->post('/admin/types', $input + ['public' => '1']);
+            self::assertSame(422, $refused->status, $field);
+            self::assertStringContainsString('id="' . $field . '-error"', $refused->body, $field);
+        }
+        self::assertSame([], Types::all($this->app->settings()), 'Nothing was saved.');
+
+        // A built-in key is never taken: the type is stored under its address.
+        self::assertSame(302, $this->post('/admin/types', ['name' => 'Post', 'plural' => 'Posty', 'base' => '', 'public' => '1'])->status);
+        self::assertSame(['posty'], array_keys(Types::all($this->app->settings())));
+        $taken = $this->post('/admin/types', ['name' => 'Artykuł', 'plural' => 'Artykuły', 'base' => 'posty', 'public' => '1']);
+        self::assertSame(422, $taken->status, 'One address, one type.');
+        self::assertSame(404, $this->get('/admin/content/nope')->status);
+    }
+
+    private function signIn(string $role): void
+    {
+        $roleId = (int) (new Roles(self::$db))->idOf($role);
+        $id = $this->app->users()->create($role . '@example.com', ucfirst($role), $roleId, 'correct horse battery staple');
+        $this->get('/admin/login');
+        $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');
+    }
+
+    private function get(string $path): Response
+    {
+        $session = session_status() === PHP_SESSION_ACTIVE ? $this->app->session() : null;
+        $cookies = $session === null ? [] : [$session->cookieName() => $session->id()];
+
+        return $this->app->handle(new Request('GET', $path, '', cookies: $cookies));
+    }
+
+    /** @param array<string, mixed> $body */
+    private function post(string $path, array $body): Response
+    {
+        return $this->app->handle(new Request('POST', $path, '', body: [Csrf::FIELD => $this->app->csrf()->token()] + $body));
+    }
+}

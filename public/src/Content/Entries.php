@@ -54,10 +54,15 @@ final class Entries
 
     private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
 
-    /** @param list<string> $locales the site's content languages, the default first, until the settings name them */
+    /**
+     * @param list<string> $locales the site's content languages, the default first, until the settings name them
+     * @param (\Closure(): array<string, string>)|null $bases type => the first part of its entries' addresses, for the types
+     *                                                     admins add (Types); asked each time, as types change
+     */
     public function __construct(
         private readonly Database $db,
         private readonly array $locales,
+        private readonly ?\Closure $bases = null,
     ) {
     }
 
@@ -483,6 +488,11 @@ final class Entries
 
         $parent = null;
         $parentId = array_key_exists('parent_id', $input) ? $input['parent_id'] : $current?->parentId;
+        $bases = $this->bases === null ? [] : ($this->bases)();
+        $base = isset($bases[$type]) ? '/' . $bases[$type] : '';
+        if ($base !== '' && $parentId !== null) {
+            throw new ValidationException(['parent_id' => 'Choose a parent of the same kind and language.']);
+        }
         if ($parentId !== null) {
             $parent = $this->lock($parentId);
             if ($parent === null || $parent->type !== $type || $parent->locale !== $locale) {
@@ -491,11 +501,11 @@ final class Entries
             if ($current !== null && str_starts_with($parent->path . '/', $current->path . '/')) {
                 throw new ValidationException(['parent_id' => 'An entry cannot be placed under itself or anything below it.']);
             }
-        } elseif (in_array($slug, [...self::RESERVED, ...$this->languages()], true)) {
+        } elseif ($base === '' && in_array($slug, [...self::RESERVED, ...$this->languages()], true)) {
             throw new ValidationException(['slug' => 'This address is used by the system. Choose another one.']);
         }
 
-        $path = ($parent === null ? '' : $parent->path) . '/' . $slug;
+        $path = ($parent === null ? $base : $parent->path) . '/' . $slug;
         $longest = strlen($path);
         if ($current !== null && $path !== $current->path) {
             // Everything below moves too, and must still fit.

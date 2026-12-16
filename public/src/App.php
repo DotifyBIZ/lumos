@@ -11,6 +11,7 @@ use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Palette;
 use Dotify\Lumos\Content\Terms;
 use Dotify\Lumos\Content\ThemeParts;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Controllers\Admin;
 use Dotify\Lumos\Controllers\HealthController;
 use Dotify\Lumos\Controllers\InstallController;
@@ -250,7 +251,7 @@ final class App
 
     public function entries(): Entries
     {
-        return $this->entries ??= new Entries($this->db(), $this->contentLocales());
+        return $this->entries ??= new Entries($this->db(), $this->contentLocales(), fn (): array => Types::bases($this->settings()));
     }
 
     public function menus(): Menus
@@ -464,6 +465,11 @@ final class App
         $settings = $admin + ['permission' => 'settings.manage'];
         $r->get('/admin/settings', [Admin\SettingsController::class, 'edit'], $settings);
         $r->post('/admin/settings', [Admin\SettingsController::class, 'update'], $settings + ['confirm' => true]);
+        $r->get('/admin/types', [Admin\TypesController::class, 'index'], $settings);
+        $r->post('/admin/types', [Admin\TypesController::class, 'store'], $settings);
+        $r->get('/admin/types/{key:[a-z][a-z0-9_-]*}', [Admin\TypesController::class, 'edit'], $settings);
+        $r->post('/admin/types/{key:[a-z][a-z0-9_-]*}', [Admin\TypesController::class, 'update'], $settings);
+        $r->post('/admin/types/{key:[a-z][a-z0-9_-]*}/delete', [Admin\TypesController::class, 'delete'], $settings + ['confirm' => true]);
 
         $pages = $admin + ['permission' => 'content.view'];
         $r->get('/admin/pages', [Admin\PagesController::class, 'index'], $pages);
@@ -478,18 +484,21 @@ final class App
         $r->get('/admin/pages/{id:\d+}/revisions', [Admin\PagesController::class, 'revisions'], $pages);
         $r->get('/admin/pages/{id:\d+}/revisions/{revision:\d+}', [Admin\PagesController::class, 'revision'], $pages);
         $r->post('/admin/pages/{id:\d+}/editing', [Admin\PagesController::class, 'editing'], $pages);
-        $r->get('/admin/posts', [Admin\PostsController::class, 'index'], $pages);
-        $r->get('/admin/posts/new', [Admin\PostsController::class, 'create'], $admin + ['permission' => 'content.create']);
         $r->get('/admin/posts/template', [Admin\PostsController::class, 'template'], $admin + ['permission' => 'content.design']);
-        $r->post('/admin/posts', [Admin\PostsController::class, 'store'], $admin + ['permission' => 'content.create']);
-        $r->get('/admin/posts/{id:\d+}', [Admin\PostsController::class, 'edit'], $pages);
-        $r->post('/admin/posts/{id:\d+}', [Admin\PostsController::class, 'update'], $pages);
-        $r->post('/admin/posts/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages);
-        $r->post(
-            '/admin/posts/{id:\d+}/delete',
-            [Admin\PostsController::class, 'delete'],
-            $admin + ['permission' => 'content.delete', 'confirm' => true],
-        );
+        // Posts, and the entries of the content types admins add (Types), are written in the same editor.
+        foreach (['/admin/posts', '/admin/content/{type:[a-z][a-z0-9_-]*}'] as $entries) {
+            $r->get($entries, [Admin\PostsController::class, 'index'], $pages);
+            $r->get($entries . '/new', [Admin\PostsController::class, 'create'], $admin + ['permission' => 'content.create']);
+            $r->post($entries, [Admin\PostsController::class, 'store'], $admin + ['permission' => 'content.create']);
+            $r->get($entries . '/{id:\d+}', [Admin\PostsController::class, 'edit'], $pages);
+            $r->post($entries . '/{id:\d+}', [Admin\PostsController::class, 'update'], $pages);
+            $r->post($entries . '/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages);
+            $r->post(
+                $entries . '/{id:\d+}/delete',
+                [Admin\PostsController::class, 'delete'],
+                $admin + ['permission' => 'content.delete', 'confirm' => true],
+            );
+        }
         $r->post(
             '/admin/pages/{id:\d+}/delete',
             [Admin\PagesController::class, 'delete'],

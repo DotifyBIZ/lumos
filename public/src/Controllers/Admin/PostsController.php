@@ -9,6 +9,7 @@ use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Html;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Merge;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
@@ -19,19 +20,31 @@ use Dotify\Lumos\Http\Response;
  * a main image, a summary and a date. The text is stored as a layout of one
  * text block, so a post draws like a page and a theme's post template can
  * place it. Saves made at the same time merge field by field, as pages do.
+ * The entries of a content type admins add (Types) are written the same way,
+ * at /admin/content/<key>, without categories and tags.
  */
 final class PostsController extends Controller
 {
-    private const TYPE = 'post';
+    private string $type = 'post';
+
+    /** Where this type's entries are listed in the admin. */
+    private string $base = '/admin/posts';
+
+    /** @var array{key: string, name: string, plural: string, base: string, public: bool}|null the added type, for others */
+    private ?array $kind = null;
 
     private const PER_PAGE = 50;
 
-    public function index(Request $request): Response
+    /** @param array<string, string> $params */
+    public function index(Request $request, array $params = []): Response
     {
+        $this->kind($params);
         $page = max(1, (int) $request->queryString('page', '1'));
-        $posts = $this->app->entries()->newest(self::TYPE, $page, self::PER_PAGE);
+        $posts = $this->app->entries()->newest($this->type, $page, self::PER_PAGE);
 
         return $this->page('admin/posts/index', [
+            'base' => $this->base,
+            'kind' => $this->kind,
             'posts' => $posts['items'],
             'editable' => array_map(fn (array $post): bool => $this->mayEdit($post['author_id'], $post['status']), $posts['items']),
             'page' => $page,
@@ -42,29 +55,33 @@ final class PostsController extends Controller
         ]);
     }
 
-    public function create(): Response
+    /** @param array<string, string> $params */
+    public function create(Request $request, array $params = []): Response
     {
+        $this->kind($params);
         return $this->form(null, [], []);
     }
 
-    public function store(Request $request): Response
+    /** @param array<string, string> $params */
+    public function store(Request $request, array $params = []): Response
     {
+        $this->kind($params);
         $user = $this->user();
         try {
             $input = $this->input($request->body, Entries::DRAFT);
             $locale = $request->input('locale', $this->app->contentLocales()[0]);
             $terms = $this->terms($request->body, $locale);
-            $entry = $this->app->entries()->create(self::TYPE, $locale, $input, $user->id);
+            $entry = $this->app->entries()->create($this->type, $locale, $input, $user->id);
         } catch (ValidationException $exception) {
             return $this->form(null, $request->body, $this->translateErrors($exception->errors), 422);
         }
         $this->file($entry, $terms);
-        $action = $entry->status === Entries::PUBLISHED ? 'post.published' : 'post.created';
+        $action = $this->action($entry->status === Entries::PUBLISHED ? 'published' : 'created');
         $this->audit($action, 'content:' . $entry->id, ['path' => $entry->path]);
 
         $message = $entry->status === Entries::PUBLISHED ? 'The post is published.' : 'The post is saved.';
 
-        return $this->redirectWith('/admin/posts/' . $entry->id, 'success', $this->t($message));
+        return $this->redirectWith($this->base . '/' . $entry->id, 'success', $this->t($message));
     }
 
     /**
@@ -154,20 +171,20 @@ final class PostsController extends Controller
             return $this->form($held['entry'], $form, $errors, 409, $this->yours($held['entry'], $held['mine']));
         }
         $this->file($saved, $terms);
-        $action = match (true) {
-            $saved->status === $entry->status => 'post.updated',
-            $saved->status === Entries::PUBLISHED => 'post.published',
-            default => 'post.unpublished',
-        };
+        $action = $this->action(match (true) {
+            $saved->status === $entry->status => 'updated',
+            $saved->status === Entries::PUBLISHED => 'published',
+            default => 'unpublished',
+        });
         $this->audit($action, 'content:' . $saved->id, ['path' => $saved->path]);
         $message = match (true) {
-            $action === 'post.published' => 'The post is published.',
-            $action === 'post.unpublished' => 'The post is a draft again: visitors no longer see it.',
+            $action === $this->action('published') => 'The post is published.',
+            $action === $this->action('unpublished') => 'The post is a draft again: visitors no longer see it.',
             $merged => 'Saved, together with changes someone else saved meanwhile.',
             default => 'The post is saved.',
         };
 
-        return $this->redirectWith('/admin/posts/' . $saved->id, 'success', $this->t($message));
+        return $this->redirectWith($this->base . '/' . $saved->id, 'success', $this->t($message));
     }
 
     /**
@@ -194,9 +211,9 @@ final class PostsController extends Controller
         if (!$this->app->entries()->delete($entry)) {
             throw HttpException::notFound();
         }
-        $this->audit('post.deleted', 'content:' . $entry->id, ['path' => $entry->path]);
+        $this->audit($this->action('deleted'), 'content:' . $entry->id, ['path' => $entry->path]);
 
-        return $this->redirectWith('/admin/posts', 'success', $this->t('%s is deleted.', $entry->title));
+        return $this->redirectWith($this->base, 'success', $this->t('%s is deleted.', $entry->title));
     }
 
     /**
@@ -244,6 +261,9 @@ final class PostsController extends Controller
      */
     private function terms(array $form, string $locale): array
     {
+        if ($this->type !== 'post') {
+            return [];
+        }
         $ids = is_array($form['categories'] ?? null) ? array_values($form['categories']) : [];
 
         return [
@@ -383,11 +403,33 @@ final class PostsController extends Controller
         return Layout::onlyText($entry->body) ?? '';
     }
 
+    /**
+     * Which type the address names: posts at /admin/posts, an added type's entries at /admin/content/<key>.
+     *
+     * @param array<string, string> $params
+     */
+    private function kind(array $params): void
+    {
+        if (!isset($params['type'])) {
+            return;
+        }
+        $this->kind = Types::find($this->app->settings(), $params['type']) ?? throw HttpException::notFound();
+        $this->type = $this->kind['key'];
+        $this->base = '/admin/content/' . $this->kind['key'];
+    }
+
+    /** The activity log's name for something done to a post, or to another type's entry. */
+    private function action(string $done): string
+    {
+        return ($this->type === 'post' ? 'post.' : 'entry.') . $done;
+    }
+
     /** @param array<string, string> $params */
     private function entry(array $params): Entry
     {
+        $this->kind($params);
         $entry = $this->app->entries()->find((int) ($params['id'] ?? 0));
-        if ($entry === null || $entry->type !== self::TYPE) {
+        if ($entry === null || $entry->type !== $this->type) {
             throw HttpException::notFound();
         }
         if (!$this->mayEdit($entry->authorId, $entry->status)) {
@@ -420,6 +462,8 @@ final class PostsController extends Controller
 
         return $this->page('admin/posts/edit', [
             'entry' => $entry,
+            'base' => $this->base,
+            'kind' => $this->kind,
             'values' => [
                 'title' => is_string($old['title'] ?? null) ? $old['title'] : $entry->title ?? '',
                 'slug' => is_string($old['slug'] ?? null) ? $old['slug'] : $entry->slug ?? '',
@@ -431,11 +475,11 @@ final class PostsController extends Controller
                 'category' => is_string($old['category'] ?? null) ? $old['category'] : '',
                 'tags' => is_string($old['tags'] ?? null) ? $old['tags'] : implode(', ', $tags),
             ],
-            'categories' => $this->app->terms()->all('category', $locale),
+            'categories' => $this->type === 'post' ? $this->app->terms()->all('category', $locale) : [],
             'chosen' => $chosen,
             'image' => $image === null ? null : $image + ['id' => $imageId],
             'updatedAt' => $entry->updatedAt ?? '',
-            'base' => $entry === null ? null : $this->values($entry),
+            'saved' => $entry === null ? null : $this->values($entry),
             'yours' => $yours,
             'locales' => $this->app->contentLocales(),
             'errors' => $errors,

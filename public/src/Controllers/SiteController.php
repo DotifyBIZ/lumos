@@ -9,6 +9,7 @@ use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\ThemeParts;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Http\Request;
@@ -88,7 +89,8 @@ final class SiteController
             }
         } else {
             $entry = $this->app->entries()->findByPath($locale, $path);
-            if ($entry?->type === 'template') {
+            // Templates, and the entries of an internal content type, have no page of their own.
+            if ($entry !== null && !in_array($entry->type, ['page', 'post'], true) && !($this->types()[$entry->type]['public'] ?? false)) {
                 $entry = null;
             }
             if ($entry !== null && $entry->id === $front?->id && $entry->isLive($now)) {
@@ -101,6 +103,11 @@ final class SiteController
             // Below any page at that address.
             if (preg_match('#^/(category|tag)/([a-z0-9-]{1,100})$#D', $path, $match) === 1) {
                 return $this->archive($request, $match[1], $match[2], $locale, $home);
+            }
+            foreach ($this->types() as $type) {
+                if ($type['public'] && $path === '/' . $type['base']) {
+                    return $this->entries($request, $type, $locale, $home);
+                }
             }
 
             $edited = $editor ? (int) $request->queryString('template', '0') : 0;
@@ -162,11 +169,42 @@ final class SiteController
         }
 
         return $this->render('archive', [
-            'term' => $term,
+            'heading' => $term['name'],
+            'kind' => $term['taxonomy'],
+            'address' => $home . ($home === '/' ? '' : '/') . $term['taxonomy'] . '/' . $term['slug'],
             'posts' => array_slice($posts, 0, self::PER_PAGE),
             'page' => $page,
             'more' => count($posts) > self::PER_PAGE,
         ], $locale, $home);
+    }
+
+    /**
+     * A public content type's live entries at its address, newest first, a page at a time, unless a page has that address.
+     *
+     * @param array{key: string, name: string, plural: string, base: string, public: bool} $type
+     */
+    private function entries(Request $request, array $type, string $locale, string $home): Response
+    {
+        $page = max(1, (int) $request->queryString('page', '1'));
+        $entries = $this->app->entries()->latest($type['key'], $locale, self::PER_PAGE + 1, null, ($page - 1) * self::PER_PAGE);
+        if ($entries === [] && $page > 1) {
+            return $this->notFound($request, $locale, $home);
+        }
+
+        return $this->render('archive', [
+            'heading' => $type['plural'],
+            'kind' => null,
+            'address' => $home . ($home === '/' ? '' : '/') . $type['base'],
+            'posts' => array_slice($entries, 0, self::PER_PAGE),
+            'page' => $page,
+            'more' => count($entries) > self::PER_PAGE,
+        ], $locale, $home);
+    }
+
+    /** @return array<string, array{key: string, name: string, plural: string, base: string, public: bool}> */
+    private function types(): array
+    {
+        return Types::all($this->app->settings());
     }
 
     /** The newest posts in this language, for feed readers. */
@@ -347,8 +385,8 @@ final class SiteController
                 // The post template draws the post: its post blocks show the post the view shares.
                 $view->share('post', $data['entry']);
                 $template = 'post-template';
-            } elseif ($data['entry']->type === 'post') {
-                // A theme draws posts with its own template if it has one.
+            } elseif ($data['entry']->type !== 'page') {
+                // A theme draws posts, and other types' entries, with its own template if it has one.
                 $template = $view->exists('post') ? 'post' : $template;
                 $data['image'] = $data['entry']->imageId === null ? null : $this->app->media()->image($data['entry']->imageId);
                 $data['terms'] = $this->app->terms()->of($data['entry']->id);
