@@ -251,9 +251,9 @@ final class SiteController
 
     /**
      * Where a language switcher leads in each of the site's languages: to the entry's published version there, its
-     * front page at its home, or else to that language's home page.
+     * front page at its home, or else to that language's home page. Own says the entry has its version there.
      *
-     * @return list<array{locale: string, url: string}>
+     * @return list<array{locale: string, url: string, own: bool}>
      */
     private function languages(?Entry $entry): array
     {
@@ -266,7 +266,7 @@ final class SiteController
             $shown = $version !== null && $version->status === Entries::PUBLISHED
                 && (in_array($version->type, ['page', 'post'], true) || ($this->types()[$version->type]['public'] ?? false));
             $url = !$shown || $version->id === $this->frontPage($locale)?->id ? $home : rtrim($home, '/') . $version->path;
-            $languages[] = ['locale' => $locale, 'url' => $url];
+            $languages[] = ['locale' => $locale, 'url' => $url, 'own' => $shown];
         }
 
         return $languages;
@@ -464,7 +464,8 @@ final class SiteController
         $view->share('theme', $theme);
         $view->share('locale', $locale);
         $view->share('home', $home);
-        $view->share('languages', $this->languages(($data['entry'] ?? null) instanceof Entry ? $data['entry'] : null));
+        $languages = $this->languages(($data['entry'] ?? null) instanceof Entry ? $data['entry'] : null);
+        $view->share('languages', $languages);
         $view->share('siteName', $this->app->settings()->string('site.name', 'Lumos'));
         $view->share('youtube', $this->app->settings()->bool('privacy.youtube'));
         $view->share('sections', fn (int $id): ?array => $this->app->themeParts()->section($id));
@@ -479,6 +480,15 @@ final class SiteController
             $view->url(...),
         ));
         $head = '<link rel="alternate" type="application/rss+xml" href="' . $view->url(rtrim($home, '/') . '/feed') . '">';
+        // Search engines learn the entry's versions in other languages, each linking all the others and itself.
+        $own = array_filter($languages, static fn (array $language): bool => $language['own']);
+        if (count($own) > 1) {
+            $site = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/');
+            foreach ($own as $language) {
+                $head .= '<link rel="alternate" hreflang="' . $view->e($language['locale'])
+                    . '" href="' . $view->e($site . $language['url']) . '">';
+            }
+        }
         $csp = [];
         // The brand's colours, and its own fonts, which the browser downloads only where a page uses them.
         $brand = $this->app->palette()->css() . $this->app->fonts()->css(rtrim($view->url('/uploads'), '/'));
