@@ -389,6 +389,42 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame(403, $this->get('/admin/pages/' . $page->id . '/revisions')->status);
     }
 
+    public function testASavedVersionComparesWithThePageWordByWord(): void
+    {
+        $this->signIn('editor');
+        $page = $this->page('Kariera', ['body' => self::body([
+            ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Szukamy ludzi']],
+            ['id' => 'h2', 'type' => 'heading', 'content' => ['html' => 'Do usunięcia']],
+        ])]);
+        $page = $this->reload($page);
+        $first = $this->entries()->revisions($page)[0]['id'];
+        $body = self::body([
+            ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Szukamy dobrych ludzi']],
+            ['id' => 'h3', 'type' => 'heading', 'content' => ['html' => 'Nowy']],
+        ]);
+        self::assertSame(200, $this->save($page, ['title' => 'Praca', 'body' => $body])->status);
+
+        $compare = $this->json($this->get('/admin/pages/' . $page->id . '/revisions/' . $first . '/compare'));
+        self::assertSame(['old' => [['gone', 'Kariera']], 'new' => [['new', 'Praca']]], $compare['title']);
+        $changes = array_column($compare['changes'], null, 'id');
+        self::assertSame(['h1', 'h3', 'h2'], array_keys($changes), 'In the order of the page now, those gone after.');
+        self::assertSame(['changed', 'added', 'removed'], array_column($compare['changes'], 'change'));
+        self::assertSame(
+            [['same', 'Szukamy '], ['new', 'dobrych '], ['same', 'ludzi']],
+            $changes['h1']['texts'][0]['new'],
+            'The words that came are marked.',
+        );
+
+        $now = $this->entries()->revisions($this->reload($page))[0]['id'];
+        $same = $this->json($this->get('/admin/pages/' . $page->id . '/revisions/' . $now . '/compare'));
+        self::assertSame(['title' => null, 'changes' => []], $same, 'The newest version is the page.');
+
+        $other = $this->page('Oferta');
+        self::assertSame(404, $this->get('/admin/pages/' . $other->id . '/revisions/' . $first . '/compare')->status);
+        $this->signIn('author');
+        self::assertSame(403, $this->get('/admin/pages/' . $page->id . '/revisions/' . $first . '/compare')->status);
+    }
+
     public function testAPageKeepsItsNewestVersions(): void
     {
         $page = $this->page('Kariera');
