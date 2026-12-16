@@ -30,11 +30,12 @@ final class PagesController extends Controller
     {
         $user = $this->user();
         $pages = $this->app->entries()->listing(self::TYPE);
+        $review = $this->reviewing();
 
         return $this->page('admin/pages/index', [
             'pages' => $pages,
             'editors' => $this->app->entries()->editors($user->id),
-            'editable' => array_map(fn (array $page): bool => $this->mayEdit($page['author_id'], $page['status']), $pages),
+            'editable' => array_map(fn (array $page): bool => $this->mayEdit($page['author_id'], $page['status'], $review), $pages),
             'locales' => $this->app->contentLocales(),
             'canCreate' => $user->can('content.create'),
             'canDelete' => $user->can('content.delete'),
@@ -128,7 +129,7 @@ final class PagesController extends Controller
     /** @param array<string, string> $params */
     public function edit(Request $request, array $params): Response
     {
-        $entry = $this->entry($params);
+        $entry = $this->entry($params)->proposed();
         $template = $entry->type === 'template';
         // A header or footer is a template too, but not of posts: it needs no post to be shown on, nor their parts.
         $postTemplate = $template && $this->app->themeParts()->of($entry->id) === null && $entry->path !== Entries::NOT_FOUND;
@@ -175,7 +176,13 @@ final class PagesController extends Controller
                     'html' => $user->can('content.html'),
                     'publish' => $user->can('content.publish'),
                 ],
+                'review' => [
+                    'on' => $this->reviewing(),
+                    'at' => $entry->pendingAt,
+                    'by' => $this->nameOf($entry->pendingBy),
+                ],
                 'urls' => [
+                    'review' => $this->app->url('/admin/pages/' . $entry->id . '/review'),
                     'save' => $this->app->url('/admin/pages/' . $entry->id),
                     'render' => $this->app->url('/admin/pages/' . $entry->id . '/render'),
                     'preview' => $this->previewUrl($entry),
@@ -219,18 +226,22 @@ final class PagesController extends Controller
             return $this->invalid(Layout::unreadable());
         }
         $user = $this->user();
-        if ($status === Entries::PUBLISHED && !$user->can('content.publish')) {
+        // With reviews on, what they may not publish waits for a reviewer instead ($held).
+        $review = $this->reviewing() && !$user->can('content.publish');
+        if ($status === Entries::PUBLISHED && !$user->can('content.publish') && !$review) {
             throw HttpException::forbidden('You do not have permission to publish.');
         }
+        $held = !$review ? null : static fn (Entry $stored, array $input): bool => $stored->status === Entries::PUBLISHED
+            || ($input['status'] ?? $stored->status) === Entries::PUBLISHED;
         $mine = [
             'title' => $title, 'slug' => $slug, 'parent_id' => $parentId, 'status' => $status,
             'frame' => $frame, 'show_title' => $showTitle,
         ];
         $merged = false;
-        $held = null;
+        $clash = null;
         // Checked and merged on the stored page while it is locked, so a save that came in between is never overwritten.
-        $guard = function (Entry $current) use ($input, $mine, $base, $user, &$merged, &$held): array {
-            if (!$this->mayEdit($current->authorId, $current->status)) {
+        $guard = function (Entry $current) use ($input, $mine, $base, $user, $review, &$merged, &$clash): array {
+            if (!$this->mayEdit($current->authorId, $current->status, $review)) {
                 throw HttpException::forbidden('You do not have permission to change this page.');
             }
             $fields = $mine;
@@ -263,7 +274,7 @@ final class PagesController extends Controller
             }
             $body = $this->clean($body, $current->body);
             if ($conflicts['fields'] !== [] || $conflicts['nodes'] !== []) {
-                $held = [
+                $clash = [
                     'updatedAt' => $current->updatedAt,
                     'saved' => self::fields($current) + ['body' => $current->body],
                     'page' => $fields,
@@ -279,28 +290,78 @@ final class PagesController extends Controller
             return $fields + ['body' => $body];
         };
         try {
-            $saved = $this->app->entries()->update($entry, $mine, $guard, $user->id);
+            $saved = $this->app->entries()->update($entry, $mine, $guard, $user->id, $held);
         } catch (ValidationException $exception) {
             return $this->invalid($exception);
         } catch (HttpException $exception) {
-            if ($held === null) {
+            if ($clash === null) {
                 throw $exception;
             }
 
-            return Response::jsonError(409, 'conflict', $this->t($exception->getMessage()), ['merge' => $held]);
+            return Response::jsonError(409, 'conflict', $this->t($exception->getMessage()), ['merge' => $clash]);
         }
-        $action = match (true) {
-            $saved->status === $entry->status => 'page.updated',
+
+        return $this->saved($saved, $entry, $merged);
+    }
+
+    /**
+     * A reviewer approves the change waiting for review, which then is saved as its author made it, or rejects it.
+     * The JSON names it by its time (at), so a change made after the reviewer looked is never approved unseen.
+     *
+     * @param array<string, string> $params
+     */
+    public function review(Request $request, array $params): Response
+    {
+        if (!$this->user()->can('content.publish')) {
+            throw HttpException::forbidden('You do not have permission to publish.');
+        }
+        $entry = $this->entry($params);
+        $at = $request->body['at'] ?? null;
+        $approve = $request->body['approve'] ?? null;
+        if (!is_string($at) || !is_bool($approve)) {
+            return $this->invalid(Layout::unreadable());
+        }
+        $changed = new HttpException(409, 'The change waiting for review is not the one you saw. Reload the page to see it.');
+        if (!$approve) {
+            $this->app->entries()->dismiss($entry, $at) || throw $changed;
+            $saved = $this->app->entries()->find($entry->id) ?? throw HttpException::notFound();
+
+            return $this->saved($saved, $entry, false, 'page.rejected');
+        }
+        try {
+            $saved = $this->app->entries()->update($entry, [], static function (Entry $current) use ($at, $changed): array {
+                // The guard sees the entry as the change would leave it: its own input is what is saved.
+                return $current->pendingAt === $at && $current->pending !== null ? $current->pending : throw $changed;
+            }, $entry->pendingBy);
+        } catch (ValidationException $exception) {
+            return $this->invalid($exception);
+        }
+        return $this->saved($saved, $entry, false, 'page.approved');
+    }
+
+    private function nameOf(?int $userId): ?string
+    {
+        return $userId === null ? null : $this->app->users()->find($userId)?->name;
+    }
+
+    /** What the editor learns of a save: the page as stored, or as its change waiting for review leaves it. */
+    private function saved(Entry $saved, Entry $was, bool $merged, ?string $action = null): Response
+    {
+        $shown = $saved->proposed();
+        $action ??= match (true) {
+            $saved->pendingAt !== null && $saved->pendingAt !== $was->pendingAt => 'page.submitted',
+            $saved->status === $was->status => 'page.updated',
             $saved->status === Entries::PUBLISHED => 'page.published',
             default => 'page.unpublished',
         };
         $this->audit($action, 'content:' . $saved->id, ['path' => $saved->path]);
 
         return Response::json([
-            'updatedAt' => $saved->updatedAt,
+            'updatedAt' => $shown->updatedAt,
             'preview' => $this->previewUrl($saved),
-            'saved' => self::fields($saved) + ['body' => $saved->body],
+            'saved' => self::fields($shown) + ['body' => $shown->body],
             'merged' => $merged,
+            'review' => ['at' => $saved->pendingAt, 'by' => $this->nameOf($saved->pendingBy)],
         ]);
     }
 
@@ -386,7 +447,7 @@ final class PagesController extends Controller
             return Response::json(['editors' => []]);
         }
 
-        return Response::json(['editors' => $this->app->entries()->editing($entry, $this->user()->id), 'updatedAt' => $entry->updatedAt]);
+        return Response::json(['editors' => $this->app->entries()->editing($entry, $this->user()->id), 'updatedAt' => $entry->proposed()->updatedAt]);
     }
 
     /**
@@ -454,7 +515,7 @@ final class PagesController extends Controller
         if ($entry === null || !in_array($entry->type, [self::TYPE, 'template'], true)) {
             throw HttpException::notFound();
         }
-        if (!$this->mayEdit($entry->authorId, $entry->status)) {
+        if (!$this->mayEdit($entry->authorId, $entry->status, $this->reviewing())) {
             throw HttpException::forbidden('You do not have permission to change this page.');
         }
 

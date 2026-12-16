@@ -256,7 +256,7 @@ final class Entries
      * Every entry of a type, for a list: parents before what is below them.
      *
      * @return list<array{id: int, locale: string, parent_id: int|null, path: string, title: string, status: string,
-     *                    author_id: int|null, updated_at: string}>
+     *                    author_id: int|null, updated_at: string, pending: bool}>
      */
     public function listing(string $type): array
     {
@@ -269,8 +269,9 @@ final class Entries
             'status' => (string) $row['status'],
             'author_id' => $row['author_id'] === null ? null : (int) $row['author_id'],
             'updated_at' => (string) $row['updated_at'],
+            'pending' => $row['pending_at'] !== null,
         ], $this->db->all(
-            'SELECT id, locale, parent_id, path, title, status, author_id, updated_at FROM content WHERE type = :type',
+            'SELECT id, locale, parent_id, path, title, status, author_id, updated_at, pending_at FROM content WHERE type = :type',
             ['type' => $type],
         ));
         // A slash sorts after a hyphen, which would put /a-b between /a and /a/b; a space sorts first.
@@ -320,22 +321,39 @@ final class Entries
      * A field left out of $input keeps its current value. $guard sees the
      * stored entry while it is locked, before anything changes: it refuses
      * the change by throwing, or returns the input to store instead, such as
-     * one merged with the stored entry. The saved title and layout become a
-     * revision by $savedBy, while the entry is still locked.
+     * one merged with the stored entry. The guard sees the entry with its
+     * change waiting for review, if any (Entry::proposed()). The saved title
+     * and layout become a revision by $savedBy, while the entry is still
+     * locked, and nothing waits for review any more.
+     *
+     * When $held says so, the checked input is not stored but waits for
+     * review, by $savedBy, in place of anything waiting before.
      *
      * @param EntryInput                                 $input
      * @param (\Closure(Entry): (EntryInput|null))|null $guard
+     * @param (\Closure(Entry, EntryInput): bool)|null  $held  sees the stored entry and the input
      */
-    public function update(Entry $entry, array $input, ?\Closure $guard = null, ?int $savedBy = null): Entry
+    public function update(Entry $entry, array $input, ?\Closure $guard = null, ?int $savedBy = null, ?\Closure $held = null): Entry
     {
-        return $this->db->transaction(function (Database $db) use ($entry, $input, $guard, $savedBy): Entry {
+        return $this->db->transaction(function (Database $db) use ($entry, $input, $guard, $savedBy, $held): Entry {
             // The caller's copy may be stale: work from the stored row.
             $current = $this->lock($entry->id) ?? throw new \LogicException('The entry is gone: ' . $entry->id);
             if ($guard !== null) {
-                $input = $guard($current) ?? $input;
+                $input = $guard($current->proposed()) ?? $input;
             }
             $values = $this->values($current->type, $current->locale, $input, $current);
-            $db->update('content', $values + ['updated_at' => Database::now()], ['id' => $current->id]);
+            if ($held !== null && $held($current, $input)) {
+                $db->update('content', [
+                    'pending' => json_encode($input, self::JSON),
+                    'pending_by' => $savedBy,
+                    'pending_at' => Database::now(),
+                ], ['id' => $current->id]);
+
+                return $this->find($current->id) ?? throw new \LogicException('The entry could not be read back.');
+            }
+            $db->update('content', $values + [
+                'updated_at' => Database::now(), 'pending' => null, 'pending_by' => null, 'pending_at' => null,
+            ], ['id' => $current->id]);
             if ($values['path'] !== $current->path) {
                 // In the column's own collation: MySQL 8 refuses to CONCAT a utf8mb4 parameter with ascii_bin.
                 $db->run('UPDATE content SET path = CONCAT(CONVERT(:path USING ascii) COLLATE ascii_bin, SUBSTRING(path, :rest))
@@ -352,6 +370,15 @@ final class Entries
 
             return $saved;
         });
+    }
+
+    /** Lets go of the change waiting for review, if it is still the one made at $at; false if it is not. */
+    public function dismiss(Entry $entry, string $at): bool
+    {
+        return $this->db->run(
+            'UPDATE content SET pending = NULL, pending_by = NULL, pending_at = NULL WHERE id = :id AND pending_at = :at',
+            ['id' => $entry->id, 'at' => $at],
+        )->rowCount() === 1;
     }
 
     /** Deletes an entry with nothing below it; false if it was already gone. */

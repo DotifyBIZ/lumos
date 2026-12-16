@@ -485,6 +485,7 @@ final class App
         $r->get('/admin/pages/{id:\d+}/revisions/{revision:\d+}', [Admin\PagesController::class, 'revision'], $pages);
         $r->post('/admin/pages/{id:\d+}/editing', [Admin\PagesController::class, 'editing'], $pages);
         $r->post('/admin/pages/{id:\d+}/translations', [Admin\PagesController::class, 'translate'], $pages);
+        $r->post('/admin/pages/{id:\d+}/review', [Admin\PagesController::class, 'review'], $pages);
         $r->get('/admin/posts/template', [Admin\PostsController::class, 'template'], $admin + ['permission' => 'content.design']);
         // Posts, and the entries of the content types admins add (Types), are written in the same editor.
         foreach (['/admin/posts', '/admin/content/{type:[a-z][a-z0-9_-]*}'] as $entries) {

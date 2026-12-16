@@ -34,6 +34,7 @@ final class SettingsController extends Controller
         $frontId = (int) $request->input('front_page');
         $logo = (int) $request->input('logo');
         $youtube = $request->input('youtube') === '1';
+        $review = $request->input('review') === '1';
         $locales = array_values(array_unique(preg_split('/[\s,]+/', $request->input('languages'), -1, PREG_SPLIT_NO_EMPTY) ?: []));
 
         $errors = [];
@@ -52,7 +53,18 @@ final class SettingsController extends Controller
 
         // Checked and saved while the languages are locked: an entry saved meanwhile either
         // finished first and is seen here, or waits and sees the new languages (Entries::languages()).
-        $save = function (Database $db) use ($request, $name, $timezone, $theme, $frontId, $logo, $youtube, $locales, $errors): Response {
+        $save = function (Database $db) use (
+            $request,
+            $name,
+            $timezone,
+            $theme,
+            $frontId,
+            $logo,
+            $youtube,
+            $review,
+            $locales,
+            $errors,
+        ): Response {
             $db->run("SELECT value FROM settings WHERE name = 'content.locales' FOR UPDATE");
             $language = $this->languageError($locales);
             if ($language !== null) {
@@ -92,12 +104,14 @@ final class SettingsController extends Controller
             $settings->set('site.theme', $theme);
             $settings->set('site.timezone', $timezone);
             $settings->set('privacy.youtube', $youtube);
+            $settings->set('content.review', $review);
             $settings->set(Contact::SETTING, $contact);
             $this->audit('settings.updated', 'settings', [
                 'languages' => implode(', ', $locales),
                 'front_page' => $front?->id,
                 'theme' => $theme,
                 'youtube' => $youtube,
+                'review' => $review,
             ]);
 
             return $this->redirectWith('/admin/settings', 'success', $this->t('Settings saved.'));
@@ -126,6 +140,7 @@ final class SettingsController extends Controller
                 'theme' => $this->app->theme(),
                 'timezone' => $settings->string('site.timezone', 'UTC'),
                 'youtube' => $settings->bool('privacy.youtube') ? '1' : '',
+                'review' => $settings->bool('content.review') ? '1' : '',
             ],
             'old' => $old,
             'pages' => array_values(array_filter(

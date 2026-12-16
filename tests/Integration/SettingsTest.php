@@ -57,6 +57,7 @@ final class SettingsTest extends DatabaseTestCase
             'theme' => 'default',
             'timezone' => 'Europe/Warsaw',
             'youtube' => '1',
+            'review' => '1',
         ]);
         self::assertSame(302, $saved->status);
         $settings = $this->app->settings();
@@ -65,6 +66,7 @@ final class SettingsTest extends DatabaseTestCase
         self::assertSame($home->id, $settings->int('site.front_page'));
         self::assertSame('Europe/Warsaw', $settings->string('site.timezone'));
         self::assertTrue($settings->bool('privacy.youtube'));
+        self::assertTrue($settings->bool('content.review'));
         self::assertSame('settings.updated', self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
         self::assertStringContainsString('Start', $this->get('/')->body);
     }

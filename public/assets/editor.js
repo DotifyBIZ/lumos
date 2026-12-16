@@ -21,6 +21,8 @@
     title: config.title, slug: config.slug, parent_id: config.parentId, status: config.status, frame: config.frame, show_title: config.showTitle,
   };
   let updatedAt = config.updatedAt;
+  // A change waiting for a reviewer: when it was sent and by whom. The editor shows the page as it would leave it.
+  let review = config.review;
   // The page as it was stored when this editor last loaded or saved it. A save sends it along, so that if someone
   // else saved meanwhile, the server can tell what each of you changed and merge the two.
   let base = structuredClone({ ...page, body });
@@ -1745,8 +1747,8 @@ text-align:center;cursor:pointer}`;
     doc.execCommand('defaultParagraphSeparator', false, 'p');
     listen(doc);
     for (const type of ['pointerdown', 'keydown']) doc.addEventListener(type, touch);
-    // The frame shows the saved page; anything changed since is drawn again.
-    if (version !== savedVersion || past.length) draw();
+    // The frame shows the saved page; anything changed since, or waiting for review, is drawn again.
+    if (version !== savedVersion || past.length || review.at) draw();
     else mark();
   });
 
@@ -1844,19 +1846,30 @@ text-align:center;cursor:pointer}`;
 
   const saveButton = $('[data-ed-save]');
   const publishButton = $('[data-ed-publish]');
+  const approveButton = $('[data-ed-approve]');
+  const rejectButton = $('[data-ed-reject]');
   const updateBar = () => {
     const dirty = version !== savedVersion;
     $('[data-ed-name]').textContent = page.title || S.untitled;
     document.title = `${page.title || S.untitled} · ${document.title.split(' · ').pop()}`;
     const status = $('[data-ed-status]');
-    status.className = `badge ${page.status === 'published' ? 'badge--success' : 'badge--neutral'}`;
-    status.textContent = page.status === 'published' ? S.published : S.draft;
+    const tone = review.at ? 'badge--warning' : page.status === 'published' ? 'badge--success' : 'badge--neutral';
+    status.className = `badge ${tone}`;
+    status.textContent = review.at ? S.awaitingReview : page.status === 'published' ? S.published : S.draft;
+    status.title = review.at && review.by ? format(S.sentBy, review.by) : '';
     saveButton.textContent = dirty || saving ? S.save : S.saved;
     saveButton.disabled = saving || !dirty;
     saveButton.toggleAttribute('aria-busy', saving);
     if (publishButton) {
-      publishButton.textContent = page.status === 'published' ? S.unpublish : S.publish;
+      // Those who may not publish send a draft for review; a live page they change goes for review as it is saved.
+      publishButton.hidden = config.can.publish ? Boolean(review.at) : page.status !== 'draft';
+      publishButton.textContent = !config.can.publish ? S.sendForReview : page.status === 'published' ? S.unpublish : S.publish;
       publishButton.disabled = saving;
+    }
+    for (const button of [approveButton, rejectButton]) {
+      if (!button) continue;
+      button.hidden = !review.at;
+      button.disabled = saving || dirty;
     }
     $('[data-ed-undo]').disabled = !past.length;
     $('[data-ed-redo]').disabled = !future.length;
@@ -1883,6 +1896,8 @@ text-align:center;cursor:pointer}`;
       clashes = new Set();
       page.status = saved.status;
       page.slug = saved.slug;
+      const sent = result.review.at && result.review.at !== review.at;
+      review = result.review;
       if (result.merged) {
         // Someone else saved meanwhile: the page now holds both saves, and undo goes back to yours.
         load(saved, saved.body);
@@ -1892,7 +1907,8 @@ text-align:center;cursor:pointer}`;
         savedVersion = at;
         renderTree();
         mark();
-        toast(before === page.status ? S.savedMessage : page.status === 'published' ? S.publishedMessage : S.unpublishedMessage, 'success');
+        toast(sent ? S.sentMessage
+          : before === page.status ? S.savedMessage : page.status === 'published' ? S.publishedMessage : S.unpublishedMessage, 'success');
       }
       if (result.preview !== preview || framed) {
         preview = result.preview;
@@ -1904,6 +1920,29 @@ text-align:center;cursor:pointer}`;
       const merge = error.details?.merge;
       if (merge) hold(merge);
       toast(error.message, merge ? 'warning' : 'danger', true);
+    } finally {
+      saving = false;
+      updateBar();
+    }
+  };
+  // A reviewer approves the change waiting for review, which goes live, or rejects it, which brings back the page as stored.
+  const decide = async (approve) => {
+    if (saving) return;
+    saving = true;
+    updateBar();
+    try {
+      const result = await post(config.urls.review, { approve, at: review.at });
+      review = result.review;
+      updatedAt = result.updatedAt;
+      base = result.saved;
+      page.status = result.saved.status;
+      load(result.saved, result.saved.body);
+      savedVersion = version;
+      preview = result.preview;
+      frame.src = preview;
+      toast(approve ? S.approvedMessage : S.rejectedMessage, 'success');
+    } catch (error) {
+      toast(error.message, 'danger', true);
     } finally {
       saving = false;
       updateBar();
@@ -1992,6 +2031,8 @@ text-align:center;cursor:pointer}`;
   setInterval(checkIn, 30 * 1000);
   checkIn();
   publishButton?.addEventListener('click', () => save(page.status === 'published' ? 'draft' : 'published'));
+  approveButton?.addEventListener('click', () => decide(true));
+  rejectButton?.addEventListener('click', () => decide(false));
   $('[data-ed-undo]').addEventListener('click', () => travel(past, future));
   $('[data-ed-redo]').addEventListener('click', () => travel(future, past));
   $('[data-ed-preview]').addEventListener('click', (event) => {

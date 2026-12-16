@@ -32,6 +32,10 @@ final class Entry
         public readonly string $authorName = '',
         /** @var array<string, string> the values of its type's fields (Fields), by key */
         public readonly array $fields = [],
+        /** @var array<string, mixed>|null a change that waits for a reviewer: the editor's input (Entries::update) */
+        public readonly ?array $pending = null,
+        public readonly ?int $pendingBy = null,
+        public readonly ?string $pendingAt = null,
     ) {
     }
 
@@ -62,6 +66,48 @@ final class Entry
             (bool) ($row['show_title'] ?? true),
             (string) ($row['author_name'] ?? ''),
             is_array($fields) ? array_map(strval(...), array_filter($fields, is_scalar(...))) : [],
+            is_array($pending = json_decode((string) ($row['pending'] ?? ''), true)) ? $pending : null,
+            isset($row['pending_by']) ? (int) $row['pending_by'] : null,
+            isset($row['pending_at']) ? (string) $row['pending_at'] : null,
+        );
+    }
+
+    /**
+     * The entry as its change waiting for review would leave it, as the editor shows it to the one who made it and to
+     * the reviewer; itself when nothing waits. Visitors never see this.
+     */
+    public function proposed(): self
+    {
+        $p = $this->pending;
+        if ($p === null) {
+            return $this;
+        }
+        $parent = array_key_exists('parent_id', $p) ? $p['parent_id'] : $this->parentId;
+
+        return new self(
+            $this->id,
+            $this->type,
+            $this->locale,
+            $this->translationGroup,
+            is_int($parent) ? $parent : null,
+            is_string($p['slug'] ?? null) ? $p['slug'] : $this->slug,
+            $this->path,
+            is_string($p['title'] ?? null) ? $p['title'] : $this->title,
+            is_array($p['body'] ?? null) && is_array($p['body']['sections'] ?? null) ? $p['body'] : $this->body,
+            is_string($p['status'] ?? null) ? $p['status'] : $this->status,
+            $this->authorId,
+            $this->publishedAt,
+            $this->createdAt,
+            $this->pendingAt ?? $this->updatedAt,
+            $this->excerpt,
+            $this->imageId,
+            in_array($p['frame'] ?? null, Entries::FRAMES, true) ? (string) $p['frame'] : $this->frame,
+            is_bool($p['show_title'] ?? null) ? $p['show_title'] : $this->showTitle,
+            $this->authorName,
+            $this->fields,
+            $p,
+            $this->pendingBy,
+            $this->pendingAt,
         );
     }
 

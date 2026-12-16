@@ -56,6 +56,53 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame('Kariera', $this->reload($own)->title);
     }
 
+    public function testWithReviewsOnAChangeToALivePageGoesPublicOnlyOnceApproved(): void
+    {
+        $this->app->settings()->set('content.review', true);
+        $author = $this->signIn('author');
+        $this->post('/admin/pages', ['title' => 'Kariera']);
+        $page = $this->entries()->findByPath('pl', '/kariera') ?? self::fail('Not created');
+
+        self::assertSame(200, $this->save($page, ['status' => Entries::PUBLISHED])->status, 'The author sends the draft for review.');
+        $sent = $this->reload($page);
+        self::assertSame(Entries::DRAFT, $sent->status);
+        self::assertSame($author, $sent->pendingBy);
+        self::assertSame(403, $this->review($sent, true)->status, 'An author cannot approve.');
+
+        $editor = $this->signIn('editor');
+        self::assertSame(200, $this->review($sent, true)->status);
+        $live = $this->reload($page);
+        self::assertSame(Entries::PUBLISHED, $live->status);
+        self::assertNull($live->pending);
+
+        $this->signInAs($author);
+        self::assertSame(200, $this->get('/admin/pages/' . $page->id)->status, 'With reviews on, an author may change their live page.');
+        $saved = $this->json($this->save($live, ['title' => 'Praca']));
+        self::assertSame('Author', $saved['review']['by']);
+        self::assertSame('Praca', $saved['saved']['title'], 'The editor goes on from the change.');
+        self::assertSame('Kariera', $this->reload($page)->title, 'Not public yet.');
+        self::assertStringNotContainsString('Praca', $this->get('/kariera')->body);
+        self::assertStringContainsString('Praca', $this->get('/admin/pages/' . $page->id)->body, 'The editor shows the change.');
+        $again = $this->json($this->save($this->reload($page)->proposed(), ['title' => 'Praca u nas']));
+        self::assertSame('Praca u nas', $again['saved']['title'], 'A second change replaces the first.');
+
+        $this->signInAs($editor);
+        $waiting = $this->reload($page);
+        self::assertSame(409, $this->review($waiting, true, '2000-01-01 00:00:00')->status, 'Not a change the reviewer did not see.');
+        self::assertSame(200, $this->review($waiting, false)->status);
+        $rejected = $this->reload($page);
+        self::assertSame('Kariera', $rejected->title);
+        self::assertNull($rejected->pending);
+
+        $this->signInAs($author);
+        $this->save($rejected, ['title' => 'Praca']);
+        $this->signInAs($editor);
+        self::assertSame(200, $this->review($this->reload($page), true)->status);
+        self::assertSame('Praca', $this->reload($page)->title);
+        self::assertStringContainsString('Praca', $this->get('/kariera')->body);
+        self::assertSame('Author', $this->entries()->revisions($page)[0]['saved_by'], 'Saved as its author made it.');
+    }
+
     public function testAPublisherUnpublishesAndMovesPages(): void
     {
         $parent = $this->page('Oferta', ['status' => Entries::PUBLISHED]);
@@ -553,6 +600,17 @@ final class PagesTest extends DatabaseTestCase
         $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');
 
         return $id;
+    }
+
+    private function signInAs(int $id): void
+    {
+        $this->get('/admin/login');
+        $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');
+    }
+
+    private function review(Entry $entry, bool $approve, ?string $at = null): Response
+    {
+        return $this->postJson('/admin/pages/' . $entry->id . '/review', ['approve' => $approve, 'at' => $at ?? $entry->pendingAt]);
     }
 
     private function reload(Entry $entry): Entry
