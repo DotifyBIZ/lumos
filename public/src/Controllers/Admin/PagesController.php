@@ -464,7 +464,10 @@ final class PagesController extends Controller
             return Response::json(['editors' => []]);
         }
 
-        return Response::json(['editors' => $this->app->entries()->editing($entry, $this->user()->id), 'updatedAt' => $entry->proposed()->updatedAt]);
+        return Response::json([
+            'editors' => $this->app->entries()->editing($entry, $this->user()->id),
+            'updatedAt' => $entry->proposed()->updatedAt,
+        ]);
     }
 
     /**
