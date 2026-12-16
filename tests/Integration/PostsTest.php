@@ -240,6 +240,47 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame(404, $this->get('/de/feed')->status);
     }
 
+    public function testACategoryIsRenamedMergedAndDeletedKeepingItsPostsAndAddresses(): void
+    {
+        $this->signIn('editor');
+        $this->post('/admin/posts', ['title' => 'Kawa', 'category' => 'Porady', 'tags' => 'kawa', 'status' => 'published']);
+        $this->post('/admin/posts', ['title' => 'Herbata', 'category' => 'Rady', 'status' => 'published']);
+        $kawa = $this->app->entries()->findByPath('pl', '/kawa') ?? self::fail('Not created');
+        $filed = fn (Entry $entry): array => array_column($this->app->terms()->of($entry->id), 'name');
+        $porady = $this->app->terms()->find('category', 'pl', 'porady') ?? self::fail('Not filed');
+        $rady = $this->app->terms()->find('category', 'pl', 'rady') ?? self::fail('Not filed');
+        self::assertStringContainsString('Porady', $this->get('/admin/terms')->body);
+
+        self::assertSame(302, $this->post('/admin/terms/' . $porady['id'], ['name' => 'Wskazówki', 'slug' => ''])->status);
+        self::assertSame(['Wskazówki', 'kawa'], $filed($kawa), 'Its posts stay.');
+        $moved = $this->get('/category/porady');
+        self::assertSame(301, $moved->status, 'The old address leads to the new one.');
+        self::assertStringEndsWith('/category/wskazowki', (string) $moved->header('Location'));
+        self::assertStringContainsString('Kawa', $this->get('/category/wskazowki')->body);
+        $taken = $this->post('/admin/terms/' . $rady['id'], ['name' => 'Rady', 'slug' => 'wskazowki']);
+        self::assertSame(422, $taken->status, 'Taken: merge instead.');
+
+        self::assertSame(302, $this->post('/admin/terms/' . $rady['id'], ['into' => (string) $porady['id']])->status);
+        self::assertNull($this->app->terms()->get($rady['id']));
+        $herbata = $this->app->entries()->findByPath('pl', '/herbata') ?? self::fail();
+        self::assertSame(['Wskazówki'], $filed($herbata));
+        self::assertStringEndsWith('/category/wskazowki', (string) $this->get('/category/rady')->header('Location'));
+
+        $this->post('/admin/terms/' . $porady['id'], ['name' => 'Porady', 'slug' => 'porady']);
+        self::assertSame(200, $this->get('/category/porady')->status, 'An address it had before is its own again.');
+        self::assertStringEndsWith('/category/porady', (string) $this->get('/category/wskazowki')->header('Location'));
+        self::assertStringEndsWith('/category/porady', (string) $this->get('/category/rady')->header('Location'));
+
+        self::assertSame(302, $this->post('/admin/terms/' . $porady['id'] . '/delete', [])->status);
+        self::assertSame(['kawa'], $filed($kawa), 'The post stays, filed under it no longer.');
+        self::assertSame(404, $this->get('/category/porady')->status);
+        self::assertSame(404, $this->get('/category/rady')->status);
+        self::assertSame('term.deleted', self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
+
+        $this->signIn('author');
+        self::assertSame(403, $this->get('/admin/terms')->status);
+    }
+
     public function testAPostIsFiledUnderCategoriesAndTags(): void
     {
         $this->app->settings()->set('content.locales', ['pl', 'en']);

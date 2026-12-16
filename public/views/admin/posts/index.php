@@ -16,6 +16,7 @@ declare(strict_types=1);
  * @var bool $languages
  * @var bool $canCreate
  * @var bool $canDesign
+ * @var bool $canTerms may rename, merge and delete categories and tags
  */
 $heading = $kind === null ? $this->translator()->t('Posts') : $kind['plural'];
 $this->layout('admin/layout', ['title' => $heading]);
@@ -24,6 +25,9 @@ $now = gmdate('Y-m-d H:i:s');
 <header class="page__header">
     <h1 class="page__title"><?= $this->e($heading) ?></h1>
     <div class="page__actions">
+        <?php if ($canTerms && $kind === null) : ?>
+        <a class="button button--secondary" href="<?= $this->url('/admin/terms') ?>"><?= $this->icon('tag') ?> <?= $this->t('Categories and tags') ?></a>
+        <?php endif; ?>
         <?php if ($canDesign && $kind === null) : ?>
         <a class="button button--secondary" href="<?= $this->url('/admin/posts/template') ?>"><?= $this->icon('paint-brush') ?> <?= $this->t('Post template') ?></a>
         <?php endif; ?>
