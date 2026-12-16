@@ -333,6 +333,7 @@ a.tabs__tab{display:inline-flex;align-items:center;text-decoration:none}
 .post-editor__group legend{padding:0 var(--space-1)}
 .post-editor__text{min-height:24rem;padding:var(--space-2) 0;line-height:1.7}
 .post-editor__text>*+*{margin-top:1em}
+.post-editor__text img{height:auto}
 .post-editor__text h2,.post-editor__text h3{font-family:var(--font-display);font-weight:540;line-height:1.25}
 .post-editor__text blockquote{margin-left:0;padding-left:var(--space-4);border-left:3px solid var(--color-accent)}
 .post-editor__side{position:sticky;top:var(--space-5)}

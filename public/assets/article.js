@@ -24,6 +24,9 @@
       if (command === 'createLink') {
         const url = window.prompt(S.linkPrompt, 'https://');
         if (url) document.execCommand('createLink', false, url);
+      } else if (command === 'insertImage') {
+        chooseImage();
+        return;
       } else if (command === 'formatBlock') {
         document.execCommand('formatBlock', false, argument);
       } else {
@@ -32,6 +35,37 @@
       dirty = true;
     });
   }
+  // An image of the media library, placed where the cursor was: the library's picker of a hidden image field
+  // (partials/image-field.php) chooses it, and the server copies its address and size when the post is saved.
+  const picker = form.querySelector('[data-post-image]');
+  const chosen = picker.querySelector('[data-image-value]');
+  let place = null;
+  const chooseImage = () => {
+    const selection = window.getSelection();
+    place = selection.rangeCount && text.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : null;
+    picker.querySelector('[data-image-choose]').click();
+  };
+  chosen.addEventListener('input', (event) => {
+    event.stopPropagation();
+    const id = chosen.value;
+    const src = picker.querySelector('[data-image-preview]').src;
+    if (!id) return;
+    const image = document.createElement('img');
+    image.src = src;
+    image.alt = chosen.dataset.alt ?? '';
+    image.dataset.media = id;
+    text.focus();
+    const range = place ?? document.createRange();
+    if (!place) range.selectNodeContents(text.lastElementChild ?? text);
+    if (!place) range.collapse(false);
+    range.deleteContents();
+    range.insertNode(image);
+    range.setStartAfter(image);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    chosen.value = '';
+    dirty = true;
+  });
   form.addEventListener('input', () => { dirty = true; });
   form.addEventListener('submit', () => {
     form.querySelector('[data-post-body]').value = text.innerHTML;

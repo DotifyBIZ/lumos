@@ -44,6 +44,22 @@ final class HtmlTest extends TestCase
         self::assertSame($clean, Html::clean($html));
     }
 
+    public function testRichTextKeepsImagesOfTheLibraryWithTheirSizeAndAlt(): void
+    {
+        $kawa = ['src' => '/uploads/2026/12/kawa.jpg', 'width' => 800, 'height' => 600];
+        $library = static fn (int $id): ?array => $id === 5 ? $kawa : null;
+        $html = '<p>Przed <img data-media="5" src="https://evil.example/x.png" alt="Kawa &quot;na&quot;  stole" onerror="alert(1)"> po</p>'
+            . '<img data-media="9" alt="Gone"><img src="/uploads/x.jpg" alt="Not from the library">';
+
+        self::assertSame(
+            '<p>Przed <img src="/uploads/2026/12/kawa.jpg" alt="Kawa &quot;na&quot; stole" width="800" height="600" loading="lazy"'
+            . ' decoding="async" data-media="5"> po</p>',
+            Html::rich($html, $library),
+        );
+        self::assertSame('<p>Przed  po</p>', Html::rich($html), 'No library to look in: no images.');
+        self::assertSame('Przed  po', Html::clean($html), 'Inline formatting only.');
+    }
+
     public function testRichTextKeepsParagraphsListsQuotesAndHeadings(): void
     {
         self::assertSame(

@@ -76,6 +76,7 @@
     let wait = 0;
     const choose = (item) => {
       field.value = item ? String(item.id) : '';
+      field.dataset.alt = item?.alt ?? '';
       const image = !!item && item.mime.startsWith('image/');
       preview.hidden = !image;
       if (image) preview.src = item.url;

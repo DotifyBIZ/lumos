@@ -67,6 +67,11 @@ final class PostsTest extends DatabaseTestCase
 
         $editor = $this->get('/admin/posts/' . $post->id)->body;
         self::assertStringContainsString('Mamy <strong>nową</strong> usługę.', $editor);
+
+        $this->save($post, ['body' => '<p>Mamy kawę: <img data-media="' . $image . '" alt="Filiżanka kawy"></p>']);
+        $expected = '<img src="/uploads/2026/12/kawa.jpg" alt="Filiżanka kawy" width="800" height="600" loading="lazy"';
+        self::assertStringContainsString($expected, $this->get('/nowa-usluga')->body, 'An image in the text, with its size and alt text.');
+        self::assertStringContainsString($expected, $this->get('/admin/posts/' . $post->id)->body, 'Back in the editor.');
         self::assertStringContainsString('Nowa usługa', $this->get('/admin/posts')->body);
     }
 
