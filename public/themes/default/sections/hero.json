@@ -1,0 +1,14 @@
+{
+    "id": "hero",
+    "type": "section",
+    "style": {"desktop": {"padding": "96px 24px", "text-align": "center"}},
+    "children": [{"id": "herocol", "type": "column", "children": [
+        {"id": "herotitle", "type": "heading", "content": {
+            "html": {"en": "A clear promise in one line", "pl": "Jasna obietnica w jednym zdaniu"}, "tag": "h1"
+        }},
+        {"id": "herotext", "type": "text", "content": {
+            "html": {"en": "<p>Say who it is for and what changes for them.</p>", "pl": "<p>Powiedz, dla kogo to jest i co się dla nich zmienia.</p>"}
+        }},
+        {"id": "herobutton", "type": "button", "content": {"label": {"en": "Get started", "pl": "Zacznij"}, "url": ""}}
+    ]}]
+}

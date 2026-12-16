@@ -2,5 +2,9 @@
     "menus": {
         "primary": {"en": "Main menu", "pl": "Menu główne"},
         "footer": {"en": "Footer menu", "pl": "Menu w stopce"}
+    },
+    "sections": {
+        "hero": {"en": "Hero", "pl": "Nagłówek strony"},
+        "features": {"en": "Three features", "pl": "Trzy zalety"}
     }
 }

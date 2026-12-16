@@ -180,6 +180,52 @@ final class ThemeParts
         return is_array($body) ? $body : null;
     }
 
+    /**
+     * The sections a theme offers to place, in this language: each key its theme.json names under "sections"
+     * ({"hero": {"en": "Hero", "pl": "…"}}) is a section in sections/<key>.json, whose texts may be given per
+     * language the same way. A section clean() would not keep is left out.
+     *
+     * @return list<array{title: string, section: array<string, mixed>}>
+     */
+    public static function ready(string $themeDirectory, string $locale): array
+    {
+        $file = $themeDirectory . '/theme.json';
+        $manifest = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+        $names = is_array($manifest) && is_array($manifest['sections'] ?? null) ? $manifest['sections'] : [];
+        $ready = [];
+        foreach (array_slice($names, 0, 50, true) as $key => $name) {
+            $file = $themeDirectory . '/sections/' . $key . '.json';
+            if (!is_string($key) || preg_match('/^[a-z0-9-]{1,40}$/D', $key) !== 1 || !is_file($file)) {
+                continue;
+            }
+            $section = self::translate(json_decode((string) file_get_contents($file), true), $locale);
+            try {
+                $body = Layout::clean(['v' => 1, 'sections' => [$section]], null, true, false, static fn (int $id): ?array => null);
+            } catch (ValidationException) {
+                continue;
+            }
+            $name = self::translate($name, $locale);
+            if (($body['sections'][0]['type'] ?? null) === 'section') {
+                $ready[] = ['title' => is_string($name) ? mb_substr($name, 0, 60) : $key, 'section' => $body['sections'][0]];
+            }
+        }
+
+        return $ready;
+    }
+
+    /** A value with every text given per language ({"en": …, "pl": …}) in this one, else in English. */
+    private static function translate(mixed $value, string $locale): mixed
+    {
+        if (!is_array($value)) {
+            return $value;
+        }
+        if (is_string($value['en'] ?? null)) {
+            return is_string($value[$locale] ?? null) ? $value[$locale] : $value['en'];
+        }
+
+        return array_map(static fn (mixed $item): mixed => self::translate($item, $locale), $value);
+    }
+
     /** @return array<mixed> */
     private static function settings(mixed $json): array
     {

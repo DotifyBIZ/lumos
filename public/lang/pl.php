@@ -989,4 +989,6 @@ return [
     'Save as synced section' => 'Zapisz jako sekcję synchronizowaną',
     'Saved as a synced section.' => 'Zapisano jako sekcję synchronizowaną.',
     'Edit synced section' => 'Edytuj sekcję synchronizowaną',
+    'Ready sections' => 'Gotowe sekcje',
+    'An empty page' => 'Pusta strona',
 ];

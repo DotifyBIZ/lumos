@@ -11,6 +11,33 @@ use PHPUnit\Framework\TestCase;
 
 final class ThemePartsTest extends TestCase
 {
+    public function testAThemeOffersItsReadySectionsInThePagesLanguage(): void
+    {
+        $theme = sys_get_temp_dir() . '/lumos-theme-' . bin2hex(random_bytes(4));
+        mkdir($theme . '/sections', 0777, true);
+        file_put_contents($theme . '/theme.json', (string) json_encode(['sections' => [
+            'hero' => ['en' => 'Hero', 'pl' => 'Baner'],
+            'broken' => ['en' => 'Broken'], 'gone' => ['en' => 'Gone'], '../x' => ['en' => 'X'],
+        ]]));
+        $heading = ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => ['en' => 'Welcome', 'pl' => 'Witaj'], 'tag' => 'h1']];
+        $hero = ['id' => 's1', 'type' => 'section', 'children' => [['id' => 'c1', 'type' => 'column', 'children' => [$heading]]]];
+        file_put_contents($theme . '/sections/hero.json', (string) json_encode($hero));
+        file_put_contents($theme . '/sections/broken.json', '{"id": "s1", "type": "column"}');
+
+        $pl = ThemeParts::ready($theme, 'pl');
+        self::assertSame(['Baner'], array_column($pl, 'title'), 'Only what reads, by a key that names a file.');
+        self::assertSame('Witaj', $pl[0]['section']['children'][0]['children'][0]['content']['html'] ?? null);
+        $de = ThemeParts::ready($theme, 'de');
+        self::assertSame('Hero', $de[0]['title'] ?? null);
+        self::assertSame('Welcome', $de[0]['section']['children'][0]['children'][0]['content']['html'] ?? null, 'Else English.');
+        array_map('unlink', [...(glob($theme . '/sections/*') ?: []), $theme . '/theme.json']);
+        rmdir($theme . '/sections');
+        rmdir($theme);
+
+        $default = ThemeParts::ready(LUMOS_ROOT . '/themes/default', 'pl');
+        self::assertSame(['Nagłówek strony', 'Trzy zalety'], array_column($default, 'title'), 'The default theme\'s all read.');
+    }
+
     public function testThePartShowsWhereItsMostSpecificIncludeMatchesAndNoExcludeDoes(): void
     {
         $page = self::place(self::entry('page', 12));

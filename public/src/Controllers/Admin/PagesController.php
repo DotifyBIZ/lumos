@@ -8,6 +8,7 @@ use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Merge;
+use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
@@ -108,11 +109,14 @@ final class PagesController extends Controller
     public function store(Request $request): Response
     {
         $parentId = (int) $request->input('parent_id');
+        // A page may start as a copy of another page's layout.
+        $from = $this->app->entries()->find((int) $request->input('from'));
+        $start = $from?->type === self::TYPE ? ['body' => $from->body, 'frame' => $from->frame, 'show_title' => $from->showTitle] : [];
         try {
             $entry = $this->app->entries()->create(self::TYPE, $request->input('locale', $this->app->contentLocales()[0]), [
                 'title' => $request->input('title'),
                 'parent_id' => $parentId > 0 ? $parentId : null,
-            ], $this->user()->id);
+            ] + $start, $this->user()->id);
         } catch (ValidationException $exception) {
             return $this->form($this->translateErrors($exception->errors), $request->body, 422);
         }
@@ -155,6 +159,7 @@ final class PagesController extends Controller
                 'body' => $entry->body,
                 'parents' => $parents,
                 'template' => $postTemplate,
+                'ready' => ThemeParts::ready($this->app->root . '/themes/' . $this->app->theme(), $entry->locale),
                 // The synced sections it may place: not itself.
                 'sections' => array_values(array_map(
                     static fn (array $part): array => ['id' => $part['id'], 'title' => $part['title']],

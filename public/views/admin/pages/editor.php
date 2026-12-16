@@ -180,6 +180,7 @@ $strings = [
     'addHere' => $t->t('Add a widget here'),
     'addSection' => $t->t('Add a section'),
     'syncedSections' => $t->t('Synced sections'),
+    'readySections' => $t->t('Ready sections'),
     'saveSynced' => $t->t('Save as synced section'),
     'syncedSaved' => $t->t('Saved as a synced section.'),
     'editSynced' => $t->t('Edit synced section'),
