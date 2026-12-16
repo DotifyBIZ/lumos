@@ -244,6 +244,8 @@ $strings = [
     'path' => $t->t('Where the selected part is'),
     'postCount' => $t->t('Number of posts'),
     'postCategory' => $t->t('Category'),
+    'listOf' => $t->t('List'),
+    'postsKind' => $t->t('Posts'),
     'allCategories' => $t->t('All categories'),
     'looks' => ['plain' => $t->t('Plain'), 'card' => $t->t('Card')],
     'showImage' => $t->t('Show the image'),
@@ -377,6 +379,11 @@ $data = $config + [
     'iconNames' => \Dotify\Lumos\Content\Icons::names(),
     // The categories a posts block can list, in the page's language.
     'categories' => array_map(static fn (array $term): array => [$term['id'], $term['name']], $app->terms()->all('category', $entry->locale)),
+    // A posts block lists posts or a content type's entries.
+    'contentTypes' => array_map(
+        static fn (array $type): array => [$type['key'], $type['plural']],
+        array_values(\Dotify\Lumos\Content\Types::all($app->settings())),
+    ),
     'base' => $app->request()->basePath,
 ];
 ?>

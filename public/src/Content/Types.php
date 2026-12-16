@@ -71,8 +71,8 @@ final class Types
     }
 
     /**
-     * Adds a type, or changes the one with this key. Its base stays while it has entries, as their addresses
-     * start with it.
+     * Changes the type with this key, or adds one: under this key when no type has it, else under a key made from
+     * its name. Its base stays while it has entries, as their addresses start with it.
      *
      * @param array{name: string, plural: string, base: string, public: bool, fields?: list<array<string, mixed>>} $input
      *        fields: the rows of the fields form, as Fields::define() takes them
@@ -102,7 +102,12 @@ final class Types
         } elseif (in_array($base, $taken, true)) {
             $errors['base'] = 'Another content type already uses this address.';
         }
-        if ($current === null) {
+        if ($current === null && $key !== null && preg_match('/^[a-z][a-z0-9_-]{0,39}$/D', $key) === 1) {
+            // A new type under the key asked for, as an import keeps a WordPress type's.
+            if (isset($types[$key]) || in_array($key, self::BUILT_IN, true) || count($types) >= self::MAX) {
+                $errors['name'] = 'Another content type already has this name.';
+            }
+        } elseif ($current === null) {
             $key = Slug::make($name, 40);
             if ($key === '' || in_array($key, self::BUILT_IN, true) || isset($types[$key])) {
                 $key = $base;
@@ -132,6 +137,18 @@ final class Types
         $settings->set(self::SETTING, array_values($types));
 
         return $type;
+    }
+
+    /** The key a WordPress post type comes in under: its own name when Lumos can keep it. */
+    public static function keyOf(string $wordpress): string
+    {
+        $key = strtolower($wordpress);
+        if (preg_match('/^[a-z][a-z0-9_-]{0,39}$/D', $key) === 1 && !in_array($key, self::BUILT_IN, true)) {
+            return $key;
+        }
+        $slug = Slug::make($wordpress, 34);
+
+        return 'type-' . ($slug === '' ? substr(md5($wordpress), 0, 8) : $slug);
     }
 
     /**

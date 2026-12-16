@@ -215,7 +215,7 @@ final class ElementorTest extends TestCase
         [$cards, $classic] = $layout['sections'][0]['children'][0]['children'];
         self::assertSame([
             'count' => 4, 'category' => 31, 'look' => 'card', 'image' => true, 'date' => false, 'excerpt' => false, 'more' => 'Sprawdź »',
-            'tag' => 'h3',
+            'tag' => 'h3', 'type' => 'post',
         ], $cards['content']);
         self::assertSame('repeat(4,minmax(0,1fr))', $cards['style']['desktop']['grid.grid-template-columns']);
         self::assertSame('repeat(2,minmax(0,1fr))', $cards['style']['tablet']['grid.grid-template-columns']);
@@ -225,7 +225,8 @@ final class ElementorTest extends TestCase
             $classic['content']['category'], $classic['content']['look'], $classic['content']['image'], $classic['content']['date'],
             $classic['content']['excerpt'], $classic['content']['more'],
         ], 'A category that did not come in lists all posts.');
-        self::assertSame(['posts: wydarzenie' => 1], $converter->missing, 'Lumos has no events yet.');
+        self::assertSame('wydarzenie', $classic['content']['type'], 'Events, as their content type.');
+        self::assertSame([], $converter->missing);
     }
 
     public function testANavMenuShowsTheOldSitesMenuAndSectionsForSignedInVisitorsStayOut(): void

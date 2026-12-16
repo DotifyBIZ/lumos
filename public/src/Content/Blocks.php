@@ -18,7 +18,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   divider  nothing: its line is a part to style
  *   counter  start, end, prefix, suffix, duration in ms, separator, title
  *   html     html, written only by people with content.html
- *   posts    count: how many of the newest posts it lists, 1 to 12
+ *   posts    count: how many of the newest posts it lists, 1 to 12; type: post, or the key of a content type (Types)
+ *            whose entries it lists instead
  *   site-logo  nothing: it shows the logo of the site's settings, or its name
  *   menu     menu: the key of a menu (Menus), the theme's or the site's own; layout: horizontal or
  *            vertical; toggle: the width below which it folds behind a button, tablet, mobile or none
@@ -152,6 +153,7 @@ final class Blocks
         'posts' => [
             'count' => ['int'], 'category' => ['int', 'null'], 'look' => ['string', 'null'], 'image' => ['bool', 'null'],
             'date' => ['bool', 'null'], 'excerpt' => ['bool', 'null'], 'more' => ['string', 'null'], 'tag' => ['string', 'null'],
+            'type' => ['string', 'null'],
         ],
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'site-logo' => [],
@@ -452,6 +454,9 @@ final class Blocks
             'excerpt' => ($content['excerpt'] ?? true) === true,
             'more' => mb_substr(self::text($content['more'] ?? ''), 0, 100),
             'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h3',
+            // A type that is gone, or not made yet while a site comes in, lists nothing.
+            'type' => is_string($content['type'] ?? null) && preg_match('/^[a-z][a-z0-9_-]{0,39}$/D', $content['type']) === 1
+                && !in_array($content['type'], ['page', 'template'], true) ? $content['type'] : 'post',
         ];
     }
 
