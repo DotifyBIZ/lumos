@@ -37,6 +37,21 @@ final class ImportTest extends DatabaseTestCase
         (new Roles(self::$db))->seedDefaults(Permissions::keys($this->app->events));
         $this->app->settings()->set('site.locale', 'pl');
         $this->app->settings()->set('content.locales', ['pl']);
+        // Google Fonts, as it answers: CSS for a browser, then the files it names.
+        $this->app->fetchFonts = static fn (string $url): ?string => match (true) {
+            str_starts_with($url, 'https://fonts.googleapis.com/css2?family=Montserrat:ital') => implode("\n", [
+                '/* cyrillic */', '@font-face {', "  font-family: 'Montserrat';", '  font-style: normal;', '  font-weight: 100 900;',
+                '  src: url(https://fonts.gstatic.com/s/montserrat/v1/cyr.woff2) format(\'woff2\');',
+                '  unicode-range: U+0301, U+0400-045F;', '}',
+                '/* latin-ext */', '@font-face {', "  font-family: 'Montserrat';", '  font-style: normal;', '  font-weight: 100 900;',
+                '  src: url(https://fonts.gstatic.com/s/montserrat/v1/ext.woff2) format(\'woff2\');',
+                '  unicode-range: U+0100-02BA, U+1E00-1E9F;', '}',
+                '/* latin */', '@font-face {', "  font-family: 'Montserrat';", '  font-style: italic;', '  font-weight: 100 900;',
+                '  src: url(https://fonts.gstatic.com/s/montserrat/v1/lat.woff2) format(\'woff2\');', '  unicode-range: U+0000-00FF;', '}',
+            ]),
+            str_starts_with($url, 'https://fonts.gstatic.com/') => 'wOF2' . $url,
+            default => null,
+        };
     }
 
     protected function tearDown(): void
@@ -136,6 +151,24 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['heading', 'menu', 'missing'], array_column($blocks, 'type'));
         $expected = ['menu' => 'glowne', 'layout' => 'horizontal', 'toggle' => 'tablet'];
         self::assertSame($expected, $blocks[1]['content'], 'Its menu block shows the old menu.');
+        // Its fonts, kept here; one Google Fonts does not have is noted.
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['font']);
+        self::assertContains('Google Fonts has no font by this name.', array_column($state['problems'], 'reason'));
+        $fonts = $this->app->fonts()->all();
+        self::assertSame(['Montserrat'], array_column($fonts, 'family'));
+        self::assertSame([['normal', '100 900'], ['italic', '100 900']], array_map(
+            static fn (array $face): array => [$face['style'], $face['weight']],
+            $fonts[0]['faces'],
+        ), 'Latin and latin-ext only.');
+        self::assertFileExists($this->dir . '/uploads/' . $fonts[0]['faces'][0]['file']);
+        self::assertStringContainsString(
+            '@font-face{font-family:"Montserrat";font-style:normal;font-weight:100 900;font-display:swap;'
+            . 'src:url("/uploads/fonts/montserrat-',
+            $this->app->fonts()->css('/uploads'),
+        );
+        $this->app->fonts()->remove('Montserrat');
+        self::assertSame([], $this->app->fonts()->all());
+        self::assertFileDoesNotExist($this->dir . '/uploads/' . $fonts[0]['faces'][0]['file'], 'Its files go with it.');
         $template = $entries->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('No post template.');
         self::assertSame(['post-title', 'post-content'], array_column($template->body['sections'][0]['children'][0]['children'], 'type'));
         $reasons = array_column(array_filter($state['problems'], static fn (array $problem): bool => $problem['id'] === 51), 'reason');
@@ -236,7 +269,10 @@ final class ImportTest extends DatabaseTestCase
                         'data' => [
                         ['id' => 'hd', 'elType' => 'section', 'settings' => [], 'elements' => [
                             ['id' => 'hc', 'elType' => 'column', 'settings' => [], 'elements' => [
-                            ['id' => 'hh', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => 'Stara strona']],
+                            ['id' => 'hh', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => [
+                                'title' => 'Stara strona', 'typography_typography' => 'custom',
+                                'typography_font_family' => 'Nie Ma Takiego',
+                            ]],
                             ['id' => 'hn', 'elType' => 'widget', 'widgetType' => 'nav-menu', 'settings' => ['menu' => 'glowne']],
                             ['id' => 'hw', 'elType' => 'widget', 'widgetType' => 'wp-widget-calendar', 'settings' => []],
                             ]]]],
@@ -293,7 +329,9 @@ final class ImportTest extends DatabaseTestCase
                         . '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo.png" alt="Logo"></p>',
                     'elementor' => ['mode' => 'builder', 'data' => [['id' => 's1', 'elType' => 'section', 'settings' => [], 'elements' => [
                         ['id' => 'c1', 'elType' => 'column', 'settings' => ['_column_size' => 100], 'elements' => [
-                            ['id' => 'h1', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => 'Kim jesteśmy']],
+                            ['id' => 'h1', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => [
+                                'title' => 'Kim jesteśmy', 'typography_typography' => 'custom', 'typography_font_family' => 'Montserrat',
+                            ]],
                             ['id' => 't1', 'elType' => 'widget', 'widgetType' => 'text-editor', 'settings' => [
                                 'editor' => '<p>Poznaj <a href="' . $old . '/o-nas/zespol/">zespół</a>.</p>',
                             ]],

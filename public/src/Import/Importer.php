@@ -40,7 +40,7 @@ final class Importer
     public const TOKEN = 'import.token';
 
     /** The steps, in order: what entries point at comes in before them, and links are rewritten last. */
-    public const STEPS = ['category', 'tag', 'media', 'templates', 'page', 'post', 'parents', 'parts', 'menus', 'links', 'done'];
+    public const STEPS = ['category', 'tag', 'media', 'templates', 'page', 'post', 'parents', 'parts', 'menus', 'links', 'fonts', 'done'];
 
     /** Media files downloaded in one step. */
     private const FILES_PER_STEP = 5;
@@ -136,6 +136,7 @@ final class Importer
             'parts' => $this->parts($state),
             'menus' => $this->menus($state),
             'links' => $this->links($state),
+            'fonts' => $this->fonts($state),
             default => false,
         };
         if (!$more && $state['step'] !== 'done') {
@@ -781,6 +782,41 @@ final class Importer
         }
 
         return false;
+    }
+
+    /**
+     * The fonts the imported layouts use, kept on this site (Fonts), one family a step. A family Google Fonts does not
+     * have is noted; its text shows in the theme's font.
+     *
+     * @param State $state
+     */
+    private function fonts(array &$state): bool
+    {
+        $families = [];
+        foreach ($this->maps($state['site'], null, ['page', 'post', 'part', 'single', 'missing']) as $row) {
+            $body = $this->app->entries()->find($row['target'])?->body;
+            preg_match_all('/font-family":"\\\\"([A-Za-z0-9 ]{1,60})\\\\"/', $body === null ? '' : json_encode($body, self::JSON), $match);
+            foreach ($match[1] as $family) {
+                $families[$family] = true;
+            }
+        }
+        $families = array_map(strval(...), array_keys($families));
+        sort($families);
+        $family = $families[$state['offset']] ?? null;
+        if ($family === null) {
+            return false;
+        }
+        $state['offset']++;
+        $fonts = $this->app->fonts();
+        try {
+            $had = $fonts->has($family);
+            $fonts->add($family);
+            $this->count($state, 'font', $had ? 'updated' : 'created');
+        } catch (ValidationException $exception) {
+            $this->problem($state, 'font', ['name' => $family], $exception->first());
+        }
+
+        return $state['offset'] < count($families);
     }
 
     /**

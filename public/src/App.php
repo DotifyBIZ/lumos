@@ -22,6 +22,7 @@ use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Http\Route;
 use Dotify\Lumos\Http\Router;
 use Dotify\Lumos\Http\Session;
+use Dotify\Lumos\Media\Fonts;
 use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Crypto;
 use Dotify\Lumos\Security\Csrf;
@@ -73,6 +74,11 @@ final class App
     private ?Terms $terms = null;
 
     private ?ThemeParts $themeParts = null;
+
+    private ?Fonts $fonts = null;
+
+    /** @var (\Closure(string): ?string)|null what reads Google Fonts; tests set their own */
+    public ?\Closure $fetchFonts = null;
 
     private string $locale = 'en';
 
@@ -196,6 +202,36 @@ final class App
             $this->uploadsDirectory ?? $this->root . '/uploads',
             Media::limitBytes($this->settings()->int('media.max_upload_mb', 20)),
             max(1, $this->settings()->int('media.max_upload_mb', 20)) * 1048576,
+        );
+    }
+
+    public function fonts(): Fonts
+    {
+        return $this->fonts ??= new Fonts(
+            $this->settings(),
+            $this->uploadsDirectory ?? $this->root . '/uploads',
+            $this->fetchFonts ?? static function (string $url): ?string {
+                // Only Google Fonts' own addresses, which Fonts builds or reads from its CSS.
+                if (preg_match('#^https://fonts\.(googleapis|gstatic)\.com/#', $url) !== 1) {
+                    return null;
+                }
+                $curl = curl_init($url);
+                curl_setopt_array($curl, [
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_FOLLOWLOCATION => false,
+                    CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+                    CURLOPT_CONNECTTIMEOUT => 10,
+                    CURLOPT_TIMEOUT => 20,
+                    // Google gives woff2 files to a browser that reads them.
+                    CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
+                        . 'Chrome/131.0 Safari/537.36',
+                ]);
+                $body = curl_exec($curl);
+                $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+                curl_close($curl);
+
+                return $status === 200 && is_string($body) ? $body : null;
+            },
         );
     }
 
@@ -463,6 +499,10 @@ final class App
         $r->get('/admin/theme-parts/{id:\d+}', [Admin\ThemePartsController::class, 'edit'], $parts);
         $r->post('/admin/theme-parts/{id:\d+}', [Admin\ThemePartsController::class, 'update'], $parts);
         $r->post('/admin/theme-parts/{id:\d+}/delete', [Admin\ThemePartsController::class, 'delete'], $parts);
+        $brand = $admin + ['permission' => 'themes.manage'];
+        $r->get('/admin/brand', [Admin\BrandController::class, 'edit'], $brand);
+        $r->post('/admin/brand/fonts', [Admin\BrandController::class, 'addFont'], $brand);
+        $r->post('/admin/brand/fonts/delete', [Admin\BrandController::class, 'removeFont'], $brand);
         $import = $admin + ['permission' => 'import.run'];
         $r->get('/admin/import', [Admin\ImportController::class, 'show'], $import);
         $r->post('/admin/import', [Admin\ImportController::class, 'start'], $import + ['confirm' => true]);
