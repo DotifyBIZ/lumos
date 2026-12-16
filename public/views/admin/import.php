@@ -24,6 +24,7 @@ $labels = [
     'custom' => $t->t('Other entries'),
     'entry' => $t->t('Other entries'),
     'type' => $t->t('Content types'),
+    'language' => $t->t('Languages'),
     'parents' => $t->t('Page order'),
     'menus' => $t->t('Menus'),
     'links' => $t->t('Links'),

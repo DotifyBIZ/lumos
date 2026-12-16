@@ -15,6 +15,7 @@ use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Media\Media;
+use Dotify\Lumos\Translator;
 use Dotify\Lumos\Utils\Slug;
 
 /**
@@ -181,7 +182,7 @@ final class Importer
         $taxonomy = $state['step'];
         $list = $this->client->get('terms', ['taxonomy' => $taxonomy === 'tag' ? 'post_tag' : 'category', 'page' => $state['page']]);
         foreach (self::items($list) as $item) {
-            $locale = $this->locale($item['language'] ?? null);
+            $locale = $this->locale($state, $item['language'] ?? null);
             $name = trim((string) preg_replace('/\s+/u', ' ', (string) ($item['name'] ?? '')));
             $slug = Slug::make(rawurldecode((string) ($item['slug'] ?? '')), 100) ?: Slug::make($name, 100);
             if ($name === '' || $slug === '') {
@@ -319,7 +320,7 @@ final class Importer
                 }
             }
             $id = (int) ($item['id'] ?? 0);
-            $locale = $this->locale(is_array($item['language'] ?? null) ? ($item['language']['code'] ?? null) : null);
+            $locale = $this->locale($state, is_array($item['language'] ?? null) ? ($item['language']['code'] ?? null) : null);
             $title = trim((string) ($item['title'] ?? ''));
             $slug = rawurldecode((string) ($item['slug'] ?? ''));
             $status = in_array($item['status'] ?? '', ['publish', 'future'], true) ? Entries::PUBLISHED : Entries::DRAFT;
@@ -549,7 +550,7 @@ final class Importer
     }
 
     /**
-     * Places each imported page below the one it was below, now that all are in.
+     * Places each imported page below the one it was below, now that all are in, and links the translations.
      *
      * @param State $state
      */
@@ -567,6 +568,29 @@ final class Importer
                 $entries->update($entry, ['parent_id' => $parentId], null, $this->userId);
             } catch (ValidationException $exception) {
                 $this->problem($state, 'page', $row['item'], $exception->first());
+            }
+        }
+        // Polylang's or WPML's translations, once every entry has come in: each pair is met from both sides, and
+        // linked once.
+        foreach (['page', 'post', 'entry'] as $kind) {
+            foreach ($this->maps($state['site'], $kind) as $row) {
+                $translations = $row['item']['language']['translations'] ?? null;
+                foreach (is_array($translations) ? $translations : [] as $sourceId) {
+                    $entry = $entries->find($row['target']);
+                    $targetId = is_numeric($sourceId) ? $this->mapped($state['site'], $kind, (int) $sourceId) : null;
+                    $other = $targetId === null ? null : $entries->find($targetId);
+                    if (
+                        $entry === null || $other === null || $other->locale === $entry->locale
+                        || $entries->translation($entry, $other->locale)?->id === $other->id
+                    ) {
+                        continue;
+                    }
+                    try {
+                        $entries->link($entry, $other->locale, $other);
+                    } catch (ValidationException $exception) {
+                        $this->problem($state, $kind, $row['item'], $exception->first());
+                    }
+                }
             }
         }
 
@@ -1024,11 +1048,22 @@ final class Importer
         return str_starts_with($url, $state['address']) ? '/' . ltrim(substr($url, strlen($state['address'])), '/') : $url;
     }
 
-    /** The language of an item, if it is one of the site's; else the site's main one. */
-    private function locale(mixed $code): string
+    /**
+     * The language of an item: one of the old site's that this site does not have yet becomes one of its languages,
+     * so a site in two languages comes in in two. Without one, the site's main language.
+     *
+     * @param State $state
+     */
+    private function locale(array &$state, mixed $code): string
     {
         $locales = $this->app->contentLocales();
         $code = is_string($code) ? strtolower(substr($code, 0, 2)) : '';
+        if ($code !== '' && !in_array($code, $locales, true) && Translator::isLocaleCode($code)) {
+            $this->app->settings()->set('content.locales', [...$locales, $code]);
+            $this->count($state, 'language', 'created');
+
+            return $code;
+        }
 
         return in_array($code, $locales, true) ? $code : $locales[0];
     }
