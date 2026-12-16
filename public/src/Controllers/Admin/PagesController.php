@@ -76,6 +76,35 @@ final class PagesController extends Controller
         return $this->app->redirect('/admin/pages/' . $entry->id);
     }
 
+    /**
+     * A section from the editor saved as a synced section (ThemeParts), published if its author may publish. The
+     * editor places it where the section was; the answer names it.
+     */
+    public function section(Request $request): Response
+    {
+        $title = $request->body['title'] ?? null;
+        $section = $request->body['section'] ?? null;
+        try {
+            if (!is_array($section) || ($section['type'] ?? null) !== 'section') {
+                throw Layout::unreadable();
+            }
+            $entry = $this->app->entries()->create('template', $this->app->contentLocales()[0], [
+                'title' => is_string($title) ? trim($title) : '',
+                'slug' => 'lumos-section-' . bin2hex(random_bytes(4)),
+                'frame' => 'full',
+                'show_title' => false,
+                'status' => $this->user()->can('content.publish') ? Entries::PUBLISHED : Entries::DRAFT,
+                'body' => $this->clean(['v' => 1, 'sections' => [$section]], null),
+            ], $this->user()->id);
+        } catch (ValidationException $exception) {
+            return $this->invalid($exception);
+        }
+        $this->app->themeParts()->save($entry->id, 'section', []);
+        $this->audit('theme.part_created', 'content:' . $entry->id, ['part' => 'section']);
+
+        return Response::json(['id' => $entry->id, 'title' => $entry->title]);
+    }
+
     public function store(Request $request): Response
     {
         $parentId = (int) $request->input('parent_id');
@@ -126,6 +155,14 @@ final class PagesController extends Controller
                 'body' => $entry->body,
                 'parents' => $parents,
                 'template' => $postTemplate,
+                // The synced sections it may place: not itself.
+                'sections' => array_values(array_map(
+                    static fn (array $part): array => ['id' => $part['id'], 'title' => $part['title']],
+                    array_filter(
+                        $this->app->themeParts()->all(),
+                        static fn (array $part): bool => $part['part'] === 'section' && $part['id'] !== $entry->id,
+                    ),
+                )),
                 'can' => [
                     'design' => $user->can('content.design'),
                     'html' => $user->can('content.html'),
@@ -138,6 +175,8 @@ final class PagesController extends Controller
                     'library' => $this->app->url('/admin/media/library'),
                     'revisions' => $this->app->url('/admin/pages/' . $entry->id . '/revisions'),
                     'editing' => $this->app->url('/admin/pages/' . $entry->id . '/editing'),
+                    'sections' => $this->app->url('/admin/pages/sections'),
+                    'pages' => $this->app->url('/admin/pages'),
                 ],
             ],
             'language' => count($locales) > 1 ? strtoupper($entry->locale) : '',
@@ -289,6 +328,7 @@ final class PagesController extends Controller
         $view->share('locale', $entry->locale);
         $view->share('home', $entry->locale === $this->app->contentLocales()[0] ? '/' : '/' . $entry->locale);
         $view->share('youtube', $this->app->settings()->bool('privacy.youtube'));
+        $view->share('sections', fn (int $id): ?array => $this->app->themeParts()->section($id));
         if ($entry->type === 'template') {
             $view->share('post', $this->sample($entry));
         }

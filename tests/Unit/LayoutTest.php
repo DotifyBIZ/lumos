@@ -79,6 +79,10 @@ final class LayoutTest extends TestCase
             'an unknown block' => ['v' => 1, 'sections' => [self::section('s1', [self::column('c1', [$script])])]],
             'children not a list' => ['v' => 1, 'sections' => [['children' => 'x'] + self::section('s1', [self::column('c1', [])])]],
             'a part the type lacks' => ['v' => 1, 'sections' => [self::section('s1', [self::column('c1', [])], $title)]],
+            'a synced section in a column' => ['v' => 1, 'sections' => [self::section('s1', [self::column('c1', [
+                ['id' => 'p1', 'type' => 'synced', 'content' => ['entry' => 9]],
+            ])])]],
+            'a synced section of no entry' => ['v' => 1, 'sections' => [['id' => 'p1', 'type' => 'synced', 'content' => ['entry' => '9']]]],
         ];
         foreach ($cases as $case => $input) {
             try {
@@ -669,6 +673,35 @@ final class LayoutTest extends TestCase
         self::assertCount(4998, Layout::clean($spacers(4998), null, true, true, self::images())['sections'][0]['children'][0]['children']);
         $this->expectException(ValidationException::class);
         Layout::clean($spacers(4999), null, true, true, self::images());
+    }
+
+    public function testASyncedSectionShowsTheSectionsOfItsTemplate(): void
+    {
+        $document = Layout::clean(['v' => 1, 'sections' => [
+            ['id' => 'p1', 'type' => 'synced', 'content' => ['entry' => 9, 'extra' => 1], 'style' => ['desktop' => ['padding' => '1px']]],
+            ['id' => 'p2', 'type' => 'synced', 'content' => ['entry' => 404]],
+        ]], null, true, true, self::images());
+        self::assertSame(['v' => 1, 'sections' => [
+            ['id' => 'p1', 'type' => 'synced', 'content' => ['entry' => 9]],
+            ['id' => 'p2', 'type' => 'synced', 'content' => ['entry' => 404]],
+        ]], $document);
+
+        $view = self::view();
+        $template = self::page([['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Newsletter', 'tag' => 'h2']]]);
+        $template['sections'][0]['style'] = ['desktop' => ['padding' => '8px']];
+        // Its own synced sections are left out: one could hold it again.
+        $template['sections'][] = ['id' => 'p3', 'type' => 'synced', 'content' => ['entry' => 9]];
+        $view->share('sections', static fn (int $id): ?array => $id === 9 ? $template : null);
+
+        $site = Layout::render($document, $view);
+        self::assertSame(1, substr_count($site['html'], 'Newsletter'));
+        self::assertStringNotContainsString('l-synced', $site['html']);
+        self::assertStringContainsString('.l-n-s1{padding:8px}', $site['css']);
+
+        $editor = Layout::render($document, $view, true)['html'];
+        $start = '<div class="l-synced" data-l-id="p1"><section class="l-section l-n-s1">';
+        self::assertStringStartsWith($start, $editor, 'One part, unmarked inside.');
+        self::assertStringEndsWith('<div class="l-synced" data-l-id="p2"></div>', $editor, 'Unpublished: empty.');
     }
 
     public function testAnEmptyPageNeedsNothing(): void

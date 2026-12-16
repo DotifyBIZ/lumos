@@ -66,6 +66,15 @@ final class SiteController
         // The page editor edits a header or footer on a page of the site: that part is what it marks, not the page.
         $part = $editor ? $this->app->themeParts()->of((int) $request->queryString('template', '0')) : null;
         $this->editing = $part === null ? 0 : (int) $request->queryString('template', '0');
+        // A synced section is edited on a page of its own, between the header and the footer.
+        if ($part !== null && $part['part'] === 'section') {
+            $this->editing = 0;
+            $section = $this->app->entries()->find((int) $request->queryString('template', '0'));
+
+            return $this->render('page', ['entry' => $section], $locale, $locale === $locales[0] ? '/' : '/' . $locale, 200, true)
+                ->withHeader('Cache-Control', 'no-store')
+                ->withHeader('X-Robots-Tag', 'noindex');
+        }
         $editor = $editor && $part === null;
         $now = Database::now();
 
@@ -303,6 +312,7 @@ final class SiteController
         $view->share('home', $home);
         $view->share('siteName', $this->app->settings()->string('site.name', 'Lumos'));
         $view->share('youtube', $this->app->settings()->bool('privacy.youtube'));
+        $view->share('sections', fn (int $id): ?array => $this->app->themeParts()->section($id));
         // The theme's places and the site's own menus, which a menu block may show.
         $locations = $this->app->menus()->all($this->app->root . '/themes/' . $theme, $locale);
         $view->share('menus', $this->app->menus()->trees(

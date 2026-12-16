@@ -134,6 +134,39 @@ final class ThemePartsTest extends DatabaseTestCase
         self::assertMatchesRegularExpression('#<dialog class="l-popup l-popup--editing" open[^>]*>.*<div data-l-body>.*Witaj#s', $frame);
     }
 
+    public function testASyncedSectionChangedOnceChangesEverywhereItIsPlaced(): void
+    {
+        $about = $this->page('O nas');
+        $contact = $this->page('Kontakt');
+        $this->signIn('admin');
+        $saved = $this->post('/admin/pages/sections', ['title' => 'Zapisy', 'section' => self::layout('Newsletter')['sections'][0]]);
+        self::assertSame(200, $saved->status);
+        $id = (int) (json_decode($saved->body, true)['id'] ?? 0);
+        self::assertSame('section', $this->app->themeParts()->of($id)['part'] ?? null);
+        $section = $this->app->entries()->find($id) ?? self::fail('Not created.');
+        self::assertSame(Entries::PUBLISHED, $section->status, 'Its author may publish.');
+        $column = ['title' => 'Kolumna', 'section' => ['id' => 'c1', 'type' => 'column']];
+        self::assertSame(422, $this->post('/admin/pages/sections', $column)->status);
+
+        $synced = ['v' => 1, 'sections' => [['id' => 'p1', 'type' => 'synced', 'content' => ['entry' => $id]]]];
+        $this->app->entries()->update($about, ['body' => $synced]);
+        $this->app->entries()->update($contact, ['body' => $synced]);
+        self::assertStringContainsString('Newsletter', $this->get('/o-nas')->body);
+
+        $this->app->entries()->update($section, ['body' => self::layout('Zapisy otwarte')]);
+        foreach (['/o-nas', '/kontakt'] as $path) {
+            self::assertStringContainsString('Zapisy otwarte', $this->get($path)->body, $path);
+        }
+        $frame = $this->get('/o-nas', ['editor' => '1'])->body;
+        self::assertMatchesRegularExpression('#<div class="l-synced" data-l-id="p1"><section[^>]*>.*Zapisy otwarte#s', $frame);
+        $own = $this->get('/', ['editor' => '1', 'template' => (string) $id])->body;
+        self::assertMatchesRegularExpression('#<div data-l-body>.*Zapisy otwarte#s', $own, 'Edited on a page of its own.');
+        self::assertStringNotContainsString('Gdzie się pokazuje', $this->get('/admin/theme-parts/' . $id)->body, 'It has no conditions.');
+
+        $this->app->entries()->update($section, ['status' => Entries::DRAFT]);
+        self::assertStringNotContainsString('Zapisy otwarte', $this->get('/kontakt')->body, 'A draft shows nowhere.');
+    }
+
     private function page(string $title): Entry
     {
         return $this->app->entries()->create('page', 'pl', ['title' => $title, 'status' => Entries::PUBLISHED], null);
