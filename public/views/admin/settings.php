@@ -13,9 +13,11 @@ declare(strict_types=1);
  * @var list<string> $themes
  * @var array{id: int, src: string}|null $logo
  * @var list<string> $timezones
+ * @var array<string, string> $contact the stored company and contact details (Contact)
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Settings')]);
 $value = static fn (string $key): string => is_string($old[$key] ?? null) ? $old[$key] : $values[$key];
+$contactValue = static fn (string $key): string => is_string($old['contact'][$key] ?? null) ? $old['contact'][$key] : $contact[$key];
 $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-invalid="true" aria-describedby="' . $key . '-error"' : '';
 ?>
 <header class="page__header">
@@ -81,6 +83,40 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                 <input class="switch" type="checkbox" name="youtube" value="1"<?= $value('youtube') === '1' ? ' checked' : '' ?>>
                 <span><?= $this->t('Play YouTube background videos') ?></span>
             </label>
+            <h2 class="card__title"><?= $this->t('Company and contact') ?></h2>
+            <div class="grid grid--2">
+                <?php foreach ([
+                    'company' => [$this->translator()->t('Company name'), 'text', 'organization'],
+                    'tax_id' => [$this->translator()->t('Tax ID'), 'text', 'off'],
+                    'phone' => [$this->translator()->t('Phone'), 'tel', 'tel'],
+                    'email' => [$this->translator()->t('Email'), 'email', 'email'],
+                ] as $key => [$label, $type, $autocomplete]) : ?>
+                <div class="field">
+                    <label class="field__label" for="contact_<?= $key ?>"><?= $this->e($label) ?></label>
+                    <input class="input" id="contact_<?= $key ?>" name="contact[<?= $key ?>]" type="<?= $type ?>" autocomplete="<?= $autocomplete ?>"
+                        value="<?= $this->e($contactValue($key)) ?>"<?= $invalid('contact_' . $key) ?>>
+                    <?= $this->insert('partials/error', ['message' => $errors['contact_' . $key] ?? null, 'id' => 'contact_' . $key . '-error']) ?>
+                </div>
+                <?php endforeach; ?>
+            </div>
+            <div class="field">
+                <label class="field__label" for="contact_address"><?= $this->t('Address') ?></label>
+                <textarea class="input" id="contact_address" name="contact[address]" rows="3" autocomplete="street-address"<?= $invalid('contact_address') ?>><?=
+                    $this->e($contactValue('address')) ?></textarea>
+                <?= $this->insert('partials/error', ['message' => $errors['contact_address'] ?? null, 'id' => 'contact_address-error']) ?>
+            </div>
+            <h2 class="card__title"><?= $this->t('Profiles') ?></h2>
+            <div class="grid grid--2">
+                <?php foreach (['facebook' => 'Facebook', 'instagram' => 'Instagram', 'x' => 'X', 'linkedin' => 'LinkedIn', 'youtube' => 'YouTube', 'tiktok' => 'TikTok']
+                    as $key => $label) : ?>
+                <div class="field">
+                    <label class="field__label" for="contact_<?= $key ?>"><?= $label ?></label>
+                    <input class="input" id="contact_<?= $key ?>" name="contact[<?= $key ?>]" type="url" spellcheck="false" placeholder="https://…"
+                        value="<?= $this->e($contactValue($key)) ?>"<?= $invalid('contact_' . $key) ?>>
+                    <?= $this->insert('partials/error', ['message' => $errors['contact_' . $key] ?? null, 'id' => 'contact_' . $key . '-error']) ?>
+                </div>
+                <?php endforeach; ?>
+            </div>
             <div class="form-actions">
                 <button class="button button--primary" type="submit"><?= $this->t('Save') ?></button>
             </div>

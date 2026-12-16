@@ -766,7 +766,7 @@ final class Elementor
         }, 'social');
         $this->put($style, 'desktop', 'icon.border-radius', self::dimensions($settings['border_radius'] ?? null), 'social');
 
-        return ['social', ['items' => $items]];
+        return ['social', ['items' => $items, 'site' => false]];
     }
 
     /**

@@ -127,6 +127,45 @@ final class SettingsTest extends DatabaseTestCase
         self::assertSame(0, $this->app->settings()->int('site.logo'), 'Removed.');
     }
 
+    public function testContactDetailsChangedOnceChangeEverywhere(): void
+    {
+        $column = ['id' => 'c', 'type' => 'column', 'children' => [
+            ['id' => 'p', 'type' => 'contact', 'content' => ['field' => 'phone']],
+            ['id' => 'm', 'type' => 'contact', 'content' => ['field' => 'address']],
+            ['id' => 'o', 'type' => 'social', 'content' => ['items' => [['network' => 'x', 'url' => 'https://x.com/old']], 'site' => true]],
+        ]];
+        $body = ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [$column]]]];
+        $this->app->entries()->create('page', 'pl', ['title' => 'Kontakt', 'body' => $body, 'status' => Entries::PUBLISHED], null);
+        $this->signIn('admin');
+        $contact = [
+            'company' => 'Dotify Sp. z o.o.', 'address' => "ul. Długa 1\r\n00-001 Warszawa", 'phone' => '+48 600 100 200',
+            'email' => 'biuro@dotify.biz', 'tax_id' => '525-000-00-00', 'facebook' => 'https://facebook.com/dotify',
+        ];
+        self::assertSame(302, $this->post(['contact' => $contact] + $this->valid())->status);
+
+        $page = $this->get('/kontakt')->body;
+        self::assertStringContainsString('<a class="l-contact__link" href="tel:+48600100200">+48 600 100 200</a>', $page, 'The block.');
+        self::assertStringContainsString('<span>ul. Długa 1<br>' . "\n" . '00-001 Warszawa</span>', $page);
+        self::assertStringContainsString('href="https://facebook.com/dotify"', $page, "The site's profiles.");
+        self::assertStringNotContainsString('x.com/old', $page, 'In place of its own.');
+        self::assertStringContainsString('<a href="tel:+48600100200">+48 600 100 200</a>', $page, "The theme's footer.");
+        self::assertStringContainsString('NIP: 525-000-00-00', $page);
+
+        $contact['phone'] = '22 100 20 30';
+        self::assertSame(302, $this->post(['contact' => $contact] + $this->valid())->status);
+        $page = $this->get('/kontakt')->body;
+        self::assertSame(2, substr_count($page, 'href="tel:221002030"'), 'Changed once, changed everywhere.');
+        self::assertStringNotContainsString('600 100 200', $page);
+
+        $bads = ['email' => 'biuro', 'phone' => 'call me', 'facebook' => 'http://facebook.com/dotify', 'tax_id' => str_repeat('1', 41)];
+        foreach ($bads as $field => $bad) {
+            $refused = $this->post(['contact' => [$field => $bad] + $contact] + $this->valid());
+            self::assertSame(422, $refused->status, $field);
+            self::assertStringContainsString('id="contact_' . $field . '-error"', $refused->body, $field);
+        }
+        self::assertSame('22 100 20 30', $this->app->settings()->get('site.contact')['phone'] ?? null, 'Nothing was saved.');
+    }
+
     public function testALanguageKeepsItsContentAndAddresses(): void
     {
         $this->app->settings()->set('content.locales', ['pl', 'en']);
@@ -225,7 +264,7 @@ final class SettingsTest extends DatabaseTestCase
         return $this->app->handle(new Request('GET', $path, '', cookies: $cookies));
     }
 
-    /** @param array<string, string> $body */
+    /** @param array<string, mixed> $body */
     private function post(array $body): Response
     {
         return $this->app->handle(new Request('POST', '/admin/settings', '', body: [Csrf::FIELD => $this->app->csrf()->token()] + $body));

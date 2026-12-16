@@ -23,7 +23,9 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   menu     menu: the key of a menu (Menus), the theme's or the site's own; layout: horizontal or
  *            vertical; toggle: the width below which it folds behind a button, tablet, mobile or none
  *   anchor   anchor: the name a link to #name scrolls to; it draws nothing visible
- *   social   items: at most 20 links to the site's profiles, each a network (NETWORKS) and a url
+ *   social   items: at most 20 links to the site's profiles, each a network (NETWORKS) and a url;
+ *            site: whether it draws the profiles of the site's settings (Contact) in their place
+ *   contact  field: one of the site's contact details (Contact::FIELDS), drawn as the settings have it
  *   icon     icon: a name of the icon set, media:<id>, an SVG of the library (Icons), or none; url: a link
  *   icon-box icon; title and text: inline formatting, see Html::clean(); url; tag: the title's, h1-h6, p,
  *            div or span; position: of the icon beside the text, top, left or right
@@ -75,6 +77,7 @@ final class Blocks
         'site-logo' => ['img', 'name'],
         'anchor' => [],
         'social' => ['list', 'icon'],
+        'contact' => ['link'],
         'icon' => ['icon'],
         'icon-box' => ['box', 'icon', 'title', 'text'],
         'image-box' => ['box', 'media', 'img', 'title', 'text'],
@@ -153,7 +156,8 @@ final class Blocks
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'site-logo' => [],
         'anchor' => ['anchor' => ['string']],
-        'social' => ['items' => ['array']],
+        'social' => ['items' => ['array'], 'site' => ['bool', 'null']],
+        'contact' => ['field' => ['string']],
         'icon' => ['icon' => ['string'], 'url' => ['string']],
         'icon-box' => self::BOX + ['icon' => ['string'], 'url' => ['string']],
         'image-box' => self::BOX + [
@@ -272,7 +276,10 @@ final class Blocks
             ],
             // As WordPress keeps a class name: letters, digits, _ and -.
             'anchor' => ['anchor' => substr((string) preg_replace('/[^A-Za-z0-9_-]/', '', self::raw($content['anchor'] ?? '')), 0, 64)],
-            'social' => ['items' => self::social($content['items'] ?? [])],
+            'social' => ['items' => self::social($content['items'] ?? []), 'site' => ($content['site'] ?? false) === true],
+            'contact' => [
+                'field' => is_string($content['field'] ?? null) && isset(Contact::FIELDS[$content['field']]) ? $content['field'] : 'phone',
+            ],
             'icon' => ['icon' => self::icon($content['icon'] ?? '', $image), 'url' => self::link($content['url'] ?? '')],
             'icon-box' => ['icon' => self::icon($content['icon'] ?? '', $image), 'url' => self::link($content['url'] ?? '')]
                 + self::box($content),
