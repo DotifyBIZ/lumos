@@ -83,6 +83,11 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                 <input class="switch" type="checkbox" name="youtube" value="1"<?= $value('youtube') === '1' ? ' checked' : '' ?>>
                 <span><?= $this->t('Play YouTube background videos') ?></span>
             </label>
+            <input type="hidden" name="review" value="">
+            <label class="check" title="<?= $this->t('Changes by people who may not publish wait for approval') ?>">
+                <input class="switch" type="checkbox" name="review" value="1"<?= $value('review') === '1' ? ' checked' : '' ?>>
+                <span><?= $this->t('Review changes before they go live') ?></span>
+            </label>
             <h2 class="card__title"><?= $this->t('Company and contact') ?></h2>
             <div class="grid grid--2">
                 <?php foreach ([

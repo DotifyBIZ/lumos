@@ -53,14 +53,21 @@ abstract class Controller
 
     /**
      * Whether the signed-in user may change an entry: with content.edit_own one they wrote, with
-     * content.edit_any any; a published one only if they may also publish, as it changes in public at once.
+     * content.edit_any any; a published one only if they may also publish, as it changes in public at once,
+     * unless $held: their change then waits for a reviewer.
      */
-    protected function mayEdit(?int $authorId, string $status): bool
+    protected function mayEdit(?int $authorId, string $status, bool $held = false): bool
     {
         $user = $this->user();
         $allowed = $user->can('content.edit_any') || ($user->can('content.edit_own') && $authorId === $user->id);
 
-        return $allowed && ($status !== Entries::PUBLISHED || $user->can('content.publish'));
+        return $allowed && ($status !== Entries::PUBLISHED || $held || $user->can('content.publish'));
+    }
+
+    /** Whether changes by those who may not publish wait for a reviewer, as the site chooses. */
+    protected function reviewing(): bool
+    {
+        return $this->app->settings()->bool('content.review');
     }
 
     /**

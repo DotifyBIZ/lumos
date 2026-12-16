@@ -76,6 +76,9 @@ $languages = count($locales) > 1;
                     <?php else : ?>
                     <span class="badge badge--neutral"><?= $this->t('Draft') ?></span>
                     <?php endif; ?>
+                    <?php if ($page['pending']) : ?>
+                    <span class="badge badge--warning"><?= $this->t('Awaiting review') ?></span>
+                    <?php endif; ?>
                 </td>
                 <td><?= $this->date($page['updated_at']) ?></td>
                 <?php if ($canDelete) : ?>

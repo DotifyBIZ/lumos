@@ -237,6 +237,12 @@ $strings = [
     'newHeading' => $t->t('Your heading'),
     'newText' => $t->t('Write your text here.'),
     'noHistory' => $t->t('No saved versions yet.'),
+    'awaitingReview' => $t->t('Awaiting review'),
+    'sentBy' => $t->t('Sent by %s'),
+    'sendForReview' => $t->t('Send for review'),
+    'sentMessage' => $t->t('Sent for review.'),
+    'approvedMessage' => $t->t('Approved: the change is saved.'),
+    'rejectedMessage' => $t->t('Rejected: the page is as it was.'),
     'noDifferences' => $t->t('No differences.'),
     'now' => $t->t('Now'),
     'thatVersion' => $t->t('That version'),
@@ -432,6 +438,10 @@ $data = $config + [
         <button class="button button--ghost button--small" type="button" data-ed-preview aria-pressed="false"><?= $this->icon('eye') ?> <?= $this->t('Preview') ?></button>
         <button class="button button--secondary button--small" type="button" data-ed-save><?= $this->t('Save') ?></button>
         <?php if ($config['can']['publish'] ?? false) : ?>
+        <button class="button button--secondary button--small" type="button" data-ed-reject hidden><?= $this->t('Reject') ?></button>
+        <button class="button button--primary button--small" type="button" data-ed-approve hidden><?= $this->t('Approve') ?></button>
+        <?php endif; ?>
+        <?php if (($config['can']['publish'] ?? false) || ($config['review']['on'] ?? false)) : ?>
         <button class="button button--primary button--small" type="button" data-ed-publish><?= $this->t('Publish') ?></button>
         <?php endif; ?>
     </div>
