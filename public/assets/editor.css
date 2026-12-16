@@ -80,6 +80,15 @@
 .ed__media-grid{max-height:55vh;margin-top:var(--space-4);overflow:auto}
 .ed__media-grid .media-tile{font:inherit;text-align:left;cursor:pointer}
 .ed__dialog-close{margin-left:auto}
+.ed__compare{width:min(60rem,calc(100vw - 2rem))}
+.ed__compare-body{display:grid;gap:var(--space-4);max-height:60vh;overflow:auto}
+.ed__compare-pair{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4)}
+.ed__compare-heads{position:sticky;top:0;font-size:var(--text-sm);font-weight:600;color:var(--color-text-muted);background:var(--color-surface-raised)}
+.ed__compare-change{display:grid;gap:var(--space-2)}
+.ed__compare-name{display:flex;align-items:center;gap:var(--space-2);margin:0;font-size:var(--text-sm)}
+.ed__compare-side{overflow-wrap:anywhere;white-space:pre-wrap}
+.ed__compare-side del{color:var(--color-danger);background:var(--color-danger-soft)}
+.ed__compare-side ins{color:var(--color-success);text-decoration:none;background:var(--color-success-soft)}
 
 .ed__palette{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .ed__chip{width:22px;height:22px;padding:0;border:1px solid var(--color-border);border-radius:50%;cursor:pointer}

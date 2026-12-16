@@ -1103,4 +1103,11 @@ return [
     'Sent a page for review' => 'Wysłano stronę do sprawdzenia',
     'Approved a change to a page' => 'Zatwierdzono zmianę strony',
     'Rejected a change to a page' => 'Odrzucono zmianę strony',
+    'Compare versions' => 'Porównaj wersje',
+    'That version' => 'Tamta wersja',
+    'Now' => 'Teraz',
+    'Removed' => 'Usunięto',
+    'Style changed' => 'Zmieniono styl',
+    'No differences.' => 'Brak różnic.',
+    'Restore' => 'Przywróć',
 ];

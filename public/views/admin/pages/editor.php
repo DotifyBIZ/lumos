@@ -243,6 +243,11 @@ $strings = [
     'sentMessage' => $t->t('Sent for review.'),
     'approvedMessage' => $t->t('Approved: the change is saved.'),
     'rejectedMessage' => $t->t('Rejected: the page is as it was.'),
+    'noDifferences' => $t->t('No differences.'),
+    'now' => $t->t('Now'),
+    'thatVersion' => $t->t('That version'),
+    'styleChanged' => $t->t('Style changed'),
+    'changes' => ['added' => $t->t('Added'), 'removed' => $t->t('Removed'), 'changed' => $t->t('Changed')],
     'noImages' => $t->t('No images yet. Upload them in the media library.'),
     'noNesting' => $t->t('An inner section cannot go inside another inner section.'),
     'noParent' => $t->t('None: a top-level page'),
@@ -479,6 +484,18 @@ $data = $config + [
     <div class="ed__icon-grid" data-ed-icons-grid></div>
     <div class="dialog__actions">
         <button class="button button--ghost" type="button" data-ed-icons-library><?= $this->t('SVG from the media library') ?></button>
+    </div>
+</dialog>
+<dialog class="dialog ed__compare" data-ed-compare aria-labelledby="ed-compare-title">
+    <div class="dialog__header">
+        <h2 class="dialog__title" id="ed-compare-title"><?= $this->t('Compare versions') ?></h2>
+        <form method="dialog" class="ed__dialog-close">
+            <button class="button button--ghost button--icon" aria-label="<?= $this->t('Close') ?>"><?= $this->icon('x-mark') ?></button>
+        </form>
+    </div>
+    <div class="ed__compare-body" data-ed-compare-body></div>
+    <div class="dialog__actions">
+        <button class="button button--primary" type="button" data-ed-compare-restore><?= $this->t('Restore') ?></button>
     </div>
 </dialog>
 <div class="toast-region" data-ed-toasts></div>
