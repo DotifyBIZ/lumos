@@ -134,6 +134,12 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                     <?php endforeach; ?>
                 </select>
             </div>
+            <div class="field">
+                <label class="field__label" for="robots"><?= $this->t('Rules for search engine robots (robots.txt)') ?></label>
+                <textarea class="input" id="robots" name="robots" rows="4" spellcheck="false"<?= $invalid('robots') ?>><?=
+                    $this->e($value('robots')) ?></textarea>
+                <?= $this->insert('partials/error', ['message' => $errors['robots'] ?? null, 'id' => 'robots-error']) ?>
+            </div>
             <h2 class="card__title"><?= $this->t('Profiles') ?></h2>
             <div class="grid grid--2">
                 <?php foreach (['facebook' => 'Facebook', 'instagram' => 'Instagram', 'x' => 'X', 'linkedin' => 'LinkedIn', 'youtube' => 'YouTube', 'tiktok' => 'TikTok']
