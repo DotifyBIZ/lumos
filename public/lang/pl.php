@@ -1237,4 +1237,5 @@ return [
     'This message shows that %s can send mail.' => 'Ta wiadomość pokazuje, że %s może wysyłać pocztę.',
     'The test message was not sent: %s' => 'Wiadomość testowa nie została wysłana: %s',
     'The test message is sent to %s.' => 'Wiadomość testowa została wysłana na adres %s.',
+    'Only a redirect from one address to another comes in.' => 'Przenoszone są tylko przekierowania z jednego adresu na inny.',
 ];
