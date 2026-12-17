@@ -87,6 +87,16 @@ again.
 
 ## Update
 
+An owner can upload a release as a zip under Packages in the admin. The
+zip holds the repository with `public/` in it, or `public/` alone. Lumos
+checks the zip, backs up the site, and replaces its own files and the
+modules and themes the release ships. It never touches the config, storage
+or uploads. If any file cannot be written, the files already replaced are
+put back. Then continue with step 3 below. Modules and themes are uploaded
+the same way, each as a zip with one folder named after its key.
+
+By hand:
+
 1. Back up the database.
 2. Upload the new `public/` folder over the old one, but do not mirror it:
    leave the files that exist only on the host, listed above, where they are.
