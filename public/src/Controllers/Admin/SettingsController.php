@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Controllers\Admin;
 
 use Dotify\Lumos\Content\Contact;
 use Dotify\Lumos\Content\Schema;
+use Dotify\Lumos\Controllers\SiteController;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Http\Request;
@@ -39,6 +40,7 @@ final class SettingsController extends Controller
         $comments = $request->input('comments') === '1';
         $who = $request->input('comments_who') === 'signed-in' ? 'signed-in' : 'everyone';
         $schema = array_key_exists($request->input('schema'), Schema::KINDS) ? $request->input('schema') : 'none';
+        $robots = trim(str_replace("\r\n", "\n", $request->input('robots')));
         $locales = array_values(array_unique(preg_split('/[\s,]+/', $request->input('languages'), -1, PREG_SPLIT_NO_EMPTY) ?: []));
 
         $errors = [];
@@ -53,6 +55,9 @@ final class SettingsController extends Controller
         }
         if ($logo > 0 && $this->app->media()->image($logo) === null) {
             $errors['logo'] = $this->t('Choose an image from the media library.');
+        }
+        if (mb_strlen($robots) > 5000) {
+            $errors['robots'] = $this->t('Keep robots.txt to at most 5000 characters.');
         }
 
         // Checked and saved while the languages are locked: an entry saved meanwhile either
@@ -69,6 +74,7 @@ final class SettingsController extends Controller
             $comments,
             $who,
             $schema,
+            $robots,
             $locales,
             $errors,
         ): Response {
@@ -115,6 +121,7 @@ final class SettingsController extends Controller
             $settings->set('comments.enabled', $comments);
             $settings->set('comments.who', $who);
             $settings->set('seo.schema', $schema);
+            $settings->set('seo.robots', $robots);
             $settings->set(Contact::SETTING, $contact);
             $this->audit('settings.updated', 'settings', [
                 'languages' => implode(', ', $locales),
@@ -155,6 +162,7 @@ final class SettingsController extends Controller
                 'comments' => $settings->bool('comments.enabled') ? '1' : '',
                 'comments_who' => $settings->string('comments.who', 'everyone'),
                 'schema' => $settings->string('seo.schema', 'organization'),
+                'robots' => $settings->string('seo.robots', SiteController::ROBOTS),
             ],
             'old' => $old,
             'pages' => array_values(array_filter(

@@ -1202,4 +1202,6 @@ return [
     'That address leads back here, which would make a loop.' => 'Tamten adres prowadzi z powrotem tutaj, co utworzyłoby pętlę.',
     'This address already leads elsewhere.' => 'Ten adres już prowadzi gdzie indziej.',
     'Old addresses lead on to new ones, also when a page moves.' => 'Stare adresy prowadzą do nowych, także gdy strona zmienia adres.',
+    'Rules for search engine robots (robots.txt)' => 'Reguły dla robotów wyszukiwarek (robots.txt)',
+    'Keep robots.txt to at most 5000 characters.' => 'robots.txt może mieć najwyżej 5000 znaków.',
 ];
