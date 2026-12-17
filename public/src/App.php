@@ -34,6 +34,7 @@ use Dotify\Lumos\Media\Fonts;
 use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Crypto;
 use Dotify\Lumos\Security\Csrf;
+use Dotify\Lumos\Security\Integrity;
 use Dotify\Lumos\Security\SecurityHeaders;
 use Dotify\Lumos\Security\WebAuthn\WebAuthn;
 
@@ -365,6 +366,24 @@ final class App
         return new RemoteCopy($this->settings(), $this->sendBackup);
     }
 
+    /**
+     * Checks Lumos's own files against its release and keeps the answer (setting "integrity.last"); what differs is
+     * logged as a warning. Null for a copy without a file list.
+     *
+     * @return array{at: string, changed: list<string>, missing: list<string>, added: list<string>}|null
+     */
+    public function checkFiles(): ?array
+    {
+        $found = (new Integrity($this->root))->check();
+        $last = $found === null ? null : ['at' => Database::now()] + $found;
+        $this->settings()->set('integrity.last', $last);
+        if ($found !== null && ($found['changed'] !== [] || $found['missing'] !== [] || $found['added'] !== [])) {
+            $this->log->warning('Files differ from the release', $found);
+        }
+
+        return $last;
+    }
+
     /** The scheduled tasks: Lumos's own, then the modules' ("tasks" filter); one that is not a task is left out. */
     public function tasks(): Tasks
     {
@@ -373,6 +392,9 @@ final class App
                 // Read ahead, so the first search after a change does not wait for it.
                 'search' => ['label' => 'Search index', 'every' => 900, 'run' => function (): void {
                     $this->search()->refresh($this->entries()->indexable(Types::public($this->settings())));
+                }],
+                'integrity' => ['label' => 'File check', 'every' => 86400, 'run' => function (): void {
+                    $this->checkFiles();
                 }],
                 'backup' => ['label' => 'Daily backup', 'every' => 86400, 'run' => function (): void {
                     if ($this->settings()->bool('backups.daily', true)) {
@@ -799,6 +821,7 @@ final class App
         $r->get('/admin/packages', [Admin\PackagesController::class, 'index'], $backups);
         $r->post('/admin/packages', [Admin\PackagesController::class, 'upload'], $backups + ['confirm' => true]);
         $r->post('/admin/packages/check', [Admin\PackagesController::class, 'check'], $backups);
+        $r->post('/admin/packages/files', [Admin\PackagesController::class, 'files'], $backups);
         $r->post('/admin/packages/update', [Admin\PackagesController::class, 'update'], $backups + ['confirm' => true]);
         $r->post('/admin/packages/back', [Admin\PackagesController::class, 'back'], $backups + ['confirm' => true]);
         $r->post('/admin/import', [Admin\ImportController::class, 'start'], $import + ['confirm' => true]);

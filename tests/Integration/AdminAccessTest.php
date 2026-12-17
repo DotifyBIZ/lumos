@@ -94,6 +94,16 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertStringContainsString('There is no earlier release to go back to.', $this->get('/admin/packages')->body);
     }
 
+    public function testACopyFromGitHasNoFileListToCheck(): void
+    {
+        $this->signIn('owner');
+
+        self::assertSame('/admin/packages', $this->post('/admin/packages/files', [])->header('Location'));
+        $page = $this->get('/admin/packages')->body;
+        self::assertStringContainsString('This copy of Lumos has no file list to check against.', $page);
+        self::assertStringContainsString('The files have not been checked yet.', $page);
+    }
+
     public function testAdministratorsCannotOpenOwners(): void
     {
         $owner = $this->createUser('owner');

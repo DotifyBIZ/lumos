@@ -26,8 +26,13 @@ jobs:
             || { echo "::error::App::VERSION is not ${version}"; exit 1; }
           echo "VERSION=${version}" >> "$GITHUB_ENV"
 
+      # src/checksums.sha256 lets each site check its files against the release (Integrity).
       - name: Package
-        run: git archive --format=zip --prefix="lumos-${VERSION}/" -o "lumos-${VERSION}.zip" "$GITHUB_REF_NAME" public LICENSE README.md
+        run: |
+          git ls-files -z public | xargs -0 sha256sum > "$RUNNER_TEMP/checksums.sha256"
+          git archive --format=zip -o "lumos-${VERSION}.zip" \
+            --prefix="lumos-${VERSION}/public/src/" --add-file="$RUNNER_TEMP/checksums.sha256" \
+            --prefix="lumos-${VERSION}/" "$GITHUB_REF_NAME" public LICENSE README.md
 
       - name: Publish
         env:

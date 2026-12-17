@@ -30,7 +30,25 @@ final class PackagesController extends Controller
             'latest' => $newer ? (string) $latest['version'] : null,
             'previous' => $previous['version'] ?? null,
             'back' => $previous !== null && $previous['migrations'] === $this->migrations(),
+            'files' => $this->app->settings()->get('integrity.last'),
         ]);
+    }
+
+    /** Checks Lumos's own files against the release now, as the daily task does. */
+    public function files(): Response
+    {
+        $found = $this->app->checkFiles();
+        if ($found === null) {
+            return $this->redirectWith('/admin/packages', 'danger', $this->t('This copy of Lumos has no file list to check against.'));
+        }
+        $count = count($found['changed']) + count($found['missing']) + count($found['added']);
+
+        if ($count === 0) {
+            return $this->redirectWith('/admin/packages', 'success', $this->t('The files match the release.'));
+        }
+        $message = $this->app->translator()->plural('%d file differs from the release.', '%d files differ from the release.', $count);
+
+        return $this->redirectWith('/admin/packages', 'danger', $message);
     }
 
     public function upload(Request $request): Response
@@ -51,6 +69,7 @@ final class PackagesController extends Controller
             return $this->redirectWith('/admin/packages', 'danger', $this->t($exception->errors['package'] ?? 'This zip cannot be used.'));
         }
         $this->audit('package.installed', $package['kind'] . ':' . $package['key'], ['version' => $package['version']]);
+        $this->app->checkFiles();
 
         return match ($package['kind']) {
             'module' => $this->redirectWith('/admin/modules', 'success', $this->t('The module is in place. Turn it on here.')),
@@ -99,6 +118,7 @@ final class PackagesController extends Controller
         }
         $this->app->settings()->set(self::LATEST, null);
         $this->audit('package.installed', 'release:lumos', ['version' => $package['version']]);
+        $this->app->checkFiles();
 
         return $this->redirectWith('/admin', 'success', $this->t('Lumos %s is in place.', $package['version']));
     }
@@ -117,6 +137,7 @@ final class PackagesController extends Controller
             return $this->redirectWith('/admin/packages', 'danger', $this->t($exception->errors['package'] ?? 'This zip cannot be used.'));
         }
         $this->audit('package.back', 'release:lumos', ['version' => $version]);
+        $this->app->checkFiles();
 
         return $this->redirectWith('/admin/packages', 'success', $this->t('Lumos %s is back.', $version));
     }
