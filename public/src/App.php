@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos;
 
+use Dotify\Lumos\Auth\ApiTokens;
 use Dotify\Lumos\Auth\Auth;
 use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Auth\Users;
@@ -407,6 +408,11 @@ final class App
         return $this->comments ??= new Comments($this->db());
     }
 
+    public function apiTokens(): ApiTokens
+    {
+        return new ApiTokens($this->db());
+    }
+
     public function redirects(): Redirects
     {
         return $this->redirects ??= new Redirects($this->db());
@@ -628,6 +634,7 @@ final class App
     {
         $r = $this->router;
         $r->get('/api/v1/health', [HealthController::class, 'show'], ['area' => 'api', 'boot' => false]);
+        $r->get('/api/v1/metrics', [HealthController::class, 'metrics'], ['area' => 'api', 'scope' => 'metrics']);
 
         // Signing in. These are the only admin routes open to visitors.
         $open = ['area' => 'admin', 'auth' => false];
@@ -801,6 +808,10 @@ final class App
         $r->post('/admin/packages/check', [Admin\PackagesController::class, 'check'], $backups);
         $r->post('/admin/packages/update', [Admin\PackagesController::class, 'update'], $backups + ['confirm' => true]);
         $r->post('/admin/packages/back', [Admin\PackagesController::class, 'back'], $backups + ['confirm' => true]);
+        $tokens = $admin + ['permission' => 'tokens.manage'];
+        $r->get('/admin/tokens', [Admin\TokensController::class, 'index'], $tokens);
+        $r->post('/admin/tokens', [Admin\TokensController::class, 'create'], $tokens + ['confirm' => true]);
+        $r->post('/admin/tokens/{id:\d+}/revoke', [Admin\TokensController::class, 'revoke'], $tokens);
         $r->post('/admin/import', [Admin\ImportController::class, 'start'], $import + ['confirm' => true]);
         $r->post('/admin/import/step', [Admin\ImportController::class, 'step'], $import);
         $r->post('/admin/import/clear', [Admin\ImportController::class, 'clear'], $import);
@@ -888,6 +899,10 @@ final class App
             if ($request->changesState() && $route->option('csrf', true) !== false && !$this->csrf()->isValid($request)) {
                 throw new HttpException(419, 'The form has expired. Go back, reload the page and try again.');
             }
+        }
+        $scope = $route->option('scope');
+        if ($area === 'api' && is_string($scope)) {
+            $this->apiTokens()->authorize($request, $scope);
         }
         if ($area === 'admin' && $route->option('auth', true) !== false) {
             $redirect = $this->guardAdmin($request, $route);
