@@ -150,6 +150,26 @@ never the body. Old WordPress upload addresses still reach their redirects. If
 it ever stands in a real visitor's way, `'firewall' => false,` in
 `config/lumos-config.php` turns it off.
 
+## Microsoft sign-in
+
+The `entra` module lets people sign in to the admin with Microsoft Entra ID.
+Turn it on under Modules, then, in the Entra admin centre:
+
+1. Register an app (single tenant). Add a Web redirect URI: the one shown under
+   System › Microsoft sign-in.
+2. Under Token configuration, add the groups claim (security groups, as group
+   IDs) to the ID token.
+3. Under Certificates & secrets, make a client secret.
+
+Paste the Directory (tenant) ID, the Application (client) ID and the secret
+under Microsoft sign-in, and list which group gives which role, one
+`group ID = role` per line; the first match wins. Owners are made by hand, so
+no group gives that role, and an owner who signs in with Microsoft keeps it.
+Everyone else gets their group's role on each sign-in, and an account is made
+the first time. Someone in no listed group is refused. Entra's own multi-factor
+rules apply; Lumos does not ask for its second step after a Microsoft sign-in.
+Passwords and passkeys keep working.
+
 ## nginx
 
 nginx does not read `.htaccess`. These rules do the same work. They have not
