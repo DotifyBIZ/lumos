@@ -37,7 +37,7 @@ final class UpdateController extends Controller
             return $this->redirectWith('/admin/update', 'warning', $message);
         }
         try {
-            $done = (new Migrator($db))->migrate(['' => $this->app->root . '/database/migrations']);
+            $done = (new Migrator($db))->migrate($this->app->migrationSources());
         } catch (\Throwable $exception) {
             $this->app->log->error('The database update failed', ['type' => $exception::class, 'message' => $exception->getMessage()]);
 

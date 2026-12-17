@@ -54,6 +54,23 @@ Without a reachable database they are skipped. CI sets
 | `modules/`, `themes/` | Each one's code, and its `assets/` | `assets/` only |
 | `uploads/` | Media, written on the host | served, never run |
 
+## Modules
+
+A module is a folder `public/modules/<key>/`, the key in lowercase letters,
+digits and hyphens. It holds:
+
+- `module.json`: `{"name": "Calculator", "version": "1.0.0", "description": "…"}`.
+- `module.php`, which returns a function given the `App`. The function
+  listens to `routes.register` for its addresses and screens, and to the
+  filters `admin.nav`, `permissions`, `tasks` and `csp.site`.
+- Optionally `database/migrations/`, applied when the module is turned on;
+  `lang/<code>.php`; `views/`; and `assets/`, the only folder the web reaches.
+
+Modules are turned on and off under Modules in the admin (`modules.manage`). Only modules
+that are on are loaded. Turning one off removes its addresses, screens,
+permissions and tasks, but keeps its tables and settings. A module that
+fails while loading is logged and left out.
+
 ## Conventions
 
 - **Strings.** Write every interface string in English inside `t('…')` or

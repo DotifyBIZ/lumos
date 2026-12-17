@@ -41,6 +41,7 @@ $items = [
     ['group' => $t->t('System'), 'label' => $t->t('Settings'), 'path' => '/admin/settings', 'icon' => 'cog-6-tooth', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Mail'), 'path' => '/admin/mail', 'icon' => 'envelope', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Activity'), 'path' => '/admin/activity', 'icon' => 'clock', 'permission' => 'audit.view'],
+    ['group' => $t->t('System'), 'label' => $t->t('Modules'), 'path' => '/admin/modules', 'icon' => 'puzzle-piece', 'permission' => 'modules.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Import'), 'path' => '/admin/import', 'icon' => 'arrow-down-tray', 'permission' => 'import.run'],
     ['group' => $t->t('System'), 'label' => $t->t('Backups'), 'path' => '/admin/backups', 'icon' => 'archive-box', 'permission' => null, 'owner' => true],
 ];
