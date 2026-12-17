@@ -158,6 +158,7 @@ final class PagesController extends Controller
                 'status' => $entry->status,
                 'frame' => $entry->frame,
                 'showTitle' => $entry->showTitle,
+                'membersOnly' => $entry->membersOnly,
                 'seo' => (object) $entry->seo,
                 'keyword' => (object) Keyword::of($entry),
                 'excerpt' => $entry->excerpt,
@@ -225,9 +226,11 @@ final class PagesController extends Controller
         // An editor from before these settings sends neither: the page keeps its own.
         $frame = $input['frame'] ?? $entry->frame;
         $showTitle = $input['show_title'] ?? $entry->showTitle;
+        $membersOnly = $input['members_only'] ?? $entry->membersOnly;
         $seo = $input['seo'] ?? $entry->seo;
         if (
             !is_string($title) || !is_string($slug) || !is_string($status) || !is_string($frame) || !is_bool($showTitle) || !is_array($seo)
+            || !is_bool($membersOnly)
             || !array_key_exists('parent_id', $input) || !(is_int($parentId) || $parentId === null)
         ) {
             return $this->invalid(Layout::unreadable());
@@ -242,7 +245,7 @@ final class PagesController extends Controller
             || ($input['status'] ?? $stored->status) === Entries::PUBLISHED;
         $mine = [
             'title' => $title, 'slug' => $slug, 'parent_id' => $parentId, 'status' => $status,
-            'frame' => $frame, 'show_title' => $showTitle, 'seo' => Entries::seo($seo),
+            'frame' => $frame, 'show_title' => $showTitle, 'members_only' => $membersOnly, 'seo' => Entries::seo($seo),
         ];
         $merged = false;
         $clash = null;
@@ -369,7 +372,7 @@ final class PagesController extends Controller
     }
 
     /**
-     * @return array{title: string, slug: string, parent_id: int|null, status: string, frame: string, show_title: bool,
+     * @return array{title: string, slug: string, parent_id: int|null, status: string, frame: string, show_title: bool, members_only: bool,
      *               seo: array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string}}
      *         what the editor's page settings change
      */
@@ -377,7 +380,7 @@ final class PagesController extends Controller
     {
         return [
             'title' => $entry->title, 'slug' => $entry->slug, 'parent_id' => $entry->parentId, 'status' => $entry->status,
-            'frame' => $entry->frame, 'show_title' => $entry->showTitle, 'seo' => $entry->seo,
+            'frame' => $entry->frame, 'show_title' => $entry->showTitle, 'members_only' => $entry->membersOnly, 'seo' => $entry->seo,
         ];
     }
 

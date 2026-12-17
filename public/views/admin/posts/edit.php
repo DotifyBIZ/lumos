@@ -12,7 +12,8 @@ declare(strict_types=1);
  * @var string $base where the type's entries are listed: /admin/posts, or /admin/content/<key> for an added type
  * @var array{key: string, name: string, plural: string, base: string, public: bool}|null $kind the added type; null for posts
  * @var array{title: string, slug: string, excerpt: string, published_at: string, body: string, locale: string, category: string, tags: string,
- *            comments: bool, seo: array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string}} $values
+ *            comments: bool, members_only: bool,
+ *            seo: array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string}} $values
  * @var array{id: int, src: string}|null $seoImage the image for link previews
  * @var array<string, bool> $keyword the saved post's focus keyword checks, passed or not
  * @var list<array{id: int, taxonomy: string, name: string, slug: string}> $categories in the post's language
@@ -264,6 +265,11 @@ $error = function (string $key) use ($errors, $yours): string {
             <span><?= $this->t('Comments') ?></span>
         </label>
         <?php endif; ?>
+        <input type="hidden" name="members_only" value="">
+        <label class="check" title="<?= $this->t('Anyone else is asked to sign in') ?>">
+            <input class="switch" type="checkbox" name="members_only" value="1"<?= $values['members_only'] ? ' checked' : '' ?>>
+            <span><?= $this->t('Only for signed-in visitors') ?></span>
+        </label>
         <?= $this->insert('partials/image-field', [
             'name' => 'image_id', 'label' => $t->t('Main image'), 'image' => $image, 'error' => $error('image_id'),
         ]) ?>
