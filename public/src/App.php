@@ -8,6 +8,7 @@ use Dotify\Lumos\Auth\Auth;
 use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Content\Comments;
 use Dotify\Lumos\Content\Redirects;
+use Dotify\Lumos\Content\Search;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Forms;
 use Dotify\Lumos\Content\Menus;
@@ -75,6 +76,8 @@ final class App
     private ?Entries $entries = null;
 
     private ?Menus $menus = null;
+
+    private ?Search $search = null;
 
     private ?Terms $terms = null;
 
@@ -262,6 +265,11 @@ final class App
     public function entries(): Entries
     {
         return $this->entries ??= new Entries($this->db(), $this->contentLocales(), fn (): array => Types::bases($this->settings()));
+    }
+
+    public function search(): Search
+    {
+        return $this->search ??= new Search($this->db(), $this->entries());
     }
 
     public function menus(): Menus
