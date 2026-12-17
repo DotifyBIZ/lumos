@@ -58,6 +58,7 @@ final class SettingsTest extends DatabaseTestCase
             'timezone' => 'Europe/Warsaw',
             'youtube' => '1',
             'review' => '1',
+            'schema' => 'person',
         ]);
         self::assertSame(302, $saved->status);
         $settings = $this->app->settings();
@@ -69,6 +70,7 @@ final class SettingsTest extends DatabaseTestCase
         self::assertTrue($settings->bool('content.review'));
         self::assertSame('settings.updated', self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
         self::assertStringContainsString('Start', $this->get('/')->body);
+        self::assertStringContainsString('"@type":"Person"', $this->get('/')->body, 'Search engines learn who runs the site.');
     }
 
     public function testRefusesWhatItCannotUse(): void

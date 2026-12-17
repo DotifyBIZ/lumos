@@ -289,7 +289,7 @@ final class ContentTest extends DatabaseTestCase
 
         $empty = $this->get('/pusta');
         self::assertStringNotContainsString('<style>', $empty->body);
-        self::assertStringNotContainsString('<script', $empty->body);
+        self::assertSame(0, preg_match('#<script(?! type="application/ld\+json")#', $empty->body), 'No script to run: data only.');
         self::assertStringContainsString("style-src 'self';", (string) $empty->header('Content-Security-Policy'));
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Controllers\Admin;
 
 use Dotify\Lumos\Content\Contact;
+use Dotify\Lumos\Content\Schema;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Http\Request;
@@ -37,6 +38,7 @@ final class SettingsController extends Controller
         $review = $request->input('review') === '1';
         $comments = $request->input('comments') === '1';
         $who = $request->input('comments_who') === 'signed-in' ? 'signed-in' : 'everyone';
+        $schema = array_key_exists($request->input('schema'), Schema::KINDS) ? $request->input('schema') : 'none';
         $locales = array_values(array_unique(preg_split('/[\s,]+/', $request->input('languages'), -1, PREG_SPLIT_NO_EMPTY) ?: []));
 
         $errors = [];
@@ -66,6 +68,7 @@ final class SettingsController extends Controller
             $review,
             $comments,
             $who,
+            $schema,
             $locales,
             $errors,
         ): Response {
@@ -111,6 +114,7 @@ final class SettingsController extends Controller
             $settings->set('content.review', $review);
             $settings->set('comments.enabled', $comments);
             $settings->set('comments.who', $who);
+            $settings->set('seo.schema', $schema);
             $settings->set(Contact::SETTING, $contact);
             $this->audit('settings.updated', 'settings', [
                 'languages' => implode(', ', $locales),
@@ -150,6 +154,7 @@ final class SettingsController extends Controller
                 'review' => $settings->bool('content.review') ? '1' : '',
                 'comments' => $settings->bool('comments.enabled') ? '1' : '',
                 'comments_who' => $settings->string('comments.who', 'everyone'),
+                'schema' => $settings->string('seo.schema', 'organization'),
             ],
             'old' => $old,
             'pages' => array_values(array_filter(

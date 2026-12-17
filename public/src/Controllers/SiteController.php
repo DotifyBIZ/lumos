@@ -9,7 +9,9 @@ use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Fields;
+use Dotify\Lumos\Content\Contact;
 use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\Schema;
 use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
@@ -581,6 +583,55 @@ final class SiteController
         return $html;
     }
 
+    /**
+     * The schema.org data of a page (Schema): the site and who runs it, and for a public entry its article and trail.
+     */
+    private function schema(?Entry $entry, ?string $url, string $site, string $locale, string $home): string
+    {
+        $settings = $this->app->settings();
+        $absolute = function (?int $id) use ($site): ?string {
+            $image = $id === null || $id <= 0 ? null : $this->app->media()->image($id);
+
+            return $image === null ? null : $site . $image['src'];
+        };
+        $name = $settings->string('site.name', 'Lumos');
+        $page = null;
+        if ($entry !== null && $url !== null) {
+            $start = $site . ($home === '/' ? '/' : $home);
+            // The live pages it sits under, nearest last.
+            $trail = [['name' => $entry->title, 'url' => $url]];
+            for ($parent = $entry->parentId, $depth = 0; $parent !== null && $depth < 20; $depth++) {
+                $above = $this->app->entries()->find($parent);
+                if ($above === null || !$above->isLive(Database::now()) || $above->id === $this->frontPage($locale)?->id) {
+                    break;
+                }
+                array_unshift($trail, ['name' => $above->title, 'url' => $site . rtrim($home, '/') . $above->path]);
+                $parent = $above->parentId;
+            }
+            $page = [
+                'url' => $url,
+                'title' => $entry->seo['title'] ?? $entry->title,
+                'description' => $entry->seo['description'] ?? $entry->excerpt,
+                'image' => $absolute($entry->seo['image'] ?? $entry->imageId),
+                'post' => $entry->type === 'post',
+                'published' => $entry->publishedAt,
+                'modified' => $entry->updatedAt,
+                'author' => $entry->authorName !== '' || $entry->authorId === null
+                    ? $entry->authorName : (string) $this->app->users()->find($entry->authorId)?->name,
+                'trail' => $url === $start ? [] : [['name' => $name, 'url' => $start], ...$trail],
+            ];
+        }
+
+        return Schema::script([
+            'url' => $site,
+            'name' => $name,
+            'locale' => $locale,
+            'kind' => $settings->string('seo.schema', 'organization'),
+            'logo' => $absolute($settings->int('site.logo')),
+            'contact' => Contact::all($settings),
+        ], $page);
+    }
+
     /** @param array<string, mixed> $data */
     private function render(string $template, array $data, string $locale, string $home, int $status = 200, bool $editor = false): Response
     {
@@ -614,12 +665,16 @@ final class SiteController
                     . '" href="' . $view->e($site . $language['url']) . '">';
             }
         }
-        if (($data['entry'] ?? null) instanceof Entry) {
-            $here = array_values(array_filter($own, static fn (array $language): bool => $language['locale'] === $data['entry']->locale));
-            $head .= $this->meta($view, $data['entry'], $here === [] ? null : $site . $here[0]['url'], $site);
+        $entry = ($data['entry'] ?? null) instanceof Entry ? $data['entry'] : null;
+        $url = null;
+        if ($entry !== null) {
+            $here = array_values(array_filter($own, static fn (array $language): bool => $language['locale'] === $entry->locale));
+            $url = $here === [] ? null : $site . $here[0]['url'];
+            $head .= $this->meta($view, $entry, $url, $site);
             // The theme shows the search title as the page's whole title.
-            $view->share('documentTitle', $data['entry']->seo['title'] ?? null);
+            $view->share('documentTitle', $entry->seo['title'] ?? null);
         }
+        $head .= $this->schema($url === null ? null : $entry, $url, $site, $locale, $home);
         $csp = [];
         // The brand's colours, and its own fonts, which the browser downloads only where a page uses them.
         $brand = $this->app->palette()->css() . $this->app->fonts()->css(rtrim($view->url('/uploads'), '/'));

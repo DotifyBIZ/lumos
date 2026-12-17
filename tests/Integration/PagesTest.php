@@ -84,6 +84,25 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame(403, $this->get('/admin/redirects')->status);
     }
 
+    public function testANestedPageTellsSearchEnginesTheTrailOfPagesAboveIt(): void
+    {
+        $this->app->settings()->set('site.url', 'https://example.com');
+        $this->app->settings()->set('site.name', 'Kawiarnia');
+        $about = $this->page('O nas', ['status' => 'published']);
+        $team = $this->page('Zespół', ['status' => 'published', 'parent_id' => $about->id]);
+        $this->page('Szkic', ['parent_id' => $team->id]);
+        preg_match('#<script type="application/ld\+json">(.+?)</script>#', $this->get('/o-nas/zespol')->body, $json);
+        $graph = json_decode($json[1] ?? '', true, flags: JSON_THROW_ON_ERROR)['@graph'];
+        self::assertSame(['WebSite', 'Organization', 'BreadcrumbList'], array_column($graph, '@type'), 'A page is no article.');
+        self::assertSame(
+            [['Kawiarnia', 'https://example.com/'], ['O nas', 'https://example.com/o-nas'], ['Zespół', 'https://example.com/o-nas/zespol']],
+            array_map(static fn (array $item): array => [$item['name'], $item['item']], $graph[2]['itemListElement']),
+        );
+        self::assertSame(404, $this->get('/o-nas/zespol/szkic')->status);
+        $this->app->settings()->set('seo.schema', 'none');
+        self::assertStringNotContainsString('application/ld+json', $this->get('/o-nas')->body);
+    }
+
     public function testAPageKeepsItsSearchSettingsFromTheEditor(): void
     {
         $this->signIn('editor');
