@@ -19,7 +19,10 @@
   let body = config.body;
   const page = {
     title: config.title, slug: config.slug, parent_id: config.parentId, status: config.status, frame: config.frame, show_title: config.showTitle,
+    seo: { ...config.seo },
   };
+  // The social image's address, for its preview in the panel.
+  let seoImage = config.seoImage;
   let updatedAt = config.updatedAt;
   // A change waiting for a reviewer: when it was sent and by whom. The editor shows the page as it would leave it.
   let review = config.review;
@@ -984,6 +987,42 @@
       config.template ? null : h('label', { class: 'check' }, h('input', {
         class: 'checkbox', type: 'checkbox', checked: page.show_title, onchange: (event) => { page.show_title = event.target.checked; settings(); },
       }), S.showTitle),
+      // What search engines and link previews show: the page's own title, summary and image unless set here.
+      config.template ? null : h('p', { class: 'ed__heading' }, S.search),
+      ...(config.template ? [] : (() => {
+        const seo = (key, value) => {
+          page.seo = { ...page.seo, [key]: value };
+          if (value === '' || value === false || value === null) delete page.seo[key];
+          settings();
+        };
+        const title = h('input', { class: 'input', value: page.seo.title ?? '', placeholder: page.title, maxlength: 190, oninput: () => seo('title', title.value) });
+        const description = h('textarea', {
+          class: 'textarea', rows: 3, maxlength: 320, placeholder: config.excerpt, oninput: () => seo('description', description.value),
+        }, page.seo.description ?? '');
+        return [
+          field(S.searchTitle, title, title),
+          field(S.searchDescription, description, description),
+          field(S.socialImage, h('div', { class: 'ed__image' },
+            page.seo.image && seoImage ? h('img', { src: config.base + seoImage, alt: '' }) : null,
+            h('div', { class: 'ed__row' },
+              h('button', {
+                type: 'button', class: 'button button--secondary button--small',
+                onclick: async () => {
+                  const item = await pickImage();
+                  if (!item) return;
+                  seoImage = item.path;
+                  seo('image', item.id);
+                  renderPanel();
+                },
+              }, page.seo.image ? S.change : S.choose),
+              page.seo.image ? h('button', {
+                type: 'button', class: 'button button--ghost button--small', onclick: () => { seo('image', null); renderPanel(); },
+              }, S.remove) : null))),
+          h('label', { class: 'check' }, h('input', {
+            class: 'checkbox', type: 'checkbox', checked: !!page.seo.noindex, onchange: (event) => seo('noindex', event.target.checked),
+          }), S.noindex),
+        ];
+      })()),
       // Its versions in the site's other languages, linked at once, apart from the page's own saves.
       config.translations.length ? h('p', { class: 'ed__heading' }, S.translations) : null,
       ...config.translations.map((item) => {
@@ -1912,7 +1951,7 @@ text-align:center;cursor:pointer}`;
     const at = version;
     try {
       const result = await post(config.urls.save, {
-        title: page.title, slug: page.slug, parent_id: page.parent_id, status, frame: page.frame, show_title: page.show_title,
+        title: page.title, slug: page.slug, parent_id: page.parent_id, status, frame: page.frame, show_title: page.show_title, seo: page.seo,
         body, updated_at: updatedAt, base,
       });
       const before = page.status;
@@ -1986,6 +2025,7 @@ text-align:center;cursor:pointer}`;
     page.parent_id = fields.parent_id;
     page.frame = fields.frame ?? page.frame;
     page.show_title = fields.show_title ?? page.show_title;
+    page.seo = { ...(fields.seo ?? page.seo) };
     if (selected && !find(selected)) selected = null;
     changed(true);
   };

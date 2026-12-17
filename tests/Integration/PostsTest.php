@@ -385,6 +385,58 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame(403, $this->get('/admin/comments')->status, 'Approving a comment publishes it.');
     }
 
+    public function testSearchEnginesAndLinkPreviewsReadAPostsOwnSettingsOrElseItsTitleSummaryAndImage(): void
+    {
+        $this->signIn('editor');
+        $this->app->settings()->set('site.url', 'https://example.com');
+        $this->app->settings()->set('site.name', 'Kawiarnia');
+        $photo = $this->image();
+        $this->post('/admin/posts', [
+            'title' => 'Kawa', 'excerpt' => 'Jak parzymy kawę.', 'body' => '<p>Tekst.</p>', 'status' => 'published',
+            'image_id' => (string) $photo,
+        ]);
+        $post = $this->app->entries()->findByPath('pl', '/kawa') ?? self::fail('Not created');
+        $visitor = fn (): string => $this->app->handle(new Request('GET', '/kawa', ''))->body;
+        $page = $visitor();
+        self::assertStringContainsString('<title>Kawa · Kawiarnia</title>', $page);
+        self::assertStringContainsString('<meta name="description" content="Jak parzymy kawę.">', $page, 'Its summary.');
+        self::assertStringContainsString('<link rel="canonical" href="https://example.com/kawa">', $page);
+        self::assertStringContainsString('<meta property="og:type" content="article">', $page);
+        $image = '<meta property="og:image" content="https://example.com/uploads/2026/12/kawa.jpg">';
+        self::assertStringContainsString($image, $page, 'Its image.');
+        self::assertStringContainsString('<meta name="twitter:card" content="summary_large_image">', $page);
+        self::assertStringNotContainsString('noindex', $page);
+
+        $long = $this->save($post, ['seo' => ['title' => str_repeat('a', 191)], 'status' => 'published']);
+        self::assertSame(422, $long->status);
+        self::assertStringContainsString('Tytuł w wyszukiwarce może mieć najwyżej 190 znaków.', $long->body);
+
+        $banner = self::$db->insert('media', [
+            'path' => '2026/12/baner.png', 'filename' => 'baner.png', 'mime' => 'image/png', 'size' => 100,
+            'width' => 1200, 'height' => 630, 'created_at' => Database::now(),
+        ]);
+        $seo = ['title' => 'Kawa po polsku – przepis', 'description' => 'Przepis   na kawę.', 'image' => (string) $banner];
+        $seo['noindex'] = '1';
+        self::assertSame(302, $this->save($this->reload($post), ['seo' => $seo, 'status' => 'published'])->status);
+        self::assertSame(
+            ['title' => 'Kawa po polsku – przepis', 'description' => 'Przepis na kawę.', 'image' => $banner, 'noindex' => true],
+            $this->reload($post)->seo,
+        );
+        $page = $visitor();
+        self::assertStringContainsString('<title>Kawa po polsku – przepis</title>', $page, 'The whole title, as set.');
+        self::assertStringContainsString('<meta name="description" content="Przepis na kawę.">', $page);
+        self::assertStringContainsString('<meta property="og:image" content="https://example.com/uploads/2026/12/baner.png">', $page);
+        self::assertStringContainsString('<meta property="og:image:width" content="1200">', $page);
+        self::assertStringContainsString('<meta name="robots" content="noindex">', $page);
+        $form = $this->get('/admin/posts/' . $post->id)->body;
+        self::assertStringContainsString('value="Kawa po polsku – przepis"', $form, 'The form shows them.');
+
+        $cleared = ['title' => '', 'description' => '', 'image' => '', 'noindex' => ''];
+        $this->save($this->reload($post), ['seo' => $cleared, 'status' => 'published']);
+        self::assertSame([], $this->reload($post)->seo);
+        self::assertSame(null, self::$db->value('SELECT seo FROM content WHERE id = ' . $post->id));
+    }
+
     public function testAPostIsFiledUnderCategoriesAndTags(): void
     {
         $this->app->settings()->set('content.locales', ['pl', 'en']);
@@ -586,7 +638,7 @@ final class PostsTest extends DatabaseTestCase
     /**
      * Sends the article editor's form with these fields changed.
      *
-     * @param array<string, string|list<string>> $changes
+     * @param array<string, string|list<string>|array<string, string>> $changes
      */
     private function save(Entry $post, array $changes): Response
     {

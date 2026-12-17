@@ -33,6 +33,7 @@ final class PostsController extends Controller
     /** What a change waiting for review keeps of the form: what the post editor sends, but its languages. */
     private const PENDING = [
         'title', 'slug', 'excerpt', 'published_at', 'body', 'image_id', 'categories', 'category', 'tags', 'fields', 'status', 'comments',
+        'seo',
     ];
 
     private string $type = 'post';
@@ -370,6 +371,9 @@ final class PostsController extends Controller
         if ($this->type === 'post' && array_key_exists('comments', $form)) {
             $input['comments'] = self::text($form, 'comments') === '1';
         }
+        if (array_key_exists('seo', $form)) {
+            $input['seo'] = self::seo($form);
+        }
         if ($this->kind !== null) {
             $media = fn (int $id): ?array => $this->app->media()->find($id);
             $entries = fn (int $id): ?string => $this->app->entries()->find($id)?->type;
@@ -413,7 +417,7 @@ final class PostsController extends Controller
      *
      * @param array<mixed> $form
      * @return array{title: string, slug: string, excerpt: string, published_at: string, body: string, image_id: string,
-     *               categories: list<string>, tags: string, fields: string}
+     *               categories: list<string>, tags: string, fields: string, seo: string}
      */
     private function comparable(array $form): array
     {
@@ -437,7 +441,26 @@ final class PostsController extends Controller
             'tags' => implode(', ', $tags),
             // Merged as one: a save takes all of its fields, or none.
             'fields' => (string) json_encode(self::fields($form), JSON_UNESCAPED_UNICODE),
+            'seo' => (string) json_encode(self::seo($form), JSON_UNESCAPED_UNICODE),
         ];
+    }
+
+    /**
+     * The search settings sent (seo[title], seo[description], seo[image], seo[noindex]) as stored; after a merge, the
+     * JSON comparable() made of them.
+     *
+     * @param array<mixed> $form
+     * @return array{title?: string, description?: string, image?: int, noindex?: bool}
+     */
+    private static function seo(array $form): array
+    {
+        $sent = $form['seo'] ?? [];
+        $sent = is_string($sent) ? json_decode($sent, true) : $sent;
+        if (is_array($sent) && in_array($sent['noindex'] ?? null, ['1', true], true)) {
+            $sent['noindex'] = true;
+        }
+
+        return Entries::seo($sent);
     }
 
     /**
@@ -465,7 +488,7 @@ final class PostsController extends Controller
      * The stored post as its form shows it, the date in the site's time zone.
      *
      * @return array{title: string, slug: string, excerpt: string, published_at: string, body: string, image_id: string,
-     *               categories: list<string>, tags: string, fields: string}
+     *               categories: list<string>, tags: string, fields: string, seo: string}
      */
     private function values(Entry $entry): array
     {
@@ -486,6 +509,7 @@ final class PostsController extends Controller
             'categories' => array_column($of('category'), 'id'),
             'tags' => implode(', ', array_column($of('tag'), 'name')),
             'fields' => $entry->fields,
+            'seo' => $entry->seo,
         ]);
     }
 
@@ -655,6 +679,10 @@ final class PostsController extends Controller
             : array_column(array_filter($filed, static fn (array $term): bool => $term['taxonomy'] === 'category'), 'id');
 
         $fieldValues = is_array($old['fields'] ?? null) ? self::fields($old) : $entry->fields ?? [];
+        $seo = array_key_exists('seo', $old) ? self::seo($old) : $entry->seo ?? [];
+        $seoImageId = $seo['image'] ?? 0;
+        $seoImage = $seoImageId > 0 ? $this->app->media()->image($seoImageId) : null;
+        $seoImage = $seoImage === null ? null : $seoImage + ['id' => $seoImageId];
 
         return $this->page('admin/posts/edit', [
             'entry' => $entry,
@@ -674,7 +702,9 @@ final class PostsController extends Controller
                 'category' => is_string($old['category'] ?? null) ? $old['category'] : '',
                 'tags' => is_string($old['tags'] ?? null) ? $old['tags'] : implode(', ', $tags),
                 'comments' => is_string($old['comments'] ?? null) ? $old['comments'] === '1' : $entry->comments ?? true,
+                'seo' => $seo,
             ],
+            'seoImage' => $seoImage,
             'categories' => $this->type === 'post' ? $this->app->terms()->all('category', $locale) : [],
             'fields' => $this->kind['fields'] ?? [],
             'fieldValues' => $fieldValues,

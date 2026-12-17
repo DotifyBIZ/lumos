@@ -1163,4 +1163,11 @@ return [
     'Approved a comment' => 'Zatwierdzono komentarz',
     'Deleted a comment' => 'Usunięto komentarz',
     'Posts take comments, shown once approved.' => 'Wpisy przyjmują komentarze, widoczne po zatwierdzeniu.',
+    'Search engines' => 'Wyszukiwarki',
+    'Search title' => 'Tytuł w wyszukiwarce',
+    'Image for link previews' => 'Obraz w podglądzie linku',
+    'Hide from search engines' => 'Ukryj przed wyszukiwarkami',
+    'Keep the search title to 190 characters.' => 'Tytuł w wyszukiwarce może mieć najwyżej 190 znaków.',
+    'Keep the description to 320 characters.' => 'Opis może mieć najwyżej 320 znaków.',
+    'Entries set their own search title, description and social image.' => 'Wpisy mają własny tytuł w wyszukiwarce, opis i obraz do podglądu linku.',
 ];

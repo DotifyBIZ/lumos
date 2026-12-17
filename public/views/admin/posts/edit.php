@@ -12,7 +12,8 @@ declare(strict_types=1);
  * @var string $base where the type's entries are listed: /admin/posts, or /admin/content/<key> for an added type
  * @var array{key: string, name: string, plural: string, base: string, public: bool}|null $kind the added type; null for posts
  * @var array{title: string, slug: string, excerpt: string, published_at: string, body: string, locale: string, category: string, tags: string,
- *            comments: bool} $values
+ *            comments: bool, seo: array{title?: string, description?: string, image?: int, noindex?: bool}} $values
+ * @var array{id: int, src: string}|null $seoImage the image for link previews
  * @var list<array{id: int, taxonomy: string, name: string, slug: string}> $categories in the post's language
  * @var list<int> $chosen ids of the ticked categories
  * @var list<array{key: string, label: string, kind: string, options: list<string>, required: bool, parent: string}> $fields the type's own (Fields)
@@ -265,6 +266,29 @@ $error = function (string $key) use ($errors, $yours): string {
         <?= $this->insert('partials/image-field', [
             'name' => 'image_id', 'label' => $t->t('Main image'), 'image' => $image, 'error' => $error('image_id'),
         ]) ?>
+        <fieldset class="field post-editor__group">
+            <legend class="field__label"><?= $this->t('Search engines') ?></legend>
+            <div class="field">
+                <label class="field__label" for="seo-title"><?= $this->t('Search title') ?></label>
+                <input class="input" id="seo-title" name="seo[title]" maxlength="190" value="<?= $this->e($values['seo']['title'] ?? '') ?>"
+                    placeholder="<?= $this->e($values['title']) ?>"<?= $invalid('seo_title') ?>>
+                <?= $error('seo_title') ?>
+            </div>
+            <div class="field">
+                <label class="field__label" for="seo-description"><?= $this->t('Description') ?></label>
+                <textarea class="input" id="seo-description" name="seo[description]" rows="3" maxlength="320"
+                    placeholder="<?= $this->e($values['excerpt']) ?>"<?= $invalid('seo_description') ?>><?= $this->e($values['seo']['description'] ?? '') ?></textarea>
+                <?= $error('seo_description') ?>
+            </div>
+            <?= $this->insert('partials/image-field', [
+                'name' => 'seo[image]', 'label' => $t->t('Image for link previews'), 'image' => $seoImage, 'error' => $error('seo_image'),
+            ]) ?>
+            <input type="hidden" name="seo[noindex]" value="">
+            <label class="check">
+                <input class="checkbox" type="checkbox" name="seo[noindex]" value="1"<?= ($values['seo']['noindex'] ?? false) ? ' checked' : '' ?>>
+                <span><?= $this->t('Hide from search engines') ?></span>
+            </label>
+        </fieldset>
     </aside>
 </form>
 <?php if ($canDelete && $entry !== null) : ?>

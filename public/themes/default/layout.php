@@ -16,6 +16,8 @@ use Dotify\Lumos\Content\Contact;
  * and footer). A header or footer built in the editor (ThemeParts) comes in
  * "parts", drawn; a theme prints it in place of its own. Its own footer shows
  * the company and contact details of the site's settings (Contact).
+ * "documentTitle", when an entry sets its own search title, is the whole
+ * title, without the site's name.
  *
  * @var \Dotify\Lumos\View $this
  * @var string $content
@@ -30,7 +32,7 @@ $parts = (array) $this->get('parts', []);
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= $this->e($title === $siteName ? $title : $title . ' · ' . $siteName) ?></title>
+    <title><?= $this->e($this->get('documentTitle') ?? ($title === $siteName ? $title : $title . ' · ' . $siteName)) ?></title>
     <link rel="stylesheet" href="<?= $this->asset('themes/' . $this->get('theme') . '/assets/theme.css') ?>">
     <?= (string) $this->get('head', '') ?>
 </head>

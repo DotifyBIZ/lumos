@@ -38,6 +38,8 @@ final class Entry
         public readonly ?string $pendingAt = null,
         /** It takes comments, when the site does (Comments). */
         public readonly bool $comments = true,
+        /** @var array{title?: string, description?: string, image?: int, noindex?: bool} what search engines and link previews show */
+        public readonly array $seo = [],
     ) {
     }
 
@@ -72,6 +74,7 @@ final class Entry
             isset($row['pending_by']) ? (int) $row['pending_by'] : null,
             isset($row['pending_at']) ? (string) $row['pending_at'] : null,
             (bool) ($row['comments'] ?? true),
+            Entries::seo(json_decode((string) ($row['seo'] ?? ''), true)),
         );
     }
 
@@ -112,6 +115,7 @@ final class Entry
             $this->pendingBy,
             $this->pendingAt,
             $this->comments,
+            is_array($p['seo'] ?? null) ? Entries::seo($p['seo']) : $this->seo,
         );
     }
 
