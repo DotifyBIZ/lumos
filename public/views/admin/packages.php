@@ -11,8 +11,17 @@ declare(strict_types=1);
  * @var string|null $latest a newer release found by the last check
  * @var string|null $previous the release before, kept
  * @var bool $back whether the database is as it was before the update
+ * @var mixed $files the last file check (App::checkFiles), or null
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Packages')]);
+$differ = [];
+if (is_array($files)) {
+    foreach (['changed' => 'Changed', 'missing' => 'Missing', 'added' => 'Added'] as $key => $label) {
+        if (is_array($files[$key] ?? null) && $files[$key] !== []) {
+            $differ[$label] = $files[$key];
+        }
+    }
+}
 ?>
 <header class="page__header">
     <div>
@@ -55,6 +64,36 @@ $this->layout('admin/layout', ['title' => $this->translator()->t('Packages')]);
                     <button class="button button--primary" type="submit"><?= $this->icon('arrow-up-tray') ?> <?= $this->t('Upload') ?></button>
                 </div>
             </form>
+        </div>
+    </section>
+    <section class="card">
+        <div class="card__body stack">
+            <h2 class="card__title"><?= $this->t('Files') ?></h2>
+            <div class="cluster">
+                <p><?php if (!is_array($files) || !is_string($files['at'] ?? null)) : ?>
+                    <?= $this->t('The files have not been checked yet.') ?>
+                <?php elseif ($differ === []) : ?>
+                    <span class="badge badge--success"><?= $this->icon('shield-check', 'icon icon--sm') ?> <?= $this->t('As released') ?></span>
+                    <?= $this->t('Checked %s', $this->date($files['at'])) ?>
+                <?php else : ?>
+                    <span class="badge badge--danger"><?= $this->icon('exclamation-triangle', 'icon icon--sm') ?> <?= $this->t('Not as released') ?></span>
+                    <?= $this->t('Checked %s', $this->date($files['at'])) ?>
+                <?php endif; ?></p>
+                <form method="post" action="<?= $this->url('/admin/packages/files') ?>">
+                    <?= $this->insert('partials/csrf') ?>
+                    <button class="button button--secondary" type="submit"><?= $this->icon('shield-check') ?> <?= $this->t('Check the files') ?></button>
+                </form>
+            </div>
+            <?php foreach ($differ as $label => $paths) : ?>
+            <div class="stack stack--sm">
+                <p class="field__label"><?= $this->t($label) ?></p>
+                <ul class="text-sm">
+                    <?php foreach ($paths as $path) : ?>
+                    <li><code><?= $this->e(is_string($path) ? $path : '') ?></code></li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+            <?php endforeach; ?>
         </div>
     </section>
 </div>
