@@ -34,7 +34,7 @@ final class PostsController extends Controller
     /** What a change waiting for review keeps of the form: what the post editor sends, but its languages. */
     private const PENDING = [
         'title', 'slug', 'excerpt', 'published_at', 'body', 'image_id', 'categories', 'category', 'tags', 'fields', 'status', 'comments',
-        'seo',
+        'members_only', 'seo',
     ];
 
     private string $type = 'post';
@@ -372,6 +372,9 @@ final class PostsController extends Controller
         if ($this->type === 'post' && array_key_exists('comments', $form)) {
             $input['comments'] = self::text($form, 'comments') === '1';
         }
+        if (array_key_exists('members_only', $form)) {
+            $input['members_only'] = self::text($form, 'members_only') === '1';
+        }
         if (array_key_exists('seo', $form)) {
             $input['seo'] = self::seo($form);
         }
@@ -703,6 +706,7 @@ final class PostsController extends Controller
                 'category' => is_string($old['category'] ?? null) ? $old['category'] : '',
                 'tags' => is_string($old['tags'] ?? null) ? $old['tags'] : implode(', ', $tags),
                 'comments' => is_string($old['comments'] ?? null) ? $old['comments'] === '1' : $entry->comments ?? true,
+                'members_only' => is_string($old['members_only'] ?? null) ? $old['members_only'] === '1' : $entry->membersOnly ?? false,
                 'seo' => $seo,
             ],
             'seoImage' => $seoImage,

@@ -18,7 +18,7 @@ use Dotify\Lumos\Utils\Slug;
  * @phpstan-type EntryInput array{title?: string, slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string,
  *                                 excerpt?: string, image_id?: int|null, published_at?: string|null, frame?: string,
  *                                 show_title?: bool, author_name?: string, fields?: array<string, string>, comments?: bool,
- *                                 seo?: array<string, mixed>}
+ *                                 members_only?: bool, seo?: array<string, mixed>}
  */
 final class Entries
 {
@@ -744,6 +744,7 @@ final class Entries
             'frame' => $frame,
             'show_title' => ($input['show_title'] ?? $current->showTitle ?? true) ? 1 : 0,
             'comments' => ($input['comments'] ?? $current->comments ?? true) ? 1 : 0,
+            'members_only' => ($input['members_only'] ?? $current->membersOnly ?? false) ? 1 : 0,
             'author_name' => mb_substr(
                 trim((string) preg_replace('/\s+/u', ' ', $input['author_name'] ?? $current->authorName ?? '')),
                 0,
@@ -765,7 +766,7 @@ final class Entries
     {
         $rows = $this->db->all(
             'SELECT id, type, locale, path, published_at, updated_at, seo FROM content
-             WHERE status = :status AND published_at <= :now ORDER BY locale, path',
+             WHERE status = :status AND published_at <= :now AND members_only = 0 ORDER BY locale, path',
             ['status' => self::PUBLISHED, 'now' => Database::now()],
         );
         $found = [];

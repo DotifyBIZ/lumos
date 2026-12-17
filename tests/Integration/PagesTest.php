@@ -419,6 +419,10 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame(200, $this->save($page, ['frame' => 'canvas'])->status);
         self::assertStringNotContainsString('site-header', $this->get('/kariera')->body, 'Alone: no header.');
         self::assertSame('canvas', $this->json($this->save($this->reload($page), []))['saved']['frame']);
+
+        self::assertSame(422, $this->save($this->reload($page), ['members_only' => 'yes'])->status);
+        self::assertTrue($this->json($this->save($this->reload($page), ['members_only' => true]))['saved']['members_only']);
+        self::assertTrue($this->reload($page)->membersOnly);
     }
 
     public function testANewPageMayStartFromAnotherPagesLayout(): void

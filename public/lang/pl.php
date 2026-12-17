@@ -1499,4 +1499,7 @@ return [
     'Not confirmed' => 'Niepotwierdzone',
     'Delete this account? It cannot be undone.' => 'Usunąć to konto? Tego nie można cofnąć.',
     'Visitor account' => 'Konto odwiedzającego',
+    'Pages and posts can be shown to signed-in visitors only.' => 'Strony i wpisy mogą być widoczne tylko dla zalogowanych odwiedzających.',
+    'Only for signed-in visitors' => 'Tylko dla zalogowanych',
+    'Anyone else is asked to sign in' => 'Pozostali zobaczą prośbę o zalogowanie',
 ];

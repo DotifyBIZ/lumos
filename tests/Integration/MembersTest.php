@@ -7,6 +7,7 @@ namespace Dotify\Lumos\Tests\Integration;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
@@ -156,6 +157,32 @@ final class MembersTest extends DatabaseTestCase
         self::assertStringContainsString('anna@example.com', $this->get('/admin/members')->body);
         $this->post('/admin/members/' . $id . '/delete', []);
         self::assertNull($this->app->members()->find($id));
+    }
+
+    public function testAnEntryForMembersAsksEveryoneElseToSignIn(): void
+    {
+        $this->app->entries()->create('page', 'pl', ['title' => 'Strefa', 'status' => Entries::PUBLISHED, 'members_only' => true], null);
+        $this->app->entries()->create('page', 'pl', ['title' => 'O nas', 'status' => Entries::PUBLISHED], null);
+
+        $stranger = $this->app->handle(new Request('GET', '/strefa', ''));
+        self::assertSame([303, '/account/sign-in?back=%2Fstrefa'], [$stranger->status, $stranger->header('Location')]);
+        self::assertSame(['/o-nas'], array_column($this->app->entries()->indexable(['page']), 'path'), 'Never searched or in the sitemap.');
+
+        $id = $this->app->members()->register('anna@example.com', 'Anna', self::PASSWORD) ?? self::fail();
+        $this->app->members()->confirm($id);
+        $this->post('/account/sign-in', ['email' => 'anna@example.com', 'password' => self::PASSWORD]);
+        $member = $this->get('/strefa');
+        self::assertSame(200, $member->status);
+        self::assertStringContainsString('Strefa', $member->body);
+        self::assertSame(['private, no-store', 'noindex'], [$member->header('Cache-Control'), $member->header('X-Robots-Tag')]);
+
+        $owner = $this->app->users()->create('owner@example.com', 'Owner', (int) (new Roles(self::$db))->idOf('owner'), self::PASSWORD);
+        $this->post('/account/sign-out', []);
+        $this->get('/admin/login');
+        $this->app->auth()->login($this->app->users()->find($owner) ?? self::fail(), 'password');
+        self::assertSame(200, $this->get('/strefa')->status, 'The site\'s own people see it too.');
+        $this->post('/admin/posts', ['title' => 'Dla członków', 'body' => '<p>Tekst.</p>', 'status' => 'published', 'members_only' => '1']);
+        self::assertTrue($this->app->entries()->findByPath('pl', '/dla-czlonkow')?->membersOnly);
     }
 
     public function testAccountFormsCarryTheCsrfToken(): void
