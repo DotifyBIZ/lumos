@@ -1,0 +1,36 @@
+name: Release
+
+# A tag v<version> on main publishes lumos-<version>.zip: the public/ folder
+# ready to upload over FTP or under Packages in the admin, with the licence and
+# readme. Host files are never committed (CI step "No host files committed"),
+# so the archive of the tag holds none.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish the release package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: The tag matches App::VERSION
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "const VERSION = '${version}';" public/src/App.php \
+            || { echo "::error::App::VERSION is not ${version}"; exit 1; }
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+
+      - name: Package
+        run: git archive --format=zip --prefix="lumos-${VERSION}/" -o "lumos-${VERSION}.zip" "$GITHUB_REF_NAME" public LICENSE README.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "lumos-${VERSION}.zip" --title "Lumos ${VERSION}" --generate-notes

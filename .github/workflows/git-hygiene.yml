@@ -1,12 +1,150 @@
+# A copy of the git-hygiene workflow of DotifyBIZ/one-engineering-system, the
+# rules of its docs/git-workflow.md. This repository is public, and a public
+# repository cannot call a reusable workflow kept in a private one. Keep it in
+# step with the original.
+
 name: Git hygiene
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
 
+env:
+  SUBJECT_PATTERN: '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: .{1,60}[^.]$'
+
 permissions:
   contents: read
 
 jobs:
   git-hygiene:
-    uses: DotifyBIZ/one-engineering-system/.github/workflows/git-hygiene.yml@main
+    name: Branch, commit and authorship rules
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Merge direction
+        # Work flows feature branch -> staging -> main. See docs/git-workflow.md#branching-strategy
+        env:
+          BASE: ${{ github.base_ref }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          case "$BASE:$BRANCH" in
+            main:staging|main:hotfix/*) ;;
+            main:*)
+              echo "::error::Only staging or a hotfix/ branch merges into main, not '$BRANCH'. Open the pull request into staging."
+              exit 1 ;;
+            staging:staging)
+              echo "::error::staging cannot merge into itself."
+              exit 1 ;;
+            staging:*) ;;
+            *)
+              echo "::error::Pull requests go into staging (or, from staging and hotfix/ branches, into main), not into '$BASE'."
+              exit 1 ;;
+          esac
+          echo "$BRANCH -> $BASE is allowed."
+
+      - name: Branch name grammar
+        # Dependabot branch names are set by GitHub and cannot follow our grammar,
+        # and the permanent branches merge into each other under their own names.
+        # The author of the pull request is tested, not github.actor: the actor is
+        # whoever caused this run, so a person who changed the base of a Dependabot
+        # pull request made every grammar step run and fail.
+        if: github.event.pull_request.user.login != 'dependabot[bot]' && github.head_ref != 'staging' && github.head_ref != 'main'
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          PATTERN='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert|hotfix|release)/[a-z0-9]+(-[a-z0-9]+)*$'
+          if ! printf '%s' "$BRANCH" | grep -Eq "$PATTERN"; then
+            echo "::error::Branch '$BRANCH' does not match <type>/<short-description>."
+            echo "Types: feat fix docs style refactor perf test build ci chore revert hotfix release"
+            echo "Description: lowercase kebab-case, 3-50 chars, one slash only."
+            echo "See docs/git-workflow.md#branch-name-grammar"
+            exit 1
+          fi
+          echo "Branch '$BRANCH' is valid."
+
+      - name: Pull request title grammar
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          PATTERN: ${{ env.SUBJECT_PATTERN }}
+        run: |
+          if ! printf '%s' "$TITLE" | grep -Eq "$PATTERN"; then
+            echo "::error::PR title '$TITLE' is not a valid commit subject."
+            echo "It must match: $PATTERN"
+            echo "See docs/git-workflow.md#subject-line-rules"
+            exit 1
+          fi
+          echo "Title is valid."
+
+      - name: Commit subject grammar
+        # Merges keep every commit, so every subject lands on staging. Promotions
+        # and back-merges carry commits that were checked on their way in.
+        if: github.event.pull_request.user.login != 'dependabot[bot]' && github.head_ref != 'staging' && github.head_ref != 'main'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PATTERN: ${{ env.SUBJECT_PATTERN }}
+        run: |
+          BAD=$(git log --no-merges --format='%h %s' "$BASE..$HEAD" | while read -r sha subject; do
+            printf '%s' "$subject" | grep -Eq "$PATTERN" || echo "$sha $subject"
+          done)
+          if [ -n "$BAD" ]; then
+            printf '%s\n' "$BAD" | while read -r line; do echo "::error::Commit subject does not match: $line"; done
+            echo "It must match: $PATTERN"
+            echo "Reword with git rebase, then force-push the branch."
+            echo "See docs/git-workflow.md#subject-line-rules"
+            exit 1
+          fi
+          echo "Every commit subject is valid."
+
+      - name: No API tokens committed
+        # The registered token prefixes of docs/login-authentication.md §3.2, in the lines this
+        # pull request adds. The organisation's plan has no secret scanning for private
+        # repositories, so this step is the check. Only the token's id is printed.
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          PATTERN='\b(ntfs|pamp|pams|crmp)_[a-z2-7]{20}_[0-9a-f]{64}\b'
+          FOUND=$(git diff "$BASE...$HEAD" | grep '^+' | grep -Eo "$PATTERN" || true)
+          if [ -n "$FOUND" ]; then
+            printf '%s\n' "$FOUND" | while read -r token; do
+              echo "::error::An API token is committed: $(printf '%s' "$token" | cut -d_ -f1-2)_…"
+            done
+            echo "Revoke it now, issue a new one, and remove it from the branch."
+            echo "See docs/login-authentication.md#37-rotated-and-revoked"
+            exit 1
+          fi
+          echo "No API tokens found."
+
+      - name: No agent attribution
+        # Agents are tools, not authors. See docs/git-workflow.md#authorship
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          MESSAGES=$(git log --format='%B' "$BASE..$HEAD")
+          FOUND=0
+
+          # Dependabot credits itself when its pull request is squashed; it is not an agent.
+          if printf '%s\n' "$MESSAGES" | grep -Ei '^co-authored-by:' | grep -Eiv 'dependabot\[bot\]' \
+            | grep -Eiq '(claude|copilot|gpt|gemini|chatgpt|codex|cursor|anthropic|openai|\[bot\])'; then
+            echo "::error::A commit credits an AI agent as co-author."
+            FOUND=1
+          fi
+          if printf '%s' "$MESSAGES" | grep -Eiq 'generated with|created by (claude|copilot|chatgpt|gpt)|🤖'; then
+            echo "::error::A commit message contains agent attribution."
+            FOUND=1
+          fi
+
+          if [ "$FOUND" -eq 1 ]; then
+            echo ""
+            echo "Agents are tools, not authors. Remove the attribution and amend."
+            echo "See docs/git-workflow.md#authorship"
+            exit 1
+          fi
+          echo "No agent attribution found."
