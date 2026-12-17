@@ -173,6 +173,9 @@ final class SettingsController extends Controller
             'contact' => Contact::all($settings),
             'logo' => $image === null ? null : $image + ['id' => $logo],
             'timezones' => \DateTimeZone::listIdentifiers(),
+            'tasks' => $this->app->tasks()->all(),
+            'runs' => $this->app->tasks()->report(),
+            'cron' => '* * * * * php ' . $this->app->root . '/index.php tasks',
         ], $status);
     }
 

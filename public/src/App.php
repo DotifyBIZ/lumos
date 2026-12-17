@@ -94,6 +94,8 @@ final class App
 
     private ?Palette $palette = null;
 
+    private ?Tasks $tasks = null;
+
     /** @var (\Closure(string): ?string)|null what reads Google Fonts; tests set their own */
     public ?\Closure $fetchFonts = null;
 
@@ -113,6 +115,7 @@ final class App
     {
         try {
             $this->handle(Request::fromGlobals())->send();
+            $this->runTasksAfterResponse();
         } catch (\Throwable $exception) {
             // handle() answers every error itself; this only catches a failure while doing so.
             error_log('Lumos: ' . $exception::class . ': ' . $exception->getMessage());
@@ -125,6 +128,31 @@ final class App
             }
             echo 'Something went wrong.';
         }
+    }
+
+    /**
+     * `php index.php tasks`, which cron starts once a minute: runs the tasks that are due, and says on stderr what
+     * failed, which cron mails to the host's owner. Returns the exit code.
+     *
+     * @param list<string> $argv
+     */
+    public function console(array $argv): int
+    {
+        if (($argv[1] ?? '') !== 'tasks' || !$this->isInstalled()) {
+            fwrite(STDERR, "Usage, on an installed site: php index.php tasks\n");
+
+            return 2;
+        }
+        try {
+            $failed = array_filter($this->tasks()->run('cron', time()), is_string(...));
+        } catch (\Throwable $exception) {
+            $failed = ['tasks' => $exception->getMessage()];
+        }
+        foreach ($failed as $name => $error) {
+            fwrite(STDERR, $name . ': ' . $error . "\n");
+        }
+
+        return $failed === [] ? 0 : 1;
     }
 
     /** Handles one request and always returns a response, errors included. */
@@ -270,6 +298,32 @@ final class App
     public function search(): Search
     {
         return $this->search ??= new Search($this->db(), $this->entries(), $this->settings());
+    }
+
+    /** The scheduled tasks: Lumos's own, then the modules' ("tasks" filter); one that is not a task is left out. */
+    public function tasks(): Tasks
+    {
+        if ($this->tasks === null) {
+            $tasks = $this->events->filter('tasks', [
+                // Read ahead, so the first search after a change does not wait for it.
+                'search' => ['label' => 'Search index', 'every' => 900, 'run' => function (): void {
+                    $this->search()->refresh($this->entries()->indexable(Types::public($this->settings())));
+                }],
+            ]);
+            $valid = [];
+            foreach (is_array($tasks) ? $tasks : [] as $name => $task) {
+                if (
+                    is_string($name) && preg_match('/^[a-z][a-z0-9._-]{0,63}$/', $name) === 1 && is_array($task)
+                    && is_string($task['label'] ?? null) && is_int($task['every'] ?? null) && $task['every'] >= Tasks::MIN_EVERY
+                    && ($task['run'] ?? null) instanceof \Closure
+                ) {
+                    $valid[$name] = ['label' => $task['label'], 'every' => $task['every'], 'run' => $task['run']];
+                }
+            }
+            $this->tasks = new Tasks($this->db(), $this->log, $valid);
+        }
+
+        return $this->tasks;
     }
 
     public function menus(): Menus
@@ -430,6 +484,36 @@ final class App
     public function redirect(string $path, int $status = 302): Response
     {
         return Response::redirect($this->url($path), $status);
+    }
+
+    /**
+     * Without cron, a visit starts the tasks that are due once its page is sent and the connection closed. Where PHP
+     * cannot close it first, only cron starts them, as the visitor would wait.
+     */
+    private function runTasksAfterResponse(): void
+    {
+        $close = match (true) {
+            function_exists('fastcgi_finish_request') => fastcgi_finish_request(...),
+            function_exists('litespeed_finish_request') => litespeed_finish_request(...),
+            default => null,
+        };
+        if ($close === null || !$this->isInstalled()) {
+            return;
+        }
+        try {
+            $now = time();
+            if ($this->tasks()->due($now) === []) {
+                return;
+            }
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+            $close();
+            ignore_user_abort(true);
+            $this->tasks()->run('visit', $now);
+        } catch (\Throwable) {
+            // ponytail: a database still waiting for its update has no tasks table; cron reports real failures.
+        }
     }
 
     private function boot(Request $request): void

@@ -30,6 +30,16 @@ final class Types
     public const MAX = 30;
 
     /**
+     * What visitors may open, and so find: pages, posts and the public types' entries.
+     *
+     * @return list<string>
+     */
+    public static function public(Settings $settings): array
+    {
+        return ['page', 'post', ...array_keys(array_filter(self::all($settings), static fn (array $type): bool => $type['public']))];
+    }
+
+    /**
      * Every type, by key.
      *
      * @return array<string, Type>

@@ -14,6 +14,9 @@ declare(strict_types=1);
  * @var array{id: int, src: string}|null $logo
  * @var list<string> $timezones
  * @var array<string, string> $contact the stored company and contact details (Contact)
+ * @var array<string, array{label: string, every: int}> $tasks the scheduled tasks (Tasks)
+ * @var array<string, array{ran_at: string|null, started_by: string|null, error: string|null}> $runs their last runs
+ * @var string $cron the line for the host's crontab
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Settings')]);
 $value = static fn (string $key): string => is_string($old[$key] ?? null) ? $old[$key] : $values[$key];
@@ -156,5 +159,48 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                 <button class="button button--primary" type="submit"><?= $this->t('Save') ?></button>
             </div>
         </form>
+    </section>
+    <section class="card">
+        <div class="card__body stack">
+            <h2 class="card__title" id="tasks-title"><?= $this->t('Scheduled tasks') ?></h2>
+            <div class="table-wrap">
+                <table class="table" aria-labelledby="tasks-title">
+                    <thead>
+                        <tr>
+                            <th scope="col"><?= $this->t('Task') ?></th>
+                            <th scope="col"><?= $this->t('Last run') ?></th>
+                            <th scope="col"><?= $this->t('Started by') ?></th>
+                            <th scope="col"><?= $this->t('Result') ?></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($tasks as $name => $task) :
+                            $run = $runs[$name] ?? ['ran_at' => null, 'started_by' => null, 'error' => null];
+                            ?>
+                        <tr>
+                            <td><?= $this->t($task['label']) ?></td>
+                            <td><?= $run['ran_at'] === null ? $this->t('Never') : $this->date($run['ran_at']) ?></td>
+                            <td><?= match ($run['started_by']) {
+                                'cron' => 'cron',
+                                'visit' => $this->t('A visit'),
+                                default => '',
+                            } ?></td>
+                            <td>
+                                <?php if ($run['error'] !== null) : ?>
+                                <span class="badge badge--danger"><?= $this->t('Failed') ?></span> <span class="text-sm muted"><?= $this->e($run['error']) ?></span>
+                                <?php elseif ($run['ran_at'] !== null) : ?>
+                                <span class="badge badge--success"><?= $this->t('Done') ?></span>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div class="field">
+                <label class="field__label" for="cron">cron</label>
+                <input class="input" id="cron" type="text" readonly spellcheck="false" value="<?= $this->e($cron) ?>">
+            </div>
+        </div>
     </section>
 </div>
