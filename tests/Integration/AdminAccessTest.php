@@ -55,7 +55,7 @@ final class AdminAccessTest extends DatabaseTestCase
         $this->signIn('owner');
         $pages = [
             '/admin', '/admin/account', '/admin/account/two-factor', '/admin/users', '/admin/users/new', '/admin/users/1',
-            '/admin/roles', '/admin/activity', '/admin/brand',
+            '/admin/roles', '/admin/activity', '/admin/brand', '/admin/backups',
         ];
 
         foreach ($pages as $path) {
@@ -63,6 +63,14 @@ final class AdminAccessTest extends DatabaseTestCase
             self::assertSame(200, $response->status, $path);
             self::assertStringContainsString('</html>', $response->body, $path);
         }
+    }
+
+    public function testOnlyOwnersOpenBackups(): void
+    {
+        $this->signIn('admin');
+
+        self::assertSame(403, $this->get('/admin/backups')->status);
+        self::assertStringNotContainsString('/admin/backups', $this->get('/admin')->body, 'nor see them in the menu');
     }
 
     public function testAdministratorsCannotOpenOwners(): void

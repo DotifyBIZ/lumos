@@ -19,7 +19,7 @@ if (version_compare(PHP_VERSION, '8.2.0', '<')) {
 }
 
 $missing = array_filter(
-    ['ctype', 'curl', 'dom', 'fileinfo', 'json', 'mbstring', 'openssl', 'pdo_mysql', 'sodium'],
+    ['ctype', 'curl', 'dom', 'fileinfo', 'json', 'mbstring', 'openssl', 'pdo_mysql', 'sodium', 'zip'],
     static fn (string $extension): bool => !extension_loaded($extension),
 );
 if ($missing !== []) {

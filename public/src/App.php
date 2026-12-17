@@ -98,6 +98,12 @@ final class App
 
     private ?Tasks $tasks = null;
 
+    /** Where backups are kept: storage/backups; tests set their own. */
+    public ?string $backupsDirectory = null;
+
+    /** @var (\Closure(string, list<string>, string): int)|null what sends a backup off the host; tests set their own */
+    public ?\Closure $sendBackup = null;
+
     /** Finished pages for visitors: set by run(), so a test that calls handle() sees every page made afresh. */
     public ?PageCache $pageCache = null;
 
@@ -321,6 +327,22 @@ final class App
         return $this->search ??= new Search($this->db(), $this->entries(), $this->settings());
     }
 
+    public function backups(): Backups
+    {
+        return new Backups(
+            $this->db(),
+            $this->crypto(),
+            $this->backupsDirectory ?? $this->root . '/storage/backups',
+            $this->uploadsDirectory ?? $this->root . '/uploads',
+            $this->root . '/database/migrations',
+        );
+    }
+
+    public function remoteCopy(): RemoteCopy
+    {
+        return new RemoteCopy($this->settings(), $this->sendBackup);
+    }
+
     /** The scheduled tasks: Lumos's own, then the modules' ("tasks" filter); one that is not a task is left out. */
     public function tasks(): Tasks
     {
@@ -329,6 +351,12 @@ final class App
                 // Read ahead, so the first search after a change does not wait for it.
                 'search' => ['label' => 'Search index', 'every' => 900, 'run' => function (): void {
                     $this->search()->refresh($this->entries()->indexable(Types::public($this->settings())));
+                }],
+                'backup' => ['label' => 'Daily backup', 'every' => 86400, 'run' => function (): void {
+                    if ($this->settings()->bool('backups.daily', true)) {
+                        $name = $this->backups()->create(time());
+                        $this->remoteCopy()->copy((string) $this->backups()->file($name), $name, time());
+                    }
                 }],
             ]);
             $valid = [];
@@ -712,6 +740,16 @@ final class App
         $r->post('/admin/brand/fonts/delete', [Admin\BrandController::class, 'removeFont'], $brand);
         $import = $admin + ['permission' => 'import.run'];
         $r->get('/admin/import', [Admin\ImportController::class, 'show'], $import);
+        // A backup holds every account and its sign-in, and a restore replaces them: only owners.
+        $backups = $admin + ['owner' => true];
+        $r->get('/admin/backups', [Admin\BackupsController::class, 'index'], $backups);
+        $r->post('/admin/backups', [Admin\BackupsController::class, 'create'], $backups);
+        $r->post('/admin/backups/upload', [Admin\BackupsController::class, 'upload'], $backups + ['confirm' => true]);
+        $r->post('/admin/backups/remote', [Admin\BackupsController::class, 'remote'], $backups + ['confirm' => true]);
+        $backup = '/admin/backups/{name:' . Backups::NAME . '}';
+        $r->get($backup, [Admin\BackupsController::class, 'download'], $backups);
+        $r->post($backup . '/restore', [Admin\BackupsController::class, 'restore'], $backups + ['confirm' => true]);
+        $r->post($backup . '/delete', [Admin\BackupsController::class, 'delete'], $backups + ['confirm' => true]);
         $r->post('/admin/import', [Admin\ImportController::class, 'start'], $import + ['confirm' => true]);
         $r->post('/admin/import/step', [Admin\ImportController::class, 'step'], $import);
         $r->post('/admin/import/clear', [Admin\ImportController::class, 'clear'], $import);
@@ -773,7 +811,7 @@ final class App
             return $this->redirect('/admin/update');
         }
         $permission = $route->option('permission');
-        if (is_string($permission) && !$user->can($permission)) {
+        if ((is_string($permission) && !$user->can($permission)) || ($route->option('owner') === true && !$user->isOwner())) {
             throw HttpException::forbidden('You do not have permission to do this.');
         }
         if ($route->option('confirm') === true && $request->changesState() && !$this->auth()->confirmedRecently()) {

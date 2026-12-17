@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "96e759b4d1ab781f0f7c5cd7f1904c7e",
+    "content-hash": "6e8ea29fbfc0706c1ccf08fd34b8f561",
     "packages": [],
     "packages-dev": [
         {
@@ -1931,7 +1931,8 @@
         "ext-openssl": "*",
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",
-        "ext-sodium": "*"
+        "ext-sodium": "*",
+        "ext-zip": "*"
     },
     "platform-dev": {},
     "platform-overrides": {

@@ -42,12 +42,16 @@ $items = [
     ['group' => $t->t('System'), 'label' => $t->t('Mail'), 'path' => '/admin/mail', 'icon' => 'envelope', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Activity'), 'path' => '/admin/activity', 'icon' => 'clock', 'permission' => 'audit.view'],
     ['group' => $t->t('System'), 'label' => $t->t('Import'), 'path' => '/admin/import', 'icon' => 'arrow-down-tray', 'permission' => 'import.run'],
+    ['group' => $t->t('System'), 'label' => $t->t('Backups'), 'path' => '/admin/backups', 'icon' => 'archive-box', 'permission' => null, 'owner' => true],
 ];
 $items = $app->events->filter('admin.nav', $items);
 $groups = [];
 foreach (is_array($items) ? $items : [] as $item) {
     $permission = $item['permission'] ?? null;
-    if (!is_array($item) || !is_string($item['path'] ?? null) || ($permission !== null && !$user?->can((string) $permission))) {
+    if (
+        !is_array($item) || !is_string($item['path'] ?? null) || ($permission !== null && !$user?->can((string) $permission))
+        || (($item['owner'] ?? false) === true && $user?->isOwner() !== true)
+    ) {
         continue;
     }
     $groups[(string) ($item['group'] ?? '')][] = $item;

@@ -6,7 +6,7 @@ how the document root is protected.
 ## What the host needs
 
 - PHP 8.2 or newer, with `ctype`, `curl`, `dom`, `fileinfo`, `json`,
-  `mbstring`, `openssl`, `pdo_mysql` and `sodium`. Lumos refuses to start
+  `mbstring`, `openssl`, `pdo_mysql`, `sodium` and `zip`. Lumos refuses to start
   without them and says which one is missing.
 - MySQL 8.0 or MariaDB 10.6 or newer, with an empty database and a user that
   can create tables in it.
@@ -61,6 +61,29 @@ If cron is missing, visits start the tasks that are due, after the page has
 been sent. That works only where PHP runs under FPM or LiteSpeed, and only
 while the site has visitors. Under Settings, "Scheduled tasks" shows when each
 task last ran and what started it.
+
+### Backups
+
+Only owners see Backups in the admin. Lumos makes a backup every day (it can
+be turned off) and on request. Each one is a zip of the database and the
+uploaded files, kept in `storage/backups`; the newest seven stay. Each backup
+can be copied off the host to an S3-compatible bucket or a WebDAV folder over
+HTTPS. Removing old copies there is left to the bucket's or folder's own rules.
+
+To move a site, or to start again after losing one:
+
+1. Install Lumos as above, on an empty database.
+2. Sign in as the new owner, open Backups and upload the backup. A file larger
+   than the host allows to upload can be copied into `storage/backups` over
+   FTP instead.
+3. Restore it. Lumos first backs up the site as it is, then replaces the
+   database and the uploaded files, and signs you out. Sign in with an account
+   from the backup.
+
+A new install has its own app key, so what the old key encrypted cannot be
+read and is removed: authenticator apps, recovery codes, passkeys, and saved
+passwords such as the mail server's. Passwords still sign in. Set the rest up
+again.
 
 ## Update
 

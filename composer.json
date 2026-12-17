@@ -14,7 +14,8 @@
         "ext-openssl": "*",
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",
-        "ext-sodium": "*"
+        "ext-sodium": "*",
+        "ext-zip": "*"
     },
     "require-dev": {
         "phpstan/phpstan": "2.4.0",
