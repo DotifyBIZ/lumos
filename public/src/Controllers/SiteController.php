@@ -187,6 +187,10 @@ final class SiteController
         $editor = $editor && $part === null;
         $now = Database::now();
 
+        if ($path === '/' && isset($request->query['s'])) {
+            // At the address WordPress searched at, so links and search engines' search boxes keep working.
+            return $this->results($request, $locale, $home);
+        }
         $front = $this->frontPage($locale);
         if ($path === '/') {
             $entry = $front;
@@ -373,6 +377,48 @@ final class SiteController
         return Types::all($this->app->settings());
     }
 
+    /** @return list<string> the types whose entries have a page of their own: pages, posts and the public types */
+    private function publicTypes(): array
+    {
+        $types = ['page', 'post'];
+        foreach ($this->types() as $key => $type) {
+            if ($type['public']) {
+                $types[] = (string) $key;
+            }
+        }
+
+        return $types;
+    }
+
+    /**
+     * What a visitor searched the site for, best first, a page at a time; for a search box as they type, the
+     * first few as JSON. Search engines index no results page.
+     */
+    private function results(Request $request, string $locale, string $home): Response
+    {
+        $query = mb_substr(trim($request->queryString('s')), 0, 200);
+        $found = $query === '' ? [] : $this->app->search()->site($query, $locale, $this->publicTypes(), 240);
+        $entries = $this->app->entries();
+        if ($request->queryString('suggest') === '1') {
+            $prefix = $home === '/' ? '' : $home;
+            $suggested = array_map(fn (array $card): array => [
+                'title' => $card['title'],
+                'url' => $this->app->url($prefix . $card['path']),
+            ], $entries->cards(array_column(array_slice($found, 0, 6), 'id')));
+
+            return Response::json($suggested)->withHeader('X-Robots-Tag', 'noindex');
+        }
+        $page = max(1, (int) $request->queryString('page', '1'));
+
+        return $this->render('search', [
+            'query' => $query,
+            'total' => count($found),
+            'posts' => $entries->cards(array_column(array_slice($found, ($page - 1) * self::PER_PAGE, self::PER_PAGE), 'id')),
+            'page' => $page,
+            'more' => count($found) > $page * self::PER_PAGE,
+        ], $locale, $home)->withHeader('X-Robots-Tag', 'noindex');
+    }
+
     /**
      * Every address search engines may index, in every language: live pages, posts and public entries that are not
      * hidden from them, each language's front page at its home, public types' lists and the archives with posts.
@@ -382,12 +428,7 @@ final class SiteController
         $site = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/');
         $locales = $this->app->contentLocales();
         $home = static fn (string $locale): string => $locale === $locales[0] ? '' : '/' . $locale;
-        $types = ['page', 'post'];
-        foreach ($this->types() as $key => $type) {
-            if ($type['public']) {
-                $types[] = (string) $key;
-            }
-        }
+        $types = $this->publicTypes();
         $fronts = [];
         foreach ($locales as $locale) {
             $fronts[$locale] = $this->frontPage($locale)?->id;
@@ -759,14 +800,15 @@ final class SiteController
         ], 86400));
         $sent = explode(':', $this->app->request()->queryString('form'), 2);
         $view->share('formResult', count($sent) === 2 ? ['block' => $sent[0], 'result' => $sent[1]] : null);
-        // The theme's places and the site's own menus, which a menu block may show.
+        // The theme's places and the site's own menus, which a menu block may show. Results are at the home's address
+        // but are not the home page.
         $locations = $this->app->menus()->all($this->app->root . '/themes/' . $theme, $locale);
         $view->share('menus', $this->app->menus()->trees(
             $locations,
             $locale,
             $home === '/' ? '' : $home,
             $this->frontPage($locale)?->id,
-            $view->url($this->app->request()->path),
+            $template === 'search' ? '' : $view->url($this->app->request()->path),
             $view->url(...),
         ));
         $head = '<link rel="alternate" type="application/rss+xml" href="' . $view->url(rtrim($home, '/') . '/feed') . '">';
@@ -835,7 +877,7 @@ final class SiteController
                 $data['body'] .= $this->comments($view, $data['entry']);
                 $page['css'] .= Layout::baseCss('comments');
             }
-        } elseif ($template === 'archive') {
+        } elseif ($template === 'archive' || $template === 'search') {
             // Its cards are the posts block's.
             $page = ['html' => '', 'css' => Layout::baseCss('posts'), 'scripts' => []];
             $printed['posts'] = true;

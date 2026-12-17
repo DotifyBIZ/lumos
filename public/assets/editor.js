@@ -177,6 +177,7 @@
     video: () => ({ youtube: '', start: 0, media: null, alt: '', url: '' }),
     share: () => ({ networks: ['facebook', 'x', 'linkedin'], labels: true }),
     map: () => ({ address: '', zoom: 14 }),
+    search: () => ({ placeholder: '', button: '', live: true }),
     pricing: () => ({
       title: S.newHeading, tag: 'h2', price: '99', sale: '', currency: '$', after: false, period: '/mo', features: [{ text: S.newItem, off: false }],
       button: S.newButton, url: '', ribbon: '',
@@ -221,6 +222,7 @@
     if (node.type === 'icon-list') return (content.items || []).map((item) => plainText(item.text)).join(', ');
     if (node.type === 'headline') return [content.before, ...(content.words || []), content.after].join(' ').trim();
     if (node.type === 'pricing' || node.type === 'form') return node.type === 'form' ? content.name : content.title;
+    if (node.type === 'search') return content.placeholder;
     if (node.type === 'accordion' || node.type === 'tabs') return (content.items || []).map((item) => item.title).join(', ');
     if (node.type === 'synced') return config.sections.find((item) => item.id === content.entry)?.title ?? '';
     return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
@@ -674,6 +676,13 @@
       ['buttonColor', 'button.background-color', 'color'],
       ['buttonTextColor', 'button.color', 'color'],
     ],
+    search: [
+      ['textColor', 'input.color', 'color'],
+      ['backgroundColor', 'input.background-color', 'color'],
+      ['radius', 'input.border-radius', 'box'],
+      ['buttonColor', 'button.background-color', 'color'],
+      ['buttonTextColor', 'button.color', 'color'],
+    ],
     map: [
       ['height', 'frame.height', 'length'],
       ['radius', 'frame.border-radius', 'box'],
@@ -961,7 +970,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'], ['form', 'envelope'],
+    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
@@ -1215,6 +1224,14 @@
           choose('tag', ['h2', 'h3', 'h4', 'h5', 'h6', 'p'].map((tag) => [tag, tag.toUpperCase()]), S.tag),
         ];
       }
+      case 'search':
+        return [
+          textInput(S.placeholder, content.placeholder, set('placeholder')),
+          textInput(S.buttonLabel, content.button, set('button')),
+          h('label', { class: 'check' }, h('input', {
+            class: 'checkbox', type: 'checkbox', checked: content.live, onchange: (event) => set('live')(event.target.checked),
+          }), S.liveResults),
+        ];
       case 'map':
         return [
           textInput(S.mapAddress, content.address, set('address')),
