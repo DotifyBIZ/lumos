@@ -64,6 +64,12 @@ final class Config
         ];
     }
 
+    /** False when the file says 'admin_allowlist' => false: the way back in for an owner locked out by the list. */
+    public function adminAllowlist(): bool
+    {
+        return ($this->values['admin_allowlist'] ?? true) !== false;
+    }
+
     /** False when the file says 'firewall' => false: request filtering (Firewall) is off. */
     public function firewall(): bool
     {
