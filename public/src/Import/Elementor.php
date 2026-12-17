@@ -1389,7 +1389,7 @@ final class Elementor
             // Each option a line, as "label|value"; the label is what people see and what the message says.
             $options = array_map(
                 static fn (string $line): string => trim(explode('|', $line, 2)[0]),
-                preg_split('/\R/', self::string($field['field_options'] ?? '')) ?: [],
+                preg_split('/\R/u', self::string($field['field_options'] ?? '')) ?: [],
             );
             $width = (int) self::string($field['width'] ?? '100');
             $fields[] = [

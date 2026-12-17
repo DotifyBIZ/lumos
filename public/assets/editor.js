@@ -163,6 +163,7 @@
     anchor: () => ({ anchor: '' }),
     social: () => ({ items: [{ network: 'facebook', url: '' }], site: true }),
     contact: () => ({ field: 'phone' }),
+    module: (kind = config.moduleBlocks[0]) => ({ module: kind.module, item: kind.items[0]?.[0] ?? '' }),
     icon: () => ({ icon: 'star-solid', url: '' }),
     'icon-box': () => ({ icon: 'star-solid', url: '', title: escapeHtml(S.newHeading), text: escapeHtml(S.newText), tag: 'h3', position: 'top' }),
     'image-box': () => ({
@@ -214,7 +215,11 @@
     for (const entry of walk([copy])) entry.node.id = newId(taken);
     return copy;
   };
-  const label = (node) => (node.type === 'section' && isInner(node) ? S.types.inner : S.types[node.type]);
+  const label = (node) => {
+    if (node.type === 'section' && isInner(node)) return S.types.inner;
+    if (node.type === 'module') return config.moduleBlocks.find((kind) => kind.module === node.content.module)?.label ?? S.types.module;
+    return S.types[node.type];
+  };
   const snippet = (node) => {
     const content = node.content || {};
     if (node.type === 'heading' || node.type === 'text') return plainText(content.html || '');
@@ -269,7 +274,7 @@
     body.sections.push(fresh);
     return { list: fresh.children[0].children, index: 0, owner: fresh };
   };
-  const addWidget = (type) => {
+  const addWidget = (type, kind) => {
     const redo = future.slice();
     remember();
     const taken = takenIds();
@@ -280,7 +285,7 @@
       toast(S.noNesting, 'warning');
       return;
     }
-    const node = type === 'inner' ? section(2, taken) : { id: newId(taken), type, content: CONTENT[type]() };
+    const node = type === 'inner' ? section(2, taken) : { id: newId(taken), type, content: CONTENT[type](kind) };
     list.splice(index, 0, node);
     selected = node.id;
     showNew = true;
@@ -546,6 +551,7 @@
       ['fontWeight', 'list.font-weight', 'select', WEIGHTS],
     ],
     anchor: [],
+    module: [],
     contact: [
       ['align', 'text-align', 'select', ALIGN.slice(0, 3)],
       ['color', 'color', 'color'],
@@ -995,7 +1001,10 @@
     h('p', { class: 'ed__heading' }, S.widgets),
     h('div', { class: 'ed__widgets' }, WIDGETS.filter(([type]) => type !== 'html' || can.html).map(([type, glyph]) => h('button', {
       type: 'button', class: 'ed__widget', onclick: () => addWidget(type),
-    }, icon(glyph), h('span', {}, S.types[type])))),
+    }, icon(glyph), h('span', {}, S.types[type])),
+    ), config.moduleBlocks.map((kind) => h('button', {
+      type: 'button', class: 'ed__widget', onclick: () => addWidget('module', kind),
+    }, icon(kind.icon || 'puzzle-piece'), h('span', {}, kind.label)))),
   );
   const pagePanel = () => {
     const settings = () => { version++; updateBar(); };
@@ -1322,6 +1331,13 @@
           },
         });
         return [field(S.anchorName, input, input)];
+      }
+      case 'module': {
+        const kind = config.moduleBlocks.find((one) => one.module === content.module);
+        if (!kind) return [];
+        const which = h('select', { class: 'select', onchange: () => set('item')(which.value) },
+          kind.items.map(([value, text]) => h('option', { value, selected: value === content.item }, text)));
+        return [field(kind.label, which, which)];
       }
       case 'contact': {
         const which = h('select', { class: 'select', onchange: () => set('field')(which.value) },

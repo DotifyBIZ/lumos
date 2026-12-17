@@ -62,7 +62,9 @@ digits and hyphens. It holds:
 - `module.json`: `{"name": "Calculator", "version": "1.0.0", "description": "…"}`.
 - `module.php`, which returns a function given the `App`. The function
   listens to `routes.register` for its addresses and screens, and to the
-  filters `admin.nav`, `permissions`, `tasks` and `csp.site`.
+  filters `admin.nav`, `permissions`, `tasks` and `csp.site`. To be placed in
+  pages, it lists what it can draw in the filter `module.blocks` and draws
+  one in the filter `block.<key>`.
 - Optionally `database/migrations/`, applied when the module is turned on;
   `lang/<code>.php`; `views/`; and `assets/`, the only folder the web reaches.
 
@@ -70,6 +72,9 @@ Modules are turned on and off under Modules in the admin (`modules.manage`). Onl
 that are on are loaded. Turning one off removes its addresses, screens,
 permissions and tasks, but keeps its tables and settings. A module that
 fails while loading is logged and left out.
+
+Lumos ships one module, `calculator`: price calculators built from fields and
+a formula under Calculators, and placed in a page as a block.
 
 ## Conventions
 

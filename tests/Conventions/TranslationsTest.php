@@ -66,9 +66,12 @@ final class TranslationsTest extends TestCase
 
     public function testEveryStringHasAPolishTranslation(): void
     {
-        $translations = $this->translations(LUMOS_ROOT . '/lang/pl.php');
+        $core = $this->translations(LUMOS_ROOT . '/lang/pl.php');
         $missing = [];
         foreach ($this->sourceFiles() as $file) {
+            // A module's strings may also be in its own lang/pl.php.
+            $module = preg_match('#/modules/([^/]+)/#', $file, $match) === 1 ? LUMOS_ROOT . '/modules/' . $match[1] . '/lang/pl.php' : null;
+            $translations = $module !== null && is_file($module) ? $core + $this->translations($module) : $core;
             foreach ($this->strings((string) file_get_contents($file)) as $string) {
                 if (!array_key_exists($string, $translations)) {
                     $missing[] = $string . '   (' . substr($file, strlen(LUMOS_ROOT) + 1) . ')';
@@ -77,6 +80,24 @@ final class TranslationsTest extends TestCase
         }
 
         self::assertSame([], array_values(array_unique($missing)), 'Add these to public/lang/pl.php.');
+    }
+
+    /** A module's language file adds strings; one the core has would change it on every screen. */
+    public function testModulesAddStringsWithoutChangingTheCore(): void
+    {
+        $core = $this->translations(LUMOS_ROOT . '/lang/pl.php');
+        foreach (glob(LUMOS_ROOT . '/modules/*/lang/pl.php') ?: [] as $file) {
+            $strings = $this->translations($file);
+            self::assertSame([], array_keys(array_intersect_key($strings, $core)), $file . ' repeats strings of public/lang/pl.php.');
+            foreach ($strings as $key => $value) {
+                self::assertSame(substr_count((string) $key, '%'), substr_count(is_string($value) ? $value : '', '%'), $file . ': ' . $key);
+            }
+            foreach (glob(dirname($file, 2) . '/database/migrations/*.sql') ?: [] as $migration) {
+                $summary = Migrator::summary($migration);
+                self::assertNotNull($summary, basename($migration) . ' needs a "-- Summary: …" line.');
+                self::assertArrayHasKey($summary, $strings + $core, 'Add the summary of ' . basename($migration) . ' to ' . $file . '.');
+            }
+        }
     }
 
     public function testEveryLanguageFileHasANameAndOnlyStrings(): void
@@ -132,7 +153,7 @@ final class TranslationsTest extends TestCase
     private function sourceFiles(): array
     {
         $files = [];
-        foreach (['src', 'views', 'themes'] as $folder) {
+        foreach (['src', 'views', 'themes', 'modules'] as $folder) {
             $directory = new \RecursiveDirectoryIterator(LUMOS_ROOT . '/' . $folder, \FilesystemIterator::SKIP_DOTS);
             $iterator = new \RecursiveIteratorIterator($directory);
             foreach ($iterator as $file) {

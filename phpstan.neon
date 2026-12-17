@@ -6,7 +6,10 @@ parameters:
         - public/index.php
         - public/src
         - public/lang
+        - public/modules
         - tests
+    excludePaths:
+        - public/modules/*/views/*
     bootstrapFiles:
         - tests/bootstrap.php
     tmpDir: build/phpstan
