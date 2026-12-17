@@ -7,6 +7,7 @@ namespace Dotify\Lumos\Controllers\Admin;
 use Dotify\Lumos\Content\Compare;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Keyword;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Merge;
 use Dotify\Lumos\Content\ThemeParts;
@@ -158,6 +159,7 @@ final class PagesController extends Controller
                 'frame' => $entry->frame,
                 'showTitle' => $entry->showTitle,
                 'seo' => (object) $entry->seo,
+                'keyword' => (object) Keyword::of($entry),
                 'excerpt' => $entry->excerpt,
                 'seoImage' => isset($entry->seo['image']) ? $this->app->media()->image($entry->seo['image'])['src'] ?? null : null,
                 'updatedAt' => $entry->updatedAt,
@@ -360,6 +362,7 @@ final class PagesController extends Controller
             'updatedAt' => $shown->updatedAt,
             'preview' => $this->previewUrl($saved),
             'saved' => self::fields($shown) + ['body' => $shown->body],
+            'keyword' => (object) Keyword::of($shown),
             'merged' => $merged,
             'review' => ['at' => $saved->pendingAt, 'by' => $this->nameOf($saved->pendingBy)],
         ]);
@@ -367,7 +370,7 @@ final class PagesController extends Controller
 
     /**
      * @return array{title: string, slug: string, parent_id: int|null, status: string, frame: string, show_title: bool,
-     *               seo: array{title?: string, description?: string, image?: int, noindex?: bool}}
+     *               seo: array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string}}
      *         what the editor's page settings change
      */
     private static function fields(Entry $entry): array

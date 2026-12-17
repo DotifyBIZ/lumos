@@ -55,7 +55,13 @@ final class PagesTest extends DatabaseTestCase
     {
         $this->signIn('editor');
         $page = $this->page('O nas', ['status' => 'published']);
-        self::assertSame(200, $this->save($page, ['seo' => ['title' => 'O firmie', 'noindex' => true, 'other' => 'x']])->status);
+        $saved = $this->save($page, ['seo' => ['title' => 'O firmie', 'noindex' => true, 'other' => 'x']]);
+        self::assertSame(200, $saved->status);
+        self::assertSame([], $this->json($saved)['keyword'], 'No keyword, no checks.');
+        $saved = $this->save($this->reload($page), ['seo' => ['title' => 'O firmie', 'noindex' => true, 'keyword' => 'firma']]);
+        $checks = $this->json($saved)['keyword'];
+        self::assertSame(['title' => true, 'address' => false], array_intersect_key($checks, ['title' => 1, 'address' => 1]));
+        $this->save($this->reload($page), ['seo' => ['title' => 'O firmie', 'noindex' => true]]);
         self::assertSame(['title' => 'O firmie', 'noindex' => true], $this->reload($page)->seo, 'What it knows, nothing else.');
         self::assertSame(422, $this->save($this->reload($page), ['seo' => 'O firmie'])->status, 'Not an object.');
         self::assertStringContainsString('<title>O firmie</title>', $this->get('/o-nas')->body);

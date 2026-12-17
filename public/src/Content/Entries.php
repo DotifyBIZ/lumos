@@ -639,6 +639,9 @@ final class Entries
         if (mb_strlen($seo['description'] ?? '') > 320) {
             throw new ValidationException(['seo_description' => 'Keep the description to 320 characters.']);
         }
+        if (mb_strlen($seo['keyword'] ?? '') > 100) {
+            throw new ValidationException(['seo_keyword' => 'Keep the focus keyword to 100 characters.']);
+        }
         if (isset($seo['image']) && $this->db->value('SELECT id FROM media WHERE id = :id', ['id' => $seo['image']]) === null) {
             throw new ValidationException(['seo_image' => 'Choose an image from the media library.']);
         }
@@ -693,10 +696,10 @@ final class Entries
     }
 
     /**
-     * An entry's search settings as stored: its own search title, description, social image and noindex, each only
-     * when set, whatever shape they came in.
+     * An entry's search settings as stored: its own search title, description, social image, noindex and focus
+     * keyword, each only when set, whatever shape they came in.
      *
-     * @return array{title?: string, description?: string, image?: int, noindex?: bool}
+     * @return array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string}
      */
     public static function seo(mixed $value): array
     {
@@ -709,6 +712,7 @@ final class Entries
             'description' => $text($value['description'] ?? null),
             'image' => is_int($image) || (is_string($image) && ctype_digit($image)) ? (int) $image : 0,
             'noindex' => ($value['noindex'] ?? false) === true,
+            'keyword' => $text($value['keyword'] ?? null),
         ]);
     }
 }

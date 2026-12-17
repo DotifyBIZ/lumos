@@ -38,7 +38,7 @@ final class Entry
         public readonly ?string $pendingAt = null,
         /** It takes comments, when the site does (Comments). */
         public readonly bool $comments = true,
-        /** @var array{title?: string, description?: string, image?: int, noindex?: bool} what search engines and link previews show */
+        /** @var array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string} what search engines and link previews show */
         public readonly array $seo = [],
     ) {
     }

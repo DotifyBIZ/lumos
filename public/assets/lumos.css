@@ -200,6 +200,11 @@ body.admin{overflow-x:hidden}
 .field__label{font-size:var(--text-sm);font-weight:650}
 .field__required{margin-left:.2em;color:var(--color-danger)}
 .field__hint{font-size:var(--text-sm);color:var(--color-text-muted)}
+/* How an entry uses its focus keyword: each check, passed or not. */
+.checks{list-style:none;margin:var(--space-2) 0 0;padding:0;display:grid;gap:.25rem;font-size:var(--text-sm);color:var(--color-text-muted)}
+.checks__item{display:flex;align-items:center;gap:.5rem}
+.checks__item .icon{color:var(--color-danger);flex:none}
+.checks__item--passed .icon{color:var(--color-success)}
 .field__error{display:flex;align-items:flex-start;gap:var(--space-2);font-size:var(--text-sm);font-weight:600;color:var(--color-danger)}
 .input,.select,.textarea{display:block;width:100%;min-height:2.75rem;padding:.6rem .9rem;background:var(--color-surface);color:var(--color-text);border:1px solid var(--color-border-strong);border-radius:var(--radius-md);transition:border-color var(--duration-fast) var(--ease),box-shadow var(--duration-fast) var(--ease)}
 .input::placeholder,.textarea::placeholder{color:var(--color-text-subtle);opacity:1}

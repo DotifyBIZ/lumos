@@ -12,8 +12,9 @@ declare(strict_types=1);
  * @var string $base where the type's entries are listed: /admin/posts, or /admin/content/<key> for an added type
  * @var array{key: string, name: string, plural: string, base: string, public: bool}|null $kind the added type; null for posts
  * @var array{title: string, slug: string, excerpt: string, published_at: string, body: string, locale: string, category: string, tags: string,
- *            comments: bool, seo: array{title?: string, description?: string, image?: int, noindex?: bool}} $values
+ *            comments: bool, seo: array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string}} $values
  * @var array{id: int, src: string}|null $seoImage the image for link previews
+ * @var array<string, bool> $keyword the saved post's focus keyword checks, passed or not
  * @var list<array{id: int, taxonomy: string, name: string, slug: string}> $categories in the post's language
  * @var list<int> $chosen ids of the ticked categories
  * @var list<array{key: string, label: string, kind: string, options: list<string>, required: bool, parent: string}> $fields the type's own (Fields)
@@ -279,6 +280,29 @@ $error = function (string $key) use ($errors, $yours): string {
                 <textarea class="input" id="seo-description" name="seo[description]" rows="3" maxlength="320"
                     placeholder="<?= $this->e($values['excerpt']) ?>"<?= $invalid('seo_description') ?>><?= $this->e($values['seo']['description'] ?? '') ?></textarea>
                 <?= $error('seo_description') ?>
+            </div>
+            <div class="field">
+                <label class="field__label" for="seo-keyword"><?= $this->t('Focus keyword') ?></label>
+                <input class="input" id="seo-keyword" name="seo[keyword]" maxlength="100"
+                    value="<?= $this->e($values['seo']['keyword'] ?? '') ?>"<?= $invalid('seo_keyword') ?>>
+                <?= $error('seo_keyword') ?>
+                <?php if ($keyword !== []) :
+                    $checks = [
+                        'title' => $t->t('In the search title'),
+                        'description' => $t->t('In the description'),
+                        'address' => $t->t('In the address'),
+                        'intro' => $t->t('In the first paragraph'),
+                        'headings' => $t->t('In a subheading'),
+                        'density' => $t->t('Used often enough, not too often'),
+                        'length' => $t->t('At least 300 words of text'),
+                    ]; ?>
+                <ul class="checks">
+                    <?php foreach ($keyword as $check => $passed) : ?>
+                    <li class="checks__item<?= $passed ? ' checks__item--passed' : '' ?>"><?= $this->icon($passed ? 'check-circle' : 'x-circle', 'icon icon--sm') ?>
+                        <?= $this->e($checks[$check]) ?></li>
+                    <?php endforeach; ?>
+                </ul>
+                <?php endif; ?>
             </div>
             <?= $this->insert('partials/image-field', [
                 'name' => 'seo[image]', 'label' => $t->t('Image for link previews'), 'image' => $seoImage, 'error' => $error('seo_image'),
