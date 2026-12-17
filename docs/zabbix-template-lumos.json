@@ -1,0 +1,688 @@
+{
+    "zabbix_export": {
+        "version": "7.0",
+        "template_groups": [
+            {
+                "uuid": "5e419c9e9ac74a289f1783db869974a2",
+                "name": "Templates/Applications"
+            }
+        ],
+        "templates": [
+            {
+                "uuid": "ed6692a493ae4c3fb99b1091c1633a05",
+                "template": "Lumos by HTTP",
+                "name": "Lumos by HTTP",
+                "description": "Watches a Lumos site: uptime and speed (web scenario), TLS (Zabbix agent 2), health, file integrity, security events, scheduled tasks, backups and content activity.\n\nSet {$LUMOS.URL} (https://example.com), {$LUMOS.HOST} (example.com) and {$LUMOS.TOKEN}, an API token with the metrics scope made under System › API tokens.",
+                "vendor": {
+                    "name": "Dotify",
+                    "version": "7.0-1"
+                },
+                "groups": [
+                    {
+                        "name": "Templates/Applications"
+                    }
+                ],
+                "items": [
+                    {
+                        "uuid": "6a5de4a9c2d946bdac3ca8a10689e45e",
+                        "name": "Lumos: Get metrics",
+                        "type": "HTTP_AGENT",
+                        "key": "lumos.metrics",
+                        "delay": "{$LUMOS.METRICS.INTERVAL}",
+                        "history": "0",
+                        "value_type": "TEXT",
+                        "trends": "0",
+                        "description": "GET /api/v1/metrics with an API token that has the metrics scope. The other items read this answer.",
+                        "url": "{$LUMOS.URL}/api/v1/metrics",
+                        "headers": [
+                            {
+                                "name": "Authorization",
+                                "value": "Bearer {$LUMOS.TOKEN}"
+                            }
+                        ],
+                        "timeout": "15s",
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "raw"
+                            }
+                        ],
+                        "triggers": [
+                            {
+                                "uuid": "62042a595732497ba1b6d53d7080eced",
+                                "expression": "nodata(/Lumos by HTTP/lumos.metrics,30m)=1",
+                                "name": "Lumos: Metrics cannot be read",
+                                "priority": "WARNING",
+                                "description": "No metrics for 30 minutes: the site is down, the token was revoked, or the address is wrong."
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "fe3fdfc248cb4e92902b9d84e294775f",
+                        "name": "Lumos: Health",
+                        "type": "HTTP_AGENT",
+                        "key": "lumos.health",
+                        "delay": "1m",
+                        "value_type": "CHAR",
+                        "trends": "0",
+                        "description": "GET /api/v1/health: \"ok\" when Lumos answers and reaches its database.",
+                        "url": "{$LUMOS.URL}/api/v1/health",
+                        "status_codes": "200,503",
+                        "timeout": "10s",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.status"
+                                ],
+                                "error_handler": "CUSTOM_VALUE",
+                                "error_handler_params": "unreachable"
+                            }
+                        ],
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "health"
+                            }
+                        ],
+                        "triggers": [
+                            {
+                                "uuid": "976683d5174347a58cc57673b56625dd",
+                                "expression": "last(/Lumos by HTTP/lumos.health)<>\"ok\"",
+                                "name": "Lumos: Site is not healthy",
+                                "priority": "HIGH",
+                                "description": "The health check does not answer \"ok\": the site is down or cannot reach its database."
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "580872ef769b47f185ef7bb14a886219",
+                        "name": "Lumos: Version",
+                        "type": "DEPENDENT",
+                        "key": "lumos.version",
+                        "delay": "0",
+                        "value_type": "CHAR",
+                        "description": "The running Lumos release.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.version"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "application"
+                            }
+                        ],
+                        "trends": "0",
+                        "triggers": [
+                            {
+                                "uuid": "bd81932e63084f9b9f65a8b2283f9f81",
+                                "expression": "change(/Lumos by HTTP/lumos.version)=1",
+                                "name": "Lumos: Version changed",
+                                "priority": "INFO",
+                                "description": "Lumos was updated or went back."
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "fbc31257935b442990fd9d1f9452036c",
+                        "name": "Lumos: PHP version",
+                        "type": "DEPENDENT",
+                        "key": "lumos.php",
+                        "delay": "0",
+                        "value_type": "CHAR",
+                        "description": "The PHP version the host runs.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.php"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "application"
+                            }
+                        ],
+                        "trends": "0"
+                    },
+                    {
+                        "uuid": "37d80a9c2d3f4ec28e73b26f13425dac",
+                        "name": "Lumos: Database updates waiting",
+                        "type": "DEPENDENT",
+                        "key": "lumos.updates.pending",
+                        "delay": "0",
+                        "value_type": "UNSIGNED",
+                        "description": "Migrations that have not run: the admin stays closed until an administrator applies them.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.database_updates_pending"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "application"
+                            }
+                        ],
+                        "triggers": [
+                            {
+                                "uuid": "a4e53ccdd6cd4ff29ca66d0a71177d85",
+                                "expression": "last(/Lumos by HTTP/lumos.updates.pending)>0",
+                                "name": "Lumos: Database update waiting",
+                                "priority": "WARNING",
+                                "description": "Sign in to the admin and apply the database update."
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "c71459e6a2ee421f8850309ac65d7ea8",
+                        "name": "Lumos: Files that differ from the release",
+                        "type": "DEPENDENT",
+                        "key": "lumos.files.differ",
+                        "delay": "0",
+                        "value_type": "FLOAT",
+                        "description": "Files changed or gone since the release, and PHP files that are not Lumos's own. -1 when the copy has no file list.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.files.differ"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "security"
+                            }
+                        ],
+                        "triggers": [
+                            {
+                                "uuid": "f8cc7978e28746348f6db25a8cd6cb89",
+                                "expression": "last(/Lumos by HTTP/lumos.files.differ)>0",
+                                "name": "Lumos: Files differ from the release",
+                                "priority": "HIGH",
+                                "description": "Check the files under Packages in the admin: a changed core file or a PHP file in uploads may be an intrusion."
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "c4aeab43787d41a9b645cde46ec5a16f",
+                        "name": "Lumos: Files last checked",
+                        "type": "DEPENDENT",
+                        "key": "lumos.files.checked",
+                        "delay": "0",
+                        "value_type": "UNSIGNED",
+                        "description": "When the file check last ran, as a Unix time; 0 if never.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.files.checked_at"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "security"
+                            }
+                        ],
+                        "units": "unixtime"
+                    },
+                    {
+                        "uuid": "2d784b4cf076493eb99e30a5b415033e",
+                        "name": "Lumos: Failed sign-ins in 24 hours",
+                        "type": "DEPENDENT",
+                        "key": "lumos.signin.failed",
+                        "delay": "0",
+                        "value_type": "UNSIGNED",
+                        "description": "Sign-in attempts with a wrong email or password in the last 24 hours.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.security.failed_sign_ins_24h"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "security"
+                            }
+                        ],
+                        "triggers": [
+                            {
+                                "uuid": "324cc8bec4694d5199b5df60b64bbbae",
+                                "expression": "last(/Lumos by HTTP/lumos.signin.failed)>{$LUMOS.SIGNIN.FAILED.MAX}",
+                                "name": "Lumos: Many failed sign-ins",
+                                "priority": "WARNING",
+                                "description": "Someone may be guessing passwords. Consider the admin address list under Security."
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "4b0de6a7808f403fa9b650f1b3fe4947",
+                        "name": "Lumos: Requests refused in 24 hours",
+                        "type": "DEPENDENT",
+                        "key": "lumos.requests.refused",
+                        "delay": "0",
+                        "value_type": "UNSIGNED",
+                        "description": "Requests the firewall or the admin address list refused in the last 24 hours.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.security.refused_requests_24h"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "security"
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "365926ef71b54e41a85e7b5d13f18c34",
+                        "name": "Lumos: Errors logged in 24 hours",
+                        "type": "DEPENDENT",
+                        "key": "lumos.errors",
+                        "delay": "0",
+                        "value_type": "UNSIGNED",
+                        "description": "Lines at error level in the Lumos log in the last 24 hours.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.errors_24h"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "application"
+                            }
+                        ],
+                        "triggers": [
+                            {
+                                "uuid": "23c5341c850c41f89dabf0b99950a5b3",
+                                "expression": "last(/Lumos by HTTP/lumos.errors)>{$LUMOS.ERRORS.MAX}",
+                                "name": "Lumos: Errors in the log",
+                                "priority": "WARNING",
+                                "description": "See the log files in public/storage/logs on the host."
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "afb4acb603c842f686e70c47f279693a",
+                        "name": "Lumos: Scheduled tasks failing",
+                        "type": "DEPENDENT",
+                        "key": "lumos.tasks.failing",
+                        "delay": "0",
+                        "value_type": "UNSIGNED",
+                        "description": "Scheduled tasks whose last run failed.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.tasks_failing"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "application"
+                            }
+                        ],
+                        "triggers": [
+                            {
+                                "uuid": "4abfb0384f134812ba0113350edc407b",
+                                "expression": "last(/Lumos by HTTP/lumos.tasks.failing)>0",
+                                "name": "Lumos: A scheduled task fails",
+                                "priority": "WARNING",
+                                "description": "See the scheduled tasks on the admin dashboard and the log."
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "c48273194dad42a588ac1b7046374421",
+                        "name": "Lumos: Last backup",
+                        "type": "DEPENDENT",
+                        "key": "lumos.backup.last",
+                        "delay": "0",
+                        "value_type": "UNSIGNED",
+                        "description": "When the newest backup kept on the host was made, as a Unix time; 0 if none.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.last_backup_at"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "backup"
+                            }
+                        ],
+                        "units": "unixtime",
+                        "triggers": [
+                            {
+                                "uuid": "3f0ea2213b204515bc15475fc46a36ab",
+                                "expression": "now()-last(/Lumos by HTTP/lumos.backup.last)>{$LUMOS.BACKUP.AGE.MAX}",
+                                "name": "Lumos: No recent backup",
+                                "priority": "WARNING",
+                                "description": "The newest backup is older than {$LUMOS.BACKUP.AGE.MAX} seconds, or there is none."
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "30f6a61df1de4129b8cb3bfb678c829a",
+                        "name": "Lumos: Changes in 24 hours",
+                        "type": "DEPENDENT",
+                        "key": "lumos.content.changes",
+                        "delay": "0",
+                        "value_type": "UNSIGNED",
+                        "description": "Entries in the activity log in the last 24 hours, sign-ins left out.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.content.changes_24h"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "content"
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "b209907c34414032b6eb214b34c735a0",
+                        "name": "Lumos: Form submissions in 24 hours",
+                        "type": "DEPENDENT",
+                        "key": "lumos.content.submissions",
+                        "delay": "0",
+                        "value_type": "UNSIGNED",
+                        "description": "Form submissions received in the last 24 hours.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.content.submissions_24h"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "content"
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "47984f800b8844bc8551a2a1db10d464",
+                        "name": "Lumos: Comments waiting",
+                        "type": "DEPENDENT",
+                        "key": "lumos.content.comments",
+                        "delay": "0",
+                        "value_type": "UNSIGNED",
+                        "description": "Comments waiting for approval.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.content.comments_waiting"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "lumos.metrics"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "content"
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "ddf50fd82708445ea61b0b032c192793",
+                        "name": "Lumos: Certificate",
+                        "type": "ZABBIX_PASSIVE",
+                        "key": "web.certificate.get[{$LUMOS.HOST},443]",
+                        "delay": "1h",
+                        "history": "0",
+                        "value_type": "TEXT",
+                        "trends": "0",
+                        "description": "The site's TLS certificate, read by Zabbix agent 2 on the host this template is linked to.",
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "tls"
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "e51efb206d5746249f17a164fd4cfee5",
+                        "name": "Lumos: Certificate expires",
+                        "type": "DEPENDENT",
+                        "key": "lumos.tls.expires",
+                        "delay": "0",
+                        "value_type": "UNSIGNED",
+                        "units": "unixtime",
+                        "description": "When the TLS certificate expires.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.x509.not_after.timestamp"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "web.certificate.get[{$LUMOS.HOST},443]"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "tls"
+                            }
+                        ],
+                        "triggers": [
+                            {
+                                "uuid": "dea25cd8d6ca41b3ae3db267ca8e588d",
+                                "expression": "last(/Lumos by HTTP/lumos.tls.expires)-now()<{$LUMOS.TLS.DAYS.MIN}*86400",
+                                "name": "Lumos: Certificate expires soon",
+                                "priority": "WARNING",
+                                "description": "Renew the TLS certificate, or check that automatic renewal works."
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "f93468407f4b49b3b83231f07bd55b4d",
+                        "name": "Lumos: Certificate is valid",
+                        "type": "DEPENDENT",
+                        "key": "lumos.tls.valid",
+                        "delay": "0",
+                        "value_type": "CHAR",
+                        "trends": "0",
+                        "description": "\"valid\" when the certificate chain checks out.",
+                        "preprocessing": [
+                            {
+                                "type": "JSONPATH",
+                                "parameters": [
+                                    "$.result.value"
+                                ]
+                            }
+                        ],
+                        "master_item": {
+                            "key": "web.certificate.get[{$LUMOS.HOST},443]"
+                        },
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "tls"
+                            }
+                        ],
+                        "triggers": [
+                            {
+                                "uuid": "5335a75e3cd94031832d6fcf3012ece5",
+                                "expression": "last(/Lumos by HTTP/lumos.tls.valid)<>\"valid\"",
+                                "name": "Lumos: Certificate is not valid",
+                                "priority": "HIGH",
+                                "description": "Visitors see a certificate warning."
+                            }
+                        ]
+                    }
+                ],
+                "httptests": [
+                    {
+                        "uuid": "d8a207da987f42b083ea87b10795beb7",
+                        "name": "Lumos: Front page",
+                        "delay": "1m",
+                        "attempts": "2",
+                        "agent": "Zabbix",
+                        "steps": [
+                            {
+                                "name": "Front page",
+                                "url": "{$LUMOS.URL}/",
+                                "timeout": "15s",
+                                "status_codes": "200"
+                            }
+                        ],
+                        "tags": [
+                            {
+                                "tag": "component",
+                                "value": "uptime"
+                            }
+                        ]
+                    }
+                ],
+                "tags": [
+                    {
+                        "tag": "class",
+                        "value": "software"
+                    },
+                    {
+                        "tag": "target",
+                        "value": "lumos"
+                    }
+                ],
+                "macros": [
+                    {
+                        "macro": "{$LUMOS.URL}",
+                        "value": "https://example.com",
+                        "description": "The site's address, without a slash at the end."
+                    },
+                    {
+                        "macro": "{$LUMOS.HOST}",
+                        "value": "example.com",
+                        "description": "The site's host name, for the TLS check."
+                    },
+                    {
+                        "macro": "{$LUMOS.TOKEN}",
+                        "type": "SECRET_TEXT",
+                        "description": "An API token with the metrics scope."
+                    },
+                    {
+                        "macro": "{$LUMOS.METRICS.INTERVAL}",
+                        "value": "5m"
+                    },
+                    {
+                        "macro": "{$LUMOS.TIME.MAX}",
+                        "value": "3",
+                        "description": "Seconds the front page may take."
+                    },
+                    {
+                        "macro": "{$LUMOS.SIGNIN.FAILED.MAX}",
+                        "value": "20"
+                    },
+                    {
+                        "macro": "{$LUMOS.ERRORS.MAX}",
+                        "value": "0"
+                    },
+                    {
+                        "macro": "{$LUMOS.BACKUP.AGE.MAX}",
+                        "value": "172800",
+                        "description": "Seconds since the newest backup: two days."
+                    },
+                    {
+                        "macro": "{$LUMOS.TLS.DAYS.MIN}",
+                        "value": "14"
+                    }
+                ]
+            }
+        ],
+        "triggers": [
+            {
+                "uuid": "be6d0da6089c4d3fa71b51700b93983e",
+                "expression": "last(/Lumos by HTTP/web.test.fail[Lumos: Front page])<>0",
+                "name": "Lumos: Front page is down",
+                "priority": "HIGH",
+                "description": "The front page did not answer 200 twice in a row."
+            },
+            {
+                "uuid": "fec3ccc9fe984660a1fd729a88041155",
+                "expression": "avg(/Lumos by HTTP/web.test.time[Lumos: Front page,Front page,resp],5m)>{$LUMOS.TIME.MAX}",
+                "name": "Lumos: Front page is slow",
+                "priority": "WARNING",
+                "description": "The front page took longer than {$LUMOS.TIME.MAX} seconds on average over 5 minutes."
+            }
+        ]
+    }
+}
