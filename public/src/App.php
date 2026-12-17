@@ -80,6 +80,8 @@ final class App
     private ?Comments $comments = null;
     private ?Redirects $redirects = null;
 
+    private ?Mailer $mailer = null;
+
     private ?ThemeParts $themeParts = null;
 
     private ?Fonts $fonts = null;
@@ -272,6 +274,11 @@ final class App
     public function redirects(): Redirects
     {
         return $this->redirects ??= new Redirects($this->db());
+    }
+
+    public function mailer(): Mailer
+    {
+        return $this->mailer ??= new Mailer($this->settings());
     }
 
     public function terms(): Terms
@@ -480,6 +487,9 @@ final class App
         $settings = $admin + ['permission' => 'settings.manage'];
         $r->get('/admin/settings', [Admin\SettingsController::class, 'edit'], $settings);
         $r->post('/admin/settings', [Admin\SettingsController::class, 'update'], $settings + ['confirm' => true]);
+        $r->get('/admin/mail', [Admin\MailController::class, 'edit'], $settings);
+        $r->post('/admin/mail', [Admin\MailController::class, 'update'], $settings + ['confirm' => true]);
+        $r->post('/admin/mail/test', [Admin\MailController::class, 'test'], $settings);
         // Approving a comment publishes it.
         $moderate = $admin + ['permission' => 'content.publish'];
         $r->get('/admin/comments', [Admin\CommentsController::class, 'index'], $moderate);

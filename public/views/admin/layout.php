@@ -37,6 +37,7 @@ $items = [
     ['group' => $t->t('Content'), 'label' => $t->t('Theme parts'), 'path' => '/admin/theme-parts', 'icon' => 'rectangle-stack', 'permission' => 'themes.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Content types'), 'path' => '/admin/types', 'icon' => 'rectangle-group', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Settings'), 'path' => '/admin/settings', 'icon' => 'cog-6-tooth', 'permission' => 'settings.manage'],
+    ['group' => $t->t('System'), 'label' => $t->t('Mail'), 'path' => '/admin/mail', 'icon' => 'envelope', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Activity'), 'path' => '/admin/activity', 'icon' => 'clock', 'permission' => 'audit.view'],
     ['group' => $t->t('System'), 'label' => $t->t('Import'), 'path' => '/admin/import', 'icon' => 'arrow-down-tray', 'permission' => 'import.run'],
 ];
