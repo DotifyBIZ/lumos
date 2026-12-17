@@ -69,7 +69,8 @@ final class Packages
             }
             for ($index = 0; $index < $archive->numFiles; $index++) {
                 $name = (string) $archive->getNameIndex($index);
-                if (str_ends_with($name, '/')) {
+                // Folders come with their files; a release brings only what is in its public/.
+                if (str_ends_with($name, '/') || !str_starts_with($name, $base)) {
                     continue;
                 }
                 $target = $work . '/new/' . substr($name, strlen($base));
