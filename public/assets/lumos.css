@@ -220,6 +220,13 @@ body.admin{overflow-x:hidden}
 .form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);padding-top:var(--space-2)}
 .fieldset{min-width:0;margin:0;padding:var(--space-5);border:1px solid var(--color-border);border-radius:var(--radius-lg)}
 .fieldset__legend{padding:0 var(--space-2);font-weight:650}
+.submission__summary{cursor:pointer;list-style:none}
+.submission__summary::-webkit-details-marker{display:none}
+.submission__summary>span:first-child{display:flex;flex-direction:column;gap:var(--space-1)}
+.submission__preview{color:var(--color-text-muted)}
+.submission__answers{display:grid;grid-template-columns:minmax(8rem,max-content) 1fr;gap:var(--space-2) var(--space-5);margin:0}
+.submission__answers dt{font-weight:650}
+.submission__answers dd{margin:0;overflow-wrap:anywhere}
 /* Only the chosen transport's fields; without :has, all of them. */
 .mail-form:not(:has(#transport [value=smtp]:checked)) [data-transport=smtp],.mail-form:not(:has(#transport [value=graph]:checked)) [data-transport=graph]{display:none}
 /* label wrapper giving checkboxes/radios/switches a 40px+ row */

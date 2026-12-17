@@ -408,6 +408,7 @@ final class Elementor
             'share-buttons' => $this->share($settings, $style),
             'google_maps' => $this->map($settings, $style),
             'eael-pricing-table' => $this->pricing($settings, $style),
+            'form' => $this->form($settings, $style),
             'post-info' => $this->postInfo($settings, $style),
             'post-navigation' => $this->postNavigation($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
@@ -1356,6 +1357,76 @@ final class Elementor
             'tag' => self::tag($settings['tag'] ?? 'h3'),
             'effect' => in_array($settings['animation_type'] ?? 'typing', ['typing', 'clip'], true) ? 'typing' : 'fade',
             'delay' => is_numeric($delay) ? (int) $delay : 2500,
+        ]];
+    }
+
+    /**
+     * Elementor Pro's form: its fields, button, message once sent, where its messages go and, when it redirects,
+     * where to. An option written as "label|value" keeps its label; a list that takes many becomes checkboxes.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function form(array $settings, array &$style): array
+    {
+        $type = 'form';
+        // ponytail: uploads, passwords, HTML, hidden values and captchas stay behind; Forms has its own anti-spam.
+        $types = [
+            'text' => 'text', 'email' => 'email', 'tel' => 'tel', 'url' => 'url', 'number' => 'number', 'date' => 'date', 'time' => 'text',
+            'textarea' => 'textarea', 'select' => 'select', 'radio' => 'radio', 'checkbox' => 'checkbox', 'acceptance' => 'acceptance',
+        ];
+        $fields = [];
+        foreach (array_filter(is_array($settings['form_fields'] ?? null) ? $settings['form_fields'] : [], 'is_array') as $field) {
+            $kind = $types[self::string($field['field_type'] ?? 'text')] ?? null;
+            if ($kind === null) {
+                continue;
+            }
+            if ($kind === 'select' && ($field['allow_multiple'] ?? '') === 'true') {
+                $kind = 'checkbox';
+            }
+            // Each option a line, as "label|value"; the label is what people see and what the message says.
+            $options = array_map(
+                static fn (string $line): string => trim(explode('|', $line, 2)[0]),
+                preg_split('/\R/', self::string($field['field_options'] ?? '')) ?: [],
+            );
+            $width = (int) self::string($field['width'] ?? '100');
+            $fields[] = [
+                'id' => self::string($field['custom_id'] ?? ''),
+                'type' => $kind,
+                'label' => self::string(($kind === 'acceptance' ? $field['acceptance_text'] ?? null : null) ?? $field['field_label'] ?? ''),
+                'placeholder' => self::string($field['placeholder'] ?? ''),
+                'required' => in_array($field['required'] ?? '', ['true', 'yes', true], true),
+                'options' => array_values(array_filter($options, static fn (string $option): bool => $option !== '')),
+                'width' => $width === 0 || $width >= 75 ? 100 : ($width >= 45 ? 50 : 33),
+            ];
+        }
+        $actions = is_array($settings['submit_actions'] ?? null) ? $settings['submit_actions'] : ['email'];
+        $emails = array_filter(
+            array_map('trim', explode(',', self::string($settings['email_to'] ?? ''))),
+            static fn (string $email): bool => filter_var($email, FILTER_VALIDATE_EMAIL) !== false,
+        );
+        $redirect = in_array('redirect', $actions, true) ? (Html::url(self::string($settings['redirect_to'] ?? '')) ?? '') : '';
+        $parts = [
+            'label_color' => 'label.color', 'field_text_color' => 'input.color', 'field_background_color' => 'input.background-color',
+            'button_background_color' => 'button.background-color', 'button_text_color' => 'button.color',
+        ];
+        foreach ($parts as $name => $property) {
+            $this->put($style, 'desktop', $property, $this->color($settings, $name), $type);
+        }
+        $sides = fn (mixed $value): ?string => self::dimensions($value);
+        $this->each($settings, 'field_border_radius', $style, 'input.border-radius', $type, $sides);
+        $this->each($settings, 'button_border_radius', $style, 'button.border-radius', $type, $sides);
+
+        return [$type, [
+            'name' => self::string($settings['form_name'] ?? 'New Form'),
+            'fields' => array_slice($fields, 0, 30),
+            'button' => self::string($settings['button_text'] ?? 'Send'),
+            'success' => self::string($settings['success_message'] ?? ''),
+            'email' => implode(', ', array_slice($emails, 0, 5)),
+            'subject' => self::string($settings['email_subject'] ?? ''),
+            'labels' => ($settings['show_labels'] ?? 'yes') === 'yes',
+            'redirect' => $redirect,
         ]];
     }
 

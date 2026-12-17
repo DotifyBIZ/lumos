@@ -187,6 +187,14 @@
       position: 'start', tag: 'span',
     }),
     tabs: () => ({ items: [1, 2].map(() => ({ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` })), layout: 'horizontal' }),
+    form: () => ({
+      name: S.newForm, button: '', success: '', email: '', subject: '', labels: true, redirect: '',
+      fields: [
+        { id: 'name', type: 'text', label: S.formFields.name, placeholder: '', required: true, options: [], width: 50 },
+        { id: 'email', type: 'email', label: S.formFields.email, placeholder: '', required: true, options: [], width: 50 },
+        { id: 'message', type: 'textarea', label: S.formFields.message, placeholder: '', required: true, options: [], width: 100 },
+      ],
+    }),
     'icon-list': () => ({ layout: 'vertical', items: [{ icon: 'check', text: escapeHtml(S.newItem), url: '' }] }),
     'post-title': () => ({ tag: 'h1' }),
     'post-content': () => ({}),
@@ -212,7 +220,7 @@
     if (node.type === 'icon-box' || node.type === 'image-box' || node.type === 'call-to-action') return plainText(content.title || '');
     if (node.type === 'icon-list') return (content.items || []).map((item) => plainText(item.text)).join(', ');
     if (node.type === 'headline') return [content.before, ...(content.words || []), content.after].join(' ').trim();
-    if (node.type === 'pricing') return content.title;
+    if (node.type === 'pricing' || node.type === 'form') return node.type === 'form' ? content.name : content.title;
     if (node.type === 'accordion' || node.type === 'tabs') return (content.items || []).map((item) => item.title).join(', ');
     if (node.type === 'synced') return config.sections.find((item) => item.id === content.entry)?.title ?? '';
     return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
@@ -657,6 +665,15 @@
       ['buttonTextColor', 'button.color', 'color'],
       ['ribbonColor', 'ribbon.background-color', 'color'],
     ],
+    form: [
+      ['itemGap', 'form.gap', 'length'],
+      ['labelColor', 'label.color', 'color'],
+      ['textColor', 'input.color', 'color'],
+      ['backgroundColor', 'input.background-color', 'color'],
+      ['radius', 'input.border-radius', 'box'],
+      ['buttonColor', 'button.background-color', 'color'],
+      ['buttonTextColor', 'button.color', 'color'],
+    ],
     map: [
       ['height', 'frame.height', 'length'],
       ['radius', 'frame.border-radius', 'box'],
@@ -944,7 +961,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'],
+    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'], ['form', 'envelope'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
     ['html', 'puzzle-piece']];
@@ -1415,6 +1432,60 @@
             numberInput(S.pause, content.delay, set('delay'), true),
             check('loop', S.loop),
           ]),
+        ];
+      }
+      case 'form': {
+        const fields = content.fields;
+        const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
+        const taken = () => new Set(fields.map((each) => each.id));
+        const fresh = () => { let n = fields.length + 1; while (taken().has(`field-${n}`)) n += 1; return `field-${n}`; };
+        return [
+          textInput(S.formName, content.name, set('name')),
+          ...fields.map((item, index) => {
+            const text = h('input', {
+              class: 'input', value: item.label, 'aria-label': S.fieldLabel,
+              oninput: () => edit(() => { item.label = text.value; }, `${node.id}:label:${index}`),
+            });
+            const type = h('select', {
+              class: 'select', 'aria-label': S.fieldType,
+              onchange: () => edit(() => { item.type = type.value; }),
+            }, Object.entries(S.fieldTypes).map(([value, name]) => h('option', { value, selected: value === item.type }, name)));
+            const width = h('select', {
+              class: 'select', 'aria-label': S.props.width,
+              onchange: () => edit(() => { item.width = Number(width.value); }),
+            }, [100, 50, 33].map((value) => h('option', { value: String(value), selected: value === item.width }, `${value}%`)));
+            const placeholder = h('input', {
+              class: 'input', value: item.placeholder, 'aria-label': S.placeholder, placeholder: S.placeholder,
+              oninput: () => edit(() => { item.placeholder = placeholder.value; }, `${node.id}:placeholder:${index}`),
+            });
+            const options = h('textarea', {
+              class: 'textarea', rows: '3', 'aria-label': S.fieldOptions, placeholder: S.fieldOptions,
+              oninput: () => edit(() => { item.options = options.value.split('\n').map((line) => line.trim()).filter(Boolean); }, `${node.id}:options:${index}`),
+            });
+            options.value = item.options.join('\n');
+            return h('div', { class: 'ed__social' },
+              h('div', { class: 'ed__row' }, text,
+                tool('chevron-up', S.moveUp, () => edit(() => fields.splice(index - 1, 0, ...fields.splice(index, 1))), index === 0),
+                tool('trash', S.remove, () => edit(() => fields.splice(index, 1)))),
+              h('div', { class: 'ed__row' }, type, width),
+              ['select', 'radio', 'checkbox'].includes(item.type) ? options : null,
+              ['radio', 'checkbox', 'acceptance'].includes(item.type) ? null : placeholder,
+              h('label', { class: 'check' }, h('input', {
+                class: 'checkbox', type: 'checkbox', checked: item.required, onchange: (event) => edit(() => { item.required = event.target.checked; }),
+              }), S.requiredField));
+          }),
+          fields.length < 30 ? h('button', {
+            type: 'button', class: 'button button--secondary button--small',
+            onclick: () => edit(() => fields.push({ id: fresh(), type: 'text', label: S.formFields.new, placeholder: '', required: false, options: [], width: 100 })),
+          }, icon('plus'), S.addField) : null,
+          textInput(S.buttonLabel, content.button, set('button')),
+          textInput(S.successMessage, content.success, set('success')),
+          textInput(S.sendTo, content.email, set('email'), S.sendToHint),
+          textInput(S.emailSubject, content.subject, set('subject')),
+          h('label', { class: 'check' }, h('input', {
+            class: 'checkbox', type: 'checkbox', checked: content.labels, onchange: (event) => set('labels')(event.target.checked),
+          }), S.showLabels),
+          textInput(S.redirectAfter, content.redirect, set('redirect'), S.linkHint),
         ];
       }
       case 'accordion':

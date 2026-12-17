@@ -45,6 +45,7 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *            icon's, start or end; tag: the titles', h1-h6, or span
  *   tabs     items: at most 50, each a title and its text, as an accordion's; layout: the titles in a row,
  *            horizontal, or a column beside the text, vertical
+ *   form     a form, its fields and what happens once it is sent: see Forms
  *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
  *            shows in the editor and draws nothing on the site
  *
@@ -95,6 +96,7 @@ final class Blocks
         'accordion' => ['list', 'item', 'title', 'icon', 'label', 'text'],
         // The titles are title, the chosen one current instead, so either's colour holds whatever order styles come in.
         'tabs' => ['box', 'bar', 'title', 'current', 'panel'],
+        'form' => ['form', 'field', 'label', 'input', 'button', 'message'],
         'post-title' => ['title'],
         'post-content' => [],
         'post-image' => ['img'],
@@ -195,6 +197,10 @@ final class Blocks
             'position' => ['string'], 'tag' => ['string'],
         ],
         'tabs' => ['items' => ['array'], 'layout' => ['string']],
+        'form' => [
+            'name' => ['string'], 'fields' => ['array'], 'button' => ['string'], 'success' => ['string'], 'email' => ['string'],
+            'subject' => ['string'], 'labels' => ['bool'], 'redirect' => ['string'],
+        ],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -351,6 +357,7 @@ final class Blocks
                 'items' => self::panes($content['items'] ?? []),
                 'layout' => ($content['layout'] ?? null) === 'vertical' ? 'vertical' : 'horizontal',
             ],
+            'form' => Forms::clean($content),
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'post-info' => [
                 'items' => self::facts($content['items'] ?? [], $image),

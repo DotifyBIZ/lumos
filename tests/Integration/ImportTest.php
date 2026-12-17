@@ -235,6 +235,32 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame('Only a redirect from one address to another comes in.', $left[0]['reason']);
     }
 
+    public function testItsContactFormComesInAndTakesMessages(): void
+    {
+        $this->import();
+        $this->app->settings()->set('mail.transport', 'smtp');
+
+        $calendar = $this->app->entries()->findByPath('pl', '/kalendarz') ?? self::fail('No calendar.');
+        $block = $calendar->body['sections'][0]['children'][0]['children'][1];
+        self::assertSame('form', $block['type']);
+        $form = $block['content'];
+        self::assertSame(['Zapisy', 'Zapisz mnie', 'zapisy@example.com'], [$form['name'], $form['button'], $form['email']]);
+        self::assertSame(
+            [['name', 'text', 50], ['email', 'email', 50], ['dzien', 'select', 100]],
+            array_map(static fn (array $field): array => [$field['id'], $field['type'], $field['width']], $form['fields']),
+            'The upload stays behind.',
+        );
+        self::assertSame(['Sobota', 'Niedziela'], $form['fields'][2]['options']);
+        self::assertStringContainsString('id="form-' . $block['id'] . '"', $this->app->handle(new Request('GET', '/kalendarz', ''))->body);
+
+        $drawn = ['owner' => $calendar->id, 'block' => $block['id'], 'at' => time() - 30, 'back' => '/kalendarz'];
+        $token = $this->app->crypto()->sign('form', $drawn, 60);
+        $answers = ['name' => 'Ola', 'email' => 'ola@example.com', 'dzien' => 'Niedziela'];
+        $sent = $this->app->handle(new Request('POST', '/forms', '', body: ['token' => $token, 'website' => '', 'f' => $answers]));
+        self::assertSame(303, $sent->status);
+        self::assertSame('Zapisy', self::$db->value('SELECT form FROM form_submissions'), 'Sent and kept, though the mail could not go.');
+    }
+
     public function testItsTranslationsComeInLinkedWithTheirLanguage(): void
     {
         $state = $this->import();
@@ -457,6 +483,26 @@ final class ImportTest extends DatabaseTestCase
                         ['id' => 'k2', 'elType' => 'column', 'settings' => [], 'elements' => [
                             ['id' => 'k3', 'elType' => 'widget', 'widgetType' => 'posts', 'settings' => [
                                 'posts_post_type' => 'wydarzenie',
+                            ]],
+                            // Elementor Pro's form, with a field Lumos leaves behind.
+                            ['id' => 'k4', 'elType' => 'widget', 'widgetType' => 'form', 'settings' => [
+                                'form_name' => 'Zapisy', 'button_text' => 'Zapisz mnie', 'success_message' => 'Do zobaczenia!',
+                                'email_to' => 'zapisy@example.com, nie-adres', 'email_subject' => 'Nowy zapis',
+                                'form_fields' => [
+                                    [
+                                        'custom_id' => 'name', 'field_type' => 'text', 'field_label' => 'Imię', 'required' => 'true',
+                                        'width' => '50',
+                                    ],
+                                    [
+                                        'custom_id' => 'email', 'field_type' => 'email', 'field_label' => 'E-mail', 'required' => 'true',
+                                        'width' => '50',
+                                    ],
+                                    [
+                                        'custom_id' => 'dzien', 'field_type' => 'select', 'field_label' => 'Dzień',
+                                        'field_options' => "Sobota|sat\nNiedziela|sun",
+                                    ],
+                                    ['custom_id' => 'plik', 'field_type' => 'upload', 'field_label' => 'Plik'],
+                                ],
                             ]],
                         ]],
                     ]]]],
