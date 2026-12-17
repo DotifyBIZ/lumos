@@ -143,7 +143,9 @@ final class MailTest extends DatabaseTestCase
      */
     private function smtp(array $end)
     {
-        $pair = stream_socket_pair(STREAM_PF_INET, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP) ?: self::fail('No socket pair.');
+        // Windows has no Unix sockets; Linux pairs only them.
+        $family = PHP_OS_FAMILY === 'Windows' ? STREAM_PF_INET : STREAM_PF_UNIX;
+        $pair = stream_socket_pair($family, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP) ?: self::fail('No socket pair.');
         [$client, $server] = $pair;
         $answers = ['220 mail.example.com', '250-mail.example.com', '250 AUTH LOGIN', '334 VXNlcm5hbWU6', '334 UGFzc3dvcmQ6', '235 OK'];
         $flow = ['250 sender OK', '250 recipient OK', '354 go on', ...$end, '221 bye'];
