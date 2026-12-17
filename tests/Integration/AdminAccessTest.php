@@ -55,7 +55,7 @@ final class AdminAccessTest extends DatabaseTestCase
         $this->signIn('owner');
         $pages = [
             '/admin', '/admin/account', '/admin/account/two-factor', '/admin/users', '/admin/users/new', '/admin/users/1',
-            '/admin/roles', '/admin/activity', '/admin/brand', '/admin/backups', '/admin/packages',
+            '/admin/roles', '/admin/activity', '/admin/brand', '/admin/backups', '/admin/packages', '/admin/tokens',
         ];
 
         foreach ($pages as $path) {
@@ -92,6 +92,30 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertStringContainsString('The release cannot be downloaded now.', $this->get('/admin/packages')->body);
         $this->post('/admin/packages/back', []);
         self::assertStringContainsString('There is no earlier release to go back to.', $this->get('/admin/packages')->body);
+    }
+
+    public function testARevokedApiTokenIsRefusedAtOnce(): void
+    {
+        $this->signIn('owner');
+        $made = $this->post('/admin/tokens', ['name' => 'Zabbix', 'scopes' => ['metrics'], 'expires' => '']);
+        self::assertSame(201, $made->status);
+        self::assertSame(1, preg_match('/lumos_[0-9a-f]{16}_[0-9a-f]{64}/', $made->body, $found), 'The token is shown once.');
+        $token = $found[0] ?? self::fail();
+        $metrics = fn (string $authorization): Response => $this->app->handle(
+            new Request('GET', '/api/v1/metrics', '', headers: ['authorization' => $authorization])
+        );
+
+        $read = $metrics('Bearer ' . $token);
+        self::assertSame(200, $read->status);
+        self::assertStringContainsString('"version":"' . App::VERSION . '"', $read->body);
+        self::assertSame(401, $metrics('')->status);
+        $wrong = substr($token, 0, -1) . ($token[-1] === '0' ? '1' : '0');
+        self::assertSame(401, $metrics('Bearer ' . $wrong)->status, 'A wrong secret is refused.');
+        self::assertStringNotContainsString($token, $this->get('/admin/tokens')->body, 'It is not shown again.');
+
+        $id = (int) self::$db->value('SELECT id FROM api_tokens');
+        self::assertSame('/admin/tokens', $this->post('/admin/tokens/' . $id . '/revoke', [])->header('Location'));
+        self::assertSame(401, $metrics('Bearer ' . $token)->status);
     }
 
     public function testACopyFromGitHasNoFileListToCheck(): void
@@ -279,7 +303,7 @@ final class AdminAccessTest extends DatabaseTestCase
         return $this->app->handle(new Request('GET', $path, ''));
     }
 
-    /** @param array<string, string> $body */
+    /** @param array<string, mixed> $body */
     private function post(string $path, array $body): Response
     {
         return $this->app->handle(new Request('POST', $path, '', body: [Csrf::FIELD => $this->app->csrf()->token()] + $body));

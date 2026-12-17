@@ -56,6 +56,10 @@ final class Request
                 $headers[strtolower(str_replace('_', '-', $key))] = $value;
             }
         }
+        // Apache hides Authorization from PHP on CGI hosts; public/.htaccess passes it on under this name.
+        if (!isset($headers['authorization']) && is_string($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null)) {
+            $headers['authorization'] = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
+        }
 
         // dirname() answers "\" for "/index.php" on Windows.
         $basePath = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/index.php'))), '/.');

@@ -125,6 +125,11 @@ curl -sI https://example.com/storage/.htaccess
 `GET /api/v1/health` answers `{"status":"ok"}` when Lumos can reach its
 database, and 503 otherwise.
 
+`GET /api/v1/metrics` answers the version, the PHP version and the number of
+database updates waiting. It needs an API token with the metrics scope, made
+under System › API tokens and sent as `Authorization: Bearer lumos_…`. The
+token is shown once; revoking it refuses it on its next request.
+
 ## nginx
 
 nginx does not read `.htaccess`. These rules do the same work. They have not
