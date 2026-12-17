@@ -667,6 +667,31 @@ final class Entries
         ];
     }
 
+
+    /**
+     * Every live entry of these types that search engines may index, by language and address.
+     *
+     * @param list<string> $types
+     * @return list<array{id: int, locale: string, path: string, updated_at: string}>
+     */
+    public function indexable(array $types): array
+    {
+        $rows = $this->db->all(
+            'SELECT id, type, locale, path, updated_at, seo FROM content
+             WHERE status = :status AND published_at <= :now ORDER BY locale, path',
+            ['status' => self::PUBLISHED, 'now' => Database::now()],
+        );
+        $found = [];
+        foreach ($rows as $row) {
+            if (in_array($row['type'], $types, true) && !(self::seo(json_decode((string) $row['seo'], true))['noindex'] ?? false)) {
+                $found[] = ['id' => (int) $row['id'], 'locale' => (string) $row['locale'], 'path' => (string) $row['path'],
+                    'updated_at' => (string) $row['updated_at']];
+            }
+        }
+
+        return $found;
+    }
+
     /**
      * An entry's search settings as stored: its own search title, description, social image and noindex, each only
      * when set, whatever shape they came in.

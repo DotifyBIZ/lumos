@@ -131,6 +131,23 @@ final class Terms
     }
 
     /**
+     * The categories and tags with a live post filed under them: the archives worth listing for search engines.
+     *
+     * @return list<array{taxonomy: string, locale: string, slug: string}>
+     */
+    public function used(): array
+    {
+        return array_map(static fn (array $row): array => [
+            'taxonomy' => (string) $row['taxonomy'], 'locale' => (string) $row['locale'], 'slug' => (string) $row['slug'],
+        ], $this->db->all(
+            "SELECT DISTINCT t.taxonomy, t.locale, t.slug FROM terms t
+             JOIN content_terms ct ON ct.term_id = t.id JOIN content c ON c.id = ct.content_id
+             WHERE c.type = 'post' AND c.status = 'published' AND c.published_at <= :now ORDER BY t.locale, t.taxonomy, t.slug",
+            ['now' => Database::now()],
+        ));
+    }
+
+    /**
      * Every term in every language, for the screen that manages them: by language, categories first, by name.
      *
      * @return list<array{id: int, taxonomy: string, locale: string, name: string, slug: string, entries: int}>

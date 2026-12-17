@@ -86,6 +86,41 @@ final class TranslationsTest extends DatabaseTestCase
         self::assertSame(422, $link('pl', 0), 'Its own language.');
     }
 
+    public function testTheSitemapListsEveryIndexableAddressInEveryLanguageAndRobotsNameIt(): void
+    {
+        $this->app->settings()->set('site.url', 'https://example.com/');
+        $home = $this->page('pl', 'Start');
+        $this->app->settings()->set('site.front_page', $home->id);
+        $this->entries()->link($home, 'en', $this->page('en', 'Home'));
+        $this->page('pl', 'O nas');
+        $this->page('en', 'Hidden', null);
+        $hidden = $this->entries()->findByPath('en', '/hidden') ?? self::fail('Not created');
+        $this->entries()->update($hidden, ['seo' => ['noindex' => true]]);
+        $this->entries()->create('page', 'pl', ['title' => 'Szkic'], null);
+        $post = $this->entries()->create('post', 'pl', ['title' => 'Kawa', 'status' => Entries::PUBLISHED], null);
+        $terms = $this->app->terms();
+        $terms->file($post->id, 'pl', 'category', $terms->check('category', 'pl', [], ['Napoje']));
+        $terms->file($post->id, 'pl', 'tag', $terms->check('tag', 'pl', [], ['Pusty']));
+        $terms->check('category', 'pl', [], ['Nic']);
+
+        $sitemap = $this->app->handle(new Request('GET', '/sitemap.xml', ''));
+        self::assertSame('application/xml; charset=utf-8', $sitemap->header('Content-Type'));
+        preg_match_all('#<loc>([^<]+)</loc>#', $sitemap->body, $found);
+        self::assertSame([
+            'https://example.com/en',
+            'https://example.com/kawa',
+            'https://example.com/o-nas',
+            'https://example.com/',
+            'https://example.com/category/napoje',
+            'https://example.com/tag/pusty',
+        ], $found[1], 'Live and indexable only, front pages at their homes, archives with posts.');
+        self::assertStringContainsString('<lastmod>' . substr($post->updatedAt, 0, 10) . '</lastmod>', $sitemap->body);
+
+        $robots = $this->app->handle(new Request('GET', '/robots.txt', ''))->body;
+        self::assertSame("User-agent: *\nDisallow: /admin\n\nSitemap: https://example.com/sitemap.xml\n", $robots);
+        self::assertSame(404, $this->app->handle(new Request('GET', '/en/sitemap.xml', ''))->status, 'One, for the whole site.');
+    }
+
     public function testAnEntryThatLeftAGroupStartsANewOne(): void
     {
         $a = $this->page('pl', 'A');

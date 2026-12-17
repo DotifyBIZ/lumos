@@ -100,6 +100,9 @@ final class SiteController
         }
         $this->app->setLocale($locale);
         $home = $locale === $locales[0] ? '/' : '/' . $locale;
+        if ($home === '/' && ($path === '/sitemap.xml' || $path === '/robots.txt')) {
+            return $path === '/robots.txt' ? $this->robots() : $this->sitemap();
+        }
         // Decided before the entry is looked up, and only for someone with a session already: a visitor's
         // request starts no session, so the answer cannot tell a draft from an address that does not exist.
         // The page editor shows the page in a frame, with every part of the layout marked.
@@ -292,6 +295,61 @@ final class SiteController
     private function types(): array
     {
         return Types::all($this->app->settings());
+    }
+
+    /**
+     * Every address search engines may index, in every language: live pages, posts and public entries that are not
+     * hidden from them, each language's front page at its home, public types' lists and the archives with posts.
+     */
+    private function sitemap(): Response
+    {
+        $site = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/');
+        $locales = $this->app->contentLocales();
+        $home = static fn (string $locale): string => $locale === $locales[0] ? '' : '/' . $locale;
+        $types = ['page', 'post'];
+        foreach ($this->types() as $key => $type) {
+            if ($type['public']) {
+                $types[] = (string) $key;
+            }
+        }
+        $fronts = [];
+        foreach ($locales as $locale) {
+            $fronts[$locale] = $this->frontPage($locale)?->id;
+        }
+        $urls = [];
+        foreach ($this->app->entries()->indexable($types) as $entry) {
+            if (!in_array($entry['locale'], $locales, true)) {
+                continue;
+            }
+            $front = $entry['id'] === $fronts[$entry['locale']];
+            $path = $front ? ($home($entry['locale']) === '' ? '/' : $home($entry['locale'])) : $home($entry['locale']) . $entry['path'];
+            $urls[$path] = substr($entry['updated_at'], 0, 10);
+        }
+        foreach ($locales as $locale) {
+            foreach ($this->types() as $type) {
+                $urls += $type['public'] ? [$home($locale) . '/' . $type['base'] => null] : [];
+            }
+        }
+        foreach ($this->app->terms()->used() as $term) {
+            if (in_array($term['locale'], $locales, true)) {
+                $urls[$home($term['locale']) . '/' . $term['taxonomy'] . '/' . $term['slug']] = null;
+            }
+        }
+        $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
+        foreach ($urls as $path => $changed) {
+            $xml .= '<url><loc>' . htmlspecialchars($site . $path, ENT_XML1) . '</loc>'
+                . ($changed === null ? '' : '<lastmod>' . $changed . '</lastmod>') . "</url>\n";
+        }
+
+        return Response::text($xml . "</urlset>\n", 200, 'application/xml');
+    }
+
+    /** Search engines may read the site but its admin, and learn where its sitemap is. */
+    private function robots(): Response
+    {
+        $site = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/');
+
+        return Response::text("User-agent: *\nDisallow: /admin\n\nSitemap: " . $site . "/sitemap.xml\n", 200, 'text/plain');
     }
 
     /** The newest posts in this language, for feed readers. */
