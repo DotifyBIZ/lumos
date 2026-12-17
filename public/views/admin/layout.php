@@ -44,6 +44,7 @@ $items = [
     ['group' => $t->t('System'), 'label' => $t->t('Modules'), 'path' => '/admin/modules', 'icon' => 'puzzle-piece', 'permission' => 'modules.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Import'), 'path' => '/admin/import', 'icon' => 'arrow-down-tray', 'permission' => 'import.run'],
     ['group' => $t->t('System'), 'label' => $t->t('Backups'), 'path' => '/admin/backups', 'icon' => 'archive-box', 'permission' => null, 'owner' => true],
+    ['group' => $t->t('System'), 'label' => $t->t('Security'), 'path' => '/admin/security', 'icon' => 'shield-check', 'permission' => null, 'owner' => true],
     ['group' => $t->t('System'), 'label' => $t->t('Packages'), 'path' => '/admin/packages', 'icon' => 'arrow-up-tray', 'permission' => null, 'owner' => true],
 ];
 $items = $app->events->filter('admin.nav', $items);

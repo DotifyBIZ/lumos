@@ -56,6 +56,7 @@ $labels = [
     'comment.deleted' => $t->t('Deleted a comment'),
     'submission.deleted' => $t->t('Deleted a form submission'),
     'redirect.added' => $t->t('Added a redirect'),
+    'security.updated' => $t->t('Changed the security settings'),
     'search.synonyms' => $t->t('Changed the search synonyms'),
     'search.pinned' => $t->t('Pinned a search result'),
     'search.unpinned' => $t->t('Unpinned a search result'),

@@ -9,6 +9,7 @@ use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Auth\Throttle;
 use Dotify\Lumos\Auth\TwoFactor;
+use Dotify\Lumos\Config;
 use Dotify\Lumos\Controllers\Admin\LoginController;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
@@ -55,7 +56,7 @@ final class AdminAccessTest extends DatabaseTestCase
         $this->signIn('owner');
         $pages = [
             '/admin', '/admin/account', '/admin/account/two-factor', '/admin/users', '/admin/users/new', '/admin/users/1',
-            '/admin/roles', '/admin/activity', '/admin/brand', '/admin/backups', '/admin/packages',
+            '/admin/roles', '/admin/activity', '/admin/brand', '/admin/backups', '/admin/packages', '/admin/security',
         ];
 
         foreach ($pages as $path) {
@@ -92,6 +93,25 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertStringContainsString('The release cannot be downloaded now.', $this->get('/admin/packages')->body);
         $this->post('/admin/packages/back', []);
         self::assertStringContainsString('There is no earlier release to go back to.', $this->get('/admin/packages')->body);
+    }
+
+    public function testTheAdminAnswersOnlyToListedAddresses(): void
+    {
+        $this->signIn('owner');
+        $refused = $this->post('/admin/security', ['admin_addresses' => '203.0.113.7', 'trusted_proxies' => '']);
+        self::assertSame(422, $refused->status);
+        self::assertStringContainsString('Your address, 127.0.0.1, is not on the list.', $refused->body);
+        self::assertSame(422, $this->post('/admin/security', ['admin_addresses' => 'nonsense', 'trusted_proxies' => ''])->status);
+
+        $saved = $this->post('/admin/security', ['admin_addresses' => "127.0.0.1\n203.0.113.0/24", 'trusted_proxies' => '']);
+        self::assertSame('/admin/security', $saved->header('Location'));
+        $from = fn (App $app, string $ip): int => $app->handle(new Request('GET', '/admin/login', '', remoteAddr: $ip))->status;
+        self::assertSame(403, $from($this->app, '198.51.100.1'));
+        self::assertNotSame(403, $from($this->app, '203.0.113.9'));
+        self::assertSame(200, $this->get('/admin/security')->status);
+
+        $wayBack = new App(LUMOS_ROOT, Config::fromArray(['admin_allowlist' => false] + self::configValues()));
+        self::assertNotSame(403, $from($wayBack, '198.51.100.1'), 'The config file turns the list off.');
     }
 
     public function testAdministratorsCannotOpenOwners(): void
