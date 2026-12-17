@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Content;
 
 use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Modules;
 
 /**
  * The blocks a layout's columns hold (docs/adr/0003) and the content each
@@ -48,6 +49,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   form     a form, its fields and what happens once it is sent: see Forms
  *   search   a box that searches the site; placeholder and button: their texts; live: whether the first
  *            results show as the visitor types
+ *   module   module: the key of a module (Modules); item: what of it to draw, as the module names it, which its
+ *            filter block.<module> draws; nothing while the module is off
  *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
  *            shows in the editor and draws nothing on the site
  *
@@ -108,6 +111,7 @@ final class Blocks
         'post-terms' => ['link'],
         'post-info' => ['list', 'item', 'icon', 'text'],
         'post-navigation' => ['link', 'label', 'title', 'arrow', 'separator'],
+        'module' => [],
         'missing' => [],
     ];
 
@@ -215,6 +219,7 @@ final class Blocks
         'post-navigation' => [
             'previous' => ['string'], 'next' => ['string'], 'titles' => ['bool'], 'arrows' => ['bool'], 'category' => ['bool'],
         ],
+        'module' => ['module' => ['string'], 'item' => ['string']],
         'missing' => ['widget' => ['string']],
     ];
 
@@ -380,6 +385,11 @@ final class Blocks
                 'category' => ($content['category'] ?? false) === true,
             ],
             'spacer', 'divider', 'site-logo', 'languages', 'post-content', 'post-image', 'post-excerpt', 'post-date', 'post-terms' => [],
+            'module' => [
+                'module' => is_string($content['module'] ?? null) && preg_match(Modules::KEY, $content['module']) === 1
+                    ? $content['module'] : '',
+                'item' => substr((string) preg_replace('/[^A-Za-z0-9_-]/', '', self::raw($content['item'] ?? '')), 0, 64),
+            ],
             'missing' => ['widget' => self::widget($content['widget'] ?? '')],
             default => throw new \LogicException('Unknown block type: ' . $type),
         };

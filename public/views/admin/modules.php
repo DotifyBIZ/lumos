@@ -35,11 +35,11 @@ $this->layout('admin/layout', ['title' => $this->translator()->t('Modules')]);
             <tr>
                 <td>
                     <span class="stack stack--sm">
-                        <span class="table__primary"><?= $this->e($module['name']) ?></span>
+                        <span class="table__primary"><?= $this->t($module['name']) ?></span>
                         <?php if ($module['error'] !== null) : ?>
                         <span class="text-sm"><?= $this->t($module['error']) ?></span>
                         <?php elseif ($module['description'] !== '') : ?>
-                        <span class="text-sm muted"><?= $this->e($module['description']) ?></span>
+                        <span class="text-sm muted"><?= $this->t($module['description']) ?></span>
                         <?php endif; ?>
                     </span>
                 </td>
@@ -56,7 +56,7 @@ $this->layout('admin/layout', ['title' => $this->translator()->t('Modules')]);
                 <td>
                     <?php if ($module['error'] === null) : ?>
                     <form method="post" action="<?= $this->url('/admin/modules/' . $module['key'] . ($module['on'] ? '/disable' : '/enable')) ?>"
-                        <?= $module['on'] ? '' : 'data-confirm="' . $this->t('Turn on %s? Its code runs on every page.', $module['name']) . '"' ?>>
+                        <?= $module['on'] ? '' : 'data-confirm="' . $this->t('Turn on %s? Its code runs on every page.', $this->translator()->t($module['name'])) . '"' ?>>
                         <?= $this->insert('partials/csrf') ?>
                         <button class="button button--secondary button--small" type="submit"><?= $module['on'] ? $this->t('Turn off') : $this->t('Turn on') ?></button>
                     </form>

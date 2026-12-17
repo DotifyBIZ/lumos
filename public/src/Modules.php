@@ -26,7 +26,7 @@ final class Modules
 {
     public const SETTING = 'modules.enabled';
 
-    private const KEY = '/^[a-z][a-z0-9-]{0,39}$/';
+    public const KEY = '/^[a-z][a-z0-9-]{0,39}$/';
 
     /** @var list<string>|null the modules loaded for this request */
     private ?array $loaded = null;

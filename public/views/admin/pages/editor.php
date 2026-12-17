@@ -61,6 +61,7 @@ $strings = [
         'post-terms' => $t->t('Categories and tags'),
         'post-info' => $t->t('Post details'),
         'post-navigation' => $t->t('Previous and next post'),
+        'module' => $t->t('Module'),
         'missing' => $t->t('Not converted yet'),
         'synced' => $t->t('Synced section'),
     ],
@@ -441,6 +442,8 @@ $data = $config + [
         array_values(\Dotify\Lumos\Content\Types::all($app->settings())),
     ),
     'base' => $app->request()->basePath,
+    // What the modules turned on can draw in a page: list<array{module: string, label: string, icon?: string, items: list<array{string, string}>}>.
+    'moduleBlocks' => $app->events->filter('module.blocks', []),
 ];
 ?>
 <!doctype html>

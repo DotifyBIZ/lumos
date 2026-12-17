@@ -1377,4 +1377,6 @@ return [
     'module.json is missing or not valid.' => 'Brakuje pliku module.json albo jest nieprawidłowy.',
     'module.php is missing.' => 'Brakuje pliku module.php.',
     'Module' => 'Moduł',
+    'Calculator' => 'Kalkulator',
+    'Price calculators built from fields and a formula, placed in a page.' => 'Kalkulatory cen zbudowane z pól i wzoru, umieszczane na stronie.',
 ];
