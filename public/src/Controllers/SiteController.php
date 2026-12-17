@@ -380,14 +380,7 @@ final class SiteController
     /** @return list<string> the types whose entries have a page of their own: pages, posts and the public types */
     private function publicTypes(): array
     {
-        $types = ['page', 'post'];
-        foreach ($this->types() as $key => $type) {
-            if ($type['public']) {
-                $types[] = (string) $key;
-            }
-        }
-
-        return $types;
+        return Types::public($this->app->settings());
     }
 
     /**

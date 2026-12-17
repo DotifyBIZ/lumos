@@ -12,4 +12,9 @@ define('LUMOS_ROOT', __DIR__);
 
 require LUMOS_ROOT . '/src/bootstrap.php';
 
-(new \Dotify\Lumos\App(LUMOS_ROOT))->run();
+$app = new \Dotify\Lumos\App(LUMOS_ROOT);
+// From cron: php index.php tasks (App::console).
+if (PHP_SAPI === 'cli') {
+    exit($app->console($argv));
+}
+$app->run();

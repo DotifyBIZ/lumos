@@ -48,6 +48,20 @@ Lumos then writes `config/lumos-config.php`, deletes the setup code and signs
 you in, ready to add a passkey or an authenticator app. Until
 `lumos-config.php` exists, every address leads to the installer.
 
+### Scheduled tasks
+
+Add a cron job in your host's panel that runs once a minute. Settings shows
+the exact line, for example:
+
+```
+* * * * * php /home/site/public_html/index.php tasks
+```
+
+If cron is missing, visits start the tasks that are due, after the page has
+been sent. That works only where PHP runs under FPM or LiteSpeed, and only
+while the site has visitors. Under Settings, "Scheduled tasks" shows when each
+task last ran and what started it.
+
 ## Update
 
 1. Back up the database.

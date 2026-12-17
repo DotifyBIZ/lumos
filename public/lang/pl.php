@@ -1319,4 +1319,13 @@ return [
     'The search is off the list.' => 'Wyszukiwanie zostało usunięte z listy.',
     'Results for “%s”' => 'Wyniki dla „%s”',
     'Search the admin' => 'Szukaj w panelu',
+    'Search index' => 'Indeks wyszukiwarki',
+    'Scheduled tasks' => 'Zadania cykliczne',
+    'Task' => 'Zadanie',
+    'Last run' => 'Ostatnie uruchomienie',
+    'Started by' => 'Uruchomione przez',
+    'Result' => 'Wynik',
+    'A visit' => 'Wizytę na stronie',
+    'Failed' => 'Błąd',
+    'Scheduled tasks run on time, started by cron or, without it, by visits.' => 'Zadania cykliczne działają na czas, uruchamiane przez crona, a bez niego przez wizyty na stronie.',
 ];
