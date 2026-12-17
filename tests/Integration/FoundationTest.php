@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Integration;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Config;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Security\Crypto;
@@ -55,6 +56,25 @@ final class FoundationTest extends DatabaseTestCase
         self::assertSame("default-src 'none'; frame-ancestors 'none'", $response->header('Content-Security-Policy'));
         // HSTS follows the setting, so it is left out when the settings were never read.
         self::assertNull($response->header('Strict-Transport-Security'));
+    }
+
+    public function testTheFirewallRefusesScannersBeforeAnythingRuns(): void
+    {
+        (new Migrator(self::$db))->migrate(['' => LUMOS_ROOT . '/database/migrations']);
+        $probe = new Request('GET', '/wp-login.php', '');
+
+        $refused = (new App(LUMOS_ROOT, self::config()))->handle($probe);
+        self::assertSame(403, $refused->status);
+        self::assertSame('Forbidden', $refused->body);
+        self::assertNotNull($refused->header('X-Request-Id'));
+
+        $off = Config::fromArray([
+            'firewall' => false,
+            'db' => self::databaseConfig(),
+            'app_key' => 'base64:' . base64_encode(str_repeat('k', 32)),
+            'token_pepper' => 'base64:' . base64_encode(str_repeat('p', 32)),
+        ]);
+        self::assertSame(404, (new App(LUMOS_ROOT, $off))->handle($probe)->status, 'The config file turns it off.');
     }
 
     public function testUnknownPathsAnswer404AndErrorsCarryARequestId(): void

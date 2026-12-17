@@ -140,6 +140,16 @@ address is read. Locked out all the same, say from a new connection? Add
 `'admin_allowlist' => false,` to `config/lumos-config.php` over FTP, sign in,
 fix the list, then take the line out again.
 
+## Request filtering
+
+Before Lumos does anything else, it refuses requests that only scanners and
+attacks send, with 403, and logs them: WordPress sign-in and XML-RPC, `.env`
+and `.git`, path traversal, script and SQL injection in the query string, and
+known scanner user agents. It reads the path, the query and the user agent,
+never the body. Old WordPress upload addresses still reach their redirects. If
+it ever stands in a real visitor's way, `'firewall' => false,` in
+`config/lumos-config.php` turns it off.
+
 ## nginx
 
 nginx does not read `.htaccess`. These rules do the same work. They have not

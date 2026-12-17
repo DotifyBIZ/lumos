@@ -35,6 +35,7 @@ use Dotify\Lumos\Media\Fonts;
 use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Crypto;
 use Dotify\Lumos\Security\Csrf;
+use Dotify\Lumos\Security\Firewall;
 use Dotify\Lumos\Security\Integrity;
 use Dotify\Lumos\Security\SecurityHeaders;
 use Dotify\Lumos\Security\WebAuthn\WebAuthn;
@@ -186,6 +187,16 @@ final class App
         $area = 'site';
         try {
             $installed = $this->isInstalled();
+            $refused = !$installed || $this->config()->firewall() ? Firewall::refuses($request) : null;
+            if ($refused !== null) {
+                $this->log->warning('A request was refused by the firewall', [
+                    'rule' => $refused,
+                    'ip' => $request->ip(),
+                    'path' => $request->path,
+                ]);
+
+                return $this->finish(Response::text('Forbidden', 403), 'api');
+            }
             // Decided before anything is read: a kept page is sent without opening the database.
             $kept = $installed ? $this->pageCache?->key($request) : null;
             $page = $kept === null ? null : $this->pageCache->get($kept, time());
