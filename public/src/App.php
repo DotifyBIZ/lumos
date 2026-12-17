@@ -9,6 +9,7 @@ use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Content\Comments;
 use Dotify\Lumos\Content\Redirects;
 use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Forms;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Palette;
 use Dotify\Lumos\Content\Terms;
@@ -81,6 +82,8 @@ final class App
     private ?Redirects $redirects = null;
 
     private ?Mailer $mailer = null;
+
+    private ?Forms $forms = null;
 
     private ?ThemeParts $themeParts = null;
 
@@ -274,6 +277,11 @@ final class App
     public function redirects(): Redirects
     {
         return $this->redirects ??= new Redirects($this->db());
+    }
+
+    public function forms(): Forms
+    {
+        return $this->forms ??= new Forms($this->db());
     }
 
     public function mailer(): Mailer
@@ -500,6 +508,8 @@ final class App
         $r->post('/admin/redirects', [Admin\RedirectsController::class, 'add'], $moderate);
         $r->post('/admin/redirects/{id:\d+}/delete', [Admin\RedirectsController::class, 'delete'], $moderate);
         $r->post('/admin/redirects/missing/{id:\d+}/forget', [Admin\RedirectsController::class, 'forget'], $moderate);
+        $r->get('/admin/submissions', [Admin\SubmissionsController::class, 'index'], $moderate);
+        $r->post('/admin/submissions/{id:\d+}/delete', [Admin\SubmissionsController::class, 'delete'], $moderate);
         $terms = $admin + ['permission' => 'content.edit_any'];
         $r->get('/admin/terms', [Admin\TermsController::class, 'index'], $terms);
         $r->get('/admin/terms/{id:\d+}', [Admin\TermsController::class, 'edit'], $terms);
@@ -588,6 +598,8 @@ final class App
         // except below the admin, API and installer, which keep their own 404.
         // Deliberately public: anyone may send a comment, which waits for approval.
         $r->post('/comments', [SiteController::class, 'comment']);
+        // Deliberately public: anyone may send a form a page shows.
+        $r->post('/forms', [SiteController::class, 'form']);
         $r->get('/', [SiteController::class, 'show'], ['fallback' => true]);
         $r->get('/{path:(?!(?:admin|api|install)(?:/|$)).+}', [SiteController::class, 'show'], ['fallback' => true]);
     }

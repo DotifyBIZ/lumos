@@ -9,12 +9,14 @@ use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Fields;
+use Dotify\Lumos\Content\Forms;
 use Dotify\Lumos\Content\Contact;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Schema;
 use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
+use Dotify\Lumos\Exceptions\LumosException;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
@@ -36,6 +38,9 @@ final class SiteController
 
     /** The header or footer the page editor is editing on this page; 0 when none is. */
     private int $editing = 0;
+
+    /** The entry whose layout is being drawn, which its form blocks send to (form()). */
+    private int $drawing = 0;
 
     public function __construct(private readonly App $app)
     {
@@ -79,6 +84,47 @@ final class SiteController
         }
 
         return $back('sent');
+    }
+
+    /**
+     * What a visitor sends through a form block: checked as the form asks, kept for the admin, and sent on to the
+     * form's addresses. A field people never see stays empty, and the token says where and when the form was drawn.
+     */
+    public function form(Request $request): Response
+    {
+        $token = $this->app->crypto()->verify('form', $request->input('token'));
+        $owner = $token['owner'] ?? null;
+        $block = $token['block'] ?? null;
+        $at = $token['at'] ?? null;
+        $back = $token['back'] ?? null;
+        if (!is_int($owner) || !is_string($block) || !is_int($at) || !is_string($back) || preg_match('#^/(?!/)#', $back) !== 1) {
+            throw HttpException::notFound();
+        }
+        $entry = $this->app->entries()->find($owner);
+        $form = $entry !== null && $entry->status === Entries::PUBLISHED ? Forms::in($entry->body, $block) : null;
+        if ($entry === null || $form === null) {
+            throw HttpException::notFound();
+        }
+        $answer = fn (string $result): Response => Response::redirect(
+            $this->app->url($back, ['form' => $block . ':' . $result]) . '#form-' . $block,
+            303,
+        );
+        if ($request->input('website') !== '') {
+            // Filled in by a script: it is told the message is sent, and nothing is kept.
+            return $answer('sent');
+        }
+        if (time() - $at < 3) {
+            return $answer('expired');
+        }
+        try {
+            $answers = Forms::answers($form, $request->inputArray('f'));
+        } catch (ValidationException) {
+            return $answer('invalid');
+        }
+        $this->app->forms()->store($entry->id, $block, $form['name'], $entry->title, $answers);
+        $this->tell($form, $entry, $back, $answers);
+
+        return $form['redirect'] === '' ? $answer('sent') : Response::redirect($form['redirect'], 303);
     }
 
     /** @param array<string, string> $params */
@@ -395,6 +441,40 @@ final class SiteController
         return $this->app->url($entry->id === $this->frontPage($entry->locale)?->id ? $home : rtrim($home, '/') . $entry->path);
     }
 
+    /**
+     * The message about a form's answers, to the form's addresses or else the site's contact address. Kept
+     * already, so a message that cannot be sent is logged and the visitor still told it is sent.
+     *
+     * @param array{name: string, email: string, subject: string} $form
+     * @param list<array{label: string, value: string, type: string}> $answers
+     */
+    private function tell(array $form, Entry $entry, string $back, array $answers): void
+    {
+        $settings = $this->app->settings();
+        $to = $form['email'] !== '' ? $form['email'] : (Contact::all($settings)['email'] ?: $settings->string('mail.from'));
+        if ($to === '') {
+            return;
+        }
+        $site = $settings->string('site.name', 'Lumos');
+        $text = '';
+        $replyTo = '';
+        foreach ($answers as $answer) {
+            $text .= $answer['label'] . ":\n" . ($answer['value'] === '' ? '-' : $answer['value']) . "\n\n";
+            $replyTo = $replyTo === '' && $answer['type'] === 'email' ? $answer['value'] : $replyTo;
+        }
+        $text .= "-- \n" . $entry->title . ', ' . rtrim($settings->string('site.url', $this->app->request()->origin()), '/') . $back . "\n";
+        $subject = $form['subject'] !== ''
+            ? $form['subject']
+            : $this->app->translator()->t('New message from %s', $form['name'] !== '' ? $form['name'] : $site);
+        foreach (explode(', ', $to) as $address) {
+            try {
+                $this->app->mailer()->send($address, $subject, $text, $replyTo);
+            } catch (LumosException $exception) {
+                $this->app->log->warning('A form\'s message was not sent.', ['to' => $address, 'error' => $exception->getMessage()]);
+            }
+        }
+    }
+
     /** The newest posts in this language, for feed readers. */
     private function feed(string $locale, string $home): Response
     {
@@ -492,6 +572,7 @@ final class SiteController
             $marked = $id === $this->editing;
             // The editor replaces the CSS of the part it edits as it changes, so that CSS stands on its own.
             $own = [];
+            $this->drawing = $entry->id;
             $page = $marked ? Layout::render($entry->body, $view, true, $own) : Layout::render($entry->body, $view, false, $printed);
             $drawn[$part] = $marked ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
             if ($page['css'] !== '' || $marked) {
@@ -530,6 +611,7 @@ final class SiteController
             }
             $marked = $popup['id'] === $this->editing;
             $own = [];
+            $this->drawing = $entry->id;
             $page = $marked ? Layout::render($entry->body, $view, true, $own) : Layout::render($entry->body, $view, false, $printed);
             $body = $marked ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
             $html .= '<dialog class="l-popup' . ($marked ? ' l-popup--editing" open' : '"') . ' id="popup-' . $entry->id . '" aria-label="'
@@ -653,6 +735,12 @@ final class SiteController
         $view->share('siteName', $this->app->settings()->string('site.name', 'Lumos'));
         $view->share('youtube', $this->app->settings()->bool('privacy.youtube'));
         $view->share('sections', fn (int $id): ?array => $this->app->themeParts()->section($id));
+        // A form block's token: which entry's layout holds it, the page it is on, and when it was drawn (form()).
+        $view->share('formSign', fn (string $block): string => $this->app->crypto()->sign('form', [
+            'owner' => $this->drawing, 'block' => $block, 'at' => time(), 'back' => $this->app->request()->path,
+        ], 86400));
+        $sent = explode(':', $this->app->request()->queryString('form'), 2);
+        $view->share('formResult', count($sent) === 2 ? ['block' => $sent[0], 'result' => $sent[1]] : null);
         // The theme's places and the site's own menus, which a menu block may show.
         $locations = $this->app->menus()->all($this->app->root . '/themes/' . $theme, $locale);
         $view->share('menus', $this->app->menus()->trees(
@@ -721,6 +809,7 @@ final class SiteController
             }
             $layout = $design instanceof Entry ? $design->body : $data['entry']->body;
             $marked = $editor && $this->editing === 0;
+            $this->drawing = $design instanceof Entry ? $design->id : $data['entry']->id;
             $page = $text === null ? Layout::render($layout, $view, $marked, $printed) : ['html' => $text, 'css' => '', 'scripts' => []];
             // The editor finds the layout and its CSS by these attributes, and replaces both as the page changes.
             $data['body'] = $marked ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];

@@ -54,6 +54,7 @@ $labels = [
     'type.saved' => $t->t('Saved a content type'),
     'comment.approved' => $t->t('Approved a comment'),
     'comment.deleted' => $t->t('Deleted a comment'),
+    'submission.deleted' => $t->t('Deleted a form submission'),
     'redirect.added' => $t->t('Added a redirect'),
     'redirect.deleted' => $t->t('Deleted a redirect'),
     'term.renamed' => $t->t('Renamed a category or tag'),
