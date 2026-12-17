@@ -98,6 +98,11 @@ final class App
 
     private ?Tasks $tasks = null;
 
+    /** Where modules are found: modules/; tests set their own. */
+    public ?string $modulesDirectory = null;
+
+    private ?Modules $modules = null;
+
     /** Where backups are kept: storage/backups; tests set their own. */
     public ?string $backupsDirectory = null;
 
@@ -156,6 +161,7 @@ final class App
             return 2;
         }
         try {
+            $this->modules()->load($this);
             $failed = array_filter($this->tasks()->run('cron', time()), is_string(...));
         } catch (\Throwable $exception) {
             $failed = ['tasks' => $exception->getMessage()];
@@ -179,6 +185,9 @@ final class App
             $page = $kept === null ? null : $this->pageCache->get($kept, time());
             if ($page !== null) {
                 return $page;
+            }
+            if ($installed) {
+                $this->modules()->load($this);
             }
             $installed ? $this->registerRoutes() : $this->registerInstallRoutes();
 
@@ -430,7 +439,23 @@ final class App
      */
     public function pendingMigrations(): array
     {
-        return (new Migrator($this->db()))->pending(['' => $this->root . '/database/migrations']);
+        return (new Migrator($this->db()))->pending($this->migrationSources());
+    }
+
+    /** @return array<string, string> the core's migrations, then those of the modules turned on, for the Migrator */
+    public function migrationSources(): array
+    {
+        return ['' => $this->root . '/database/migrations', ...$this->modules()->migrations($this->modules()->enabled())];
+    }
+
+    public function modules(): Modules
+    {
+        return $this->modules ??= new Modules(
+            $this->db(),
+            $this->settings(),
+            $this->log,
+            $this->modulesDirectory ?? $this->root . '/modules',
+        );
     }
 
     /** The active theme: a folder in themes/, the default one when the setting names none that exists. */
@@ -497,7 +522,7 @@ final class App
      */
     public function languageDirectories(): array
     {
-        return [$this->root . '/lang'];
+        return [$this->root . '/lang', ...($this->modules?->languageDirectories() ?? [])];
     }
 
     /** @param list<string> $extraPaths template folders searched before the core views */
@@ -738,6 +763,14 @@ final class App
         $r->post('/admin/brand', [Admin\BrandController::class, 'update'], $brand);
         $r->post('/admin/brand/fonts', [Admin\BrandController::class, 'addFont'], $brand);
         $r->post('/admin/brand/fonts/delete', [Admin\BrandController::class, 'removeFont'], $brand);
+        $modules = $admin + ['permission' => 'modules.manage'];
+        $r->get('/admin/modules', [Admin\ModulesController::class, 'index'], $modules);
+        $r->post('/admin/modules/{key:[a-z][a-z0-9-]*}/enable', [Admin\ModulesController::class, 'enable'], $modules + ['confirm' => true]);
+        $r->post(
+            '/admin/modules/{key:[a-z][a-z0-9-]*}/disable',
+            [Admin\ModulesController::class, 'disable'],
+            $modules + ['confirm' => true],
+        );
         $import = $admin + ['permission' => 'import.run'];
         $r->get('/admin/import', [Admin\ImportController::class, 'show'], $import);
         // A backup holds every account and its sign-in, and a restore replaces them: only owners.
