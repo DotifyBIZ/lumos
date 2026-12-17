@@ -159,7 +159,19 @@ final class SiteController
 
             $edited = $editor ? (int) $request->queryString('template', '0') : 0;
 
-            return $path === '/feed' ? $this->feed($locale, $home) : $this->notFound($request, $locale, $home, $edited);
+            if ($path === '/feed') {
+                return $this->feed($locale, $home);
+            }
+            // Nothing here: an old address may lead on.
+            $redirect = $this->app->redirects()->find($locale, $path);
+            $to = $redirect === null ? null : $this->leadsTo($redirect, $now);
+            if ($redirect !== null && $to !== null) {
+                $this->app->redirects()->hit($redirect['id']);
+
+                return Response::redirect($to, 301);
+            }
+
+            return $this->notFound($request, $locale, $home, $edited);
         }
         $data = ['entry' => $entry, 'front' => $entry->id === $front?->id];
         if ($entry->type === 'post') {
@@ -350,6 +362,27 @@ final class SiteController
         $site = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/');
 
         return Response::text("User-agent: *\nDisallow: /admin\n\nSitemap: " . $site . "/sitemap.xml\n", 200, 'text/plain');
+    }
+
+    /**
+     * Where a redirect leads: the live entry it was made for, at its address now, or the address it was given.
+     *
+     * @param array{id: int, content_id: int|null, target: string} $redirect
+     */
+    private function leadsTo(array $redirect, string $now): ?string
+    {
+        if ($redirect['content_id'] === null) {
+            return str_starts_with($redirect['target'], '/') ? $this->app->url($redirect['target']) : $redirect['target'];
+        }
+        $entry = $this->app->entries()->find($redirect['content_id']);
+        $public = $entry !== null && (in_array($entry->type, ['page', 'post'], true) || ($this->types()[$entry->type]['public'] ?? false));
+        if ($entry === null || !$public || !$entry->isLive($now)) {
+            return null;
+        }
+        $locales = $this->app->contentLocales();
+        $home = $entry->locale === $locales[0] ? '/' : '/' . $entry->locale;
+
+        return $this->app->url($entry->id === $this->frontPage($entry->locale)?->id ? $home : rtrim($home, '/') . $entry->path);
     }
 
     /** The newest posts in this language, for feed readers. */

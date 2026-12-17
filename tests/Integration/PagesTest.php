@@ -32,6 +32,58 @@ final class PagesTest extends DatabaseTestCase
         $this->app->settings()->set('content.locales', ['pl']);
     }
 
+    public function testAMovedPageKeepsItsOldAddressesLeadingToItWithoutChainsOrLoops(): void
+    {
+        $this->signIn('editor');
+        $about = $this->page('O nas', ['status' => 'published']);
+        $this->page('Zespół', ['status' => 'published', 'parent_id' => $about->id]);
+        $location = fn (string $path): string => $this->get($path)->status . ' ' . $this->get($path)->header('Location');
+
+        self::assertSame(200, $this->save($about, ['slug' => 'o-firmie'])->status);
+        self::assertSame('301 /o-firmie', $location('/o-nas'));
+        self::assertSame('301 /o-firmie/zespol', $location('/o-nas/zespol'), 'And the pages below it.');
+        $this->save($this->reload($about), ['slug' => 'firma']);
+        self::assertSame('301 /firma', $location('/o-nas'), 'Straight there, not through /o-firmie.');
+        self::assertSame('301 /firma', $location('/o-firmie'));
+        $this->save($this->reload($about), ['slug' => 'o-nas']);
+        self::assertSame(200, $this->get('/o-nas')->status, 'Back at its first address: no loop.');
+        self::assertSame('301 /o-nas', $location('/firma'));
+        self::assertNull($this->app->redirects()->find('pl', '/o-nas'));
+
+        $draft = $this->page('Szkic');
+        $this->save($draft, ['slug' => 'szkic-2']);
+        self::assertNull($this->app->redirects()->find('pl', '/szkic'), 'Never public, so nothing to keep.');
+
+        // Added in the admin.
+        self::assertSame(302, $this->post('/admin/redirects', ['from' => '/stara-strona/', 'to' => '/o-nas'])->status);
+        self::assertSame('301 /o-nas', $location('/stara-strona'));
+        self::assertSame(2, (int) self::$db->value("SELECT hits FROM redirects WHERE path = '/stara-strona'"));
+        $this->app->settings()->set('content.locales', ['pl', 'en']);
+        $this->post('/admin/redirects', ['from' => '/en/old', 'to' => 'https://example.com/new']);
+        self::assertSame('301 https://example.com/new', $location('/en/old'));
+        self::assertSame('https://example.com/new', $this->app->redirects()->find('en', '/old')['target'] ?? null);
+        $this->post('/admin/redirects', ['from' => '/a', 'to' => '/b']);
+        $refusals = [
+            ['/b', '/a', 'Tamten adres prowadzi z powrotem tutaj'],
+            ['/c', '/c', 'nie może prowadzić do samego siebie'],
+            ['/admin/x', '/o-nas', 'Adresy panelu'],
+            ['/d', 'javascript:alert(1)', 'zaczynający się od https://'],
+            ['/a', '/o-nas', 'już prowadzi gdzie indziej'],
+        ];
+        foreach ($refusals as [$from, $to, $message]) {
+            $refused = $this->post('/admin/redirects', ['from' => $from, 'to' => $to]);
+            self::assertSame(422, $refused->status, $from . ' → ' . $to);
+            self::assertStringContainsString($message, $refused->body);
+        }
+        self::assertStringContainsString('/stara-strona', $this->get('/admin/redirects')->body);
+        $id = (int) self::$db->value("SELECT id FROM redirects WHERE path = '/stara-strona'");
+        self::assertSame(302, $this->post('/admin/redirects/' . $id . '/delete', [])->status);
+        self::assertSame(404, $this->get('/stara-strona')->status);
+
+        $this->signIn('author');
+        self::assertSame(403, $this->get('/admin/redirects')->status);
+    }
+
     public function testAPageKeepsItsSearchSettingsFromTheEditor(): void
     {
         $this->signIn('editor');
