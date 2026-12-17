@@ -348,6 +348,14 @@ final class Entries
         ));
     }
 
+    /** When the next entry published for later goes live (UTC), if one is waiting. */
+    public function nextLive(string $now): ?string
+    {
+        $at = $this->db->value('SELECT MIN(published_at) FROM content WHERE status = ? AND published_at > ?', [self::PUBLISHED, $now]);
+
+        return $at === null ? null : (string) $at;
+    }
+
     /** @return array<string, int> how many entries of any type each language has */
     public function locales(): array
     {

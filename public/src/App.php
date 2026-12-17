@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos;
 
 use Dotify\Lumos\Auth\Auth;
+use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Content\Comments;
 use Dotify\Lumos\Content\Redirects;
@@ -23,6 +24,7 @@ use Dotify\Lumos\Controllers\SiteController;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\HttpException;
+use Dotify\Lumos\Http\PageCache;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Http\Route;
@@ -96,6 +98,9 @@ final class App
 
     private ?Tasks $tasks = null;
 
+    /** Finished pages for visitors: set by run(), so a test that calls handle() sees every page made afresh. */
+    public ?PageCache $pageCache = null;
+
     /** @var (\Closure(string): ?string)|null what reads Google Fonts; tests set their own */
     public ?\Closure $fetchFonts = null;
 
@@ -114,6 +119,7 @@ final class App
     public function run(): void
     {
         try {
+            $this->pageCache = new PageCache($this->root . '/storage/cache/pages');
             $this->handle(Request::fromGlobals())->send();
             $this->runTasksAfterResponse();
         } catch (\Throwable $exception) {
@@ -162,6 +168,12 @@ final class App
         $area = 'site';
         try {
             $installed = $this->isInstalled();
+            // Decided before anything is read: a kept page is sent without opening the database.
+            $kept = $installed ? $this->pageCache?->key($request) : null;
+            $page = $kept === null ? null : $this->pageCache->get($kept, time());
+            if ($page !== null) {
+                return $page;
+            }
             $installed ? $this->registerRoutes() : $this->registerInstallRoutes();
 
             $match = $this->router->match($request->method, $request->path);
@@ -179,7 +191,16 @@ final class App
                 $this->boot($request);
             }
 
-            return $this->finish($this->dispatch($request, $match->route, $match->params), $area);
+            $response = $this->finish($this->dispatch($request, $match->route, $match->params), $area);
+            if ($this->pageCache !== null && $request->changesState() && ($area !== 'site' || $this->visitor() !== null)) {
+                // ponytail: any change in the admin clears every page; per-page clearing if sites grow large.
+                $this->pageCache->clear();
+            }
+            if ($kept !== null && $area === 'site') {
+                $this->pageCache?->put($kept, $response, $this->keptUntil());
+            }
+
+            return $response;
         } catch (HttpException $exception) {
             return $this->finish($this->httpError($request, $exception, $area), $area);
         } catch (\Throwable $exception) {
@@ -514,6 +535,21 @@ final class App
         } catch (\Throwable) {
             // ponytail: a database still waiting for its update has no tasks table; cron reports real failures.
         }
+    }
+
+    /** Someone signed in, who may change what visitors see; null for a visitor, without starting a session. */
+    private function visitor(): ?User
+    {
+        return isset($this->request()->cookies[$this->session()->cookieName()]) ? $this->auth()->user() : null;
+    }
+
+    /** Until when a page made now may be kept: an hour, or less if an entry goes live before then. */
+    private function keptUntil(): int
+    {
+        $now = time();
+        $next = $this->entries()->nextLive(gmdate('Y-m-d H:i:s', $now));
+
+        return min($now + PageCache::KEEP_SECONDS, $next === null ? PHP_INT_MAX : (int) strtotime($next . ' UTC'));
     }
 
     private function boot(Request $request): void
