@@ -250,7 +250,7 @@ final class ImportTest extends DatabaseTestCase
             array_map(static fn (array $field): array => [$field['id'], $field['type'], $field['width']], $form['fields']),
             'The upload stays behind.',
         );
-        self::assertSame(['Sobota', 'Niedziela'], $form['fields'][2]['options']);
+        self::assertSame(['Piątek lub sobota', 'Niedziela'], $form['fields'][2]['options']);
         $page = $this->app->handle(new Request('GET', '/kalendarz', ''))->body;
         self::assertStringContainsString('id="form-' . $block['id'] . '"', $page);
         $search = $calendar->body['sections'][0]['children'][0]['children'][2];
@@ -507,7 +507,7 @@ final class ImportTest extends DatabaseTestCase
                                     ],
                                     [
                                         'custom_id' => 'dzien', 'field_type' => 'select', 'field_label' => 'Dzień',
-                                        'field_options' => "Sobota|sat\nNiedziela|sun",
+                                        'field_options' => "Piątek lub sobota|sat\nNiedziela|sun",
                                     ],
                                     ['custom_id' => 'plik', 'field_type' => 'upload', 'field_label' => 'Plik'],
                                 ],
