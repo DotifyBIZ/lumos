@@ -127,6 +127,16 @@ database updates waiting. It needs an API token with the metrics scope, made
 under System › API tokens and sent as `Authorization: Bearer lumos_…`. The
 token is shown once; revoking it refuses it on its next request.
 
+## Admin addresses
+
+Under System › Security an owner can list the IP addresses and ranges the
+admin answers to, sign-in included; every other address gets 403, and the
+refusal is logged. Saving a list without your own address is refused. Behind
+a proxy or CDN, list its ranges as trusted proxies too, so the visitor's own
+address is read. Locked out all the same, say from a new connection? Add
+`'admin_allowlist' => false,` to `config/lumos-config.php` over FTP, sign in,
+fix the list, then take the line out again.
+
 ## nginx
 
 nginx does not read `.htaccess`. These rules do the same work. They have not
