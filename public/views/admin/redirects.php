@@ -3,12 +3,13 @@
 declare(strict_types=1);
 
 /**
- * Old addresses that lead on, newest first, and the form for a new one (RedirectsController).
+ * Old addresses that lead on, newest first, the form for a new one, and the 404 log (RedirectsController).
  *
  * @var \Dotify\Lumos\View $this
  * @var int $page
  * @var array{items: list<array{id: int, locale: string, path: string, content_id: int|null, target: string, hits: int,
  *                              created_at: string, title: string|null}>, more: bool} $list
+ * @var list<array{id: int, locale: string, path: string, hits: int, last_at: string}> $missing the 404 log, most asked first
  * @var array<int, string|null> $paths where each one made when a page moved leads now, by redirect
  * @var string $main the site's first language, whose addresses have no prefix
  * @var array<string, string> $errors
@@ -39,7 +40,7 @@ $value = static fn (string $key): string => is_string($old[$key] ?? null) ? $old
             <div class="field">
                 <label class="field__label" for="to"><?= $this->t('Leads to') ?></label>
                 <input class="input" id="to" name="to" required maxlength="1000" spellcheck="false" placeholder="/new-page"
-                    value="<?= $this->e($value('to')) ?>"<?= $invalid('to') ?>>
+                    value="<?= $this->e($value('to')) ?>"<?= $invalid('to') ?><?= $value('from') !== '' && $errors === [] ? ' autofocus' : '' ?>>
                 <?= $error('to') ?>
             </div>
         </div>
@@ -100,5 +101,44 @@ $value = static fn (string $key): string => is_string($old[$key] ?? null) ? $old
         <a class="button button--ghost" href="<?= $this->url('/admin/redirects', ['page' => $page + 1]) ?>"><?= $this->t('Older') ?> <?= $this->icon('chevron-right') ?></a>
         <?php endif; ?>
     </nav>
+    <?php endif; ?>
+    <h2 class="card__title" id="missing-title"><?= $this->t('Not found') ?></h2>
+    <?php if ($missing === []) : ?>
+    <div class="empty">
+        <p class="empty__title"><?= $this->t('Visitors have found every address so far') ?></p>
+    </div>
+    <?php else : ?>
+    <div class="table-wrap">
+        <table class="table" aria-labelledby="missing-title">
+            <thead>
+                <tr>
+                    <th scope="col"><?= $this->t('Address') ?></th>
+                    <th scope="col"><?= $this->t('Visits') ?></th>
+                    <th scope="col"><?= $this->t('Last visit') ?></th>
+                    <th scope="col"><span class="visually-hidden"><?= $this->t('Actions') ?></span></th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($missing as $miss) : ?>
+                <tr>
+                    <td><code><?= $this->e($address($miss['locale'], $miss['path'])) ?></code></td>
+                    <td><?= $miss['hits'] ?></td>
+                    <td><?= $this->date($miss['last_at']) ?></td>
+                    <td>
+                        <div class="cluster">
+                            <a class="button button--ghost button--small" href="<?= $this->url('/admin/redirects', ['from' => $address($miss['locale'], $miss['path'])]) ?>">
+                                <?= $this->icon('arrow-uturn-right') ?> <?= $this->t('Redirect') ?></a>
+                            <form method="post" action="<?= $this->url('/admin/redirects/missing/' . $miss['id'] . '/forget') ?>">
+                                <?= $this->insert('partials/csrf') ?>
+                                <button class="button button--ghost button--small button--icon" type="submit" aria-label="<?= $this->t('Take off the list') ?>"
+                                    title="<?= $this->t('Take off the list') ?>"><?= $this->icon('x-mark') ?></button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
     <?php endif; ?>
 </div>

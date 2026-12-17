@@ -1202,4 +1202,10 @@ return [
     'That address leads back here, which would make a loop.' => 'Tamten adres prowadzi z powrotem tutaj, co utworzyłoby pętlę.',
     'This address already leads elsewhere.' => 'Ten adres już prowadzi gdzie indziej.',
     'Old addresses lead on to new ones, also when a page moves.' => 'Stare adresy prowadzą do nowych, także gdy strona zmienia adres.',
+    'Visitors have found every address so far' => 'Odwiedzający jak dotąd znaleźli każdy adres',
+    'Last visit' => 'Ostatnia wizyta',
+    'Redirect' => 'Przekieruj',
+    'Take off the list' => 'Usuń z listy',
+    'The address is off the list.' => 'Adres usunięto z listy.',
+    'The admin sees which missing addresses visitors ask for.' => 'Panel pokazuje, o jakie brakujące adresy pytają odwiedzający.',
 ];
