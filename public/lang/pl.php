@@ -1208,4 +1208,6 @@ return [
     'Take off the list' => 'Usuń z listy',
     'The address is off the list.' => 'Adres usunięto z listy.',
     'The admin sees which missing addresses visitors ask for.' => 'Panel pokazuje, o jakie brakujące adresy pytają odwiedzający.',
+    'Rules for search engine robots (robots.txt)' => 'Reguły dla robotów wyszukiwarek (robots.txt)',
+    'Keep robots.txt to at most 5000 characters.' => 'robots.txt może mieć najwyżej 5000 znaków.',
 ];

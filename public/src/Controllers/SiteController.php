@@ -361,12 +361,17 @@ final class SiteController
         return Response::text($xml . "</urlset>\n", 200, 'application/xml');
     }
 
-    /** Search engines may read the site but its admin, and learn where its sitemap is. */
+    /** The rules robots.txt starts with until the admin sets others. */
+    public const ROBOTS = "User-agent: *\nDisallow: /admin";
+
+    /** The rules set in the admin, then where the sitemap is. */
     private function robots(): Response
     {
-        $site = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/');
+        $settings = $this->app->settings();
+        $site = rtrim($settings->string('site.url', $this->app->request()->origin()), '/');
+        $rules = trim($settings->string('seo.robots', self::ROBOTS));
 
-        return Response::text("User-agent: *\nDisallow: /admin\n\nSitemap: " . $site . "/sitemap.xml\n", 200, 'text/plain');
+        return Response::text(($rules === '' ? '' : $rules . "\n\n") . 'Sitemap: ' . $site . "/sitemap.xml\n", 200, 'text/plain');
     }
 
     /**

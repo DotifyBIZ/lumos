@@ -59,6 +59,7 @@ final class SettingsTest extends DatabaseTestCase
             'youtube' => '1',
             'review' => '1',
             'schema' => 'person',
+            'robots' => "User-agent: *\r\nDisallow: /prywatne\r\n",
         ]);
         self::assertSame(302, $saved->status);
         $settings = $this->app->settings();
@@ -71,6 +72,8 @@ final class SettingsTest extends DatabaseTestCase
         self::assertSame('settings.updated', self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
         self::assertStringContainsString('Start', $this->get('/')->body);
         self::assertStringContainsString('"@type":"Person"', $this->get('/')->body, 'Search engines learn who runs the site.');
+        $robots = $this->app->handle(new Request('GET', '/robots.txt', ''))->body;
+        self::assertStringStartsWith("User-agent: *\nDisallow: /prywatne\n\nSitemap: ", $robots, 'robots.txt keeps the rules set here.');
     }
 
     public function testRefusesWhatItCannotUse(): void
@@ -83,6 +86,7 @@ final class SettingsTest extends DatabaseTestCase
                 'theme' => '../default',
                 'front_page' => '999',
                 'languages' => ' , ',
+                'robots' => str_repeat('x', 5001),
             ] as $field => $bad
         ) {
             $refused = $this->post([$field => $bad] + $this->valid());
