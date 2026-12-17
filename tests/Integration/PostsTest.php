@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Integration;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Auth\Members;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
@@ -389,6 +390,18 @@ final class PostsTest extends DatabaseTestCase
         $this->app->settings()->set('comments.who', 'signed-in');
         self::assertStringNotContainsString('name="email"', $visitor(), 'Only people signed in.');
         self::assertSame(403, $this->post('/comments', $comment + ['body' => 'Anonim'])->status);
+        // A visitor signed in to their account writes under its name and address.
+        $members = $this->app->members();
+        $ewa = $members->register('ewa@example.com', 'Ewa', 'correct horse battery staple') ?? self::fail();
+        $members->confirm($ewa);
+        $this->app->session()->set('member', ['id' => $ewa, 'print' => Members::fingerprint($members->find($ewa) ?? self::fail())]);
+        self::$db->run('DELETE FROM sends');
+        $this->post('/comments', ['entry' => (string) $post->id, 'token' => $token, 'website' => '', 'body' => 'Od Ewy']);
+        self::assertSame(
+            ['name' => 'Ewa', 'email' => 'ewa@example.com'],
+            self::$db->one("SELECT name, email FROM comments WHERE body = 'Od Ewy'"),
+        );
+        $this->app->session()->remove('member');
 
         $this->signIn('author');
         self::assertSame(403, $this->get('/admin/comments')->status, 'Approving a comment publishes it.');
