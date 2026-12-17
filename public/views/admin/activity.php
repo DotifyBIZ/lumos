@@ -61,6 +61,7 @@ $labels = [
     'members.updated' => $t->t('Changed who may register'),
     'member.deleted' => $t->t('Deleted a visitor account'),
     'security.updated' => $t->t('Changed the security settings'),
+    'stats.updated' => $t->t('Turned counting visits on or off'),
     'search.synonyms' => $t->t('Changed the search synonyms'),
     'search.pinned' => $t->t('Pinned a search result'),
     'search.unpinned' => $t->t('Unpinned a search result'),

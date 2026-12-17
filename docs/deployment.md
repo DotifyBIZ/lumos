@@ -150,6 +150,18 @@ two days, database updates wait, or the certificate is near its end. The
 certificate check needs Zabbix agent 2 on the server or proxy that polls.
 Change the limits with the other `{$LUMOS.*}` macros.
 
+## Statistics
+
+The site counts its own visits without cookies, so it needs no consent banner
+for them. Each page sends its view to `/stats` once it is shown, cached pages
+too. A visitor is told apart for one day by a hash of their address and
+browser, with a salt replaced every day and never kept, so no one can tell who
+it was or follow them to the next day. Kept per day and page: views, visitors
+and the other site they came from. Programs that say so are not counted.
+
+Statistics, below Dashboard, shows the last 7, 30 or 90 days. People who may
+change settings can turn counting off there.
+
 ## Admin addresses
 
 Under System › Security an owner can list the IP addresses and ranges the

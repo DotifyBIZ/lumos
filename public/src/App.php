@@ -226,7 +226,9 @@ final class App
             }
 
             $response = $this->finish($this->dispatch($request, $match->route, $match->params), $area);
-            if ($this->pageCache !== null && $request->changesState() && ($area !== 'site' || $this->visitor() !== null)) {
+            // A beacon from a page (route option "clears" false) changes nothing a page shows.
+            $clears = $match->route->option('clears', true) !== false;
+            if ($this->pageCache !== null && $request->changesState() && $clears && ($area !== 'site' || $this->visitor() !== null)) {
                 // ponytail: any change in the admin clears every page; per-page clearing if sites grow large.
                 $this->pageCache->clear();
             }
@@ -447,6 +449,11 @@ final class App
     public function apiTokens(): ApiTokens
     {
         return new ApiTokens($this->db());
+    }
+
+    public function statistics(): Statistics
+    {
+        return new Statistics($this->db(), $this->settings());
     }
 
     public function members(): Members
@@ -742,6 +749,9 @@ final class App
         $r->post('/admin/account/passkeys/{id:\d+}/delete', [Admin\AccountController::class, 'deletePasskey'], $confirm);
         $r->post('/admin/account/sessions/{id:[0-9a-f]{64}}/revoke', [Admin\AccountController::class, 'revokeSession'], $admin);
 
+        $r->get('/admin/statistics', [Admin\StatisticsController::class, 'index'], $admin + ['permission' => 'content.view']);
+        $r->post('/admin/statistics', [Admin\StatisticsController::class, 'update'], $admin + ['permission' => 'settings.manage']);
+
         $users = $admin + ['permission' => 'users.manage'];
         $r->get('/admin/users', [Admin\UsersController::class, 'index'], $users);
         $r->get('/admin/users/new', [Admin\UsersController::class, 'create'], $users);
@@ -909,6 +919,8 @@ final class App
         $r->post('/comments', [SiteController::class, 'comment']);
         // Deliberately public: anyone may send a form a page shows.
         $r->post('/forms', [SiteController::class, 'form']);
+        // Deliberately public: each page counts its view (Statistics).
+        $r->post('/stats', [SiteController::class, 'stats'], ['clears' => false]);
         // Deliberately public: visitors register and sign in to their own accounts; /account itself needs one.
         $account = ['session' => true];
         $r->get('/account', [AccountController::class, 'show'], $account);

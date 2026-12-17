@@ -93,6 +93,23 @@ final class SiteController
         return $back('sent');
     }
 
+    /** A page's view, sent by assets/stats.js once it is shown: counted, never answered with anything. */
+    public function stats(Request $request): Response
+    {
+        if ($this->app->settings()->bool('stats.enabled', true)) {
+            $this->app->statistics()->count(
+                $request->input('p'),
+                $request->input('r'),
+                $request->ip(),
+                $request->userAgent(),
+                $request->host,
+                time(),
+            );
+        }
+
+        return new Response('', 204);
+    }
+
     /**
      * What a visitor sends through a form block: checked as the form asks, kept for the admin, and sent on to the
      * form's addresses. A field people never see stays empty, and the token says where and when the form was drawn.
@@ -862,6 +879,9 @@ final class SiteController
             $view->url(...),
         ));
         $head = '<link rel="alternate" type="application/rss+xml" href="' . $view->url(rtrim($home, '/') . '/feed') . '">';
+        if (!$editor && $this->app->settings()->bool('stats.enabled', true)) {
+            $head .= '<script src="' . $view->asset('assets/stats.js') . '" data-url="' . $view->url('/stats') . '" defer></script>';
+        }
         // Search engines learn the entry's versions in other languages, each linking all the others and itself.
         $own = array_filter($languages, static fn (array $language): bool => $language['own']);
         $site = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/');
