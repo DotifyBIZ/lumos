@@ -409,6 +409,7 @@ final class Elementor
             'google_maps' => $this->map($settings, $style),
             'eael-pricing-table' => $this->pricing($settings, $style),
             'form' => $this->form($settings, $style),
+            'search-form', 'eael-advanced-search' => $this->search($settings, $style, $widget === 'eael-advanced-search'),
             'post-info' => $this->postInfo($settings, $style),
             'post-navigation' => $this->postNavigation($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
@@ -1564,6 +1565,35 @@ final class Elementor
         return ['map', [
             'address' => self::string($settings['address'] ?? 'London Eye, London, United Kingdom'),
             'zoom' => is_numeric($zoom) ? (int) $zoom : 10,
+        ]];
+    }
+
+    /**
+     * Elementor Pro's search form, or Essential Addons' advanced search, whose results show as the visitor types:
+     * a search block with their texts and colours. What the advanced search adds (categories, popular words) is
+     * left out.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function search(array $settings, array &$style, bool $live): array
+    {
+        $parts = $live
+            ? ['search_button_text_color' => 'button.color', 'search_button_bg_color' => 'button.background-color']
+            : ['input_text_color' => 'input.color', 'input_background_color' => 'input.background-color',
+                'button_text_color' => 'button.color', 'button_background_color' => 'button.background-color'];
+        foreach ($parts as $name => $property) {
+            $this->put($style, 'desktop', $property, $this->color($settings, $name), 'search');
+        }
+        $sides = fn (mixed $value): ?string => self::dimensions($value);
+        $this->each($settings, $live ? 'search_field_padding_radius' : 'border_radius', $style, 'input.border-radius', 'search', $sides);
+        $this->each($settings, $live ? 'search_button_padding_radius' : 'border_radius', $style, 'button.border-radius', 'search', $sides);
+
+        return ['search', [
+            'placeholder' => self::string($settings[$live ? 'search_field_placeholder_text' : 'placeholder'] ?? ''),
+            'button' => self::string($settings[$live ? 'search_field_button_text' : 'button_text'] ?? ''),
+            'live' => $live,
         ]];
     }
 

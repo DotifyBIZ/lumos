@@ -241,7 +241,47 @@ final class Entries
             $params,
         );
 
-        return array_map(static fn (array $row): array => [
+        return array_map(self::card(...), $rows);
+    }
+
+    /**
+     * These entries for a list on the site, in the order given, as latest() gives them.
+     *
+     * @param list<int> $ids
+     * @return list<array{title: string, path: string, published_at: string, excerpt: string,
+     *                    image: array{src: string, width: int|null, height: int|null}|null}>
+     */
+    public function cards(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $rows = $this->db->all(
+            'SELECT c.id, c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.width, m.height
+             FROM content c LEFT JOIN media m ON m.id = c.image_id WHERE c.id IN (' . implode(', ', array_map(intval(...), $ids)) . ')',
+        );
+        $byId = [];
+        foreach ($rows as $row) {
+            $byId[(int) $row['id']] = self::card($row);
+        }
+        $cards = [];
+        foreach ($ids as $id) {
+            if (isset($byId[$id])) {
+                $cards[] = $byId[$id];
+            }
+        }
+
+        return $cards;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array{title: string, path: string, published_at: string, excerpt: string,
+     *               image: array{src: string, width: int|null, height: int|null}|null}
+     */
+    private static function card(array $row): array
+    {
+        return [
             'title' => (string) $row['title'],
             'path' => (string) $row['path'],
             'published_at' => (string) $row['published_at'],
@@ -251,7 +291,7 @@ final class Entries
                 'width' => $row['width'] === null ? null : (int) $row['width'],
                 'height' => $row['height'] === null ? null : (int) $row['height'],
             ],
-        ], $rows);
+        ];
     }
 
     /**

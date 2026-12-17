@@ -251,7 +251,15 @@ final class ImportTest extends DatabaseTestCase
             'The upload stays behind.',
         );
         self::assertSame(['Sobota', 'Niedziela'], $form['fields'][2]['options']);
-        self::assertStringContainsString('id="form-' . $block['id'] . '"', $this->app->handle(new Request('GET', '/kalendarz', ''))->body);
+        $page = $this->app->handle(new Request('GET', '/kalendarz', ''))->body;
+        self::assertStringContainsString('id="form-' . $block['id'] . '"', $page);
+        $search = $calendar->body['sections'][0]['children'][0]['children'][2];
+        self::assertSame('search', $search['type']);
+        self::assertSame(['placeholder' => 'Co chcesz znaleźć?', 'button' => 'Szukaj', 'live' => true], $search['content']);
+        $styled = array_intersect_key($search['style']['desktop'] ?? [], ['button.color' => 1, 'input.border-radius' => 1]);
+        self::assertSame(['button.color' => '#FFFFFF', 'input.border-radius' => '5px 5px 5px 5px'], $styled);
+        self::assertStringContainsString('placeholder="Co chcesz znaleźć?"', $page);
+        self::assertStringContainsString('assets/blocks/search.js', $page);
 
         $drawn = ['owner' => $calendar->id, 'block' => $block['id'], 'at' => time() - 30, 'back' => '/kalendarz'];
         $token = $this->app->crypto()->sign('form', $drawn, 60);
@@ -502,6 +510,14 @@ final class ImportTest extends DatabaseTestCase
                                         'field_options' => "Sobota|sat\nNiedziela|sun",
                                     ],
                                     ['custom_id' => 'plik', 'field_type' => 'upload', 'field_label' => 'Plik'],
+                                ],
+                            ]],
+                            // Essential Addons' search, as starawiara.org's library has it.
+                            ['id' => 'k5', 'elType' => 'widget', 'widgetType' => 'eael-advanced-search', 'settings' => [
+                                'eael_adv_search_post_list' => ['post'], 'search_field_placeholder_text' => 'Co chcesz znaleźć?',
+                                'search_field_button_text' => 'Szukaj', 'search_button_text_color' => '#FFFFFF',
+                                'search_field_padding_radius' => [
+                                    'unit' => 'px', 'top' => '5', 'right' => '5', 'bottom' => '5', 'left' => '5',
                                 ],
                             ]],
                         ]],

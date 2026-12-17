@@ -1275,4 +1275,11 @@ return [
     'Too many messages were sent from here. Try again in a few minutes.' => 'Wysłano stąd zbyt wiele wiadomości. Spróbuj ponownie za kilka minut.',
     'Scripts cannot flood the site with comments and form messages.' => 'Skrypty nie zaleją strony komentarzami ani wiadomościami z formularzy.',
     'Visitors\' searches find pages and posts by their words.' => 'Wyszukiwarka na stronie znajduje strony i wpisy po słowach.',
+    'Show results while typing' => 'Pokazuj wyniki podczas pisania',
+    'Search the site' => 'Szukaj na stronie',
+    'Search: %s' => 'Szukaj: %s',
+    'Nothing was found for “%s”.' => 'Nie znaleziono niczego dla „%s”.',
+    'Previous' => 'Poprzednia',
+    'Next' => 'Następna',
+    '%d result for “%s”' => ['%d wynik dla „%s”', '%d wyniki dla „%s”', '%d wyników dla „%s”'],
 ];

@@ -10,6 +10,7 @@ use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Search;
 use Dotify\Lumos\Database\Migrator;
+use Dotify\Lumos\Http\Request;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The site's own search index: words found plainly, in other forms and with a typo, best first. */
@@ -61,6 +62,37 @@ final class SearchTest extends DatabaseTestCase
         self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM search_postings WHERE content_id = ?', [$turtle->id]));
         $this->app->entries()->update($english, ['seo' => ['noindex' => true]]);
         self::assertSame([], $find('coffee', 'en'), 'Nor what search engines may not index.');
+    }
+
+    public function testVisitorsSearchAtTheHomeAndSeeTheFirstResultsAsTheyType(): void
+    {
+        $box = ['type' => 'search', 'content' => ['placeholder' => 'Czego szukasz?', 'live' => true]];
+        $turtle = $this->page('pl', 'Żółw błotny', [$box]);
+        $this->page('pl', 'Kawiarnia', [['type' => 'text', 'content' => ['html' => '<p>Żółw patrzy na kawę.</p>']]]);
+        $this->page('en', 'Turtle', [['type' => 'text', 'content' => ['html' => '<p>Żółw in English.</p>']]]);
+
+        $found = $this->app->handle(new Request('GET', '/', '', ['s' => 'zolw']));
+        self::assertSame(200, $found->status);
+        self::assertSame('noindex', $found->header('X-Robots-Tag'));
+        self::assertStringContainsString('2 wyniki dla „zolw”', $found->body);
+        self::assertLessThan(strpos($found->body, 'Kawiarnia'), strpos($found->body, 'Żółw błotny'), 'Best first.');
+        self::assertStringNotContainsString('Turtle', $found->body, 'In the language searched only.');
+        self::assertStringContainsString('value="zolw"', $found->body);
+
+        $english = $this->app->handle(new Request('GET', '/en', '', ['s' => 'zolw']));
+        self::assertStringContainsString('Turtle', $english->body);
+        $none = $this->app->handle(new Request('GET', '/', '', ['s' => 'słoń']))->body;
+        self::assertStringContainsString('Nie znaleziono niczego dla „słoń”.', $none);
+        self::assertStringNotContainsString('search__count', $this->app->handle(new Request('GET', '/', '', ['s' => '']))->body);
+
+        $typed = $this->app->handle(new Request('GET', '/', '', ['s' => 'zol', 'suggest' => '1']));
+        $suggested = [['title' => 'Żółw błotny', 'url' => '/zolw-blotny'], ['title' => 'Kawiarnia', 'url' => '/kawiarnia']];
+        self::assertSame($suggested, json_decode($typed->body, true));
+
+        $page = $this->app->handle(new Request('GET', $turtle->path, ''))->body;
+        self::assertStringContainsString('action="/"', $page);
+        self::assertStringContainsString('placeholder="Czego szukasz?"', $page);
+        self::assertStringContainsString('data-l-search', $page);
     }
 
     public function testTheTextOfALayoutIsWhatVisitorsRead(): void

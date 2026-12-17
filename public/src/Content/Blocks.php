@@ -46,6 +46,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   tabs     items: at most 50, each a title and its text, as an accordion's; layout: the titles in a row,
  *            horizontal, or a column beside the text, vertical
  *   form     a form, its fields and what happens once it is sent: see Forms
+ *   search   a box that searches the site; placeholder and button: their texts; live: whether the first
+ *            results show as the visitor types
  *   missing  widget: an imported Elementor widget Lumos has no block for yet; it keeps its place,
  *            shows in the editor and draws nothing on the site
  *
@@ -97,6 +99,7 @@ final class Blocks
         // The titles are title, the chosen one current instead, so either's colour holds whatever order styles come in.
         'tabs' => ['box', 'bar', 'title', 'current', 'panel'],
         'form' => ['form', 'field', 'label', 'input', 'button', 'message'],
+        'search' => ['form', 'input', 'button', 'results'],
         'post-title' => ['title'],
         'post-content' => [],
         'post-image' => ['img'],
@@ -115,7 +118,7 @@ final class Blocks
     public const FACTS = ['author', 'date', 'time', 'terms', 'custom'];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
-    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video', 'share', 'map', 'headline', 'tabs', 'carousel'];
+    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video', 'share', 'map', 'headline', 'tabs', 'carousel', 'search'];
 
     /** How a headline's words change: typed letter by letter, or faded one into the next. */
     public const EFFECTS = ['typing', 'fade'];
@@ -201,6 +204,7 @@ final class Blocks
             'name' => ['string'], 'fields' => ['array'], 'button' => ['string'], 'success' => ['string'], 'email' => ['string'],
             'subject' => ['string'], 'labels' => ['bool'], 'redirect' => ['string'],
         ],
+        'search' => ['placeholder' => ['string'], 'button' => ['string'], 'live' => ['bool']],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -358,6 +362,11 @@ final class Blocks
                 'layout' => ($content['layout'] ?? null) === 'vertical' ? 'vertical' : 'horizontal',
             ],
             'form' => Forms::clean($content),
+            'search' => [
+                'placeholder' => mb_substr(self::text($content['placeholder'] ?? ''), 0, 200),
+                'button' => mb_substr(self::text($content['button'] ?? ''), 0, 100),
+                'live' => ($content['live'] ?? true) === true,
+            ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'post-info' => [
                 'items' => self::facts($content['items'] ?? [], $image),
