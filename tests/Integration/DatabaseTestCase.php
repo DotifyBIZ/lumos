@@ -46,11 +46,17 @@ abstract class DatabaseTestCase extends TestCase
 
     protected static function config(): Config
     {
-        return Config::fromArray([
+        return Config::fromArray(self::configValues());
+    }
+
+    /** @return array<string, mixed> */
+    protected static function configValues(): array
+    {
+        return [
             'db' => self::databaseConfig(),
             'app_key' => 'base64:' . base64_encode(str_repeat('k', 32)),
             'token_pepper' => 'base64:' . base64_encode(str_repeat('p', 32)),
-        ]);
+        ];
     }
 
     protected static function dropAllTables(): void

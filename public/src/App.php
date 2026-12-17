@@ -38,6 +38,7 @@ use Dotify\Lumos\Security\Csrf;
 use Dotify\Lumos\Security\Integrity;
 use Dotify\Lumos\Security\SecurityHeaders;
 use Dotify\Lumos\Security\WebAuthn\WebAuthn;
+use Dotify\Lumos\Utils\Ip;
 
 /**
  * The application: reads the configuration, connects the services, matches the
@@ -825,6 +826,8 @@ final class App
         $r->get($backup, [Admin\BackupsController::class, 'download'], $backups);
         $r->post($backup . '/restore', [Admin\BackupsController::class, 'restore'], $backups + ['confirm' => true]);
         $r->post($backup . '/delete', [Admin\BackupsController::class, 'delete'], $backups + ['confirm' => true]);
+        $r->get('/admin/security', [Admin\SecurityController::class, 'edit'], $backups);
+        $r->post('/admin/security', [Admin\SecurityController::class, 'update'], $backups + ['confirm' => true]);
         $r->get('/admin/packages', [Admin\PackagesController::class, 'index'], $backups);
         $r->post('/admin/packages', [Admin\PackagesController::class, 'upload'], $backups + ['confirm' => true]);
         $r->post('/admin/packages/check', [Admin\PackagesController::class, 'check'], $backups);
@@ -913,10 +916,27 @@ final class App
         return null;
     }
 
+    /**
+     * The admin, sign-in included, answers only to the addresses on the list under Security, if there is one.
+     *
+     * @throws HttpException
+     */
+    private function guardAddress(Request $request): void
+    {
+        $allowed = $this->settings()->list('security.admin_addresses');
+        if ($allowed !== [] && $this->config()->adminAllowlist() && !Ip::matchesAny($request->ip(), $allowed)) {
+            $this->log->warning('The admin refused an address off the list', ['ip' => $request->ip(), 'path' => $request->path]);
+            throw HttpException::forbidden('The admin does not open from this address.');
+        }
+    }
+
     /** @param array<string, string> $params */
     private function dispatch(Request $request, Route $route, array $params): Response
     {
         $area = $route->area();
+        if ($area === 'admin') {
+            $this->guardAddress($request);
+        }
         if ($area === 'admin' || $area === 'install') {
             $this->session()->start();
             if ($request->changesState() && $route->option('csrf', true) !== false && !$this->csrf()->isValid($request)) {
