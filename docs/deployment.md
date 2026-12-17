@@ -96,6 +96,9 @@ put back. "Check for updates" on the same screen finds the newest release on
 GitHub and installs it the same way. The files a release replaced are kept,
 so "Go back" returns to the release before, as long as the database has not
 changed since. Once it has, restore the backup made before the update first.
+Each release carries a list of its files' checksums, and "Check the files" on
+the same screen, run daily as well, reports files changed or gone since, and
+PHP files that are not Lumos's own in its code folders or in uploads.
 Then continue with step 3 below. Modules and themes are uploaded
 the same way, each as a zip with one folder named after its key.
 

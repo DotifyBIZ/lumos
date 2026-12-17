@@ -138,6 +138,16 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertNotSame(403, $from($wayBack, '198.51.100.1'), 'The config file turns the list off.');
     }
 
+    public function testACopyFromGitHasNoFileListToCheck(): void
+    {
+        $this->signIn('owner');
+
+        self::assertSame('/admin/packages', $this->post('/admin/packages/files', [])->header('Location'));
+        $page = $this->get('/admin/packages')->body;
+        self::assertStringContainsString('This copy of Lumos has no file list to check against.', $page);
+        self::assertStringContainsString('The files have not been checked yet.', $page);
+    }
+
     public function testAdministratorsCannotOpenOwners(): void
     {
         $owner = $this->createUser('owner');
