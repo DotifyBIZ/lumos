@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Integration;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Auth\Permissions;
+use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Search;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
+use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Security\Csrf;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The site's own search index: words found plainly, in other forms and with a typo, best first. */
@@ -95,6 +99,47 @@ final class SearchTest extends DatabaseTestCase
         self::assertStringContainsString('data-l-search', $page);
     }
 
+    public function testAdminsPinResultsAndSetSynonymsAndVisitorsNarrowTheResults(): void
+    {
+        (new Roles(self::$db))->seedDefaults(Permissions::keys($this->app->events));
+        $cafe = $this->page('pl', 'Kawiarnia', [['type' => 'text', 'content' => ['html' => '<p>Parzymy kawę.</p>']]]);
+        $about = $this->page('pl', 'O nas', [['type' => 'text', 'content' => ['html' => '<p>Jesteśmy rodzinną firmą.</p>']]]);
+        $news = $this->app->entries()->create('post', 'pl', ['title' => 'Nowa kawa', 'status' => Entries::PUBLISHED], null);
+        $old = $this->app->entries()->create('post', 'pl', ['title' => 'Stara kawa', 'status' => Entries::PUBLISHED], null);
+        self::$db->run("UPDATE content SET published_at = '2020-01-01 00:00:00' WHERE id = ?", [$old->id]);
+        $term = self::$db->insert('terms', ['taxonomy' => 'category', 'locale' => 'pl', 'name' => 'Nowości', 'slug' => 'nowosci']);
+        self::$db->insert('content_terms', ['content_id' => $news->id, 'term_id' => $term]);
+        $ids = fn (string $query): array => array_column($this->app->search()->site($query, 'pl', ['page', 'post']), 'id');
+
+        self::assertSame([['kawa', 'espresso'], ['herbata', 'czaj']], Search::synonyms("Kawa, ESPRESSO, kawa\nherbata ,czaj,\n jedno\n"));
+        $this->signIn('author');
+        self::assertSame(403, $this->get('/admin/search')->status, 'Tuning search changes what visitors reach.');
+        $this->signIn('editor');
+        self::assertSame(200, $this->get('/admin/search')->status);
+        self::assertSame(302, $this->post('/admin/search/synonyms', ['synonyms' => "kawa, espresso"])->status);
+        self::assertContains($cafe->id, $ids('espresso'), 'A word that means the same.');
+
+        self::assertSame([], $ids('rodzinna kawa'));
+        $wrong = $this->post('/admin/search/pinned', ['query' => 'Kawa', 'address' => '/nie-ma']);
+        self::assertSame(422, $wrong->status);
+        self::assertStringContainsString('Żadna strona ani wpis nie ma tego adresu.', $wrong->body);
+        self::assertSame(302, $this->post('/admin/search/pinned', ['query' => 'KAWA', 'address' => 'https://example.com/o-nas/'])->status);
+        self::assertSame($about->id, $ids('kawa')[0], 'A pinned result comes first for its query.');
+        self::assertSame($about->id, $ids('Kawa')[0]);
+        self::assertNotContains($about->id, $ids('kawa parzymy'), 'For that query only.');
+        self::assertStringContainsString('O nas', $this->get('/admin/search')->body);
+        $this->post('/admin/search/pinned/0/delete');
+        self::assertNotContains($about->id, $ids('kawa'));
+
+        $results = fn (array $query): string => $this->app->handle(new Request('GET', '/', '', ['s' => 'kawa'] + $query))->body;
+        self::assertStringContainsString('3 wyniki', $results([]));
+        self::assertStringContainsString('2 wyniki', $results(['type' => 'post']));
+        self::assertStringContainsString('1 wynik ', $results(['category' => 'nowosci']));
+        self::assertStringContainsString('2 wyniki', $results(['period' => 'year']), 'Not the post from 2020.');
+        self::assertStringContainsString('3 wyniki', $results(['type' => 'nieznany']), 'A filter it does not know is no filter.');
+        self::assertStringContainsString('<option value="post" selected>Wpisy</option>', $results(['type' => 'post']));
+    }
+
     public function testTheTextOfALayoutIsWhatVisitorsRead(): void
     {
         $text = Search::text(['sections' => [['type' => 'section', 'children' => [['type' => 'column', 'children' => [
@@ -104,6 +149,28 @@ final class SearchTest extends DatabaseTestCase
         ]]]]]]);
 
         self::assertSame('Szybko Jesteśmy mili tani', $text);
+    }
+
+    private function signIn(string $role): void
+    {
+        $roleId = (int) (new Roles(self::$db))->idOf($role);
+        $id = $this->app->users()->create($role . '@example.com', ucfirst($role), $roleId, 'correct horse battery staple');
+        $this->get('/admin/login');
+        $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');
+    }
+
+    private function get(string $path): Response
+    {
+        $session = session_status() === PHP_SESSION_ACTIVE ? $this->app->session() : null;
+        $cookies = $session === null ? [] : [$session->cookieName() => $session->id()];
+
+        return $this->app->handle(new Request('GET', $path, '', cookies: $cookies));
+    }
+
+    /** @param array<string, string> $body */
+    private function post(string $path, array $body = []): Response
+    {
+        return $this->app->handle(new Request('POST', $path, '', body: [Csrf::FIELD => $this->app->csrf()->token()] + $body));
     }
 
     /** @param list<array{type: string, content: array<string, mixed>}> $blocks */
