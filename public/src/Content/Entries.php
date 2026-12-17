@@ -17,7 +17,8 @@ use Dotify\Lumos\Utils\Slug;
  * Input for create() and update(), the body already cleaned by Layout::clean():
  * @phpstan-type EntryInput array{title?: string, slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string,
  *                                 excerpt?: string, image_id?: int|null, published_at?: string|null, frame?: string,
- *                                 show_title?: bool, author_name?: string, fields?: array<string, string>, comments?: bool}
+ *                                 show_title?: bool, author_name?: string, fields?: array<string, string>, comments?: bool,
+ *                                 seo?: array<string, mixed>}
  */
 final class Entries
 {
@@ -631,6 +632,17 @@ final class Entries
         // Checked by the caller against the entry's type (Fields::values()).
         $fields = $input['fields'] ?? $current->fields ?? [];
 
+        $seo = self::seo($input['seo'] ?? $current->seo ?? []);
+        if (mb_strlen($seo['title'] ?? '') > 190) {
+            throw new ValidationException(['seo_title' => 'Keep the search title to 190 characters.']);
+        }
+        if (mb_strlen($seo['description'] ?? '') > 320) {
+            throw new ValidationException(['seo_description' => 'Keep the description to 320 characters.']);
+        }
+        if (isset($seo['image']) && $this->db->value('SELECT id FROM media WHERE id = :id', ['id' => $seo['image']]) === null) {
+            throw new ValidationException(['seo_image' => 'Choose an image from the media library.']);
+        }
+
         return [
             'parent_id' => $parent?->id,
             'slug' => $slug,
@@ -651,6 +663,27 @@ final class Entries
                 190,
             ),
             'fields' => $fields === [] ? null : json_encode($fields, self::JSON),
+            'seo' => $seo === [] ? null : json_encode($seo, self::JSON),
         ];
+    }
+
+    /**
+     * An entry's search settings as stored: its own search title, description, social image and noindex, each only
+     * when set, whatever shape they came in.
+     *
+     * @return array{title?: string, description?: string, image?: int, noindex?: bool}
+     */
+    public static function seo(mixed $value): array
+    {
+        $value = is_array($value) ? $value : [];
+        $text = static fn (mixed $text): string => is_string($text) ? trim((string) preg_replace('/\s+/u', ' ', $text)) : '';
+        $image = $value['image'] ?? null;
+
+        return array_filter([
+            'title' => $text($value['title'] ?? null),
+            'description' => $text($value['description'] ?? null),
+            'image' => is_int($image) || (is_string($image) && ctype_digit($image)) ? (int) $image : 0,
+            'noindex' => ($value['noindex'] ?? false) === true,
+        ]);
     }
 }

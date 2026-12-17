@@ -157,6 +157,9 @@ final class PagesController extends Controller
                 'status' => $entry->status,
                 'frame' => $entry->frame,
                 'showTitle' => $entry->showTitle,
+                'seo' => (object) $entry->seo,
+                'excerpt' => $entry->excerpt,
+                'seoImage' => isset($entry->seo['image']) ? $this->app->media()->image($entry->seo['image'])['src'] ?? null : null,
                 'updatedAt' => $entry->updatedAt,
                 'body' => $entry->body,
                 'parents' => $parents,
@@ -220,8 +223,9 @@ final class PagesController extends Controller
         // An editor from before these settings sends neither: the page keeps its own.
         $frame = $input['frame'] ?? $entry->frame;
         $showTitle = $input['show_title'] ?? $entry->showTitle;
+        $seo = $input['seo'] ?? $entry->seo;
         if (
-            !is_string($title) || !is_string($slug) || !is_string($status) || !is_string($frame) || !is_bool($showTitle)
+            !is_string($title) || !is_string($slug) || !is_string($status) || !is_string($frame) || !is_bool($showTitle) || !is_array($seo)
             || !array_key_exists('parent_id', $input) || !(is_int($parentId) || $parentId === null)
         ) {
             return $this->invalid(Layout::unreadable());
@@ -236,7 +240,7 @@ final class PagesController extends Controller
             || ($input['status'] ?? $stored->status) === Entries::PUBLISHED;
         $mine = [
             'title' => $title, 'slug' => $slug, 'parent_id' => $parentId, 'status' => $status,
-            'frame' => $frame, 'show_title' => $showTitle,
+            'frame' => $frame, 'show_title' => $showTitle, 'seo' => Entries::seo($seo),
         ];
         $merged = false;
         $clash = null;
@@ -362,14 +366,15 @@ final class PagesController extends Controller
     }
 
     /**
-     * @return array{title: string, slug: string, parent_id: int|null, status: string, frame: string, show_title: bool}
+     * @return array{title: string, slug: string, parent_id: int|null, status: string, frame: string, show_title: bool,
+     *               seo: array{title?: string, description?: string, image?: int, noindex?: bool}}
      *         what the editor's page settings change
      */
     private static function fields(Entry $entry): array
     {
         return [
             'title' => $entry->title, 'slug' => $entry->slug, 'parent_id' => $entry->parentId, 'status' => $entry->status,
-            'frame' => $entry->frame, 'show_title' => $entry->showTitle,
+            'frame' => $entry->frame, 'show_title' => $entry->showTitle, 'seo' => $entry->seo,
         ];
     }
 

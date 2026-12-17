@@ -32,6 +32,17 @@ final class PagesTest extends DatabaseTestCase
         $this->app->settings()->set('content.locales', ['pl']);
     }
 
+    public function testAPageKeepsItsSearchSettingsFromTheEditor(): void
+    {
+        $this->signIn('editor');
+        $page = $this->page('O nas', ['status' => 'published']);
+        self::assertSame(200, $this->save($page, ['seo' => ['title' => 'O firmie', 'noindex' => true, 'other' => 'x']])->status);
+        self::assertSame(['title' => 'O firmie', 'noindex' => true], $this->reload($page)->seo, 'What it knows, nothing else.');
+        self::assertSame(422, $this->save($this->reload($page), ['seo' => 'O firmie'])->status, 'Not an object.');
+        self::assertStringContainsString('<title>O firmie</title>', $this->get('/o-nas')->body);
+        self::assertStringContainsString('<meta name="robots" content="noindex">', $this->get('/o-nas')->body);
+        self::assertStringContainsString('"seo":{"title":"O firmie","noindex":true}', $this->get('/admin/pages/' . $page->id)->body);
+    }
     public function testAnAuthorChangesOnlyTheirOwnDrafts(): void
     {
         $author = $this->signIn('author');

@@ -456,6 +456,40 @@ final class SiteController
         return $html;
     }
 
+    /**
+     * What search engines and link previews read of an entry: its own search settings, or else its title, excerpt and
+     * featured image; its address (null: not public, as in a preview) and whether it may be indexed.
+     */
+    private function meta(View $view, Entry $entry, ?string $url, string $site): string
+    {
+        $seo = $entry->seo;
+        $description = $seo['description'] ?? $entry->excerpt;
+        $imageId = $seo['image'] ?? $entry->imageId;
+        $image = $imageId === null ? null : $this->app->media()->image($imageId);
+        $tags = [
+            'og:type' => $entry->type === 'post' ? 'article' : 'website',
+            'og:title' => $seo['title'] ?? $entry->title,
+            'og:site_name' => $this->app->settings()->string('site.name', 'Lumos'),
+            'og:url' => $url,
+            'og:description' => $description,
+            'og:image' => $image === null ? null : $site . $image['src'],
+            'og:image:width' => $image === null || $image['width'] === null ? null : (string) $image['width'],
+            'og:image:height' => $image === null || $image['height'] === null ? null : (string) $image['height'],
+            'twitter:card' => $image === null ? 'summary' : 'summary_large_image',
+        ];
+        $html = $description === '' ? '' : '<meta name="description" content="' . $view->e($description) . '">';
+        $html .= ($seo['noindex'] ?? false) ? '<meta name="robots" content="noindex">' : '';
+        $html .= $url === null ? '' : '<link rel="canonical" href="' . $view->e($url) . '">';
+        foreach ($tags as $key => $value) {
+            if ($value !== null && $value !== '') {
+                $attribute = str_starts_with($key, 'og:') ? 'property' : 'name';
+                $html .= '<meta ' . $attribute . '="' . $key . '" content="' . $view->e($value) . '">';
+            }
+        }
+
+        return $html;
+    }
+
     /** @param array<string, mixed> $data */
     private function render(string $template, array $data, string $locale, string $home, int $status = 200, bool $editor = false): Response
     {
@@ -482,12 +516,18 @@ final class SiteController
         $head = '<link rel="alternate" type="application/rss+xml" href="' . $view->url(rtrim($home, '/') . '/feed') . '">';
         // Search engines learn the entry's versions in other languages, each linking all the others and itself.
         $own = array_filter($languages, static fn (array $language): bool => $language['own']);
+        $site = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/');
         if (count($own) > 1) {
-            $site = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/');
             foreach ($own as $language) {
                 $head .= '<link rel="alternate" hreflang="' . $view->e($language['locale'])
                     . '" href="' . $view->e($site . $language['url']) . '">';
             }
+        }
+        if (($data['entry'] ?? null) instanceof Entry) {
+            $here = array_values(array_filter($own, static fn (array $language): bool => $language['locale'] === $data['entry']->locale));
+            $head .= $this->meta($view, $data['entry'], $here === [] ? null : $site . $here[0]['url'], $site);
+            // The theme shows the search title as the page's whole title.
+            $view->share('documentTitle', $data['entry']->seo['title'] ?? null);
         }
         $csp = [];
         // The brand's colours, and its own fonts, which the browser downloads only where a page uses them.
