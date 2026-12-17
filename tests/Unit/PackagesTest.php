@@ -91,6 +91,11 @@ final class PackagesTest extends TestCase
         self::assertFileDoesNotExist($this->root . '/uploads/planted.php');
         self::assertFileExists($this->root . '/modules/other/module.json');
         self::assertSame('new', file_get_contents($this->root . '/modules/calculator/module.json'));
+        self::assertSame([], array_values(array_diff(
+            scandir($this->root) ?: [],
+            ['.', '..', 'index.php', 'src', 'config', 'modules', 'storage', 'uploads'],
+            preg_grep('/^upload-/', scandir($this->root) ?: []) ?: [],
+        )), 'Nothing outside the release\'s public/ comes in.');
     }
 
     public function testTheSiteCanGoBackToTheReleaseBefore(): void
