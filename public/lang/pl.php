@@ -1449,4 +1449,6 @@ return [
     'Your address, %s, is not on the list. Add it, or you would be locked out.' => 'Twojego adresu, %s, nie ma na liście. Dodaj go, bo inaczej stracisz dostęp.',
     'Changed the security settings' => 'Zmieniono ustawienia bezpieczeństwa',
     'The admin does not open from this address.' => 'Panel nie otwiera się z tego adresu.',
+    'Microsoft Entra sign-in' => 'Logowanie przez Microsoft Entra',
+    'Sign in to the admin with Microsoft Entra ID, with the role of your Entra group.' => 'Logowanie do panelu przez Microsoft Entra ID, z rolą zależną od grupy w Entra.',
 ];

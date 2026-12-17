@@ -8,6 +8,8 @@ declare(strict_types=1);
  * @var string|null $error already translated
  */
 $this->layout('auth/layout', ['title' => $this->translator()->t('Sign in')]);
+// Other ways in that modules add, such as Microsoft: [label, path, icon].
+$providers = $this->get('app')->events->filter('login.providers', []);
 ?>
 <section class="auth__card" aria-labelledby="sign-in-title">
     <div class="stack stack--sm">
@@ -25,7 +27,14 @@ $this->layout('auth/layout', ['title' => $this->translator()->t('Sign in')]);
         <?= $this->icon('finger-print') ?> <?= $this->t('Sign in with a passkey') ?>
     </button>
     <p class="field__error" id="passkey-error" role="alert" hidden></p>
-    <div class="auth__divider" role="separator" data-passkey-only hidden><?= $this->t('or use your email') ?></div>
+    <?php foreach (is_array($providers) ? $providers : [] as $provider) : ?>
+        <?php if (is_array($provider) && is_string($provider['label'] ?? null) && is_string($provider['path'] ?? null)) : ?>
+    <a class="button button--secondary button--block" href="<?= $this->url($provider['path']) ?>"><?=
+        $this->icon(is_string($provider['icon'] ?? null) ? $provider['icon'] : 'key') ?> <?= $this->e($provider['label']) ?></a>
+        <?php endif; ?>
+    <?php endforeach; ?>
+    <div class="auth__divider" role="separator"<?= is_array($providers) && $providers !== [] ? '' : ' data-passkey-only hidden' ?>><?=
+        $this->t('or use your email') ?></div>
     <form class="form" method="post" action="<?= $this->url('/admin/login') ?>">
         <?= $this->insert('partials/csrf') ?>
         <div class="field">
