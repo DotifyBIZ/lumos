@@ -8,6 +8,7 @@ use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Fields;
 use Dotify\Lumos\Content\Html;
+use Dotify\Lumos\Content\Keyword;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Merge;
 use Dotify\Lumos\Content\Types;
@@ -450,7 +451,7 @@ final class PostsController extends Controller
      * JSON comparable() made of them.
      *
      * @param array<mixed> $form
-     * @return array{title?: string, description?: string, image?: int, noindex?: bool}
+     * @return array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string}
      */
     private static function seo(array $form): array
     {
@@ -705,6 +706,7 @@ final class PostsController extends Controller
                 'seo' => $seo,
             ],
             'seoImage' => $seoImage,
+            'keyword' => $entry === null ? [] : Keyword::of($entry->proposed()),
             'categories' => $this->type === 'post' ? $this->app->terms()->all('category', $locale) : [],
             'fields' => $this->kind['fields'] ?? [],
             'fieldValues' => $fieldValues,

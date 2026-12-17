@@ -431,7 +431,16 @@ final class PostsTest extends DatabaseTestCase
         $form = $this->get('/admin/posts/' . $post->id)->body;
         self::assertStringContainsString('value="Kawa po polsku – przepis"', $form, 'The form shows them.');
 
-        $cleared = ['title' => '', 'description' => '', 'image' => '', 'noindex' => ''];
+        // The focus keyword, checked on what was saved.
+        $this->save($this->reload($post), ['seo' => $seo + ['keyword' => 'kawa'], 'status' => 'published']);
+        $form = $this->get('/admin/posts/' . $post->id)->body;
+        $item = '(?:(?!</li>).)*';
+        self::assertMatchesRegularExpression('#checks__item--passed">' . $item . 'W tytule w wyszukiwarce</li>#s', $form, 'Kawa.');
+        self::assertMatchesRegularExpression('#class="checks__item">' . $item . 'Co najmniej 300 słów tekstu</li>#s', $form, 'Too short.');
+        $long = $this->save($this->reload($post), ['seo' => ['keyword' => str_repeat('k', 101)], 'status' => 'published']);
+        self::assertSame(422, $long->status);
+
+        $cleared = ['title' => '', 'description' => '', 'image' => '', 'noindex' => '', 'keyword' => ''];
         $this->save($this->reload($post), ['seo' => $cleared, 'status' => 'published']);
         self::assertSame([], $this->reload($post)->seo);
         self::assertSame(null, self::$db->value('SELECT seo FROM content WHERE id = ' . $post->id));

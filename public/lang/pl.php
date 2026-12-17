@@ -1170,4 +1170,13 @@ return [
     'Keep the search title to 190 characters.' => 'Tytuł w wyszukiwarce może mieć najwyżej 190 znaków.',
     'Keep the description to 320 characters.' => 'Opis może mieć najwyżej 320 znaków.',
     'Entries set their own search title, description and social image.' => 'Wpisy mają własny tytuł w wyszukiwarce, opis i obraz do podglądu linku.',
+    'Focus keyword' => 'Fraza kluczowa',
+    'Keep the focus keyword to 100 characters.' => 'Fraza kluczowa może mieć najwyżej 100 znaków.',
+    'In the search title' => 'W tytule w wyszukiwarce',
+    'In the description' => 'W opisie',
+    'In the address' => 'W adresie',
+    'In the first paragraph' => 'W pierwszym akapicie',
+    'In a subheading' => 'W śródtytule',
+    'Used often enough, not too often' => 'Użyta dość często, ale nie za często',
+    'At least 300 words of text' => 'Co najmniej 300 słów tekstu',
 ];

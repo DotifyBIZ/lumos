@@ -23,6 +23,12 @@
   };
   // The social image's address, for its preview in the panel.
   let seoImage = config.seoImage;
+  // How the saved page uses its focus keyword: each check, passed or not.
+  let keywordChecks = config.keyword;
+  let keywordList = null;
+  const drawChecks = () => (keywordList ??= h('ul', { class: 'checks' })).replaceChildren(...Object.entries(keywordChecks).map(([check, passed]) => h('li', {
+    class: passed ? 'checks__item checks__item--passed' : 'checks__item',
+  }, icon(passed ? 'check-circle' : 'x-circle', undefined, 'icon icon--sm'), S.checks[check])));
   let updatedAt = config.updatedAt;
   // A change waiting for a reviewer: when it was sent and by whom. The editor shows the page as it would leave it.
   let review = config.review;
@@ -999,7 +1005,10 @@
         const description = h('textarea', {
           class: 'textarea', rows: 3, maxlength: 320, placeholder: config.excerpt, oninput: () => seo('description', description.value),
         }, page.seo.description ?? '');
+        const keyword = h('input', { class: 'input', value: page.seo.keyword ?? '', maxlength: 100, oninput: () => seo('keyword', keyword.value) });
+        drawChecks();
         return [
+          field(S.keyword, h('div', {}, keyword, keywordList), keyword),
           field(S.searchTitle, title, title),
           field(S.searchDescription, description, description),
           field(S.socialImage, h('div', { class: 'ed__image' },
@@ -1960,6 +1969,8 @@ text-align:center;cursor:pointer}`;
       const { saved } = result;
       updatedAt = result.updatedAt;
       base = saved;
+      keywordChecks = result.keyword;
+      drawChecks();
       stale = false;
       clashes = new Set();
       page.status = saved.status;
