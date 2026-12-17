@@ -1,0 +1,5 @@
+{
+    "name": "Microsoft Entra sign-in",
+    "version": "1.0.0",
+    "description": "Sign in to the admin with Microsoft Entra ID, with the role of your Entra group."
+}
