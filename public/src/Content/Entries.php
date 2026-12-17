@@ -355,6 +355,11 @@ final class Entries
 
                 return $this->find($current->id) ?? throw new \LogicException('The entry could not be read back.');
             }
+            // A published entry's old address, and those below it, lead to where each is now (Redirects).
+            $moves = $values['path'] !== $current->path && $current->status === self::PUBLISHED;
+            $sql = 'SELECT id, path FROM content WHERE locale = :locale AND (id = :id OR path LIKE :below)';
+            $where = ['locale' => $current->locale, 'id' => $current->id, 'below' => self::below($current)];
+            $before = $moves ? array_column($db->all($sql, $where), 'path', 'id') : [];
             $db->update('content', $values + [
                 'updated_at' => Database::now(), 'pending' => null, 'pending_by' => null, 'pending_at' => null,
             ], ['id' => $current->id]);
@@ -367,6 +372,12 @@ final class Entries
                     'locale' => $current->locale,
                     'below' => self::below($current),
                 ]);
+            }
+            if ($before !== []) {
+                $now = $db->all(
+                    'SELECT id, path FROM content WHERE id IN (' . implode(', ', array_map(intval(...), array_keys($before))) . ')',
+                );
+                (new Redirects($db))->moved($current->locale, array_map(strval(...), $before), array_column($now, 'path', 'id'));
             }
 
             $saved = $this->find($current->id) ?? throw new \LogicException('The entry could not be read back.');

@@ -7,6 +7,7 @@ namespace Dotify\Lumos;
 use Dotify\Lumos\Auth\Auth;
 use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Content\Comments;
+use Dotify\Lumos\Content\Redirects;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Palette;
@@ -77,6 +78,7 @@ final class App
     private ?Terms $terms = null;
 
     private ?Comments $comments = null;
+    private ?Redirects $redirects = null;
 
     private ?ThemeParts $themeParts = null;
 
@@ -265,6 +267,11 @@ final class App
     public function comments(): Comments
     {
         return $this->comments ??= new Comments($this->db());
+    }
+
+    public function redirects(): Redirects
+    {
+        return $this->redirects ??= new Redirects($this->db());
     }
 
     public function terms(): Terms
@@ -478,6 +485,10 @@ final class App
         $r->get('/admin/comments', [Admin\CommentsController::class, 'index'], $moderate);
         $r->post('/admin/comments/{id:\d+}/approve', [Admin\CommentsController::class, 'approve'], $moderate);
         $r->post('/admin/comments/{id:\d+}/delete', [Admin\CommentsController::class, 'delete'], $moderate);
+        // A redirect changes what visitors reach.
+        $r->get('/admin/redirects', [Admin\RedirectsController::class, 'index'], $moderate);
+        $r->post('/admin/redirects', [Admin\RedirectsController::class, 'add'], $moderate);
+        $r->post('/admin/redirects/{id:\d+}/delete', [Admin\RedirectsController::class, 'delete'], $moderate);
         $terms = $admin + ['permission' => 'content.edit_any'];
         $r->get('/admin/terms', [Admin\TermsController::class, 'index'], $terms);
         $r->get('/admin/terms/{id:\d+}', [Admin\TermsController::class, 'edit'], $terms);
