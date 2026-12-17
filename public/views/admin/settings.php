@@ -121,6 +121,19 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                     $this->e($contactValue('address')) ?></textarea>
                 <?= $this->insert('partials/error', ['message' => $errors['contact_address'] ?? null, 'id' => 'contact_address-error']) ?>
             </div>
+            <div class="field">
+                <label class="field__label" for="schema"><?= $this->t('Search engines see the site as run by') ?></label>
+                <select class="select" id="schema" name="schema">
+                    <?php foreach ([
+                        'organization' => $this->translator()->t('An organisation'),
+                        'local-business' => $this->translator()->t('A local business'),
+                        'person' => $this->translator()->t('A person'),
+                        'none' => $this->translator()->t('Not said'),
+                    ] as $kind => $label) : ?>
+                    <option value="<?= $kind ?>"<?= $value('schema') === $kind ? ' selected' : '' ?>><?= $this->e($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
             <h2 class="card__title"><?= $this->t('Profiles') ?></h2>
             <div class="grid grid--2">
                 <?php foreach (['facebook' => 'Facebook', 'instagram' => 'Instagram', 'x' => 'X', 'linkedin' => 'LinkedIn', 'youtube' => 'YouTube', 'tiktok' => 'TikTok']
