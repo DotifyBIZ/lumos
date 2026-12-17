@@ -21,6 +21,7 @@ use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Security\Spam;
 use Dotify\Lumos\View;
 
 /**
@@ -68,7 +69,7 @@ final class SiteController
             throw HttpException::forbidden('Sign in to comment.');
         }
         $token = $this->app->crypto()->verify('comment', $request->input('token'));
-        if ($request->input('website') !== '') {
+        if ($request->input('website') !== '' || Spam::linked($request->input('name'), $request->input('body'))) {
             // Filled in by a script: it is told the comment is sent, and nothing is kept.
             return $back('sent');
         }
@@ -76,12 +77,16 @@ final class SiteController
         if (($token['entry'] ?? null) !== $entry->id || !is_int($at) || time() - $at < 3) {
             return $back('expired');
         }
+        if ($this->spam()->busy('comment', $request->ip())) {
+            return $back('busy');
+        }
         try {
             $name = $user->name ?? $request->input('name');
             $this->app->comments()->add($entry->id, $name, $request->input('email'), $request->input('body'), $user?->id);
         } catch (ValidationException) {
             return $back('invalid');
         }
+        $this->spam()->sent('comment', $request->ip());
 
         return $back('sent');
     }
@@ -116,11 +121,19 @@ final class SiteController
         if (time() - $at < 3) {
             return $answer('expired');
         }
+        if ($this->spam()->busy('form', $request->ip())) {
+            return $answer('busy');
+        }
         try {
             $answers = Forms::answers($form, $request->inputArray('f'));
         } catch (ValidationException) {
             return $answer('invalid');
         }
+        if (Spam::linked(...array_column($answers, 'value'))) {
+            // Link markup is not something people type into a form: a script is told it is sent.
+            return $answer('sent');
+        }
+        $this->spam()->sent('form', $request->ip());
         $this->app->forms()->store($entry->id, $block, $form['name'], $entry->title, $answers);
         $this->tell($form, $entry, $back, $answers);
 
@@ -510,6 +523,11 @@ final class SiteController
 
     /** The front page in this language: the one chosen in the settings, or its translation. */
     /** Whether the post takes comments: the site's choice, then the post's own. */
+    private function spam(): Spam
+    {
+        return new Spam($this->app->db(), $this->app->crypto(), $this->app->log);
+    }
+
     private function commentsOpen(Entry $entry): bool
     {
         return $entry->type === 'post' && $entry->comments && $this->app->settings()->bool('comments.enabled');

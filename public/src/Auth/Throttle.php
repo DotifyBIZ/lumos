@@ -77,7 +77,7 @@ final class Throttle
      * What an address counts as: an IPv6 address by its /64, which one
      * customer usually holds whole, and an IPv4-mapped one as plain IPv4.
      */
-    private static function network(string $ip): string
+    public static function network(string $ip): string
     {
         $packed = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false ? false : inet_pton($ip);
         if ($packed === false) {

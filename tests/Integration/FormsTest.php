@@ -14,6 +14,7 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
+use Dotify\Lumos\Security\Spam;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** A form block on a page: what visitors send through it is checked, kept for the admin and sent on. */
@@ -106,6 +107,26 @@ final class FormsTest extends DatabaseTestCase
         self::assertSame(404, $this->send($page, $valid)->status, 'A page taken down takes no more messages.');
     }
 
+    public function testOneAddressSendsOnlyAFewAndLinkMarkupIsNotKept(): void
+    {
+        $page = $this->contact();
+        $valid = ['imie' => 'Anna', 'email' => 'anna@example.com', 'temat' => 'Rezerwacja', 'wiadomosc' => 'Stolik', 'zgoda' => '1'];
+        $linked = $this->send($page, ['wiadomosc' => 'Tanio <a href="https://spam.example">tutaj</a>'] + $valid);
+        self::assertStringContainsString('f1%3Asent', (string) $linked->header('Location'), 'A script learns nothing.');
+        for ($i = 1; $i <= Spam::MAX_SENT; $i++) {
+            self::assertStringContainsString('f1%3Asent', (string) $this->send($page, $valid)->header('Location'));
+        }
+        $busy = $this->send($page, $valid);
+        self::assertStringContainsString('f1%3Abusy', (string) $busy->header('Location'));
+        self::assertCount(Spam::MAX_SENT, $this->app->forms()->listing(1)['items'], 'Not the linking one or the one too many.');
+        self::assertCount(Spam::MAX_SENT * 2, $this->sent, 'To each of its two addresses.');
+        $shown = $this->get('/kontakt', ['form' => 'f1:busy'])->body;
+        self::assertStringContainsString('Wysłano stąd zbyt wiele wiadomości', $shown);
+
+        $elsewhere = $this->send($page, $valid, ip: '203.0.113.9');
+        self::assertStringContainsString('f1%3Asent', (string) $elsewhere->header('Location'), 'Someone else still gets through.');
+    }
+
     public function testTheAdminReadsAndDeletesWhatWasSent(): void
     {
         $page = $this->contact();
@@ -147,19 +168,19 @@ final class FormsTest extends DatabaseTestCase
     }
 
     /**
-     * Sends the form as a visitor whose page was drawn a minute ago, unless said otherwise.
+     * Sends the form as a visitor at one address whose page was drawn a minute ago, unless said otherwise.
      *
      * @param array<string, string> $answers
      * @param array<string, string> $extra
      */
-    private function send(Entry $page, array $answers, array $extra = [], ?int $drawn = null): Response
+    private function send(Entry $page, array $answers, array $extra = [], ?int $drawn = null, string $ip = '127.0.0.1'): Response
     {
         $drawing = ['owner' => $page->id, 'block' => 'f1', 'at' => $drawn ?? time() - 60, 'back' => '/kontakt'];
         $token = $this->app->crypto()->sign('form', $drawing, 86400);
 
         $body = $extra + ['token' => $token, 'website' => '', 'f' => $answers];
 
-        return $this->app->handle(new Request('POST', '/forms', '', body: $body));
+        return $this->app->handle(new Request('POST', '/forms', '', body: $body, remoteAddr: $ip));
     }
 
     private function signIn(string $role): void

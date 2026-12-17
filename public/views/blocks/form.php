@@ -22,9 +22,11 @@ $label = $block['labels'] ? 'l-form__label' : 'l-form__label l-form__label--hidd
     <?php if ($said === 'sent') : ?>
     <p class="l-form__message" role="status"><?= $this->e($block['success'] !== '' ? $block['success'] : $this->translator()->t('Thank you. Your message is sent.')) ?></p>
     <?php elseif ($said !== null) : ?>
-    <p class="l-form__message" role="alert"><?= $said === 'expired'
-        ? $this->t('The form was open too long, or sent too soon. Send it again.')
-        : $this->t('Check the fields and send it again.') ?></p>
+    <p class="l-form__message" role="alert"><?= match ($said) {
+        'expired' => $this->t('The form was open too long, or sent too soon. Send it again.'),
+        'busy' => $this->t('Too many messages were sent from here. Try again in a few minutes.'),
+        default => $this->t('Check the fields and send it again.'),
+    } ?></p>
     <?php endif; ?>
     <?php if ($token !== null) : ?>
     <input type="hidden" name="token" value="<?= $this->e($token) ?>">
