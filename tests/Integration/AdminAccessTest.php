@@ -119,6 +119,45 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertSame(401, $metrics('Bearer ' . $token)->status);
     }
 
+    public function testTheZabbixTemplateReadsWhatTheMetricsSay(): void
+    {
+        $token = $this->app->apiTokens()->create('Zabbix', ['metrics'], '', null)['token'];
+        $read = $this->app->handle(new Request('GET', '/api/v1/metrics', '', headers: ['authorization' => 'Bearer ' . $token]));
+        self::assertSame(200, $read->status);
+        $metrics = json_decode($read->body, true);
+        $export = json_decode((string) file_get_contents(LUMOS_ROOT . '/../docs/zabbix-template-lumos.json'), true);
+        self::assertIsArray($metrics);
+        self::assertIsArray($export);
+        $template = $export['zabbix_export']['templates'][0];
+
+        $keys = array_column($template['items'], 'key');
+        $read = 0;
+        foreach ($template['items'] as $item) {
+            if (($item['master_item']['key'] ?? null) !== 'lumos.metrics') {
+                continue;
+            }
+            $value = $metrics;
+            foreach (explode('.', substr($item['preprocessing'][0]['parameters'][0], 2)) as $step) {
+                self::assertIsArray($value);
+                self::assertArrayHasKey($step, $value, $item['key'] . ' reads a key the metrics have.');
+                $value = $value[$step];
+            }
+            self::assertTrue(is_int($value) || is_string($value), $item['key'] . ' reads a value.');
+            $read++;
+            foreach ($item['triggers'] ?? [] as $trigger) {
+                preg_match_all('~/' . preg_quote($template['template'], '~') . '/([^,)]+)~', $trigger['expression'], $used);
+                self::assertSame([], array_diff($used[1], $keys), $trigger['name'] . ' watches items of the template.');
+            }
+        }
+        self::assertGreaterThan(10, $read);
+
+        preg_match_all('/"uuid": "([^"]+)"/', (string) file_get_contents(LUMOS_ROOT . '/../docs/zabbix-template-lumos.json'), $uuids);
+        self::assertSame($uuids[1], array_unique($uuids[1]), 'Each uuid is used once.');
+        foreach ($uuids[1] as $uuid) {
+            self::assertMatchesRegularExpression('/^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/', $uuid, 'A version 4 uuid, no dashes.');
+        }
+    }
+
     public function testTheAdminAnswersOnlyToListedAddresses(): void
     {
         $this->signIn('owner');

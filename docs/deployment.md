@@ -125,10 +125,30 @@ curl -sI https://example.com/storage/.htaccess
 `GET /api/v1/health` answers `{"status":"ok"}` when Lumos can reach its
 database, and 503 otherwise.
 
-`GET /api/v1/metrics` answers the version, the PHP version and the number of
-database updates waiting. It needs an API token with the metrics scope, made
-under System › API tokens and sent as `Authorization: Bearer lumos_…`. The
-token is shown once; revoking it refuses it on its next request.
+`GET /api/v1/metrics` answers the version, the PHP version, database updates
+waiting, the last file check, failed sign-ins, refused requests and errors in
+the last 24 hours, failing scheduled tasks, the newest backup, and recent
+changes, form submissions and comments waiting. It needs an API token with
+the metrics scope, made under System › API tokens and sent as
+`Authorization: Bearer lumos_…`. The token is shown once; revoking it refuses
+it on its next request.
+
+## Zabbix
+
+[zabbix-template-lumos.json](zabbix-template-lumos.json) is a Zabbix 7.0
+template, "Lumos by HTTP". Import it under Data collection › Templates, link
+it to a host and set its macros:
+
+- `{$LUMOS.URL}`: the site's address, such as `https://example.com`.
+- `{$LUMOS.HOST}`: its host name, for the TLS certificate check.
+- `{$LUMOS.TOKEN}`: an API token with the metrics scope.
+
+It reads `/api/v1/health` and `/api/v1/metrics`, opens the front page, and
+warns when the site is down or slow, files differ from the release, sign-ins
+fail often, errors are logged, a task fails, the newest backup is older than
+two days, database updates wait, or the certificate is near its end. The
+certificate check needs Zabbix agent 2 on the server or proxy that polls.
+Change the limits with the other `{$LUMOS.*}` macros.
 
 ## Admin addresses
 
