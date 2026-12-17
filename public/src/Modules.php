@@ -49,16 +49,13 @@ final class Modules
             if (preg_match(self::KEY, $key) !== 1) {
                 continue;
             }
-            $manifest = is_file($folder . '/module.json') ? json_decode((string) file_get_contents($folder . '/module.json'), true) : null;
-            $valid = is_array($manifest) && is_string($manifest['name'] ?? null) && trim($manifest['name']) !== ''
-                && is_string($manifest['version'] ?? null)
-                && preg_match('/^\d+\.\d+(\.\d+)?([-+][0-9A-Za-z.-]+)?$/', $manifest['version']) === 1
-                && (!isset($manifest['description']) || is_string($manifest['description']));
+            $manifest = is_file($folder . '/module.json') ? self::manifest((string) file_get_contents($folder . '/module.json')) : null;
+            $valid = $manifest !== null;
             $modules[] = [
                 'key' => $key,
-                'name' => $valid ? mb_substr(trim($manifest['name']), 0, 80) : $key,
-                'version' => $valid ? $manifest['version'] : '',
-                'description' => $valid ? mb_substr(trim((string) ($manifest['description'] ?? '')), 0, 300) : '',
+                'name' => $manifest['name'] ?? $key,
+                'version' => $manifest['version'] ?? '',
+                'description' => $manifest['description'] ?? '',
                 'on' => $valid && in_array($key, $on, true),
                 'error' => match (true) {
                     !$valid => 'module.json is missing or not valid.',
@@ -70,6 +67,30 @@ final class Modules
         usort($modules, static fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
 
         return $modules;
+    }
+
+    /**
+     * A module.json read: its name, version and description; null when it is not a valid one.
+     *
+     * @return array{name: string, version: string, description: string}|null
+     */
+    public static function manifest(string $json): ?array
+    {
+        $manifest = json_decode($json, true);
+        if (
+            !is_array($manifest) || !is_string($manifest['name'] ?? null) || trim($manifest['name']) === ''
+            || !is_string($manifest['version'] ?? null)
+            || preg_match('/^\d+\.\d+(\.\d+)?([-+][0-9A-Za-z.-]+)?$/', $manifest['version']) !== 1
+            || (isset($manifest['description']) && !is_string($manifest['description']))
+        ) {
+            return null;
+        }
+
+        return [
+            'name' => mb_substr(trim($manifest['name']), 0, 80),
+            'version' => $manifest['version'],
+            'description' => mb_substr(trim((string) ($manifest['description'] ?? '')), 0, 300),
+        ];
     }
 
     /** @return list<string> the keys of the modules turned on and present */

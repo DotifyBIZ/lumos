@@ -336,6 +336,11 @@ final class App
         return $this->search ??= new Search($this->db(), $this->entries(), $this->settings());
     }
 
+    public function packages(): Packages
+    {
+        return new Packages($this->root, self::VERSION);
+    }
+
     public function backups(): Backups
     {
         return new Backups(
@@ -783,6 +788,8 @@ final class App
         $r->get($backup, [Admin\BackupsController::class, 'download'], $backups);
         $r->post($backup . '/restore', [Admin\BackupsController::class, 'restore'], $backups + ['confirm' => true]);
         $r->post($backup . '/delete', [Admin\BackupsController::class, 'delete'], $backups + ['confirm' => true]);
+        $r->get('/admin/packages', [Admin\PackagesController::class, 'index'], $backups);
+        $r->post('/admin/packages', [Admin\PackagesController::class, 'upload'], $backups + ['confirm' => true]);
         $r->post('/admin/import', [Admin\ImportController::class, 'start'], $import + ['confirm' => true]);
         $r->post('/admin/import/step', [Admin\ImportController::class, 'step'], $import);
         $r->post('/admin/import/clear', [Admin\ImportController::class, 'clear'], $import);
