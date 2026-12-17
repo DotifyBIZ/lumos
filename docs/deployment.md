@@ -223,6 +223,11 @@ sign in and register, or the account's name once signed in. A visitor signed
 in comments under the account's name. Accounts can be deleted by their owner
 or under Visitor accounts.
 
+A page or post marked "Only for signed-in visitors" asks anyone else to sign
+in first, and comes back to it after. The site's own people see it too. It is
+left out of the sitemap and the site search, and is never kept or indexed;
+lists of posts still show its title and summary.
+
 ## nginx
 
 nginx does not read `.htaccess`. These rules do the same work. They have not

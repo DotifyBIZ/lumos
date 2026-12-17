@@ -198,6 +198,7 @@ $strings = [
     'frameFull' => $t->t('Full width'),
     'frameCanvas' => $t->t('Full width, without header and footer'),
     'showTitle' => $t->t('Show the title'),
+    'membersOnly' => $t->t('Only for signed-in visitors'),
     'search' => $t->t('Search engines'),
     'searchTitle' => $t->t('Search title'),
     'searchDescription' => $t->t('Description'),

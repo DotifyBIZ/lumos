@@ -264,6 +264,17 @@ final class SiteController
             // The template editor shows its template, saved or not, on a post.
             $data['design'] = $this->design($locale, $editor ? (int) $request->queryString('template', '0') : 0);
         }
+        if ($entry->isLive($now) && !$editor && $entry->membersOnly) {
+            // For visitors signed in to an account, and the site's own people; anyone else is asked to sign in.
+            if ($this->visitor() === null && $this->app->member() === null) {
+                return Response::redirect($this->app->url('/account/sign-in', ['back' => $request->path]), 303)
+                    ->withHeader('Cache-Control', 'no-store');
+            }
+
+            return $this->render('page', $data, $locale, $home)
+                ->withHeader('Cache-Control', 'private, no-store')
+                ->withHeader('X-Robots-Tag', 'noindex');
+        }
         if ($entry->isLive($now) && !$editor) {
             return $this->render('page', $data, $locale, $home);
         }

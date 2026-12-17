@@ -1533,4 +1533,7 @@ return [
     'Privacy page' => 'Strona o prywatności',
     'A draft that says what this site keeps' => 'Szkic opisujący, co przechowuje strona',
     'Make a privacy page' => 'Utwórz stronę o prywatności',
+    'Pages and posts can be shown to signed-in visitors only.' => 'Strony i wpisy mogą być widoczne tylko dla zalogowanych odwiedzających.',
+    'Only for signed-in visitors' => 'Tylko dla zalogowanych',
+    'Anyone else is asked to sign in' => 'Pozostali zobaczą prośbę o zalogowanie',
 ];
