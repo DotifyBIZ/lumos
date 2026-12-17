@@ -9,6 +9,7 @@ use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Config;
 use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\PageCache;
 use Dotify\Lumos\Http\Request;
@@ -40,7 +41,7 @@ final class PageCacheTest extends DatabaseTestCase
 
     public function testAKeptPageIsSentWithoutTheDatabaseAndAChangeShowsAtOnce(): void
     {
-        $entry = $this->app->entries()->create('page', $this->app->contentLocales()[0], ['title' => 'O nas', 'status' => Entries::PUBLISHED], null);
+        $entry = $this->page();
         self::assertStringContainsString('O nas', $this->get('/o-nas')->body);
         self::$db->update('content', ['title' => 'Kim jesteśmy'], ['id' => $entry->id]);
 
@@ -62,7 +63,7 @@ final class PageCacheTest extends DatabaseTestCase
 
     public function testOnlyWhatEveryoneGetsIsKept(): void
     {
-        $this->app->entries()->create('page', $this->app->contentLocales()[0], ['title' => 'O nas', 'status' => Entries::PUBLISHED], null);
+        $this->page();
 
         $this->get('/o-nas', ['x' => '1']);
         $this->get('/brak');
@@ -78,7 +79,8 @@ final class PageCacheTest extends DatabaseTestCase
         $locale = $this->app->contentLocales()[0];
         $this->app->entries()->create('page', $locale, ['title' => 'O nas', 'status' => Entries::PUBLISHED], null);
         $later = gmdate('Y-m-d H:i:s', time() + 600);
-        $this->app->entries()->create('post', $locale, ['title' => 'Jutro', 'status' => Entries::PUBLISHED, 'published_at' => $later], null);
+        $tomorrow = ['title' => 'Jutro', 'status' => Entries::PUBLISHED, 'published_at' => $later];
+        $this->app->entries()->create('post', $locale, $tomorrow, null);
 
         $this->get('/o-nas');
         $files = glob($this->directory . '/*.json') ?: [];
@@ -87,6 +89,13 @@ final class PageCacheTest extends DatabaseTestCase
         self::assertIsArray($kept);
         self::assertLessThanOrEqual(time() + 600, $kept['until']);
         self::assertArrayNotHasKey('X-Request-Id', $kept['headers']);
+    }
+
+    private function page(): Entry
+    {
+        $about = ['title' => 'O nas', 'status' => Entries::PUBLISHED];
+
+        return $this->app->entries()->create('page', $this->app->contentLocales()[0], $about, null);
     }
 
     private function app(Config $config): App

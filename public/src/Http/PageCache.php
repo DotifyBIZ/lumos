@@ -65,7 +65,8 @@ final class PageCache
         }
         $headers = $response->headers;
         unset($headers['X-Request-Id']);
-        $json = json_encode(['until' => $until, 'headers' => $headers, 'body' => $response->body], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $kept = ['until' => $until, 'headers' => $headers, 'body' => $response->body];
+        $json = json_encode($kept, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         // Written aside and moved in place, so a visitor never reads half a page.
         $temporary = $key . '.' . bin2hex(random_bytes(4));
         if ($json !== false && @file_put_contents($temporary, $json) !== false && !@rename($temporary, $key)) {
