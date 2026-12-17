@@ -160,6 +160,7 @@
     menu: () => ({ menu: Object.keys(config.menus)[0] || '', layout: 'horizontal', toggle: 'tablet' }),
     'site-logo': () => ({}),
     languages: () => ({}),
+    account: () => ({}),
     anchor: () => ({ anchor: '' }),
     social: () => ({ items: [{ network: 'facebook', url: '' }], site: true }),
     contact: () => ({ field: 'phone' }),
@@ -541,6 +542,12 @@
       ['padding', 'link.padding', 'box'],
       ['dropdownBackground', 'dropdown.background-color', 'color'],
       ['toggleColor', 'toggle.color', 'color'],
+    ],
+    account: [
+      ['align', 'list.justify-content', 'select', [['flex-start', 'left'], ['center', 'center'], ['flex-end', 'right']]],
+      ['itemGap', 'list.gap', 'length'],
+      ['textColor', 'link.color', 'color'],
+      ['fontSize', 'list.font-size', 'length'],
     ],
     languages: [
       ['align', 'list.justify-content', 'select', [['flex-start', 'left'], ['center', 'center'], ['flex-end', 'right']]],
@@ -974,7 +981,7 @@
       class: 'tabs__tab', type: 'button', role: 'tab', 'aria-selected': String(key === current), onclick: () => choose(key),
     }, text)));
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
-    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'],
+    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'], ['account', 'user-circle'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
     ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'],
     ['call-to-action', 'megaphone'],
@@ -1302,6 +1309,7 @@
       }
       case 'site-logo':
       case 'languages':
+      case 'account':
         return [];
       case 'menu': {
         const choose = (key, options) => {

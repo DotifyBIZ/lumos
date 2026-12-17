@@ -34,6 +34,7 @@ $strings = [
         'menu' => $t->t('Menu'),
         'site-logo' => $t->t('Site logo'),
         'languages' => $t->t('Language switcher'),
+        'account' => $t->t('Visitor account'),
         'anchor' => $t->t('Anchor'),
         'social' => $t->t('Social icons'),
         'contact' => $t->t('Contact detail'),

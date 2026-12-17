@@ -186,7 +186,7 @@ final class Users
             : '$2y$10$L0YSLG2PUXS5RxveKzwhxOU8UhuXxfv.z4.ovhNE2GO4PGQ.Xi1JK';
     }
 
-    private static function hash(string $password): string
+    public static function hash(string $password): string
     {
         return password_hash($password, self::algorithm());
     }

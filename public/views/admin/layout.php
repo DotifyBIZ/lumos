@@ -23,6 +23,7 @@ $items = [
     ['group' => '', 'label' => $t->t('Dashboard'), 'path' => '/admin', 'icon' => 'home', 'permission' => null],
     ['group' => $t->t('People'), 'label' => $t->t('Users'), 'path' => '/admin/users', 'icon' => 'users', 'permission' => 'users.manage'],
     ['group' => $t->t('People'), 'label' => $t->t('Roles'), 'path' => '/admin/roles', 'icon' => 'key', 'permission' => 'roles.manage'],
+    ['group' => $t->t('People'), 'label' => $t->t('Visitor accounts'), 'path' => '/admin/members', 'icon' => 'user-circle', 'permission' => 'users.manage'],
     ['group' => $t->t('Content'), 'label' => $t->t('Pages'), 'path' => '/admin/pages', 'icon' => 'document-text', 'permission' => 'content.view'],
     ['group' => $t->t('Content'), 'label' => $t->t('Posts'), 'path' => '/admin/posts', 'icon' => 'newspaper', 'permission' => 'content.view'],
     ...array_map(static fn (array $type): array => [

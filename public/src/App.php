@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos;
 
 use Dotify\Lumos\Auth\ApiTokens;
+use Dotify\Lumos\Auth\Members;
 use Dotify\Lumos\Auth\Auth;
 use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Auth\Users;
@@ -18,6 +19,7 @@ use Dotify\Lumos\Content\Palette;
 use Dotify\Lumos\Content\Terms;
 use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Content\Types;
+use Dotify\Lumos\Controllers\AccountController;
 use Dotify\Lumos\Controllers\Admin;
 use Dotify\Lumos\Controllers\HealthController;
 use Dotify\Lumos\Controllers\InstallController;
@@ -447,6 +449,37 @@ final class App
         return new ApiTokens($this->db());
     }
 
+    public function members(): Members
+    {
+        return new Members($this->db(), $this->users());
+    }
+
+    /**
+     * The visitor's account signed in on the site, or null; a request without a session starts none. Ends with
+     * the password: a session made before it changed is signed out.
+     *
+     * @return array{id: int, email: string, name: string, password_hash: string, confirmed_at: string|null,
+     *               created_at: string, last_login_at: string|null}|null
+     */
+    public function member(): ?array
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE && !isset($this->request()->cookies[$this->session()->cookieName()])) {
+            return null;
+        }
+        $this->session()->start();
+        $signed = $this->session()->get('member');
+        $member = is_array($signed) && is_int($signed['id'] ?? null) ? $this->members()->find($signed['id']) : null;
+        if ($member === null || !hash_equals(Members::fingerprint($member), (string) ($signed['print'] ?? ''))) {
+            if ($signed !== null) {
+                $this->session()->remove('member');
+            }
+
+            return null;
+        }
+
+        return $member;
+    }
+
     public function redirects(): Redirects
     {
         return $this->redirects ??= new Redirects($this->db());
@@ -719,6 +752,10 @@ final class App
         $r->post('/admin/users/{id:\d+}/reset-two-factor', [Admin\UsersController::class, 'resetTwoFactor'], $users + ['confirm' => true]);
         $r->post('/admin/users/{id:\d+}/delete', [Admin\UsersController::class, 'delete'], $users + ['confirm' => true]);
 
+        $r->get('/admin/members', [Admin\MembersController::class, 'index'], $users);
+        $r->post('/admin/members', [Admin\MembersController::class, 'update'], $users);
+        $r->post('/admin/members/{id:\d+}/delete', [Admin\MembersController::class, 'delete'], $users);
+
         $roles = $admin + ['permission' => 'roles.manage'];
         $r->get('/admin/roles', [Admin\RolesController::class, 'index'], $roles);
         $r->post('/admin/roles', [Admin\RolesController::class, 'save'], $roles + ['confirm' => true]);
@@ -872,6 +909,21 @@ final class App
         $r->post('/comments', [SiteController::class, 'comment']);
         // Deliberately public: anyone may send a form a page shows.
         $r->post('/forms', [SiteController::class, 'form']);
+        // Deliberately public: visitors register and sign in to their own accounts; /account itself needs one.
+        $account = ['session' => true];
+        $r->get('/account', [AccountController::class, 'show'], $account);
+        $r->post('/account', [AccountController::class, 'update'], $account);
+        $r->post('/account/delete', [AccountController::class, 'delete'], $account);
+        $r->get('/account/sign-in', [AccountController::class, 'signInForm'], $account);
+        $r->post('/account/sign-in', [AccountController::class, 'signIn'], $account);
+        $r->post('/account/sign-out', [AccountController::class, 'signOut'], $account);
+        $r->get('/account/register', [AccountController::class, 'registerForm'], $account);
+        $r->post('/account/register', [AccountController::class, 'register'], $account);
+        $r->get('/account/confirm', [AccountController::class, 'confirm'], $account);
+        $r->get('/account/forgot', [AccountController::class, 'forgotForm'], $account);
+        $r->post('/account/forgot', [AccountController::class, 'forgot'], $account);
+        $r->get('/account/reset', [AccountController::class, 'resetForm'], $account);
+        $r->post('/account/reset', [AccountController::class, 'reset'], $account);
         $r->get('/', [SiteController::class, 'show'], ['fallback' => true]);
         $r->get('/{path:(?!(?:admin|api|install)(?:/|$)).+}', [SiteController::class, 'show'], ['fallback' => true]);
     }
@@ -948,7 +1000,8 @@ final class App
         if ($area === 'admin') {
             $this->guardAddress($request);
         }
-        if ($area === 'admin' || $area === 'install') {
+        // Visitors' own accounts keep a session on the site too (route option "session").
+        if ($area === 'admin' || $area === 'install' || $route->option('session') === true) {
             $this->session()->start();
             if ($request->changesState() && $route->option('csrf', true) !== false && !$this->csrf()->isValid($request)) {
                 throw new HttpException(419, 'The form has expired. Go back, reload the page and try again.');

@@ -393,6 +393,8 @@ final class Elementor
             'theme-site-logo' => $this->siteLogo($settings, $style),
             // Polylang's and WPML's language switchers: the site's languages, as Lumos lists them.
             'polylang-language-switcher', 'wpml-language-switcher', 'wp-widget-polylang' => ['languages', []],
+            // Elementor Pro's login form: the way in to a visitor's account.
+            'login' => ['account', []],
             'menu-anchor' => ['anchor', ['anchor' => self::string($settings['anchor'] ?? '')]],
             'social-icons' => $this->social($settings, $style),
             'icon' => $this->icon($settings, $style),

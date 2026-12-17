@@ -84,6 +84,7 @@ final class Blocks
         'site-logo' => ['img', 'name'],
         // The language shown is current, not link, so its colour holds whatever order styles come in.
         'languages' => ['list', 'link', 'current'],
+        'account' => ['list', 'link'],
         'anchor' => [],
         'social' => ['list', 'icon'],
         'contact' => ['link'],
@@ -169,6 +170,7 @@ final class Blocks
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'site-logo' => [],
         'languages' => [],
+        'account' => [],
         'anchor' => ['anchor' => ['string']],
         'social' => ['items' => ['array'], 'site' => ['bool', 'null']],
         'contact' => ['field' => ['string']],
@@ -384,7 +386,8 @@ final class Blocks
                 'arrows' => ($content['arrows'] ?? true) === true,
                 'category' => ($content['category'] ?? false) === true,
             ],
-            'spacer', 'divider', 'site-logo', 'languages', 'post-content', 'post-image', 'post-excerpt', 'post-date', 'post-terms' => [],
+            'spacer', 'divider', 'site-logo', 'languages', 'account',
+            'post-content', 'post-image', 'post-excerpt', 'post-date', 'post-terms' => [],
             'module' => [
                 'module' => is_string($content['module'] ?? null) && preg_match(Modules::KEY, $content['module']) === 1
                     ? $content['module'] : '',

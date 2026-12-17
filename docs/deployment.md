@@ -190,6 +190,21 @@ the first time. Someone in no listed group is refused. Entra's own multi-factor
 rules apply; Lumos does not ask for its second step after a Microsoft sign-in.
 Passwords and passkeys keep working.
 
+## Visitor accounts
+
+Visitors can have accounts of their own on the site, apart from the admin's
+users; they never open the admin. Under People › Visitor accounts, turn on
+"Visitors may register". Mail must be set up under System › Mail: the site
+mails a link to confirm each address, and a link to set a new password.
+
+The pages are at `/account` (`/account/sign-in`, `/account/register`,
+`/account/forgot`), in the theme's layout and the site's first language; a
+page with the same address is hidden by them. A theme replaces them by
+shipping its own `account.php`. The "Visitor account" block shows links to
+sign in and register, or the account's name once signed in. A visitor signed
+in comments under the account's name. Accounts can be deleted by their owner
+or under Visitor accounts.
+
 ## nginx
 
 nginx does not read `.htaccess`. These rules do the same work. They have not

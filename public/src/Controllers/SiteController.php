@@ -65,7 +65,8 @@ final class SiteController
             303,
         );
         $user = $this->visitor();
-        if ($this->app->settings()->string('comments.who', 'everyone') === 'signed-in' && $user === null) {
+        $member = $user === null ? $this->app->member() : null;
+        if ($this->app->settings()->string('comments.who', 'everyone') === 'signed-in' && $user === null && $member === null) {
             throw HttpException::forbidden('Sign in to comment.');
         }
         $token = $this->app->crypto()->verify('comment', $request->input('token'));
@@ -81,8 +82,9 @@ final class SiteController
             return $back('busy');
         }
         try {
-            $name = $user->name ?? $request->input('name');
-            $this->app->comments()->add($entry->id, $name, $request->input('email'), $request->input('body'), $user?->id);
+            $name = $user->name ?? $member['name'] ?? $request->input('name');
+            $email = $member['email'] ?? $request->input('email');
+            $this->app->comments()->add($entry->id, $name, $email, $request->input('body'), $user?->id);
         } catch (ValidationException) {
             return $back('invalid');
         }
@@ -138,6 +140,22 @@ final class SiteController
         $this->tell($form, $entry, $back, $answers);
 
         return $form['redirect'] === '' ? $answer('sent') : Response::redirect($form['redirect'], 303);
+    }
+
+    /**
+     * A page of the site's own, such as a visitor's account, in the theme's layout and the site's first language.
+     * Never kept and never indexed.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function themed(string $template, array $data, int $status = 200): Response
+    {
+        $locale = $this->app->contentLocales()[0];
+        $this->app->setLocale($locale);
+
+        return $this->render($template, $data, $locale, '/', $status)
+            ->withHeader('Cache-Control', 'no-store')
+            ->withHeader('X-Robots-Tag', 'noindex');
     }
 
     /** @param array<string, string> $params */
@@ -605,12 +623,14 @@ final class SiteController
     private function comments(View $view, Entry $entry): string
     {
         $user = $this->visitor();
+        $member = $user === null ? $this->app->member() : null;
 
         return $view->insert('partials/comments', [
             'entry' => $entry,
             'comments' => $this->app->comments()->shown($entry->id),
             'user' => $user,
-            'open' => $user !== null || $this->app->settings()->string('comments.who', 'everyone') !== 'signed-in',
+            'member' => $member,
+            'open' => $user !== null || $member !== null || $this->app->settings()->string('comments.who', 'everyone') !== 'signed-in',
             'token' => $this->app->crypto()->sign('comment', ['entry' => $entry->id, 'at' => time()], 86400),
             'result' => $this->app->request()->queryString('comment'),
         ]);
@@ -900,6 +920,10 @@ final class SiteController
             // Its cards are the posts block's.
             $page = ['html' => '', 'css' => Layout::baseCss('posts'), 'scripts' => []];
             $printed['posts'] = true;
+        } elseif ($template === 'account') {
+            // Its fields are the form block's.
+            $page = ['html' => '', 'css' => Layout::baseCss('form'), 'scripts' => []];
+            $printed['form'] = true;
         }
         if ($page !== null) {
             if ($page['css'] !== '') {
