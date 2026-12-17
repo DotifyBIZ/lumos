@@ -92,7 +92,11 @@ zip holds the repository with `public/` in it, or `public/` alone. Lumos
 checks the zip, backs up the site, and replaces its own files and the
 modules and themes the release ships. It never touches the config, storage
 or uploads. If any file cannot be written, the files already replaced are
-put back. Then continue with step 3 below. Modules and themes are uploaded
+put back. "Check for updates" on the same screen finds the newest release on
+GitHub and installs it the same way. The files a release replaced are kept,
+so "Go back" returns to the release before, as long as the database has not
+changed since. Once it has, restore the backup made before the update first.
+Then continue with step 3 below. Modules and themes are uploaded
 the same way, each as a zip with one folder named after its key.
 
 By hand:

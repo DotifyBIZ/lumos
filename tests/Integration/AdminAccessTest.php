@@ -75,6 +75,25 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertStringNotContainsString('/admin/packages', $this->get('/admin')->body);
     }
 
+    public function testAnUpdateThatCannotBeDownloadedLeavesTheSiteAsItWas(): void
+    {
+        $this->signIn('owner');
+        $zip = \Dotify\Lumos\Updates::DOWNLOADS . 'v99.0.0/lumos-99.0.0.zip';
+        $this->app->fetchUpdate = static fn (string $url, ?string $file): ?string => $url === \Dotify\Lumos\Updates::FEED
+            ? (string) json_encode(['tag_name' => 'v99.0.0', 'assets' => [['browser_download_url' => $zip]]])
+            : null;
+        $index = (string) file_get_contents(LUMOS_ROOT . '/index.php');
+
+        $this->post('/admin/packages/check', []);
+        self::assertStringContainsString('99.0.0', $this->get('/admin/packages')->body, 'It offers the newer release.');
+        self::assertSame('/admin/packages', $this->post('/admin/packages/update', [])->header('Location'));
+        self::assertSame($index, file_get_contents(LUMOS_ROOT . '/index.php'));
+        self::assertSame([], glob(LUMOS_ROOT . '/storage/packages/download-*') ?: [], 'Nothing is left behind.');
+        self::assertStringContainsString('The release cannot be downloaded now.', $this->get('/admin/packages')->body);
+        $this->post('/admin/packages/back', []);
+        self::assertStringContainsString('There is no earlier release to go back to.', $this->get('/admin/packages')->body);
+    }
+
     public function testAdministratorsCannotOpenOwners(): void
     {
         $owner = $this->createUser('owner');
