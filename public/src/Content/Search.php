@@ -14,6 +14,8 @@ use Dotify\Lumos\Settings;
  * "kawę" and "coffee" finds "coffees", and a word with a typo finds the word meant. Words in a title count most,
  * then the summary and search description, then the text; a word few entries use counts more than a common one.
  * Admins tune it (Admin\SearchController): words that mean the same, and entries pinned first for a query.
+ *
+ * @phpstan-type SearchTerm array{id: int, locale: string, query: string, shown: string, searches: int, results: int, last_at: string}
  */
 final class Search
 {
@@ -32,6 +34,10 @@ final class Search
     public const MAX_GROUPS = 200;
     public const MAX_GROUP = 20;
     public const MAX_PINS = 200;
+
+    /** The most searches kept for the report, the most recent; and how many of each list it shows. */
+    public const TERMS_KEPT = 1000;
+    public const TERMS_SHOWN = 50;
 
     /** The content fields of blocks that hold text visitors read. */
     private const READ = ['html', 'text', 'title', 'label', 'before', 'after', 'words', 'features', 'period'];
@@ -140,6 +146,57 @@ final class Search
         }
         $pins[] = ['query' => $query, 'id' => $contentId];
         $this->settings->set('search.pinned', $pins);
+    }
+
+    /** Counts a visitor's search for the report, with how many results it had. */
+    public function searched(string $locale, string $query, int $results): void
+    {
+        $shown = mb_substr(mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $query))), 0, 200);
+        $query = mb_substr(implode(' ', array_unique(self::words($query))), 0, 200);
+        if ($query === '') {
+            return;
+        }
+        $now = Database::now();
+        $added = $this->db->run(
+            'INSERT INTO search_terms (locale, query, shown, searches, results, last_at) VALUES (?, ?, ?, 1, ?, ?)
+             ON DUPLICATE KEY UPDATE shown = VALUES(shown), searches = searches + 1, results = VALUES(results), last_at = VALUES(last_at)',
+            [$locale, $query, $shown, $results, $now],
+        )->rowCount() === 1;
+        if ($added) {
+            // ponytail: trimmed on each new query, as the 404 log is; the scheduled tasks (#75) can take this over.
+            $this->db->run(
+                'DELETE FROM search_terms WHERE id NOT IN (SELECT id FROM (SELECT id FROM search_terms ORDER BY last_at DESC, id DESC
+                 LIMIT ' . self::TERMS_KEPT . ') kept)',
+            );
+        }
+    }
+
+    /**
+     * What visitors search for, most often first: the searches that found nothing, and all of them.
+     *
+     * @return array{empty: list<SearchTerm>, top: list<SearchTerm>}
+     */
+    public function terms(): array
+    {
+        $list = fn (string $where): array => array_map(static fn (array $row): array => [
+            'id' => (int) $row['id'],
+            'locale' => (string) $row['locale'],
+            'query' => (string) $row['query'],
+            'shown' => (string) $row['shown'],
+            'searches' => (int) $row['searches'],
+            'results' => (int) $row['results'],
+            'last_at' => (string) $row['last_at'],
+        ], $this->db->all(
+            'SELECT id, locale, query, shown, searches, results, last_at FROM search_terms' . $where
+            . ' ORDER BY searches DESC, last_at DESC, id DESC LIMIT ' . self::TERMS_SHOWN,
+        ));
+
+        return ['empty' => $list(' WHERE results = 0'), 'top' => $list('')];
+    }
+
+    public function forgetTerm(int $id): void
+    {
+        $this->db->delete('search_terms', ['id' => $id]);
     }
 
     /** Takes the pin at this place in pinned() off. */

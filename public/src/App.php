@@ -520,6 +520,7 @@ final class App
         $r->post('/admin/search/synonyms', [Admin\SearchController::class, 'synonyms'], $moderate);
         $r->post('/admin/search/pinned', [Admin\SearchController::class, 'pin'], $moderate);
         $r->post('/admin/search/pinned/{index:\d+}/delete', [Admin\SearchController::class, 'unpin'], $moderate);
+        $r->post('/admin/search/terms/{id:\d+}/forget', [Admin\SearchController::class, 'forget'], $moderate);
         $r->get('/admin/submissions', [Admin\SubmissionsController::class, 'index'], $moderate);
         $r->post('/admin/submissions/{id:\d+}/delete', [Admin\SubmissionsController::class, 'delete'], $moderate);
         $terms = $admin + ['permission' => 'content.edit_any'];

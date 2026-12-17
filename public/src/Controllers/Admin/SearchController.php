@@ -10,14 +10,25 @@ use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 
 /**
- * How the site's search finds things (Search): words that mean the same, and entries pinned first for a query
- * (content.publish: both change what visitors reach).
+ * What visitors search for, the searches that found nothing first, and how the site's search finds things (Search):
+ * words that mean the same, and entries pinned first for a query (content.publish: both change what visitors reach).
  */
 final class SearchController extends Controller
 {
     public function index(Request $request): Response
     {
-        return $this->show([], []);
+        // From the report: the query is filled in.
+        $query = $request->queryString('query');
+
+        return $this->show([], $query === '' ? [] : ['query' => $query]);
+    }
+
+    /** @param array<string, string> $params */
+    public function forget(Request $request, array $params): Response
+    {
+        $this->app->search()->forgetTerm((int) $params['id']);
+
+        return $this->redirectWith('/admin/search', 'success', $this->t('The search is off the list.'));
     }
 
     public function synonyms(Request $request): Response
@@ -94,6 +105,8 @@ final class SearchController extends Controller
         $groups = (array) $this->app->settings()->get('search.synonyms', []);
 
         return $this->page('admin/search', [
+            'terms' => $this->app->search()->terms(),
+            'main' => $locales[0],
             'synonyms' => implode("\n", array_map(static fn (mixed $group): string => implode(', ', (array) $group), $groups)),
             'pins' => $pins,
             'errors' => $errors,
