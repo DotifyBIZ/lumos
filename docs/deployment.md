@@ -170,6 +170,24 @@ never the body. Old WordPress upload addresses still reach their redirects. If
 it ever stands in a real visitor's way, `'firewall' => false,` in
 `config/lumos-config.php` turns it off.
 
+## Privacy
+
+Under System › Privacy an owner sets how long the site keeps form
+submissions (24 months by default) and IP addresses (90 days). A daily task
+deletes what is older: submissions, IP addresses in the activity log, signed-in
+browsers and sign-in attempts not seen since, and log files. Visitor accounts
+never confirmed are deleted after a week.
+
+To answer a request about one person, enter their email address. The site
+finds their visitor account, their comments and the form submissions with that
+address as an answer. "Export" downloads it as JSON; "Erase" deletes it. The
+activity log records that it was done, not the address. Admin users are
+changed or deleted under Users.
+
+"Make a privacy page" drafts a page in the site's first language. It says what
+this site keeps, given its settings. Read it, add what else the site does, and
+publish it.
+
 ## Microsoft sign-in
 
 The `entra` module lets people sign in to the admin with Microsoft Entra ID.
