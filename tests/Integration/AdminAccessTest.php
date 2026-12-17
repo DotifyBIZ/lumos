@@ -192,6 +192,49 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertSame(302, $this->get('/admin')->status, 'Signed out.');
     }
 
+    public function testTheAdminSearchShowsOnlyWhatTheRoleMaySee(): void
+    {
+        $this->findable();
+        $this->signIn('viewer');
+
+        $page = $this->find('kawa');
+        self::assertSame(200, $page->status);
+        self::assertStringContainsString('Kawa poranna', $page->body);
+        self::assertStringNotContainsString('/admin/pages/', $page->body, 'a viewer may not change the page');
+        self::assertStringNotContainsString('kawa.jpg', $page->body);
+        self::assertStringNotContainsString('kawa.nowak@example.com', $page->body);
+    }
+
+    public function testTheAdminSearchFindsContentFilesAndPeople(): void
+    {
+        $id = $this->findable();
+        $this->signIn('admin');
+
+        $page = $this->find('KAWA');
+        self::assertStringContainsString('/admin/pages/' . $id, $page->body);
+        self::assertStringContainsString('kawa.jpg', $page->body);
+        self::assertStringContainsString('kawa.nowak@example.com', $page->body);
+        self::assertStringContainsString('Nothing found', $this->find('100%')->body, 'a percent sign is a letter, not a wildcard');
+        self::assertStringContainsString('Kawa poranna', $this->find('/kawa-poranna')->body, 'the address is searched too');
+    }
+
+    /** A page, a file and a person to find; the page's id. */
+    private function findable(): int
+    {
+        $this->app->users()->create('kawa.nowak@example.com', 'Kawa Nowak', (int) (new Roles(self::$db))->idOf('author'));
+        self::$db->insert('media', [
+            'path' => '2026/12/kawa.jpg', 'filename' => 'kawa.jpg', 'mime' => 'image/jpeg', 'size' => 1, 'width' => 1, 'height' => 1,
+            'created_at' => '2026-12-17 10:00:00',
+        ]);
+
+        return $this->app->entries()->create('page', $this->app->contentLocales()[0], ['title' => 'Kawa poranna'], null)->id;
+    }
+
+    private function find(string $query): Response
+    {
+        return $this->app->handle(new Request('GET', '/admin/find', '', query: ['q' => $query]));
+    }
+
     private function get(string $path): Response
     {
         return $this->app->handle(new Request('GET', $path, ''));

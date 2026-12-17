@@ -323,6 +323,31 @@ final class Entries
         return $rows;
     }
 
+    /**
+     * Entries of any type and status whose title or address holds $query, the last changed first: the admin's search.
+     *
+     * @return list<array{id: int, type: string, locale: string, title: string, path: string, status: string, author_id: int|null}>
+     */
+    public function matching(string $query, int $limit): array
+    {
+        $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $query) . '%';
+
+        return array_map(static fn (array $row): array => [
+            'id' => (int) $row['id'],
+            'type' => (string) $row['type'],
+            'locale' => (string) $row['locale'],
+            'title' => (string) $row['title'],
+            'path' => (string) $row['path'],
+            'status' => (string) $row['status'],
+            'author_id' => $row['author_id'] === null ? null : (int) $row['author_id'],
+        ], $this->db->all(
+            // The address is ASCII: converted, a query with other letters is compared rather than refused.
+            'SELECT id, type, locale, title, path, status, author_id FROM content
+             WHERE title LIKE :title OR CONVERT(path USING utf8mb4) LIKE :path ORDER BY updated_at DESC, id DESC LIMIT ' . $limit,
+            ['title' => $like, 'path' => $like],
+        ));
+    }
+
     /** @return array<string, int> how many entries of any type each language has */
     public function locales(): array
     {

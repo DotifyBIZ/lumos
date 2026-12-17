@@ -517,6 +517,8 @@ final class App
         $r->post('/admin/redirects/{id:\d+}/delete', [Admin\RedirectsController::class, 'delete'], $moderate);
         $r->post('/admin/redirects/missing/{id:\d+}/forget', [Admin\RedirectsController::class, 'forget'], $moderate);
         $r->get('/admin/search', [Admin\SearchController::class, 'index'], $moderate);
+        // Each kind of result is checked in the controller: anyone signed in may search what they may see.
+        $r->get('/admin/find', [Admin\FindController::class, 'index'], $admin);
         $r->post('/admin/search/synonyms', [Admin\SearchController::class, 'synonyms'], $moderate);
         $r->post('/admin/search/pinned', [Admin\SearchController::class, 'pin'], $moderate);
         $r->post('/admin/search/pinned/{index:\d+}/delete', [Admin\SearchController::class, 'unpin'], $moderate);

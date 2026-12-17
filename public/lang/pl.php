@@ -1317,4 +1317,6 @@ return [
     'Results' => 'Wyniki',
     'Last search' => 'Ostatnio',
     'The search is off the list.' => 'Wyszukiwanie zostało usunięte z listy.',
+    'Results for “%s”' => 'Wyniki dla „%s”',
+    'Search the admin' => 'Szukaj w panelu',
 ];

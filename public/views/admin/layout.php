@@ -96,8 +96,13 @@ foreach (is_array($items) ? $items : [] as $item) {
             </button>
             <p class="topbar__title"><?= $this->e($title) ?></p>
             <div class="topbar__actions">
+                <form class="topbar__search" method="get" action="<?= $this->url('/admin/find') ?>" role="search">
+                    <label class="visually-hidden" for="admin-find"><?= $this->t('Search the admin') ?></label>
+                    <input class="input" id="admin-find" name="q" type="search" placeholder="<?= $this->t('Search') ?>"
+                        value="<?= $path === '/admin/find' ? $this->e($app->request()->queryString('q')) : '' ?>">
+                </form>
                 <a class="button button--ghost button--small" href="<?= $this->url('/') ?>" target="_blank" rel="noopener">
-                    <?= $this->icon('arrow-top-right-on-square', 'icon icon--sm') ?> <?= $this->t('View site') ?>
+                    <?= $this->icon('arrow-top-right-on-square', 'icon icon--sm') ?> <span class="topbar__label"><?= $this->t('View site') ?></span>
                 </a>
                 <button class="button button--ghost button--icon" type="button" data-theme-toggle aria-label="<?= $this->t('Switch between light and dark') ?>">
                     <?= $this->icon('moon') ?>
