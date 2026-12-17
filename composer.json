@@ -1,0 +1,36 @@
+{
+    "name": "dotify/lumos",
+    "description": "Lumos: a modular, secure content management system in plain PHP and MySQL.",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.2",
+        "ext-ctype": "*",
+        "ext-curl": "*",
+        "ext-dom": "*",
+        "ext-fileinfo": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*",
+        "ext-sodium": "*",
+        "ext-zip": "*"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "2.4.0",
+        "phpunit/phpunit": "11.5.58",
+        "squizlabs/php_codesniffer": "3.13.6"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Dotify\\Lumos\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "platform": {
+            "php": "8.2.0"
+        }
+    }
+}

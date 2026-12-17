@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<ruleset name="Lumos">
+    <description>PSR-12, with lines up to 140 characters.</description>
+    <file>public/index.php</file>
+    <file>public/src</file>
+    <file>public/lang</file>
+    <file>public/modules</file>
+    <!-- Templates are plain PHP and HTML, as public/views/ is. -->
+    <exclude-pattern>public/modules/*/views/*</exclude-pattern>
+    <file>tests</file>
+    <arg name="extensions" value="php"/>
+    <arg name="colors"/>
+    <arg value="sp"/>
+    <rule ref="PSR12"/>
+    <rule ref="Generic.Files.LineLength">
+        <properties>
+            <property name="lineLimit" value="140"/>
+            <property name="absoluteLineLimit" value="0"/>
+        </properties>
+        <!-- A translation is one sentence on one line, so it can be found and changed whole. -->
+        <exclude-pattern>public/lang/*</exclude-pattern>
+        <exclude-pattern>public/modules/*/lang/*</exclude-pattern>
+    </rule>
+    <!-- The front controller and the bootstraps define a constant and run: scripts, not classes. -->
+    <rule ref="PSR1.Files.SideEffects.FoundWithSymbols">
+        <exclude-pattern>public/index.php</exclude-pattern>
+        <exclude-pattern>public/src/bootstrap.php</exclude-pattern>
+        <exclude-pattern>tests/bootstrap.php</exclude-pattern>
+    </rule>
+</ruleset>

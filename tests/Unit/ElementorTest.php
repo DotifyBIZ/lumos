@@ -1,0 +1,1068 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Tests\Unit;
+
+use Dotify\Lumos\Content\Icons;
+use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Import\Elementor;
+use PHPUnit\Framework\TestCase;
+
+final class ElementorTest extends TestCase
+{
+    private const HERO = ['src' => '/uploads/2025/03/hero.jpg', 'width' => 1600, 'height' => 900];
+
+    public function testTheKitsColoursBecomeBrandColoursThatLayoutsPointAt(): void
+    {
+        $settings = [
+            'system_colors' => [['_id' => 'primary', 'title' => 'Primary', 'color' => '#6EC1E4'], ['_id' => 'bad', 'color' => 'red;}']],
+            'custom_colors' => [['_id' => 'a1b2c3d', 'title' => '', 'color' => '#00000080']],
+        ];
+        self::assertSame([
+            ['key' => 'primary', 'name' => 'Primary', 'value' => '#6EC1E4'],
+            ['key' => 'a1b2c3d', 'name' => 'a1b2c3d', 'value' => '#00000080'],
+        ], Elementor::palette($settings));
+    }
+
+    public function testASectionOfColumnsAndWidgetsComesAcrossWithItsStyles(): void
+    {
+        $converter = self::converter();
+        $layout = $converter->layout([self::section()]);
+
+        self::assertSame(['eael-adv-accordion' => 2], $converter->missing);
+        self::assertSame($layout, Layout::clean($layout, null, true, true, self::images(...)), 'Everything it gives is drawable as it is.');
+
+        $section = $layout['sections'][0];
+        self::assertSame('4a1b2c3', $section['id'], 'Elementor ids are kept, so a second import keeps them too.');
+        self::assertSame([
+            'desktop' => [
+                'align-items' => 'center', 'background-color' => 'var(--l-c-secondary)',
+                'background-image' => 'url(/uploads/2025/03/hero.jpg)',
+                'background-size' => 'cover', 'gap' => '20px', 'min-height' => '60vh', 'padding' => '80px 0px 80px 0px',
+            ],
+            'mobile' => ['display' => 'none', 'padding' => '40px 0px 40px 0px'],
+        ], $section['style']);
+        [$left, $right] = $section['children'];
+        self::assertSame(['desktop' => ['width' => '58.333%'], 'tablet' => ['width' => '100%']], $left['style']);
+
+        [$heading, $text, $button, $missing] = $left['children'];
+        $link = '<a href="https://old.example.com/o-nas/">Kim <em>jesteśmy</em></a>';
+        self::assertSame(['html' => $link, 'tag' => 'h1'], $heading['content']);
+        self::assertSame([
+            'desktop' => [
+                'text-align' => 'center', 'title.color' => 'var(--l-c-primary)', 'title.font-size' => '48px', 'title.line-height' => '1.2',
+            ],
+            'mobile' => ['title.font-size' => '28px'],
+        ], $heading['style']);
+        $kitText = ['color' => '#333333', 'font-family' => '"Roboto"', 'font-weight' => '400'];
+        self::assertSame($kitText, $text['style']['desktop'], 'The kit\'s text font.');
+        self::assertSame(['label' => 'Napisz', 'url' => '/kontakt/'], $button['content']);
+        self::assertSame('15px 30px', $button['style']['desktop']['link.padding'], 'Elementor\'s medium size.');
+        // The kit's accent, as Elementor colours a button.
+        self::assertSame('var(--l-c-accent)', $button['style']['desktop']['link.background-color']);
+        self::assertSame(['id' => 'aa14', 'type' => 'missing', 'content' => ['widget' => 'eael-adv-accordion']], $missing);
+
+        [$image, $spacer, $divider, $counter] = $right['children'];
+        self::assertSame(['media' => 3] + self::HERO + ['alt' => 'Biuro', 'url' => '/uploads/2025/03/hero.jpg'], $image['content']);
+        self::assertSame(['img.width' => '80%'], $image['style']['desktop']);
+        self::assertSame(['height' => '30px'], $spacer['style']['desktop']);
+        self::assertSame(
+            ['line.border-top-color' => '#dddddd', 'line.border-top-style' => 'solid', 'line.border-top-width' => '2px'],
+            $divider['style']['desktop'],
+        );
+        self::assertSame([1200, ','], [$counter['content']['end'], $counter['content']['separator']]);
+    }
+
+    public function testContainersBecomeSectionsAndColumns(): void
+    {
+        $widget = static fn (string $id, string $type, array $settings = []): array
+            => ['id' => $id, 'elType' => 'widget', 'widgetType' => $type, 'settings' => $settings];
+        $container = static fn (string $id, array $settings, array $elements): array
+            => ['id' => $id, 'elType' => 'container', 'settings' => $settings, 'elements' => $elements];
+        $layout = self::converter()->layout([
+            $container('c1', ['flex_direction' => 'row', 'content_width' => 'full', 'flex_gap' => ['unit' => 'px', 'size' => 40]], [
+                $container('c2', ['width' => ['unit' => '%', 'size' => 60]], [
+                    $widget('w1', 'heading', ['title' => 'Lewa']),
+                    // A container inside a column: an inner section; deeper still, its widgets join that section.
+                    $container('c3', [], [
+                        $widget('w2', 'text-editor', ['editor' => '<p>Środek</p>']),
+                        $container('c4', [], [$widget('w3', 'spacer')]),
+                    ]),
+                ]),
+                $container('c5', ['width' => ['unit' => '%', 'size' => 40]], [$widget('w4', 'heading', ['title' => 'Prawa'])]),
+            ]),
+        ]);
+
+        self::assertSame($layout, Layout::clean($layout, null, true, true, self::images(...)));
+        $section = $layout['sections'][0];
+        self::assertSame(['gap' => '20px', 'max-width' => 'none'], $section['style']['desktop']);
+        self::assertSame(['c2', 'c5'], array_column($section['children'], 'id'));
+        self::assertSame('60%', $section['children'][0]['style']['desktop']['width']);
+        [$heading, $inner] = $section['children'][0]['children'];
+        self::assertSame(['w1', 'section'], [$heading['id'], $inner['type']]);
+        self::assertSame(['w2', 'w3'], array_column($inner['children'][0]['children'], 'id'));
+    }
+
+    public function testAWidgetHiddenOnDesktopShowsElsewhere(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                [
+                    'id' => 'w', 'elType' => 'widget', 'widgetType' => 'heading',
+                    'settings' => ['title' => 'A', 'hide_desktop' => 'hidden-desktop'],
+                ],
+            ]],
+        ]]]);
+
+        self::assertSame(
+            // Hidden on desktop, shown on the rest; coloured as the kit colours headings by default.
+            [
+                'desktop' => ['display' => 'none', 'title.color' => 'var(--l-c-primary)'],
+                'tablet' => ['display' => 'block'],
+                'mobile' => ['display' => 'block'],
+            ],
+            $layout['sections'][0]['children'][0]['children'][0]['style'],
+        );
+    }
+
+    public function testPopupLinksOpenAndCloseTheirPopup(): void
+    {
+        $converter = new Elementor(static fn (int $id): ?array => null, [], [], 'https://old.example.com/');
+        $button = static fn (string $settings): array => ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+            'text' => 'x', '__dynamic__' => ['link' => '[elementor-tag id="x" name="popup" settings="' . rawurlencode($settings) . '"]'],
+        ]];
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $button('{"popup":"2408"}'),
+                $button('{"action":"close"}'),
+                $button('{"action":"close","do_not_show_again":"yes"}'),
+            ]],
+        ]]]);
+
+        self::assertSame(
+            ['#elementor-popup-2408', '#popup-close', '#popup-never'],
+            array_map(static fn (array $block): string => $block['content']['url'], $layout['sections'][0]['children'][0]['children']),
+        );
+    }
+
+    public function testWhatTheDotifyTrialFoundComesAcross(): void
+    {
+        $converter = new Elementor(static fn (int $id): ?array => null, ['accent' => '#61CE70'], [], 'https://old.example.com/');
+        $tag = '[elementor-tag id="x" name="internal-url" settings="' . rawurlencode('{"type":"post","post_id":"198"}') . '"]';
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => ['content_position' => 'middle'], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => ['text' => 'Więcej', '__dynamic__' => [
+                    'link' => $tag,
+                ]]],
+                ['id' => 'i', 'elType' => 'widget', 'widgetType' => 'image', 'settings' => [
+                    'object-fit' => 'cover', 'image_box_shadow_box_shadow_type' => 'yes',
+                    'image_box_shadow_box_shadow' => [
+                        'horizontal' => 0, 'vertical' => 10, 'blur' => 30, 'spread' => 0, 'color' => 'rgba(0,0,0,0.2)',
+                    ],
+                ]],
+            ]],
+        ]]]);
+
+        $column = $layout['sections'][0]['children'][0];
+        self::assertSame(['align-content' => 'center'], $column['style']['desktop'], 'The section centres what its columns hold.');
+        [$button, $image] = $column['children'];
+        // A dynamic link to an entry, for the import to point here.
+        self::assertSame('https://old.example.com/?p=198', $button['content']['url']);
+        self::assertSame('#ffffff', $button['style']['desktop']['link.color'], 'Elementor\'s default button text.');
+        $expected = ['img.box-shadow' => '0px 10px 30px 0px rgba(0,0,0,0.2)', 'img.object-fit' => 'cover'];
+        self::assertSame($expected, $image['style']['desktop']);
+    }
+
+    public function testThePostsWidgetCountsByItsSkin(): void
+    {
+        $posts = static fn (array $settings): array
+            => ['id' => 'p', 'elType' => 'widget', 'widgetType' => 'posts', 'settings' => $settings];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $posts(['_skin' => 'cards', 'cards_posts_per_page' => 4, 'classic_posts_per_page' => 9]),
+                $posts(['classic_posts_per_page' => 2]),
+                $posts([]),
+            ]],
+        ]]]);
+
+        $blocks = $layout['sections'][0]['children'][0]['children'];
+        $counts = array_map(static fn (array $block): int => $block['content']['count'], $blocks);
+        self::assertSame([4, 2, 6], $counts, 'The count of the skin in use, else Elementor\'s 6.');
+    }
+
+    public function testPostCardsKeepTheirLookColumnsAndCategory(): void
+    {
+        $converter = new Elementor(static fn (int $id): ?array => null, category: static fn (int $id): ?int => $id === 8 ? 31 : null);
+        $posts = static fn (string $id, array $settings): array
+            => ['id' => $id, 'elType' => 'widget', 'widgetType' => 'posts', 'settings' => $settings];
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                // starawiara.org's news.
+                $posts('a', [
+                    '_skin' => 'cards', 'cards_columns' => '4', 'cards_posts_per_page' => 4, 'cards_show_excerpt' => '',
+                    'cards_meta_data' => [], 'cards_read_more_text' => 'Sprawdź »', 'posts_include' => ['terms'],
+                    'posts_include_term_ids' => ['8'], 'cards_alignment' => 'center',
+                    'cards_card_border_radius' => ['unit' => 'px', 'size' => 5, 'sizes' => []],
+                ]),
+                $posts('b', [
+                    'classic_show_read_more' => '', 'classic_thumbnail' => 'none', 'posts_include' => ['terms'],
+                    'posts_include_term_ids' => ['9'], 'posts_post_type' => 'wydarzenie',
+                ]),
+            ]],
+        ]]]);
+
+        [$cards, $classic] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame([
+            'count' => 4, 'category' => 31, 'look' => 'card', 'image' => true, 'date' => false, 'excerpt' => false, 'more' => 'Sprawdź »',
+            'tag' => 'h3', 'type' => 'post',
+        ], $cards['content']);
+        self::assertSame('repeat(4,minmax(0,1fr))', $cards['style']['desktop']['grid.grid-template-columns']);
+        self::assertSame('repeat(2,minmax(0,1fr))', $cards['style']['tablet']['grid.grid-template-columns']);
+        self::assertSame('repeat(1,minmax(0,1fr))', $cards['style']['mobile']['grid.grid-template-columns']);
+        self::assertSame(['5px', 'center'], [$cards['style']['desktop']['card.border-radius'], $cards['style']['desktop']['text-align']]);
+        self::assertSame([null, 'plain', false, true, true, ''], [
+            $classic['content']['category'], $classic['content']['look'], $classic['content']['image'], $classic['content']['date'],
+            $classic['content']['excerpt'], $classic['content']['more'],
+        ], 'A category that did not come in lists all posts.');
+        self::assertSame('wydarzenie', $classic['content']['type'], 'Events, as their content type.');
+        self::assertSame([], $converter->missing);
+    }
+
+    public function testANavMenuShowsTheOldSitesMenuAndSectionsForSignedInVisitorsStayOut(): void
+    {
+        $nav = static fn (string $id, string $menu): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'nav-menu',
+            'settings' => ['menu' => $menu, 'align_items' => 'center', 'dropdown' => 'mobile', 'color_menu_item' => '#222222'],
+        ];
+        $section = static fn (string $id, array $logic, array $widgets): array => [
+            'id' => $id, 'elType' => 'section', 'settings' => $logic,
+            'elements' => [['id' => $id . 'c', 'elType' => 'column', 'settings' => [], 'elements' => $widgets]],
+        ];
+        $layout = self::converter()->layout([
+            $section('guests', [
+                'eael_cl_enable' => 'yes', 'eael_cl_logics' => [['_id' => 'a', 'login_status_operand' => 'not_logged_in']],
+            ], [$nav('n1', 'main')]),
+            // Shown to signed-in visitors only, the default logic.
+            $section('members', ['eael_cl_enable' => 'yes', 'eael_cl_logics' => [['_id' => 'b']]], [$nav('n2', 'main-logged')]),
+            $section('always', ['eael_cl_logics' => [['_id' => 'c']]], [$nav('n3', 'Stopka 2025')]),
+        ]);
+
+        self::assertSame(['guests', 'always'], array_column($layout['sections'], 'id'));
+        $menu = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame(['menu' => 'main', 'layout' => 'horizontal', 'toggle' => 'mobile'], $menu['content']);
+        self::assertSame('center', $menu['style']['desktop']['list.justify-content']);
+        self::assertSame('#222222', $menu['style']['desktop']['link.color']);
+        self::assertSame('var(--l-c-accent)', $menu['style']['desktop']['link:hover.color'], 'Elementor\'s default: the accent.');
+        $other = $layout['sections'][1]['children'][0]['children'][0];
+        self::assertSame('stopka-2025', $other['content']['menu'], 'The key the import gives it.');
+    }
+
+    public function testTheSiteLogoKeepsItsSize(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [[
+                'id' => 'l', 'elType' => 'widget', 'widgetType' => 'theme-site-logo',
+                'settings' => ['align' => 'left', 'width' => ['unit' => 'px', 'size' => 180], 'image' => ['id' => 7]],
+            ]]],
+        ]]]);
+
+        $logo = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame(['site-logo', []], [$logo['type'], $logo['content']]);
+        self::assertSame(['img.width' => '180px', 'text-align' => 'left'], $logo['style']['desktop']);
+    }
+
+    public function testSocialIconsKeepTheirNetworksAndColours(): void
+    {
+        $icon = static fn (string $icon, string $url, array $more = []): array => [
+            'social_icon' => ['value' => $icon, 'library' => 'fa-brands'], 'link' => ['url' => $url, 'is_external' => 'true'],
+        ] + $more;
+        $own = ['item_icon_color' => 'custom', '__globals__' => ['item_icon_primary_color' => 'globals/colors?id=secondary']];
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'social-icons', 'settings' => $settings,
+        ];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', ['shape' => 'circle', 'align' => 'left', 'social_icon_list' => [
+                    $icon('fab fa-facebook', 'https://www.facebook.com/groups/asatru', $own),
+                    $icon('fas fa-link', 'discord.gg/C5fez7nu', $own),
+                    $icon('fas fa-star', 'https://youtu.be/abc', $own),
+                    $icon('fas fa-envelope', 'javascript:alert(1)', $own),
+                ]]),
+                $widget('b', [
+                    'icon_color' => 'custom', '__globals__' => ['icon_primary_color' => 'globals/colors?id=accent'],
+                    'icon_size' => ['unit' => 'px', 'size' => 18], 'social_icon_list' => [
+                        $icon('fab fa-x-twitter', 'https://x.com/lumos', $own), $icon('fab fa-instagram', 'https://instagram.com/lumos'),
+                    ],
+                ]),
+                ['id' => 'm', 'elType' => 'widget', 'widgetType' => 'menu-anchor', 'settings' => ['anchor' => 'etyka']],
+            ]],
+        ]]]);
+
+        [$first, $second, $anchor] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['social', ['items' => [
+            ['network' => 'facebook', 'url' => 'https://www.facebook.com/groups/asatru'],
+            ['network' => 'link', 'url' => 'http://discord.gg/C5fez7nu'],
+            ['network' => 'youtube', 'url' => 'https://youtu.be/abc'],
+            ['network' => 'email', 'url' => ''],
+        ], 'site' => false]], [$first['type'], $first['content']], 'Without a scheme, an address on the web, as WordPress printed it.');
+        self::assertSame(
+            ['icon.background-color' => 'var(--l-c-secondary)', 'icon.border-radius' => '50%', 'list.justify-content' => 'flex-start'],
+            $first['style']['desktop'],
+            'The colour every icon sets for itself.',
+        );
+        self::assertSame(['x', 'instagram'], array_column($second['content']['items'], 'network'));
+        self::assertSame(
+            ['icon.background-color' => 'var(--l-c-accent)', 'icon.font-size' => '18px', 'list.justify-content' => 'center'],
+            $second['style']['desktop'],
+            'Icons that differ take the widget\'s colour; Elementor centres them.',
+        );
+        self::assertSame(['anchor', ['anchor' => 'etyka']], [$anchor['type'], $anchor['content']]);
+        self::assertSame($layout, Layout::clean($layout, null, true, true, self::images(...)));
+    }
+
+    public function testIconsAndBoxesKeepTheirLook(): void
+    {
+        $widget = static fn (string $id, string $type, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => $type, 'settings' => $settings,
+        ];
+        $converter = self::converter();
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('i', 'icon', [
+                    'selected_icon' => ['value' => 'fas fa-phone-alt', 'library' => 'fa-solid'], 'view' => 'stacked',
+                    'shape' => 'square', 'primary_color' => '#112233', 'size' => ['unit' => 'px', 'size' => 40],
+                    'link' => ['url' => '/kontakt'], 'align' => 'left',
+                ]),
+                $widget('b', 'icon-box', [
+                    'selected_icon' => ['value' => ['id' => 9, 'url' => 'https://bvlab.pl/road.svg'], 'library' => 'svg'],
+                    'position' => 'inline-start', 'content_vertical_alignment' => 'middle', 'icon_space' => ['unit' => 'px', 'size' => 20],
+                    'title_text' => 'Badania', 'description_text' => "Linia 1\nLinia 2", 'title_size' => 'h4',
+                    'link' => ['url' => 'https://bvlab.pl/x'],
+                ]),
+                $widget('w', 'icon-box', [
+                    'selected_icon' => ['value' => 'fab fa-whatsapp', 'library' => 'fa-brands'], 'title_text' => 'Napisz',
+                ]),
+                $widget('m', 'image-box', [
+                    'image' => ['id' => 7], 'title_text' => 'Zespół', 'position' => 'right', 'image_size' => ['unit' => '%', 'size' => 40],
+                ]),
+            ]],
+        ]]]);
+
+        [$icon, $box, $unknown, $image] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['icon', ['icon' => 'phone-solid', 'url' => '/kontakt']], [$icon['type'], $icon['content']]);
+        self::assertSame(
+            [
+                'icon.background-color' => '#112233', 'icon.color' => '#ffffff', 'icon.font-size' => '40px', 'icon.padding' => '0.5em',
+                'text-align' => 'left',
+            ],
+            $icon['style']['desktop'],
+            'Stacked: on the primary colour, padded, square as its shape says.',
+        );
+        self::assertSame(
+            [
+                'icon' => 'media:4', 'url' => 'https://bvlab.pl/x', 'title' => 'Badania', 'text' => 'Linia 1<br>Linia 2', 'tag' => 'h4',
+                'position' => 'left',
+            ],
+            $box['content'],
+            'An uploaded SVG; Elementor\'s logical inline-start is the left.',
+        );
+        self::assertSame('center', $box['style']['desktop']['box.align-items']);
+        self::assertSame('20px', $box['style']['desktop']['box.gap']);
+        self::assertSame('var(--l-c-primary)', $box['style']['desktop']['icon.color'], 'The kit\'s primary colour.');
+        self::assertSame(Icons::FALLBACK, $unknown['content']['icon']);
+        self::assertSame(1, $converter->missing['icon-box: fab fa-whatsapp'], 'Reported with the widgets.');
+        self::assertSame(
+            ['media' => 3] + self::HERO
+                + ['alt' => 'Biuro', 'url' => '', 'title' => 'Zespół', 'text' => '', 'tag' => 'h3', 'position' => 'right'],
+            $image['content'],
+        );
+        self::assertSame('40%', $image['style']['desktop']['media.width']);
+        self::assertSame($layout, Layout::clean($layout, null, true, true, self::images(...)));
+    }
+
+    public function testValuesLumosCannotDrawAreLeftOut(): void
+    {
+        $layout = self::converter()->layout([[
+            'id' => 's', 'elType' => 'section',
+            'settings' => ['background_background' => 'classic', 'background_color' => 'red;}body{display:none'],
+            'elements' => [['id' => 'c', 'elType' => 'column', 'settings' => ['_column_size' => 100], 'elements' => [
+                [
+                    'id' => 'w', 'elType' => 'widget', 'widgetType' => 'heading',
+                    'settings' => ['title' => 'A', 'title_color' => 'url(javascript:alert(1))'],
+                ],
+            ]]],
+        ]]);
+
+        self::assertSame($layout, Layout::clean($layout, null, true, true, self::images(...)));
+        self::assertArrayNotHasKey('style', $layout['sections'][0]);
+        self::assertArrayNotHasKey('style', $layout['sections'][0]['children'][0]['children'][0]);
+    }
+
+    /** @return array<string, mixed> a section as Elementor stores one: two columns of the widgets Lumos has, and one it lacks, twice */
+    private static function section(): array
+    {
+        $widget = static fn (string $id, string $type, array $settings = []): array
+            => ['id' => $id, 'elType' => 'widget', 'widgetType' => $type, 'settings' => $settings];
+        $px = static fn (int $size): array => ['unit' => 'px', 'size' => $size];
+        $sides = static fn (string $top, string $right, string $bottom, string $left): array
+            => ['unit' => 'px', 'top' => $top, 'right' => $right, 'bottom' => $bottom, 'left' => $left];
+
+        return [
+            'id' => '4a1b2c3', 'elType' => 'section',
+            'settings' => [
+                'gap' => 'wide', 'height' => 'min-height', 'custom_height' => ['unit' => 'vh', 'size' => 60], 'column_position' => 'middle',
+                'padding' => $sides('80', '0', '80', '0'), 'padding_mobile' => $sides('40', '', '40', ''),
+                'background_background' => 'classic', '__globals__' => ['background_color' => 'globals/colors?id=secondary'],
+                'background_image' => ['id' => 7, 'url' => 'https://old.example.com/hero.jpg'], 'background_size' => 'cover',
+                'hide_mobile' => 'hidden-mobile',
+            ],
+            'elements' => [
+                [
+                    'id' => '5d6e7f8', 'elType' => 'column',
+                    'settings' => ['_column_size' => 50, '_inline_size' => 58.333, '_inline_size_tablet' => 100],
+                    'elements' => [
+                        $widget('aa11', 'heading', [
+                            'title' => 'Kim <em>jesteśmy</em>', 'header_size' => 'h1', 'align' => 'center',
+                            'link' => ['url' => 'https://old.example.com/o-nas/'],
+                            'typography_typography' => 'custom',
+                            'typography_font_size' => $px(48), 'typography_font_size_mobile' => $px(28),
+                            'typography_line_height' => ['unit' => '', 'size' => 1.2],
+                            '__globals__' => ['title_color' => 'globals/colors?id=primary'],
+                        ]),
+                        $widget('aa12', 'text-editor', [
+                            'editor' => '<p>Robimy <strong>IT</strong>.</p>', 'text_color' => '#333333',
+                            '__globals__' => ['typography_typography' => 'globals/typography?id=text'],
+                        ]),
+                        $widget('aa13', 'button', [
+                            'text' => 'Napisz', 'link' => ['url' => '/kontakt/'], 'size' => 'md',
+                            'border_radius' => $sides('30', '30', '30', '30'),
+                        ]),
+                        $widget('aa14', 'eael-adv-accordion'),
+                        $widget('aa15', 'eael-adv-accordion'),
+                    ],
+                ],
+                ['id' => '9a8b7c6', 'elType' => 'column', 'settings' => ['_column_size' => 50], 'elements' => [
+                    $widget('bb21', 'image', [
+                        'image' => ['id' => 7, 'url' => 'https://old.example.com/hero.jpg'], 'link_to' => 'file',
+                        'width' => ['unit' => '%', 'size' => 80],
+                    ]),
+                    $widget('bb22', 'spacer', ['space' => $px(30)]),
+                    $widget('bb23', 'divider', ['weight' => $px(2), 'color' => '#dddddd']),
+                    $widget('bb24', 'counter', [
+                        'starting_number' => 0, 'ending_number' => 1200, 'suffix' => '+', 'thousand_separator' => 'yes',
+                        'title' => 'zgłoszeń',
+                        'number_color' => '#b4610e',
+                    ]),
+                ]],
+            ],
+        ];
+    }
+
+    public function testAnIconListKeepsItsItemsAndColoursTheWholeItemOnHover(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'l', 'elType' => 'widget', 'widgetType' => 'icon-list', 'settings' => [
+                    'icon_list' => [
+                        [
+                            'text' => 'Artykuły', 'selected_icon' => ['value' => 'fas fa-greater-than', 'library' => 'fa-solid'],
+                            'link' => ['url' => '/artykuly'],
+                        ],
+                        ['text' => 'Bez ikony', 'selected_icon' => ['value' => '', 'library' => '']],
+                    ],
+                    'space_between' => ['unit' => 'px', 'size' => 9, 'sizes' => []],
+                    'icon_color' => '#B41618', 'icon_color_hover' => '#211F60',
+                    '__globals__' => ['icon_color_hover' => 'globals/colors?id=accent', 'icon_color' => ''],
+                ]],
+                ['id' => 'm', 'elType' => 'widget', 'widgetType' => 'icon-list', 'settings' => [
+                    'view' => 'inline', 'icon_align' => 'center', 'text_indent' => ['unit' => 'px', 'size' => 12],
+                ]],
+            ]],
+        ]]]);
+
+        [$list, $across] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['icon-list', ['items' => [
+            ['icon' => 'chevron-right-solid', 'text' => 'Artykuły', 'url' => '/artykuly'],
+            ['icon' => '', 'text' => 'Bez ikony', 'url' => ''],
+        ], 'layout' => 'vertical']], [$list['type'], $list['content']]);
+        self::assertSame(
+            [
+                'icon.color' => '#B41618', 'icon:hover.color' => 'var(--l-c-accent)', 'list.gap' => '9px',
+                'text.color' => 'var(--l-c-secondary)',
+                'text.font-family' => '"Roboto"', 'text.font-weight' => '400',
+            ],
+            $list['style']['desktop'],
+            'The kit\'s accent on hover; the text in the kit\'s secondary colour and text style, as Elementor draws it.',
+        );
+        self::assertSame(['items' => [], 'layout' => 'horizontal'], $across['content']);
+        self::assertSame('center', $across['style']['desktop']['list.justify-content']);
+        self::assertSame('12px', $across['style']['desktop']['item.gap']);
+        self::assertSame('var(--l-c-primary)', $across['style']['desktop']['icon.color'], 'The kit\'s primary colour.');
+    }
+
+    public function testPostInfoKeepsItsFactsAndTheirIcons(): void
+    {
+        $converter = self::converter();
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'i', 'elType' => 'widget', 'widgetType' => 'post-info', 'settings' => [
+                    'icon_list' => [
+                        ['type' => 'author', 'selected_icon' => ['value' => 'far fa-user-circle', 'library' => 'fa-regular']],
+                        ['selected_icon' => ['value' => 'fas fa-star', 'library' => 'fa-solid'], 'text_prefix' => 'Dnia'],
+                        ['type' => 'comments'],
+                        ['type' => 'terms', 'taxonomy' => 'post_tag', 'show_icon' => 'none'],
+                        [
+                            'type' => 'custom', 'show_icon' => 'custom', 'selected_icon' => ['value' => 'fas fa-star'],
+                            'custom_text' => 'Hej',
+                        ],
+                        ['type' => 'custom', '__dynamic__' => ['custom_text' => '[elementor-tag id="" name="post-custom-field" '
+                            . 'settings="%7B%22key%22%3A%22ppma_authors_name%22%7D"]']],
+                    ],
+                    'view' => 'traditional',
+                    '__globals__' => ['icon_color' => 'globals/colors?id=accent'],
+                ]],
+            ]],
+        ]]]);
+
+        $info = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame(['post-info', ['items' => [
+            ['type' => 'author', 'icon' => 'user-circle', 'before' => '', 'taxonomy' => 'category', 'text' => ''],
+            ['type' => 'date', 'icon' => 'calendar-solid', 'before' => 'Dnia', 'taxonomy' => 'category', 'text' => ''],
+            ['type' => 'terms', 'icon' => '', 'before' => '', 'taxonomy' => 'tag', 'text' => ''],
+            ['type' => 'custom', 'icon' => 'star-solid', 'before' => '', 'taxonomy' => 'category', 'text' => 'Hej'],
+            ['type' => 'author', 'icon' => 'user-circle', 'before' => '', 'taxonomy' => 'category', 'text' => ''],
+        ], 'layout' => 'vertical']], [$info['type'], $info['content']], 'Each fact with its kind\'s icon unless it chose another.');
+        self::assertSame('var(--l-c-accent)', $info['style']['desktop']['icon.color']);
+        self::assertSame('var(--l-c-secondary)', $info['style']['desktop']['text.color'], 'Styled as an icon list.');
+        self::assertSame(1, $converter->missing['post-info: comments'], 'Comments have no place in Lumos.');
+    }
+
+    public function testPostNavigationKeepsItsLabelsAndStaysInTheCategory(): void
+    {
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'post-navigation', 'settings' => $settings,
+        ];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('n', [
+                    'prev_label' => 'Poprzedni artykuł', 'next_label' => 'Następny artykuł', 'in_same_term' => ['post'],
+                    'post_taxonomy' => 'category', 'arrow_size' => ['unit' => 'px', 'size' => 24],
+                    '__globals__' => ['arrow_hover_color' => 'globals/colors?id=accent'],
+                ]),
+                $widget('o', ['show_label' => '', 'show_arrow' => '', 'show_borders' => '', 'in_same_term' => ['page']]),
+            ]],
+        ]]]);
+
+        [$labelled, $plain] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['post-navigation', [
+            'previous' => 'Poprzedni artykuł', 'next' => 'Następny artykuł', 'titles' => true, 'arrows' => true, 'category' => true,
+        ]], [$labelled['type'], $labelled['content']]);
+        self::assertSame(
+            [
+                'arrow.font-size' => '24px', 'arrow:hover.color' => 'var(--l-c-accent)', 'label.color' => 'var(--l-c-primary)',
+                'title.color' => 'var(--l-c-secondary)',
+            ],
+            $labelled['style']['desktop'],
+            'The label in the kit\'s primary colour, the title in its secondary colour.',
+        );
+        self::assertSame(['previous' => '', 'next' => '', 'titles' => true, 'arrows' => false, 'category' => false], $plain['content']);
+        self::assertSame('none', $plain['style']['desktop']['separator.display'], 'No line between them.');
+    }
+
+    public function testImageCarouselsKeepTheirImagesSlidesAndNavigation(): void
+    {
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'image-carousel', 'settings' => $settings,
+        ];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', [
+                    'carousel' => [['id' => 7], ['id' => 99], ['id' => 9]], 'slides_to_show' => '4', 'navigation' => 'arrows',
+                    'autoplay_speed' => 3000, 'infinite' => '', 'image_spacing' => 'custom',
+                    'image_spacing_custom' => ['unit' => 'px', 'size' => 30], 'arrows_color' => '#ffffff',
+                ]),
+                $widget('b', ['carousel' => [['id' => 9]], 'autoplay' => '', 'navigation' => 'dots']),
+            ]],
+        ]]]);
+
+        [$first, $second] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['carousel', [
+            'images' => [['media' => 3, 'alt' => 'Biuro'], ['media' => 4, 'alt' => '']], 'arrows' => true, 'dots' => false,
+            'autoplay' => true, 'delay' => 3000, 'loop' => false,
+        ]], [$first['type'], $first['content']], 'An image gone from the library is left out.');
+        self::assertSame(
+            ['arrow.color' => '#ffffff', 'slide.padding' => '0 15px', 'slide.width' => '25%', 'track.margin' => '0 -15px'],
+            $first['style']['desktop'],
+        );
+        self::assertSame(
+            ['50%', '100%'],
+            [$first['style']['tablet']['slide.width'], $first['style']['mobile']['slide.width']],
+            'Elementor\'s two and one.',
+        );
+        self::assertSame([false, true, false], [$second['content']['arrows'], $second['content']['dots'], $second['content']['autoplay']]);
+        self::assertArrayNotHasKey('style', $second, 'Three to a row, as the base style draws it.');
+    }
+
+    public function testEntranceAnimationsComeAcrossAsTheNearestOfLumoss(): void
+    {
+        $layout = self::converter()->layout([[
+            'id' => 's', 'elType' => 'section', 'settings' => ['animation' => 'zoomInLeft', 'animation_duration' => 'slow'], 'elements' => [
+                ['id' => 'c', 'elType' => 'column', 'settings' => ['animation' => 'pulse'], 'elements' => [
+                    ['id' => 'h', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => [
+                        'title' => 'Witaj', '_animation' => 'fadeInUp', '_animation_mobile' => 'none', '_animation_delay' => 300,
+                    ]],
+                ]],
+            ],
+        ]]);
+
+        $section = $layout['sections'][0];
+        $desktop = $section['style']['desktop'];
+        self::assertSame(['l-zoom-in', '2s'], [$desktop['animation-name'], $desktop['animation-duration']]);
+        self::assertArrayNotHasKey('style', $section['children'][0], 'Attention seekers are left out.');
+        $heading = $section['children'][0]['children'][0]['style'];
+        self::assertSame(['l-fade-in-up', '300ms'], [$heading['desktop']['animation-name'], $heading['desktop']['animation-delay']]);
+        self::assertSame('none', $heading['mobile']['animation-name']);
+    }
+
+    public function testGalleriesKeepTheirImagesColumnsAndLightbox(): void
+    {
+        $widget = static fn (string $id, string $type, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => $type, 'settings' => $settings,
+        ];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('p', 'gallery', [
+                    'gallery' => [['id' => 7, 'url' => 'https://starawiara.org/a.jpg'], ['id' => 99], ['id' => 9]],
+                    'columns' => '3', 'gap' => ['unit' => 'px', 'size' => 4], 'columns_mobile' => '2',
+                ]),
+                $widget('m', 'gallery', [
+                    'gallery_type' => 'multiple', 'gallery_layout' => 'masonry', 'link_to' => 'none',
+                    'galleries' => [['multiple_gallery' => [['id' => 9]]], ['multiple_gallery' => [['id' => 7]]]],
+                ]),
+                $widget('b', 'image-gallery', ['wp_gallery' => [['id' => 7]], 'open_lightbox' => 'no']),
+            ]],
+        ]]]);
+
+        [$pro, $masonry, $basic] = $layout['sections'][0]['children'][0]['children'];
+        $office = ['media' => 3, 'alt' => 'Biuro'];
+        $road = ['media' => 4, 'alt' => ''];
+        $kept = ['gallery', ['images' => [$office, $road], 'lightbox' => true]];
+        self::assertSame($kept, [$pro['type'], $pro['content']], 'An image gone from the library is left out.');
+        self::assertSame(['grid.gap' => '4px', 'grid.grid-template-columns' => 'repeat(3,minmax(0,1fr))'], $pro['style']['desktop']);
+        self::assertSame('repeat(2,minmax(0,1fr))', $pro['style']['tablet']['grid.grid-template-columns'], 'Elementor\'s two.');
+        self::assertSame('repeat(2,minmax(0,1fr))', $pro['style']['mobile']['grid.grid-template-columns']);
+        self::assertSame(['images' => [$road, $office], 'lightbox' => false], $masonry['content'], 'One gallery, no links.');
+        self::assertSame(['img.aspect-ratio' => 'auto'], $masonry['style']['desktop'], 'Uncropped.');
+        self::assertSame(['images' => [$office], 'lightbox' => false], $basic['content']);
+        self::assertSame(['img.aspect-ratio' => '1 / 1'], $basic['style']['desktop'], 'Square, as WordPress\'s thumbnails.');
+    }
+
+    public function testAccordionsAndTogglesKeepTheirItemsAndIcons(): void
+    {
+        $widget = static fn (string $id, string $type, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => $type, 'settings' => $settings,
+        ];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', 'accordion', ['tabs' => [
+                    ['tab_title' => 'Jak dołączyć do Asatru?', 'tab_content' => '<p>W zakładce <strong>DOŁĄCZ</strong>.</p>'],
+                ]]),
+                $widget('t', 'toggle', [
+                    'tabs' => [['tab_title' => 'Pytanie']], 'icon_align' => 'right', 'title_html_tag' => 'h3',
+                    'selected_active_icon' => ['value' => '', 'library' => ''], 'space_between' => ['unit' => 'px', 'size' => 10],
+                    'border_width' => ['unit' => 'px', 'size' => 2], 'border_color' => '#cccccc',
+                ]),
+            ]],
+        ]]]);
+
+        [$accordion, $toggle] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['accordion', [
+            'items' => [['title' => 'Jak dołączyć do Asatru?', 'text' => '<p>W zakładce <strong>DOŁĄCZ</strong>.</p>']],
+            'single' => true, 'open' => true, 'icon' => 'plus-solid', 'active' => 'minus-solid', 'position' => 'start', 'tag' => 'span',
+        ]], [$accordion['type'], $accordion['content']]);
+        self::assertSame(
+            [
+                'icon.color' => 'var(--l-c-primary)', 'text.font-family' => '"Roboto"', 'text.font-weight' => '400',
+                'title.color' => 'var(--l-c-primary)',
+            ],
+            $accordion['style']['desktop'],
+            'Titles and icons in the kit\'s primary colour, the text in its text style.',
+        );
+        self::assertSame(
+            ['single' => false, 'open' => false, 'icon' => 'chevron-right-solid', 'active' => '', 'position' => 'end', 'tag' => 'h3'],
+            array_diff_key($toggle['content'], ['items' => true]),
+            'All closed, any number open; no icon when open, as it chose.',
+        );
+        self::assertSame(
+            ['2px', '#cccccc', '2px', '#cccccc', '10px'],
+            [
+                $toggle['style']['desktop']['item.border-width'], $toggle['style']['desktop']['item.border-color'],
+                $toggle['style']['desktop']['text.border-top-width'], $toggle['style']['desktop']['text.border-top-color'],
+                $toggle['style']['desktop']['list.gap'],
+            ],
+        );
+    }
+
+    public function testTabsKeepTheirTitlesLayoutAndColours(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 't', 'elType' => 'widget', 'widgetType' => 'tabs', 'settings' => [
+                    'tabs' => [['tab_title' => 'Jeden', 'tab_content' => '<p>Raz.</p>'], ['tab_title' => 'Dwa']],
+                    'type' => 'vertical', 'navigation_width' => ['unit' => '%', 'size' => 30],
+                    'border_color' => '#cccccc', 'background_color' => '#fafafa',
+                ]],
+            ]],
+        ]]]);
+
+        $tabs = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame(['tabs', [
+            'items' => [['title' => 'Jeden', 'text' => '<p>Raz.</p>'], ['title' => 'Dwa', 'text' => '']], 'layout' => 'vertical',
+        ]], [$tabs['type'], $tabs['content']]);
+        self::assertSame(
+            [
+                'bar.width' => '30%', 'box.border-color' => '#cccccc', 'current.background-color' => '#fafafa',
+                'current.color' => 'var(--l-c-accent)',
+                'panel.background-color' => '#fafafa', 'panel.font-family' => '"Roboto"', 'panel.font-weight' => '400',
+                'title.color' => 'var(--l-c-primary)',
+            ],
+            array_diff_key($tabs['style']['desktop'], ['bar.font-family' => true, 'bar.font-weight' => true, 'panel.color' => true]),
+            'Titles in the kit\'s primary colour, the chosen one in its accent, one background for it and the text.',
+        );
+    }
+
+    public function testAnimatedHeadlinesKeepTheirWordsEffectAndColours(): void
+    {
+        $converter = self::converter();
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'animated-headline', 'settings' => $settings,
+        ];
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', [
+                    'headline_style' => 'rotate', 'marker' => 'curly', 'before_text' => 'Jesteśmy', 'highlighted_text' => 'Dotify',
+                    'rotating_text' => "kompetentni.\nzaangażowani.\notwarci.", 'rotate_iteration_delay' => 1250, 'tag' => 'h2',
+                    '__globals__' => ['words_color' => 'globals/colors?id=primary', 'title_color' => 'globals/colors?id=primary'],
+                ]),
+                $widget('b', ['before_text' => 'Strona jest', 'highlighted_text' => 'świetna', 'animation_type' => 'flip']),
+            ]],
+        ]]]);
+
+        [$rotate, $highlight] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame([
+            'before' => 'Jesteśmy', 'words' => ['kompetentni.', 'zaangażowani.', 'otwarci.'], 'after' => '', 'tag' => 'h2',
+            'effect' => 'typing', 'delay' => 1250,
+        ], $rotate['content']);
+        self::assertSame('var(--l-c-primary)', $rotate['style']['desktop']['words.color']);
+        self::assertSame('var(--l-c-primary)', $rotate['style']['desktop']['title.color']);
+        self::assertSame(['świetna'], $highlight['content']['words']);
+        self::assertSame(['h3', 'fade'], [$highlight['content']['tag'], $highlight['content']['effect']]);
+        self::assertSame([], $converter->missing);
+    }
+
+    public function testPricingTablesKeepTheirPlanFeaturesButtonAndRibbon(): void
+    {
+        $converter = self::converter();
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'eael-pricing-table', 'settings' => $settings,
+        ];
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', [
+                    'eael_pricing_table_title' => 'Bronze', 'eael_pricing_table_price' => '35', 'eael_pricing_table_price_cur' => ' zł',
+                    'eael_pricing_table_price_cur_placement' => 'right', 'eael_pricing_table_price_period' => 'miesiąc',
+                    'eael_pricing_table_items' => [
+                        ['eael_pricing_table_item' => 'cPanel'],
+                        ['eael_pricing_table_item' => 'Dedykowane wsparcie', 'eael_pricing_table_icon_mood' => 'no'],
+                    ],
+                    'eael_pricing_table_btn' => 'Chcę go!', 'eael_pricing_table_btn_link' => ['url' => 'mailto:hi@example.com'],
+                    'eael_pricing_table_featured' => 'yes', 'eael_pricing_table_featured_styles' => 'ribbon-2',
+                    'eael_pricing_table_featured_tag_text' => 'Hobby',
+                    'eael_pricing_table_btn_border_radius' => ['unit' => 'px', 'size' => 15],
+                    'eael_pricing_table_pricing_color' => '#222222',
+                    '__globals__' => ['eael_pricing_table_btn_normal_bg_color' => 'globals/colors?id=primary'],
+                ]),
+                $widget('b', [
+                    'eael_pricing_table_onsale' => 'yes', 'eael_pricing_table_button_show' => '', 'eael_pricing_table_featured' => 'yes',
+                ]),
+            ]],
+        ]]]);
+
+        [$bronze, $plain] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame([
+            'title' => 'Bronze', 'tag' => 'h2', 'price' => '35', 'sale' => '', 'currency' => ' zł', 'after' => true, 'period' => '/miesiąc',
+            'features' => [['text' => 'cPanel', 'off' => false], ['text' => 'Dedykowane wsparcie', 'off' => true]],
+            'button' => 'Chcę go!', 'url' => 'mailto:hi@example.com', 'ribbon' => 'Hobby',
+        ], $bronze['content']);
+        self::assertSame([
+            'button.background-color' => 'var(--l-c-primary)', 'button.border-radius' => '15px', 'price.color' => '#222222',
+        ], $bronze['style']['desktop']);
+        self::assertSame(['99', '89', '$', '', ''], [
+            $plain['content']['price'], $plain['content']['sale'], $plain['content']['currency'], $plain['content']['button'],
+            $plain['content']['ribbon'],
+        ], 'Essential Addons\' defaults; a plain featured bar is no ribbon.');
+        self::assertSame([], $converter->missing);
+    }
+
+    public function testShareButtonsAndMapsKeepTheirNetworksLookAndPlace(): void
+    {
+        $converter = self::converter();
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'a', 'elType' => 'widget', 'widgetType' => 'share-buttons', 'settings' => [
+                    'share_buttons' => [['_id' => '1'], ['button' => 'twitter'], ['button' => 'whatsapp'], ['button' => 'print']],
+                    'view' => 'icon', 'shape' => 'circle', 'alignment' => 'center', 'color_source' => 'custom',
+                    '__globals__' => ['primary_color' => 'globals/colors?id=secondary'],
+                ]],
+                ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'google_maps', 'settings' => [
+                    'address' => 'Chorzów', 'zoom' => ['unit' => 'px', 'size' => 12], 'height' => ['unit' => 'px', 'size' => 400],
+                ]],
+            ]],
+        ]]]);
+
+        [$share, $map] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['networks' => ['facebook', 'x', 'print'], 'labels' => false], $share['content']);
+        self::assertSame([
+            'item.background-color' => 'var(--l-c-secondary)', 'item.border-radius' => '50%', 'list.justify-content' => 'center',
+        ], $share['style']['desktop']);
+        self::assertSame(['share-buttons: whatsapp' => 1], $converter->missing);
+        self::assertSame(['address' => 'Chorzów', 'zoom' => 12], $map['content']);
+        self::assertSame(['frame.height' => '400px'], $map['style']['desktop']);
+    }
+
+    public function testVideosKeepTheirYouTubeVideoStartShapeAndCover(): void
+    {
+        $asked = [];
+        $converter = new Elementor(
+            static fn (int $id): ?array => $id === 7 ? ['id' => 3, 'alt' => 'Biuro'] + self::HERO : null,
+            poster: static function (string $video) use (&$asked): array {
+                $asked[] = $video;
+
+                return ['id' => 5, 'alt' => '', 'src' => '/uploads/2026/12/' . $video . '.jpg', 'width' => 480, 'height' => 360];
+            },
+        );
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'video', 'settings' => $settings,
+        ];
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', ['youtube_url' => 'https://youtu.be/O4n1idqdHyY', 'start' => 15, 'aspect_ratio' => '43']),
+                $widget('b', [
+                    'youtube_url' => 'https://www.youtube.com/watch?v=Pbzn79TSRO0', 'show_image_overlay' => 'yes',
+                    'image_overlay' => ['url' => 'https://example.com/a.jpg', 'id' => 7],
+                ]),
+                $widget('d', ['video_type' => 'vimeo', 'vimeo_url' => 'https://vimeo.com/235215203']),
+            ]],
+        ]]]);
+
+        [$first, $second, $vimeo] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['youtube' => 'O4n1idqdHyY', 'start' => 15, 'media' => 5, 'alt' => ''], $first['content']);
+        self::assertSame(['frame.aspect-ratio' => '4 / 3'], $first['style']['desktop']);
+        self::assertSame(['youtube' => 'Pbzn79TSRO0', 'start' => 0, 'media' => 3, 'alt' => 'Biuro'], $second['content']);
+        self::assertSame(['O4n1idqdHyY'], $asked, 'YouTube\'s picture only where no cover is set.');
+        self::assertSame('missing', $vimeo['type']);
+        self::assertSame(['video' => 1], $converter->missing, 'Reported as not converted.');
+    }
+
+    public function testYouTubeBackgroundsKeepTheirVideoStartAndPoster(): void
+    {
+        $section = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'section', 'settings' => ['background_background' => 'video'] + $settings, 'elements' => [
+                ['id' => $id . 'c', 'elType' => 'column', 'settings' => [], 'elements' => []],
+            ],
+        ];
+        $converter = self::converter();
+        $layout = $converter->layout([
+            $section('a', [
+                'background_video_link' => 'https://www.youtube.com/watch?v=Pbzn79TSRO0', 'background_video_start' => 20,
+                'background_video_fallback' => ['url' => 'https://example.com/hero.jpg', 'id' => 7],
+            ]),
+            $section('b', ['background_video_link' => 'https://youtu.be/UBLicRS6uoY?t=3']),
+            $section('d', ['background_video_link' => 'https://vimeo.com/76979871']),
+        ]);
+
+        self::assertSame(['youtube' => 'Pbzn79TSRO0', 'start' => 20], $layout['sections'][0]['video']);
+        self::assertSame([
+            'background-image' => 'url(/uploads/2025/03/hero.jpg)', 'background-position' => 'center center', 'background-size' => 'cover',
+        ], $layout['sections'][0]['style']['desktop'], 'The fallback image is the poster.');
+        self::assertSame(['youtube' => 'UBLicRS6uoY', 'start' => 0], $layout['sections'][1]['video']);
+        self::assertArrayNotHasKey('video', $layout['sections'][2]);
+        self::assertSame(1, $converter->missing['background video']);
+    }
+
+    public function testGradientsAndOverlaysKeepTheirColoursStopsAndOpacity(): void
+    {
+        $layout = self::converter()->layout([
+            ['id' => 'a', 'elType' => 'section', 'settings' => [
+                'background_overlay_background' => 'gradient', 'background_overlay_color' => '#FFFFFF',
+                'background_overlay_color_b' => '#00000000', 'background_overlay_gradient_type' => 'radial',
+                'background_overlay_opacity' => ['unit' => 'px', 'size' => 0.63],
+            ], 'elements' => [
+                ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                    ['id' => 'e', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                        'text' => 'Go', 'background_background' => 'gradient', 'background_color' => '#8A49A1',
+                        'background_color_b' => '#E56969', 'background_gradient_type' => 'radial',
+                        'background_gradient_position' => 'bottom left',
+                    ]],
+                ]],
+            ]],
+            ['id' => 'b', 'elType' => 'section', 'settings' => [
+                'background_background' => 'gradient', 'background_color' => '#000000',
+                'background_gradient_angle' => ['unit' => 'deg', 'size' => 90],
+                'background_color_b_stop' => ['unit' => '%', 'size' => 56],
+                'background_overlay_background' => 'classic', 'background_overlay_color' => '#000000',
+                '__globals__' => ['background_color_b' => 'globals/colors?id=secondary'],
+            ], 'elements' => [['id' => 'x', 'elType' => 'column', 'settings' => [], 'elements' => []]]],
+            ['id' => 'd', 'elType' => 'section', 'settings' => ['background_overlay_background' => 'gradient'], 'elements' => [
+                ['id' => 'y', 'elType' => 'column', 'settings' => [], 'elements' => []],
+            ]],
+        ]);
+
+        self::assertSame([
+            'overlay.background-image' => 'radial-gradient(at center center, #FFFFFF 0%, #00000000 100%)',
+            'overlay.opacity' => '0.63',
+        ], $layout['sections'][0]['style']['desktop']);
+        self::assertSame(
+            'radial-gradient(at bottom left, #8A49A1 0%, #E56969 100%)',
+            $layout['sections'][0]['children'][0]['children'][0]['style']['desktop']['link.background-image'],
+        );
+        self::assertSame([
+            'background-color' => 'transparent', 'background-image' => 'linear-gradient(90deg, #000000 0%, var(--l-c-secondary) 56%)',
+            'overlay.background-color' => '#000000', 'overlay.opacity' => '0.5',
+        ], $layout['sections'][1]['style']['desktop'], 'Half as opaque unless set, as in Elementor.');
+        self::assertArrayNotHasKey('style', $layout['sections'][2], 'No first colour, nothing drawn.');
+    }
+
+    public function testStickySectionsAndWidgetsStayAtTheWindowsEdge(): void
+    {
+        $layout = self::converter()->layout([
+            ['id' => 'h', 'elType' => 'section', 'settings' => ['sticky' => 'top'], 'elements' => [
+                ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                    ['id' => 'e', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => [
+                        'title' => 'Hi', 'sticky' => 'bottom', 'sticky_on' => ['desktop'], 'sticky_offset' => 20,
+                        'sticky_offset_tablet' => 10, '_z_index' => 5,
+                    ]],
+                ]],
+            ]],
+            ['id' => 'f', 'elType' => 'section', 'settings' => ['sticky' => '', 'sticky_offset' => 30], 'elements' => []],
+        ]);
+
+        $section = $layout['sections'][0];
+        self::assertSame(['position' => 'sticky', 'top' => '0', 'z-index' => '99'], array_intersect_key(
+            $section['style']['desktop'],
+            ['position' => 1, 'top' => 1, 'z-index' => 1],
+        ));
+        self::assertArrayNotHasKey('position', $section['style']['tablet'] ?? []);
+
+        $widget = $section['children'][0]['children'][0];
+        self::assertSame(['bottom' => '20px', 'position' => 'sticky', 'z-index' => '5'], array_intersect_key(
+            $widget['style']['desktop'],
+            ['position' => 1, 'bottom' => 1, 'z-index' => 1],
+        ));
+        self::assertSame(['bottom' => '10px', 'position' => 'static'], $widget['style']['tablet']);
+        self::assertArrayNotHasKey('position', $layout['sections'][1]['style']['desktop'] ?? []);
+    }
+
+    public function testAPostExcerptIsStyledAsText(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'e', 'elType' => 'widget', 'widgetType' => 'theme-post-excerpt', 'settings' => [
+                    'align' => 'justify', 'text_color' => '#333333',
+                ]],
+            ]],
+        ]]]);
+
+        $excerpt = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame(['post-excerpt', []], [$excerpt['type'], $excerpt['content']]);
+        self::assertSame(
+            ['color' => '#333333', 'font-family' => '"Roboto"', 'font-weight' => '400', 'text-align' => 'justify'],
+            $excerpt['style']['desktop'],
+            'The kit\'s text style, as Elementor draws it.',
+        );
+    }
+
+    public function testCallsToActionKeepTheirCardsRibbonsAndCovers(): void
+    {
+        $widget = static fn (string $id, array $settings): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'call-to-action', 'settings' => $settings,
+        ];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('p', [
+                    'bg_image' => ['id' => 7, 'url' => 'https://dotify.biz/okami.png'], 'title' => 'Tesla Gaming',
+                    'description' => "Strona\ni branding", 'button' => '', 'link' => ['url' => 'https://teslagaming.pl'],
+                    'link_click' => 'box',
+                    'ribbon_title' => 'Teraz OkamiCon', 'ribbon_distance' => ['unit' => 'px', 'size' => 49],
+                    'image_min_height' => ['unit' => 'vh', 'size' => 35],
+                    '__globals__' => ['content_bg_color' => 'globals/colors?id=accent', 'ribbon_bg_color' => 'globals/colors?id=secondary'],
+                    '_border_radius' => [
+                        'unit' => 'px', 'top' => '15', 'right' => '15', 'bottom' => '15', 'left' => '15', 'isLinked' => true,
+                    ],
+                ]),
+                $widget('v', [
+                    '_skin' => 'cover', 'title' => 'Dołącz', 'layout' => 'left', 'title_tag' => 'h3', 'transformation' => 'zoom-out',
+                    'overlay_color' => 'rgba(0,0,0,0.3)',
+                ]),
+            ]],
+        ]]]);
+
+        [$card, $cover] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['media' => 3] + self::HERO + [
+            'alt' => 'Biuro', 'url' => 'https://teslagaming.pl', 'title' => 'Tesla Gaming', 'text' => 'Strona<br>i branding', 'tag' => 'h2',
+            'position' => 'top', 'button' => '', 'link' => 'box', 'skin' => 'classic', 'ribbon' => 'Teraz OkamiCon', 'zoom' => true,
+        ], $card['content']);
+        self::assertSame(
+            [
+                'border-radius' => '15px 15px 15px 15px', 'content.background-color' => 'var(--l-c-accent)', 'media.min-height' => '35vh',
+                'ribbon.background-color' => 'var(--l-c-secondary)', 'ribbon.margin' => '49px 0 0 49px', 'text.font-family' => '"Roboto"',
+                'text.font-weight' => '400',
+            ],
+            $card['style']['desktop'],
+            'The ribbon in from the corner as far as it was; the text in the kit\'s text style.',
+        );
+        self::assertSame(
+            ['cover', 'top', 'h3', false, 'rgba(0,0,0,0.3)'],
+            [$cover['content']['skin'], $cover['content']['position'], $cover['content']['tag'], $cover['content']['zoom'],
+                $cover['style']['desktop']['overlay.background-color']],
+            'A cover has no side; only zoom-in grows the image.',
+        );
+    }
+
+    private static function converter(): Elementor
+    {
+        $kit = Elementor::kit([
+            'system_colors' => [
+                ['_id' => 'primary', 'color' => '#6EC1E4'], ['_id' => 'secondary', 'color' => '#54595F'],
+                ['_id' => 'accent', 'color' => '#61CE70'],
+            ],
+            'system_typography' => [
+                [
+                    '_id' => 'text', 'typography_typography' => 'custom',
+                    'typography_font_family' => 'Roboto', 'typography_font_weight' => '400',
+                ],
+            ],
+        ]);
+
+        return new Elementor(
+            static fn (int $id): ?array => match ($id) {
+                7 => ['id' => 3, 'alt' => 'Biuro'] + self::HERO,
+                9 => ['id' => 4, 'alt' => '', 'src' => '/uploads/2025/03/road.svg', 'width' => 24, 'height' => 24],
+                default => null,
+            },
+            $kit['colors'],
+            $kit['fonts'],
+        );
+    }
+
+    /** @return array{src: string, width: int|null, height: int|null}|null */
+    private static function images(int $id): ?array
+    {
+        return match ($id) {
+            3 => self::HERO,
+            4 => ['src' => '/uploads/2025/03/road.svg', 'width' => 24, 'height' => 24],
+            default => null,
+        };
+    }
+}

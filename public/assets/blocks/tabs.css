@@ -1,0 +1,17 @@
+/* Tabs as Elementor's: a line under the titles that opens under the chosen one, which joins its text's box. */
+.l-tabs__box{display:flex;flex-direction:column;border-color:#d5d8dc}
+.l-tabs__bar{display:flex;flex-wrap:wrap;font-weight:700;line-height:1;border-color:inherit}
+.l-tabs__bar::after{content:"";flex:1;border-bottom:1px solid;border-color:inherit}
+.l-tabs__tab{padding:20px 25px;border:1px solid transparent;border-bottom-color:inherit;background:none;font:inherit;color:inherit;cursor:pointer}
+.l-tabs__current{border-color:inherit;border-bottom-color:transparent}
+.l-tabs__panel{padding:20px;border:1px solid;border-color:inherit;border-top:0}
+.l-tabs__panel>:first-child{margin-top:0}
+.l-tabs__panel>:last-child{margin-bottom:0}
+@media (min-width:768px){
+.l-tabs__box--vertical{flex-direction:row}
+.l-tabs__box--vertical .l-tabs__bar{flex-direction:column;flex-wrap:nowrap;width:25%;flex:none}
+.l-tabs__box--vertical .l-tabs__bar::after{border-bottom:0;border-right:1px solid;border-color:inherit}
+.l-tabs__box--vertical .l-tabs__tab{text-align:start;border-bottom-color:transparent;border-right-color:inherit}
+.l-tabs__box--vertical .l-tabs__current{border-color:inherit;border-right-color:transparent}
+.l-tabs__box--vertical .l-tabs__panel{flex:1;border-top:1px solid;border-color:inherit;border-left:0}
+}

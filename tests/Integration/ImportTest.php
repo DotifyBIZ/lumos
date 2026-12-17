@@ -1,0 +1,613 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Tests\Integration;
+
+use Dotify\Lumos\App;
+use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Types;
+use Dotify\Lumos\Auth\Permissions;
+use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Database\Migrator;
+use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Http\Request;
+use Dotify\Lumos\Import\Client;
+use Dotify\Lumos\Import\Importer;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+/** A whole import from a WordPress site, read through an exporter that answers from memory. */
+#[RunTestsInSeparateProcesses]
+final class ImportTest extends DatabaseTestCase
+{
+    /** YouTube's picture of a video: the smallest JPEG. */
+    public const JPEG = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////'
+        . '////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+
+    private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    private App $app;
+
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        (new Migrator(self::$db))->migrate(['' => LUMOS_ROOT . '/database/migrations']);
+        $this->dir = sys_get_temp_dir() . '/lumos-import-test-' . bin2hex(random_bytes(4));
+        mkdir($this->dir . '/uploads', 0777, true);
+        $this->app = new App(LUMOS_ROOT, self::config(), $this->dir . '/uploads');
+        (new Roles(self::$db))->seedDefaults(Permissions::keys($this->app->events));
+        $this->app->settings()->set('site.locale', 'pl');
+        $this->app->settings()->set('content.locales', ['pl']);
+        // Google Fonts, as it answers: CSS for a browser, then the files it names.
+        $this->app->fetchFonts = static fn (string $url): ?string => match (true) {
+            str_starts_with($url, 'https://fonts.googleapis.com/css2?family=Montserrat:ital') => implode("\n", [
+                '/* cyrillic */', '@font-face {', "  font-family: 'Montserrat';", '  font-style: normal;', '  font-weight: 100 900;',
+                '  src: url(https://fonts.gstatic.com/s/montserrat/v1/cyr.woff2) format(\'woff2\');',
+                '  unicode-range: U+0301, U+0400-045F;', '}',
+                '/* latin-ext */', '@font-face {', "  font-family: 'Montserrat';", '  font-style: normal;', '  font-weight: 100 900;',
+                '  src: url(https://fonts.gstatic.com/s/montserrat/v1/ext.woff2) format(\'woff2\');',
+                '  unicode-range: U+0100-02BA, U+1E00-1E9F;', '}',
+                '/* latin */', '@font-face {', "  font-family: 'Montserrat';", '  font-style: italic;', '  font-weight: 100 900;',
+                '  src: url(https://fonts.gstatic.com/s/montserrat/v1/lat.woff2) format(\'woff2\');', '  unicode-range: U+0000-00FF;', '}',
+            ]),
+            str_starts_with($url, 'https://fonts.gstatic.com/') => 'wOF2' . $url,
+            default => null,
+        };
+    }
+
+    protected function tearDown(): void
+    {
+        $files = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($files as $file) {
+            $file->isDir() ? rmdir((string) $file) : unlink((string) $file);
+        }
+        rmdir($this->dir);
+    }
+
+    public function testASiteComesInWithItsLinksRewritten(): void
+    {
+        $state = $this->import();
+
+        self::assertNotNull($state['finished_at']);
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['media']);
+        self::assertSame('This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.', $state['problems'][0]['reason']);
+
+        $entries = $this->app->entries();
+        $about = $entries->findByPath('pl', '/o-nas') ?? self::fail('The page did not come in.');
+        $team = $entries->findByPath('pl', '/o-nas/zespol') ?? self::fail('The child page is not below its parent.');
+        self::assertSame($about->id, $team->parentId);
+        // Built with Elementor: the whole width.
+        self::assertSame(['full', true, 'theme'], [$about->frame, $about->showTitle, $team->frame]);
+        self::assertSame('draft', $team->status);
+        self::assertSame($about->id, $this->app->settings()->int('site.front_page'), 'The front page is the same page.');
+
+        self::assertNotNull($this->app->media()->image((int) $about->imageId), 'The featured image came in.');
+        $logo = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'media' AND source_id = 30");
+        self::assertSame($logo, $this->app->settings()->int('site.logo'), 'The old site\'s logo is the logo here.');
+        self::assertSame('Its text has images, which are left out until text can hold them.', $state['problems'][1]['reason']);
+        $html = json_encode($about->body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        self::assertStringContainsString('href=\"/o-nas/zespol\"', (string) $html, 'A link to another page points here.');
+        self::assertStringNotContainsString('old.example.com', (string) $html);
+
+        $post = $entries->findByPath('pl', '/witaj') ?? self::fail('The post did not come in.');
+        self::assertSame(['2025-03-01 10:00:00', 'Anna Kowalska'], [$post->publishedAt, $post->authorName], 'Its old author\'s name.');
+        $text = $post->body['sections'][0]['children'][0]['children'][0]['content']['html'];
+        self::assertSame('<p>Pierwszy akapit.</p><p>Drugi<br>wiersz.</p>', $text, 'Paragraphs, as WordPress adds them.');
+        self::assertSame(
+            ['category:Aktualności', 'tag:kawa'],
+            array_map(static fn (array $term): string => $term['taxonomy'] . ':' . $term['name'], $this->app->terms()->of($post->id)),
+        );
+
+        $menu = $this->app->menus()->items('primary', 'pl');
+        $expected = [['', $about->id, null, 0], ['Blog', null, 'https://blog.example.com', 1], ['Kontakt', null, '/kontakt/', 0]];
+        self::assertSame($expected, array_map(
+            static fn (array $item): array => [$item['label'], $item['entry'], $item['url'], $item['depth']],
+            $menu,
+        ));
+        self::assertSame(['s1', 'c1'], [$about->body['sections'][0]['id'], $about->body['sections'][0]['children'][0]['id']]);
+        self::assertSame(
+            ['heading', 'text', 'missing', 'button', 'video', 'button'],
+            array_column($about->body['sections'][0]['children'][0]['children'], 'type'),
+            'Its Elementor layout, converted.',
+        );
+        self::assertSame(['eael-adv-accordion' => 1, 'wp-widget-calendar' => 1], $state['widgets']);
+        $video = $about->body['sections'][0]['children'][0]['children'][4]['content'];
+        $poster = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'youtube'");
+        self::assertSame(['O4n1idqdHyY', $poster], [$video['youtube'], $video['media']], 'YouTube\'s picture, copied in.');
+        self::assertNotNull($this->app->media()->image($poster));
+        self::assertSame(['glowne' => 'Główne'], $this->app->menus()->own(), 'The old menu, as one of the site\'s own.');
+        self::assertSame($menu, $this->app->menus()->items('glowne', 'pl'));
+        $about = $entries->find($about->id) ?? self::fail('Gone.');
+        $button = $about->body['sections'][0]['children'][0]['children'][3];
+        self::assertSame('/witaj', $button['content']['url'], 'An Elementor link to the post points here.');
+        // Elementor's Theme Builder: the header and popups, shown where they were, and the single post template.
+        $parts = $this->app->themeParts()->all();
+        self::assertSame(
+            [
+                // Its calendar is not converted yet: a draft, so the theme's header still shows.
+                ['header', 'Nagłówek', 'draft', ['include/general', 'exclude/singular/page/' . $team->id]],
+                // Without conditions it showed wherever a link opened it: here, on every page.
+                ['popup', 'Okno 53', 'published', ['include/general']],
+                ['popup', 'Okno 52', 'published', ['include/general']],
+            ],
+            array_map(static fn (array $part): array => [$part['part'], $part['title'], $part['status'], $part['conditions']], $parts),
+        );
+        $settings = fn (array $part): mixed => $this->app->themeParts()->of($part['id'])['settings'] ?? null;
+        $expected = [
+            ['trigger' => 'link', 'delay' => 0, 'times' => 0, 'width' => 800],
+            ['trigger' => 'load', 'delay' => 3, 'times' => 100, 'width' => 800],
+        ];
+        self::assertSame($expected, [$settings($parts[1]), $settings($parts[2])]);
+        $login = $about->body['sections'][0]['children'][0]['children'][5];
+        self::assertSame('#popup-' . $parts[1]['id'], $login['content']['url'], 'The button opens the popup here.');
+        $close = ($entries->find($parts[1]['id']) ?? self::fail('No popup.'))->body['sections'][0]['children'][0]['children'][0];
+        self::assertSame('#popup-never', $close['content']['url'], 'Its closing link keeps it shut.');
+        $reasons = array_column(array_filter($state['problems'], static fn (array $problem): bool => $problem['id'] === 52), 'reason');
+        self::assertSame(['Lumos opens a popup from its link or when the page loads; its other triggers are left out.'], $reasons);
+        $header = $entries->find($parts[0]['id']) ?? self::fail('No header.');
+        $blocks = $header->body['sections'][0]['children'][0]['children'];
+        self::assertSame(['heading', 'menu', 'missing'], array_column($blocks, 'type'));
+        $expected = ['menu' => 'glowne', 'layout' => 'horizontal', 'toggle' => 'tablet'];
+        self::assertSame($expected, $blocks[1]['content'], 'Its menu block shows the old menu.');
+        // The kit's colours, as the brand's, which its layouts point at.
+        self::assertSame([['key' => 'primary', 'name' => 'Główny', 'value' => '#B4610E']], $this->app->palette()->all());
+        $heading = $about->body['sections'][0]['children'][0]['children'][0];
+        self::assertSame('var(--l-c-primary)', $heading['style']['desktop']['title.color'] ?? null);
+        // Its fonts, kept here; one Google Fonts does not have is noted.
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['font']);
+        self::assertContains('Google Fonts has no font by this name.', array_column($state['problems'], 'reason'));
+        $fonts = $this->app->fonts()->all();
+        self::assertSame(['Montserrat'], array_column($fonts, 'family'));
+        self::assertSame([['normal', '100 900'], ['italic', '100 900']], array_map(
+            static fn (array $face): array => [$face['style'], $face['weight']],
+            $fonts[0]['faces'],
+        ), 'Latin and latin-ext only.');
+        self::assertFileExists($this->dir . '/uploads/' . $fonts[0]['faces'][0]['file']);
+        self::assertStringContainsString(
+            '@font-face{font-family:"Montserrat";font-style:normal;font-weight:100 900;font-display:swap;'
+            . 'src:url("/uploads/fonts/montserrat-',
+            $this->app->fonts()->css('/uploads'),
+        );
+        $this->app->fonts()->remove('Montserrat');
+        self::assertSame([], $this->app->fonts()->all());
+        self::assertFileDoesNotExist($this->dir . '/uploads/' . $fonts[0]['faces'][0]['file'], 'Its files go with it.');
+        $template = $entries->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('No post template.');
+        self::assertSame(['post-title', 'post-content'], array_column($template->body['sections'][0]['children'][0]['children'], 'type'));
+        $reasons = array_column(array_filter($state['problems'], static fn (array $problem): bool => $problem['id'] === 51), 'reason');
+        self::assertSame(
+            ['Lumos has one post template: this one was shown in some categories only, and now every post uses it.'],
+            $reasons,
+            'Shown in the category that holds the post, so it is the post template.',
+        );
+        self::assertSame(['created' => 5, 'updated' => 0, 'skipped' => 0], $state['counts']['part']);
+        $missing = $entries->findByPath('pl', Entries::NOT_FOUND) ?? self::fail('No page-not-found template.');
+        self::assertSame(['404', 'published', 'full', false], [$missing->title, $missing->status, $missing->frame, $missing->showTitle]);
+        self::assertSame('heading', $missing->body['sections'][0]['children'][0]['children'][0]['type']);
+        $raw = self::$db->value("SELECT data FROM import_map WHERE kind = 'page' AND source_id = 10");
+        self::assertStringContainsString('"widgetType":"heading"', (string) $raw, 'The Elementor layout is kept, to convert again.');
+    }
+
+    public function testASecondImportUpdatesWhatTheFirstMade(): void
+    {
+        $this->import();
+        Importer::clear($this->app);
+        // As when a run stopped between making a part and keeping it: found at its address.
+        self::$db->run("DELETE FROM import_map WHERE kind = 'part'");
+        $state = $this->import(['Witaj' => 'Witaj ponownie']);
+
+        self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $state['counts']['post']);
+        self::assertSame(['created' => 0, 'updated' => 5, 'skipped' => 0], $state['counts']['part']);
+        self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 1], $state['counts']['media']);
+        self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'post'"));
+        self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
+        self::assertSame(['created' => 0, 'updated' => 0, 'skipped' => 4], $state['counts']['redirect'], 'Those there already are kept.');
+    }
+
+    public function testAPageKeepsItsOldSearchSettingsAndRedirectsFromYoastOrRankMath(): void
+    {
+        $state = $this->import();
+
+        $entries = $this->app->entries();
+        $logo = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'media' AND source_id = 30");
+        self::assertSame(
+            ['title' => 'O nas – Stara strona', 'description' => 'Poznaj nasz zespół.', 'image' => $logo, 'keyword' => 'zespół'],
+            $entries->findByPath('pl', '/o-nas')?->seo,
+            'Yoast\'s, with its variables filled in.',
+        );
+        self::assertSame(
+            ['title' => 'Witaj – Blog', 'description' => 'Pierwszy wpis.', 'noindex' => true, 'keyword' => 'witaj'],
+            $entries->findByPath('pl', '/witaj')?->seo,
+            'Rank Math\'s, with its first focus keyword.',
+        );
+
+        self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 2], $state['counts']['redirect']);
+        $redirects = $this->app->redirects();
+        self::assertSame('/witaj', $redirects->find('pl', '/stary-blog/witaj')['target'] ?? null);
+        self::assertSame('/en/about-us', $redirects->find('en', '/old-about')['target'] ?? null);
+        $moved = $this->app->handle(new Request('GET', '/stary-blog/witaj', ''));
+        self::assertSame([301, '/witaj'], [$moved->status, $moved->header('Location')]);
+        $left = array_values(array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'redirect'));
+        self::assertSame(['/kategoria/.* → /blog', '/usuniete → '], array_column($left, 'title'));
+        self::assertSame('Only a redirect from one address to another comes in.', $left[0]['reason']);
+    }
+
+    public function testItsContactFormComesInAndTakesMessages(): void
+    {
+        $this->import();
+        $this->app->settings()->set('mail.transport', 'smtp');
+
+        $calendar = $this->app->entries()->findByPath('pl', '/kalendarz') ?? self::fail('No calendar.');
+        $block = $calendar->body['sections'][0]['children'][0]['children'][1];
+        self::assertSame('form', $block['type']);
+        $form = $block['content'];
+        self::assertSame(['Zapisy', 'Zapisz mnie', 'zapisy@example.com'], [$form['name'], $form['button'], $form['email']]);
+        self::assertSame(
+            [['name', 'text', 50], ['email', 'email', 50], ['dzien', 'select', 100]],
+            array_map(static fn (array $field): array => [$field['id'], $field['type'], $field['width']], $form['fields']),
+            'The upload stays behind.',
+        );
+        self::assertSame(['Piątek lub sobota', 'Niedziela'], $form['fields'][2]['options']);
+        $page = $this->app->handle(new Request('GET', '/kalendarz', ''))->body;
+        self::assertStringContainsString('id="form-' . $block['id'] . '"', $page);
+        $search = $calendar->body['sections'][0]['children'][0]['children'][2];
+        self::assertSame('search', $search['type']);
+        self::assertSame(['placeholder' => 'Co chcesz znaleźć?', 'button' => 'Szukaj', 'live' => true], $search['content']);
+        $styled = array_intersect_key($search['style']['desktop'] ?? [], ['button.color' => 1, 'input.border-radius' => 1]);
+        self::assertSame(['button.color' => '#FFFFFF', 'input.border-radius' => '5px 5px 5px 5px'], $styled);
+        self::assertStringContainsString('placeholder="Co chcesz znaleźć?"', $page);
+        self::assertStringContainsString('assets/blocks/search.js', $page);
+
+        $drawn = ['owner' => $calendar->id, 'block' => $block['id'], 'at' => time() - 30, 'back' => '/kalendarz'];
+        $token = $this->app->crypto()->sign('form', $drawn, 60);
+        $answers = ['name' => 'Ola', 'email' => 'ola@example.com', 'dzien' => 'Niedziela'];
+        $sent = $this->app->handle(new Request('POST', '/forms', '', body: ['token' => $token, 'website' => '', 'f' => $answers]));
+        self::assertSame(303, $sent->status);
+        self::assertSame('Zapisy', self::$db->value('SELECT form FROM form_submissions'), 'Sent and kept, though the mail could not go.');
+    }
+
+    public function testItsTranslationsComeInLinkedWithTheirLanguage(): void
+    {
+        $state = $this->import();
+
+        self::assertSame(['pl', 'en'], $this->app->contentLocales(), 'English, as the old site had it.');
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0], $state['counts']['language']);
+        $entries = $this->app->entries();
+        $about = $entries->findByPath('pl', '/o-nas') ?? self::fail('No Polish page.');
+        $english = $entries->findByPath('en', '/about-us') ?? self::fail('No English page.');
+        self::assertSame($english->id, $entries->translation($about, 'en')?->id);
+        $switcher = $english->body['sections'][0]['children'][0]['children'][0];
+        self::assertSame('languages', $switcher['type'], 'Polylang\'s switcher, converted.');
+        // The front page's version: the English home, whose switcher leads to the Polish one.
+        self::assertMatchesRegularExpression('#href="/"\s+hreflang="pl"#', $this->app->handle(new Request('GET', '/en', ''))->body);
+
+        Importer::clear($this->app);
+        $state = $this->import();
+        self::assertArrayNotHasKey('language', $state['counts'], 'Kept from the first import.');
+        $linked = $entries->translation($entries->find($about->id) ?? self::fail('Gone.'), 'en');
+        self::assertSame($english->id, $linked?->id, 'Still linked.');
+    }
+
+    public function testItsOwnPostTypeComesInAsAContentType(): void
+    {
+        $state = $this->import();
+
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0], $state['counts']['type']);
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0], $state['counts']['entry']);
+        $type = Types::find($this->app->settings(), 'wydarzenie') ?? self::fail('No content type.');
+        self::assertSame(['Wydarzenie', 'wydarzenie', true], [$type['name'], $type['base'], $type['public']]);
+        self::assertSame(
+            [['data_wydarzenia', 'data_wydarzenia', 'text'], ['miejsce', 'Miejsce', 'text']],
+            array_map(static fn (array $field): array => [$field['key'], $field['label'], $field['kind']], $type['fields']),
+            'Its custom fields, as text; a list does not come in.',
+        );
+        $entries = $this->app->entries();
+        $event = $entries->findByPath('pl', '/wydarzenie/zlot') ?? self::fail('The event is not at its old address.');
+        self::assertSame(['wydarzenie', '2026-05-01 12:00:00'], [$event->type, $event->publishedAt]);
+        self::assertSame(['data_wydarzenia' => '20260621', 'miejsce' => 'Kraków'], $event->fields);
+
+        $calendar = $entries->findByPath('pl', '/kalendarz') ?? self::fail('No calendar.');
+        self::assertSame('wydarzenie', $calendar->body['sections'][0]['children'][0]['children'][0]['content']['type']);
+        $page = $this->app->handle(new Request('GET', '/kalendarz', ''));
+        self::assertStringContainsString('href="/wydarzenie/zlot"', $page->body, 'Its list shows the event.');
+        self::assertSame(200, $this->app->handle(new Request('GET', '/wydarzenie/zlot', ''))->status);
+
+        Importer::clear($this->app);
+        $state = $this->import();
+        self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $state['counts']['entry']);
+        self::assertArrayNotHasKey('type', $state['counts'], 'The type made before is used again.');
+        self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'wydarzenie'"));
+        self::assertSame(['wydarzenie'], array_keys(Types::all($this->app->settings())), 'The plugin\'s type stays out.');
+    }
+
+    /**
+     * Runs an import from the site below to the end.
+     *
+     * @param array<string, string> $renamed titles changed on the old site since
+     * @return array<string, mixed> the finished state
+     */
+    private function import(array $renamed = []): array
+    {
+        $client = new class (self::site($renamed), base64_decode(self::PNG)) extends Client {
+            /** @param array<string, mixed> $site */
+            public function __construct(private readonly array $site, private readonly string $png)
+            {
+                parent::__construct('https://old.example.com/', 'token');
+            }
+
+            public function get(string $route, array $query = []): array
+            {
+                $key = implode(':', [$route, ...array_values(array_intersect_key($query, ['type' => 1, 'taxonomy' => 1]))]);
+                $answer = $this->site[$key] ?? throw new \LogicException('Not on the site: ' . $key);
+
+                return ['v' => 1] + (isset($answer['items']) ? $answer + ['more' => false] : $answer);
+            }
+
+            public function download(string $url, string $path, int $maxBytes): void
+            {
+                file_put_contents($path, match (true) {
+                    str_ends_with($url, '.png') => $this->png,
+                    $url === 'https://i.ytimg.com/vi/O4n1idqdHyY/hqdefault.jpg' => (string) base64_decode(ImportTest::JPEG),
+                    default => 'MZ not an image',
+                });
+            }
+        };
+        $importer = new Importer($this->app, $client, null);
+        $state = $importer->start('https://old.example.com/');
+        for ($steps = 0; $state['finished_at'] === null; $steps++) {
+            self::assertLessThan(50, $steps, 'The import never finished.');
+            $state = $importer->step();
+        }
+
+        return $state;
+    }
+
+    /**
+     * The old site, route by route.
+     *
+     * @param array<string, string> $renamed
+     * @return array<string, mixed>
+     */
+    private static function site(array $renamed): array
+    {
+        $old = 'https://old.example.com';
+        // Elementor's dynamic link to the post.
+        $toPost = self::tag('internal-url', ['type' => 'post', 'post_id' => '20']);
+
+        return [
+            'manifest' => [
+                'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
+                // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
+                'counts' => ['page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 1, 'acf-field-group' => 2],
+                'media' => 2,
+                'kit' => 49,
+            ],
+            'entries:elementor_library' => ['items' => [
+                ['id' => 49, 'status' => 'publish', 'title' => 'Kit', 'elementor' => [
+                    'mode' => 'builder', 'type' => 'kit', 'data' => [], 'settings' => [
+                        'system_colors' => [['_id' => 'primary', 'title' => 'Główny', 'color' => '#B4610E']],
+                    ]],
+                ],
+                [
+                    'id' => 50, 'status' => 'publish', 'title' => 'Nagłówek',
+                    'elementor' => [
+                        'mode' => 'builder', 'type' => 'header',
+                        'conditions' => ['include/general', 'exclude/singular/page/11'],
+                        'data' => [
+                        ['id' => 'hd', 'elType' => 'section', 'settings' => [], 'elements' => [
+                            ['id' => 'hc', 'elType' => 'column', 'settings' => [], 'elements' => [
+                            ['id' => 'hh', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => [
+                                'title' => 'Stara strona', 'typography_typography' => 'custom',
+                                'typography_font_family' => 'Nie Ma Takiego',
+                            ]],
+                            ['id' => 'hn', 'elType' => 'widget', 'widgetType' => 'nav-menu', 'settings' => ['menu' => 'glowne']],
+                            ['id' => 'hw', 'elType' => 'widget', 'widgetType' => 'wp-widget-calendar', 'settings' => []],
+                            ]]]],
+                        ],
+                    ],
+                ],
+                [
+                    'id' => 51, 'status' => 'publish', 'title' => 'Wpis',
+                    'elementor' => [
+                        'mode' => 'builder', 'type' => 'single-post', 'conditions' => ['include/singular/in_category/5'],
+                        'data' => [
+                        ['id' => 'sd', 'elType' => 'section', 'settings' => [], 'elements' => [
+                            ['id' => 'sc', 'elType' => 'column', 'settings' => [], 'elements' => [
+                            ['id' => 'st', 'elType' => 'widget', 'widgetType' => 'theme-post-title', 'settings' => []],
+                            ['id' => 'sb', 'elType' => 'widget', 'widgetType' => 'theme-post-content', 'settings' => []],
+                            ]]]],
+                        ],
+                    ],
+                ],
+                // Opens on load, and on leaving, which Lumos leaves to its link.
+                self::popup(52, ['include/general'], [
+                    'triggers' => ['page_load' => 'yes', 'page_load_delay' => 3, 'exit_intent' => 'yes'],
+                    'timing' => ['times' => 'yes', 'times_times' => 1000],
+                ]),
+                // No conditions and no triggers: only the button opens it.
+                self::popup(53, [], null),
+                [
+                    'id' => 54, 'status' => 'publish', 'title' => '404',
+                    'elementor' => ['mode' => 'builder', 'type' => 'error-404', 'data' => [
+                        ['id' => 'nf', 'elType' => 'section', 'settings' => [], 'elements' => [
+                            ['id' => 'nc', 'elType' => 'column', 'settings' => [], 'elements' => [
+                                ['id' => 'nh', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => 'Nie ma tu nic']],
+                            ]],
+                        ]],
+                    ]],
+                ],
+                // A draft one is left out.
+                [
+                    'id' => 55, 'status' => 'draft', 'title' => '404 stary',
+                    'elementor' => ['mode' => 'builder', 'type' => 'error-404', 'data' => []],
+                ],
+            ]],
+            'terms:category' => ['items' => [['id' => 5, 'name' => 'Aktualności', 'slug' => 'aktualnosci', 'language' => null]]],
+            'terms:post_tag' => ['items' => [['id' => 6, 'name' => 'kawa', 'slug' => 'kawa', 'language' => null]]],
+            'media' => ['items' => [
+                ['id' => 30, 'address' => $old . '/wp-content/uploads/2025/03/logo.png', 'alt' => 'Logo', 'title' => 'Logo'],
+                ['id' => 31, 'address' => $old . '/wp-content/uploads/2025/03/program.exe', 'alt' => '', 'title' => 'Program'],
+            ]],
+            'entries:page' => ['items' => [
+                [
+                    'id' => 10, 'status' => 'publish', 'slug' => 'o-nas', 'parent' => 0, 'title' => 'O nas', 'image' => 30,
+                    'seo' => [
+                        '_yoast_wpseo_title' => '%%title%% %%sep%% %%sitename%%', '_yoast_wpseo_metadesc' => 'Poznaj nasz zespół.',
+                        '_yoast_wpseo_focuskw' => 'zespół', '_yoast_wpseo_opengraph-image-id' => '30',
+                    ],
+                    'address' => $old . '/o-nas/', 'language' => ['code' => 'pl', 'translations' => ['pl' => 10, 'en' => 13]],
+                    'content' => '<h2>Kim jesteśmy</h2><p>Poznaj <a href="' . $old . '/o-nas/zespol/">zespół</a>.</p>'
+                        . '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo.png" alt="Logo"></p>',
+                    'elementor' => ['mode' => 'builder', 'data' => [['id' => 's1', 'elType' => 'section', 'settings' => [], 'elements' => [
+                        ['id' => 'c1', 'elType' => 'column', 'settings' => ['_column_size' => 100], 'elements' => [
+                            ['id' => 'h1', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => [
+                                'title' => 'Kim jesteśmy', 'typography_typography' => 'custom', 'typography_font_family' => 'Montserrat',
+                                '__globals__' => ['title_color' => 'globals/colors?id=primary'],
+                            ]],
+                            ['id' => 't1', 'elType' => 'widget', 'widgetType' => 'text-editor', 'settings' => [
+                                'editor' => '<p>Poznaj <a href="' . $old . '/o-nas/zespol/">zespół</a>.</p>',
+                            ]],
+                            ['id' => 'x1', 'elType' => 'widget', 'widgetType' => 'eael-adv-accordion', 'settings' => []],
+                            ['id' => 'b1', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                                'text' => 'Czytaj', '__dynamic__' => ['link' => $toPost],
+                            ]],
+                            ['id' => 'v1', 'elType' => 'widget', 'widgetType' => 'video', 'settings' => [
+                                'youtube_url' => 'https://youtu.be/O4n1idqdHyY',
+                            ]],
+                            ['id' => 'b2', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                                'text' => 'Zaloguj', '__dynamic__' => ['link' => self::tag('popup', ['popup' => '53'])],
+                            ]],
+                        ]],
+                    ]]]],
+                ],
+                // Its calendar: Elementor's list of the events.
+                [
+                    'id' => 12, 'status' => 'publish', 'slug' => 'kalendarz', 'parent' => 0, 'title' => 'Kalendarz',
+                    'address' => $old . '/kalendarz/', 'content' => '',
+                    'elementor' => ['mode' => 'builder', 'data' => [['id' => 'k1', 'elType' => 'section', 'settings' => [], 'elements' => [
+                        ['id' => 'k2', 'elType' => 'column', 'settings' => [], 'elements' => [
+                            ['id' => 'k3', 'elType' => 'widget', 'widgetType' => 'posts', 'settings' => [
+                                'posts_post_type' => 'wydarzenie',
+                            ]],
+                            // Elementor Pro's form, with a field Lumos leaves behind.
+                            ['id' => 'k4', 'elType' => 'widget', 'widgetType' => 'form', 'settings' => [
+                                'form_name' => 'Zapisy', 'button_text' => 'Zapisz mnie', 'success_message' => 'Do zobaczenia!',
+                                'email_to' => 'zapisy@example.com, nie-adres', 'email_subject' => 'Nowy zapis',
+                                'form_fields' => [
+                                    [
+                                        'custom_id' => 'name', 'field_type' => 'text', 'field_label' => 'Imię', 'required' => 'true',
+                                        'width' => '50',
+                                    ],
+                                    [
+                                        'custom_id' => 'email', 'field_type' => 'email', 'field_label' => 'E-mail', 'required' => 'true',
+                                        'width' => '50',
+                                    ],
+                                    [
+                                        'custom_id' => 'dzien', 'field_type' => 'select', 'field_label' => 'Dzień',
+                                        'field_options' => "Piątek lub sobota|sat\nNiedziela|sun",
+                                    ],
+                                    ['custom_id' => 'plik', 'field_type' => 'upload', 'field_label' => 'Plik'],
+                                ],
+                            ]],
+                            // Essential Addons' search, as starawiara.org's library has it.
+                            ['id' => 'k5', 'elType' => 'widget', 'widgetType' => 'eael-advanced-search', 'settings' => [
+                                'eael_adv_search_post_list' => ['post'], 'search_field_placeholder_text' => 'Co chcesz znaleźć?',
+                                'search_field_button_text' => 'Szukaj', 'search_button_text_color' => '#FFFFFF',
+                                'search_field_padding_radius' => [
+                                    'unit' => 'px', 'top' => '5', 'right' => '5', 'bottom' => '5', 'left' => '5',
+                                ],
+                            ]],
+                        ]],
+                    ]]]],
+                ],
+                // Its English version, in Polylang, with Polylang's switcher.
+                [
+                    'id' => 13, 'status' => 'publish', 'slug' => 'about-us', 'parent' => 0, 'title' => 'About us',
+                    'address' => $old . '/en/about-us/', 'content' => '',
+                    'language' => ['code' => 'en', 'translations' => ['pl' => 10, 'en' => 13]],
+                    'elementor' => ['mode' => 'builder', 'data' => [['id' => 'e1', 'elType' => 'section', 'settings' => [], 'elements' => [
+                        ['id' => 'e2', 'elType' => 'column', 'settings' => [], 'elements' => [
+                            ['id' => 'e3', 'elType' => 'widget', 'widgetType' => 'polylang-language-switcher', 'settings' => []],
+                        ]],
+                    ]]]],
+                ],
+                // A draft below its parent.
+                [
+                    'id' => 11, 'status' => 'draft', 'slug' => 'zespol', 'parent' => 10, 'title' => 'Zespół',
+                    'address' => $old . '/o-nas/zespol/',
+                    'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo.png"></p>',
+                ],
+            ]],
+            'entries:wydarzenie' => ['items' => [[
+                'id' => 60, 'status' => 'publish', 'slug' => 'zlot', 'title' => 'Zlot', 'date' => '2026-05-01 12:00:00',
+                'address' => $old . '/wydarzenie/zlot/', 'content' => 'Zapraszamy.',
+                'fields' => ['data_wydarzenia' => '20260621', 'Miejsce' => 'Kraków', 'galeria' => [1, 2]],
+            ]]],
+            'entries:post' => ['items' => [[
+                'id' => 20, 'status' => 'publish', 'slug' => 'witaj', 'title' => $renamed['Witaj'] ?? 'Witaj',
+                'date' => '2025-03-01 10:00:00', 'author' => 'Anna Kowalska',
+                'address' => $old . '/witaj/', 'content' => "Pierwszy akapit.\n\nDrugi\nwiersz.",
+                'seo' => [
+                    'rank_math_title' => '%title% %page% %sep% Blog', 'rank_math_description' => 'Pierwszy wpis.',
+                    'rank_math_focus_keyword' => 'witaj,start', 'rank_math_robots' => ['noindex', 'nofollow'],
+                ],
+                'terms' => ['category' => [5], 'post_tag' => [6]],
+            ]]],
+            // Redirection's, Rank Math's and Yoast Premium's, as the exporter gives them.
+            'redirects' => ['items' => [
+                ['source' => 'redirection', 'from' => '/stary-blog/witaj/', 'match' => 'exact', 'to' => $old . '/witaj/', 'code' => 301],
+                ['source' => 'rank-math', 'from' => 'en/old-about', 'match' => 'exact', 'to' => $old . '/en/about-us/', 'code' => 302],
+                ['source' => 'yoast', 'from' => 'kategoria/.*', 'match' => 'regex', 'to' => '/blog', 'code' => 301],
+                ['source' => 'rank-math', 'from' => 'usuniete', 'match' => 'exact', 'to' => '', 'code' => 410],
+            ]],
+            'menus' => [
+                'locations' => [['location' => 'primary', 'name' => 'Main', 'menu' => 2]],
+                'menus' => [['id' => 2, 'name' => 'Główne', 'slug' => 'glowne', 'items' => [
+                    ['id' => 40, 'parent' => 0, 'order' => 1, 'title' => 'O nas', 'object' => 'page', 'object_id' => 10],
+                    ['id' => 41, 'parent' => 40, 'order' => 2, 'title' => 'Blog', 'url' => 'https://blog.example.com'],
+                    ['id' => 42, 'parent' => 0, 'order' => 3, 'title' => 'Kontakt', 'url' => $old . '/kontakt/'],
+                ]]],
+            ],
+        ];
+    }
+
+    /**
+     * Elementor's dynamic tag, as it stores one in a setting.
+     *
+     * @param array<string, string> $settings
+     */
+    private static function tag(string $name, array $settings): string
+    {
+        return '[elementor-tag id="x" name="' . $name . '" settings="' . rawurlencode((string) json_encode($settings)) . '"]';
+    }
+
+    /**
+     * An Elementor popup template with a closing link.
+     *
+     * @param list<string> $conditions
+     * @param array<string, mixed>|null $display its triggers and timing
+     * @return array<string, mixed>
+     */
+    private static function popup(int $id, array $conditions, ?array $display): array
+    {
+        $close = self::tag('popup', ['action' => 'close', 'do_not_show_again' => 'yes']);
+
+        return [
+            'id' => $id, 'status' => 'publish', 'title' => 'Okno ' . $id,
+            'elementor' => [
+                'mode' => 'builder', 'type' => 'popup', 'conditions' => $conditions, 'popup' => $display,
+                'settings' => ['width' => ['unit' => 'px', 'size' => 800]],
+                'data' => [['id' => 'p' . $id, 'elType' => 'section', 'settings' => [], 'elements' => [
+                    ['id' => 'pc' . $id, 'elType' => 'column', 'settings' => [], 'elements' => [
+                        ['id' => 'pb' . $id, 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                            'text' => 'Zamknij', '__dynamic__' => ['link' => $close],
+                        ]],
+                    ]],
+                ]]],
+            ],
+        ];
+    }
+}

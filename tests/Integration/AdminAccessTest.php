@@ -1,0 +1,299 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Dotify\Lumos\Tests\Integration;
+
+use Dotify\Lumos\App;
+use Dotify\Lumos\Auth\Permissions;
+use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Auth\Throttle;
+use Dotify\Lumos\Auth\TwoFactor;
+use Dotify\Lumos\Controllers\Admin\LoginController;
+use Dotify\Lumos\Database\Migrator;
+use Dotify\Lumos\Http\Request;
+use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Security\Csrf;
+use Dotify\Lumos\Security\Totp;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+/** Who may open what in the admin. Each test has its own process, as each has its own PHP session. */
+#[RunTestsInSeparateProcesses]
+final class AdminAccessTest extends DatabaseTestCase
+{
+    private App $app;
+
+    protected function setUp(): void
+    {
+        (new Migrator(self::$db))->migrate(['' => LUMOS_ROOT . '/database/migrations']);
+        $this->app = new App(LUMOS_ROOT, self::config());
+        (new Roles(self::$db))->seedDefaults(Permissions::keys($this->app->events));
+    }
+
+    public function testVisitorsAreSentToSignIn(): void
+    {
+        $page = $this->app->handle(new Request('GET', '/admin/users', ''));
+        self::assertSame(302, $page->status);
+        self::assertSame('/admin/login', $page->header('Location'));
+
+        $api = $this->app->handle(new Request('GET', '/admin/users', '', headers: ['accept' => 'application/json']));
+        self::assertSame(401, $api->status);
+    }
+
+    public function testTheRoleDecidesWhatOpens(): void
+    {
+        $this->signIn('viewer');
+
+        self::assertSame(200, $this->get('/admin')->status);
+        self::assertSame(200, $this->get('/admin/account')->status);
+        self::assertSame(403, $this->get('/admin/users')->status);
+        self::assertSame(403, $this->get('/admin/roles')->status);
+    }
+
+    public function testEveryAdminPageOpensForTheOwner(): void
+    {
+        $this->signIn('owner');
+        $pages = [
+            '/admin', '/admin/account', '/admin/account/two-factor', '/admin/users', '/admin/users/new', '/admin/users/1',
+            '/admin/roles', '/admin/activity', '/admin/brand', '/admin/backups', '/admin/packages',
+        ];
+
+        foreach ($pages as $path) {
+            $response = $this->get($path);
+            self::assertSame(200, $response->status, $path);
+            self::assertStringContainsString('</html>', $response->body, $path);
+        }
+    }
+
+    public function testOnlyOwnersOpenBackupsAndPackages(): void
+    {
+        $this->signIn('admin');
+
+        self::assertSame(403, $this->get('/admin/backups')->status);
+        self::assertSame(403, $this->get('/admin/packages')->status);
+        self::assertStringNotContainsString('/admin/backups', $this->get('/admin')->body, 'nor see them in the menu');
+        self::assertStringNotContainsString('/admin/packages', $this->get('/admin')->body);
+    }
+
+    public function testAnUpdateThatCannotBeDownloadedLeavesTheSiteAsItWas(): void
+    {
+        $this->signIn('owner');
+        $zip = \Dotify\Lumos\Updates::DOWNLOADS . 'v99.0.0/lumos-99.0.0.zip';
+        $this->app->fetchUpdate = static fn (string $url, ?string $file): ?string => $url === \Dotify\Lumos\Updates::FEED
+            ? (string) json_encode(['tag_name' => 'v99.0.0', 'assets' => [['browser_download_url' => $zip]]])
+            : null;
+        $index = (string) file_get_contents(LUMOS_ROOT . '/index.php');
+
+        $this->post('/admin/packages/check', []);
+        self::assertStringContainsString('99.0.0', $this->get('/admin/packages')->body, 'It offers the newer release.');
+        self::assertSame('/admin/packages', $this->post('/admin/packages/update', [])->header('Location'));
+        self::assertSame($index, file_get_contents(LUMOS_ROOT . '/index.php'));
+        self::assertSame([], glob(LUMOS_ROOT . '/storage/packages/download-*') ?: [], 'Nothing is left behind.');
+        self::assertStringContainsString('The release cannot be downloaded now.', $this->get('/admin/packages')->body);
+        $this->post('/admin/packages/back', []);
+        self::assertStringContainsString('There is no earlier release to go back to.', $this->get('/admin/packages')->body);
+    }
+
+    public function testAdministratorsCannotOpenOwners(): void
+    {
+        $owner = $this->createUser('owner');
+        $this->signIn('admin');
+
+        self::assertSame(200, $this->get('/admin/users')->status);
+        self::assertSame(403, $this->get('/admin/users/' . $owner)->status);
+    }
+
+    public function testSensitiveChangesAskToConfirmFirst(): void
+    {
+        $this->signIn('admin');
+        $this->app->session()->set('auth.confirmed_at', time() - 3600);
+
+        $response = $this->app->handle(new Request('POST', '/admin/users', '', body: [
+            Csrf::FIELD => $this->app->csrf()->token(),
+            'name' => 'New Person',
+            'email' => 'new@example.com',
+        ]));
+
+        self::assertSame(302, $response->status);
+        self::assertSame('/admin/confirm', $response->header('Location'));
+        self::assertNull(self::$db->value("SELECT id FROM users WHERE email = 'new@example.com'"));
+    }
+
+    public function testChangesNeedTheFormToken(): void
+    {
+        $this->signIn('admin');
+
+        self::assertSame(419, $this->app->handle(new Request('POST', '/admin/logout', ''))->status);
+    }
+
+    public function testOnlyTheUploadChecksItsOwnToken(): void
+    {
+        $this->app->handle(new Request('GET', '/admin/login', ''));
+        $own = [];
+        foreach ($this->app->router->routes() as $route) {
+            if ($route->option('csrf', true) === false) {
+                $own[] = $route->pattern;
+            }
+        }
+
+        self::assertSame(['/admin/media'], $own, 'A route that turns the check off must check the token itself, with a test that it does.');
+    }
+
+    public function testALockedAccountStopsTheSecondStep(): void
+    {
+        $user = $this->app->users()->find($this->createUser('admin')) ?? self::fail();
+        $secret = Totp::generateSecret();
+        $this->twoFactor()->enableTotp($user, $secret, Totp::code($secret, time() - 60), time() - 60);
+        $this->get('/admin/login');
+        $step = $this->post('/admin/login', ['email' => 'admin@example.com', 'password' => 'correct horse battery staple']);
+        self::assertSame('/admin/login/verify', $step->header('Location'));
+
+        // Wrong codes from other browsers lock the account.
+        $throttle = new Throttle(self::$db, $this->app->crypto(), $this->app->log);
+        for ($i = 0; $i < 5; $i++) {
+            $throttle->record('admin@example.com', '203.0.113.50', false);
+        }
+        $verify = $this->post('/admin/login/verify', ['code' => Totp::code($secret, time())]);
+
+        self::assertSame('/admin/login', $verify->header('Location'), 'Even the right code waits.');
+        self::assertNull(self::$db->value('SELECT id FROM user_sessions LIMIT 1'));
+    }
+
+    public function testAnotherSpellingOfTheAddressSharesItsAttempts(): void
+    {
+        $this->createUser('owner');
+        $throttle = new Throttle(self::$db, $this->app->crypto(), $this->app->log);
+        for ($i = 0; $i < 5; $i++) {
+            $throttle->record('owner@example.com', '203.0.113.50', false);
+        }
+        $this->get('/admin/login');
+
+        // The database finds the account with an accent too; the attempts must count for it as well.
+        $response = $this->post('/admin/login', ['email' => 'ówner@example.com', 'password' => 'correct horse battery staple']);
+        self::assertSame(429, $response->status);
+    }
+
+    public function testASignInLinkStopsWhenItWouldGiveMore(): void
+    {
+        $roles = new Roles(self::$db);
+        $users = $this->app->users();
+        $people = $roles->create('People', 'Looks after accounts.', ['users.manage', 'content.view']);
+        $issuer = $users->find($users->create('people@example.com', 'People', $people, 'correct horse battery staple')) ?? self::fail();
+        $viewer = $users->find($this->createUser('viewer')) ?? self::fail();
+        $link = LoginController::passwordLink($this->app->crypto(), $viewer, $issuer);
+        self::assertSame(200, $this->get($link)->status);
+
+        $users->setRoleAndStatus($viewer->id, (int) $roles->idOf('admin'), true);
+        $promoted = $this->get($link);
+        self::assertSame(302, $promoted->status, 'The viewer became an administrator, which the issuer may not manage.');
+        self::assertSame('/admin/login', $promoted->header('Location'));
+    }
+
+    public function testAWaitingChangeStaysWithWhoStartedIt(): void
+    {
+        $admin = $this->signIn('admin');
+        $this->app->session()->set('auth.confirmed_at', time() - 3600);
+        $waiting = $this->post('/admin/users', ['name' => 'New Person', 'email' => 'new@example.com']);
+        self::assertSame('/admin/confirm', $waiting->header('Location'));
+        $this->post('/admin/logout', []);
+
+        // The next person in this browser confirms; nothing is offered to them.
+        $this->signIn('owner');
+        self::assertSame('/admin', $this->get('/admin/confirm')->header('Location'));
+
+        $this->app->session()->set('confirm.pending', ['user_id' => $admin, 'path' => '/admin/users', 'body' => []]);
+        self::assertSame('/admin', $this->get('/admin/confirm')->header('Location'), 'A change left by someone else.');
+        self::assertNull(self::$db->value("SELECT id FROM users WHERE email = 'new@example.com'"));
+    }
+
+    public function testGuessingTheCurrentPasswordSignsOut(): void
+    {
+        $this->signIn('admin');
+        $change = fn (int $i): Response => $this->post('/admin/account/password', [
+            'current_password' => 'wrong guess ' . $i,
+            'new_password' => 'a brand new passphrase',
+        ]);
+        for ($i = 1; $i < 5; $i++) {
+            self::assertSame(422, $change($i)->status);
+        }
+
+        self::assertSame('/admin/login', $change(5)->header('Location'));
+        self::assertSame(302, $this->get('/admin')->status, 'Signed out.');
+    }
+
+    public function testTheAdminSearchShowsOnlyWhatTheRoleMaySee(): void
+    {
+        $this->findable();
+        $this->signIn('viewer');
+
+        $page = $this->find('kawa');
+        self::assertSame(200, $page->status);
+        self::assertStringContainsString('Kawa poranna', $page->body);
+        self::assertStringNotContainsString('/admin/pages/', $page->body, 'a viewer may not change the page');
+        self::assertStringNotContainsString('kawa.jpg', $page->body);
+        self::assertStringNotContainsString('kawa.nowak@example.com', $page->body);
+    }
+
+    public function testTheAdminSearchFindsContentFilesAndPeople(): void
+    {
+        $id = $this->findable();
+        $this->signIn('admin');
+
+        $page = $this->find('KAWA');
+        self::assertStringContainsString('/admin/pages/' . $id, $page->body);
+        self::assertStringContainsString('kawa.jpg', $page->body);
+        self::assertStringContainsString('kawa.nowak@example.com', $page->body);
+        self::assertStringContainsString('Nothing found', $this->find('100%')->body, 'a percent sign is a letter, not a wildcard');
+        self::assertStringContainsString('Kawa poranna', $this->find('/kawa-poranna')->body, 'the address is searched too');
+    }
+
+    /** A page, a file and a person to find; the page's id. */
+    private function findable(): int
+    {
+        $this->app->users()->create('kawa.nowak@example.com', 'Kawa Nowak', (int) (new Roles(self::$db))->idOf('author'));
+        self::$db->insert('media', [
+            'path' => '2026/12/kawa.jpg', 'filename' => 'kawa.jpg', 'mime' => 'image/jpeg', 'size' => 1, 'width' => 1, 'height' => 1,
+            'created_at' => '2026-12-17 10:00:00',
+        ]);
+
+        return $this->app->entries()->create('page', $this->app->contentLocales()[0], ['title' => 'Kawa poranna'], null)->id;
+    }
+
+    private function find(string $query): Response
+    {
+        return $this->app->handle(new Request('GET', '/admin/find', '', query: ['q' => $query]));
+    }
+
+    private function get(string $path): Response
+    {
+        return $this->app->handle(new Request('GET', $path, ''));
+    }
+
+    /** @param array<string, string> $body */
+    private function post(string $path, array $body): Response
+    {
+        return $this->app->handle(new Request('POST', $path, '', body: [Csrf::FIELD => $this->app->csrf()->token()] + $body));
+    }
+
+    private function twoFactor(): TwoFactor
+    {
+        return new TwoFactor(self::$db, $this->app->users(), $this->app->crypto());
+    }
+
+    private function createUser(string $role): int
+    {
+        $roleId = (int) (new Roles(self::$db))->idOf($role);
+
+        return $this->app->users()->create($role . '@example.com', ucfirst($role), $roleId, 'correct horse battery staple');
+    }
+
+    private function signIn(string $role): int
+    {
+        $user = $this->app->users()->find($this->createUser($role)) ?? self::fail();
+        // The session belongs to a request, so open the sign-in page first, as a browser would.
+        $this->get('/admin/login');
+        $this->app->auth()->login($user, 'password');
+
+        return $user->id;
+    }
+}

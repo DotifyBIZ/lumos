@@ -1,0 +1,11 @@
+/* A share block: a row of buttons in the networks' own colours, until a style sets one. */
+.l-share__list{display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:0;list-style:none}
+.l-share__item{display:inline-flex;align-items:center;justify-content:center;gap:.5em;min-width:2.5em;height:2.5em;box-sizing:border-box;
+padding:0 .75em;border:0;border-radius:.25em;background-color:#69727d;color:#fff;font:inherit;font-size:15px;line-height:1;
+text-decoration:none;cursor:pointer;transition:opacity .2s}
+.l-share__item:hover{opacity:.9}
+.l-share__item svg{flex:none;width:1.2em;height:1.2em}
+.l-share__item--facebook{background-color:#3b5998}
+.l-share__item--x{background-color:#000}
+.l-share__item--linkedin{background-color:#0077b5}
+.l-share__item--email{background-color:#ea4335}

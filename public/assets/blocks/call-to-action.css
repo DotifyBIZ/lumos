@@ -1,0 +1,30 @@
+/* A call to action. Classic: the image above the text, or beside it and above it again on phones. Cover: the text on the
+   image under a shade. As in Elementor, the image grows under the pointer and a ribbon may cross the top right corner. */
+.l-w.l-call-to-action{overflow:hidden}
+.l-call-to-action__box{position:relative;display:flex;flex-wrap:wrap;overflow:hidden;color:inherit;text-decoration:none}
+.l-call-to-action__media{position:relative;width:100%;min-height:200px;overflow:hidden}
+.l-call-to-action__img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;transition:transform 1.5s}
+.l-call-to-action__box--zoom:hover .l-call-to-action__img{transform:scale(1.2)}
+.l-call-to-action__content{position:relative;display:flex;flex-direction:column;justify-content:center;width:100%;box-sizing:border-box;
+padding:35px;background-color:#f7f7f7;color:#3f444b;text-align:center}
+.l-call-to-action__title,.l-call-to-action__text{margin:0 0 15px}
+.l-call-to-action__title{font-size:23px}
+.l-call-to-action__content>:last-child{margin-bottom:0}
+.l-call-to-action__button{display:inline-block;padding:12px 24px;border:2px solid currentColor;border-radius:3px;color:inherit;
+font-size:15px;line-height:1;text-decoration:none}
+.l-call-to-action__box--left,.l-call-to-action__box--right{flex-wrap:nowrap}
+.l-call-to-action__box--right{flex-direction:row-reverse}
+.l-call-to-action__box--left .l-call-to-action__media,.l-call-to-action__box--right .l-call-to-action__media{width:50%;flex:none}
+.l-call-to-action__box--left .l-call-to-action__content,.l-call-to-action__box--right .l-call-to-action__content{flex:1 1 auto;width:auto}
+.l-call-to-action__box--cover .l-call-to-action__media{position:absolute;top:0;left:0;height:100%;min-height:0}
+.l-call-to-action__overlay{position:absolute;top:0;left:0;width:100%;height:100%;background-color:rgba(0,0,0,.5)}
+.l-call-to-action__box--cover .l-call-to-action__content{min-height:280px;background-color:transparent;color:#fff}
+/* Elementor moves its ribbon in with translateX() and margin-top; a margin on both sides does the same, and is a style. */
+.l-call-to-action__corner{position:absolute;z-index:1;top:0;right:0;width:150px;height:150px;overflow:hidden;transform:rotate(90deg);
+pointer-events:none}
+.l-call-to-action__ribbon{width:200%;margin:35px 0 0 35px;transform:translateY(-50%) translateX(-50%) rotate(-45deg);
+background-color:#000;color:#fff;font-size:13px;font-weight:800;line-height:2;text-align:center;text-transform:uppercase}
+@media (max-width:767px){
+.l-call-to-action__box--left,.l-call-to-action__box--right{flex-wrap:wrap}
+.l-call-to-action__box--left .l-call-to-action__media,.l-call-to-action__box--right .l-call-to-action__media{width:100%}
+}

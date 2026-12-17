@@ -1,0 +1,20 @@
+/* A gallery: images in a grid, cropped alike; four across, two on tablets and one on phones, as Elementor's. */
+.l-gallery__grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:1024px){.l-gallery__grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:767px){.l-gallery__grid{grid-template-columns:minmax(0,1fr)}}
+.l-gallery__item{display:block;overflow:hidden}
+.l-gallery__img{display:block;width:100%;height:auto;aspect-ratio:3 / 2;object-fit:cover}
+/* The lightbox gallery.js opens: the image as large as fits, on a dark backdrop. */
+.l-lightbox{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgba(0,0,0,.8);color:#fff}
+.l-lightbox[open]{display:flex;align-items:center;justify-content:center}
+.l-lightbox::backdrop{background:none}
+html:has(.l-lightbox[open]){overflow:hidden}
+.l-lightbox__img{max-width:calc(100% - 140px);max-height:calc(100% - 100px);object-fit:contain;user-select:none}
+.l-lightbox__count{position:absolute;top:20px;left:20px;margin:0;font-size:15px}
+.l-lightbox__previous,.l-lightbox__next,.l-lightbox__close{position:absolute;display:flex;padding:10px;border:0;background:none;color:inherit;cursor:pointer}
+.l-lightbox__previous svg,.l-lightbox__next svg,.l-lightbox__close svg{display:block;width:32px;height:32px}
+.l-lightbox__previous{top:50%;left:10px;transform:translateY(-50%)}
+.l-lightbox__next{top:50%;right:10px;transform:translateY(-50%)}
+.l-lightbox__close{top:8px;right:8px}
+.l-lightbox [hidden]{display:none}
+@media (max-width:767px){.l-lightbox__img{max-width:100%}.l-lightbox__previous,.l-lightbox__next{top:auto;bottom:10px;transform:none}}

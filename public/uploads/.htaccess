@@ -1,0 +1,21 @@
+# Uploaded files are served as they are and never run. SVG and HTML files open
+# in a sandbox, so a script inside one cannot act as the site.
+
+# A script extension anywhere in the name is refused, in any case: where PHP is
+# mapped with AddHandler, as on many shared hosts, "photo.php.jpg" and
+# "photo.PHP" would otherwise run.
+<FilesMatch "(?i)\.(php[0-9]?|phtml|phar|pht|cgi|pl|py|sh|asp|aspx|jsp)(\.|$)|\.(htaccess|htpasswd)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</FilesMatch>
+<IfModule mod_mime.c>
+    RemoveHandler .php .php3 .php4 .php5 .php7 .php8 .phtml .phar .pht .cgi .pl .py .sh
+    RemoveType .php .php3 .php4 .php5 .php7 .php8 .phtml .phar .pht
+</IfModule>
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    <FilesMatch "(?i)\.(svgz?|[sx]?html?|xht|xml|xslt?)$">
+        Header set Content-Security-Policy "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"
+    </FilesMatch>
+</IfModule>

@@ -1,0 +1,158 @@
+# Deployment
+
+This page describes what a host needs, how Lumos is installed and updated, and
+how the document root is protected.
+
+## What the host needs
+
+- PHP 8.2 or newer, with `ctype`, `curl`, `dom`, `fileinfo`, `json`,
+  `mbstring`, `openssl`, `pdo_mysql`, `sodium` and `zip`. Lumos refuses to start
+  without them and says which one is missing.
+- MySQL 8.0 or MariaDB 10.6 or newer, with an empty database and a user that
+  can create tables in it.
+- Apache with `mod_rewrite`, or nginx with the rules below.
+
+## What is uploaded
+
+The whole `public/` folder goes into the document root. Nothing else in the
+repository is uploaded.
+
+Lumos keeps its own code inside `public/`, because shared hosting usually
+lets you upload only into the document root. Deny rules keep that code
+private: only `index.php` runs, and only `assets/`, `uploads/` and the
+`assets/` folder of each module and theme are served as files.
+
+These live only on the host and must be excluded from every upload, because an
+FTP mirror deletes what it does not have:
+
+- `config/lumos-config.php` and `config/setup-code.php`
+- everything in `uploads/` and `storage/` except their `.htaccess`
+
+## First install
+
+1. Create an empty MySQL or MariaDB database and a user for it in your host's
+   panel.
+2. Upload the `public/` folder into the document root.
+3. Open the site in a browser. Lumos opens its installer and writes a setup
+   code to `config/setup-code.php`. If it says it cannot write its settings,
+   let the web server write to `config/`, for example in your host's file
+   manager, and reload the page.
+4. Open `config/setup-code.php` on the server, for example over FTP, copy the
+   code and enter it. Only someone who can read the server's files can
+   install.
+5. Enter the database's server, port, name, user and password.
+6. Name the site and create the first owner: the one account that can do
+   everything.
+
+Lumos then writes `config/lumos-config.php`, deletes the setup code and signs
+you in, ready to add a passkey or an authenticator app. Until
+`lumos-config.php` exists, every address leads to the installer.
+
+### Scheduled tasks
+
+Add a cron job in your host's panel that runs once a minute. Settings shows
+the exact line, for example:
+
+```
+* * * * * php /home/site/public_html/index.php tasks
+```
+
+If cron is missing, visits start the tasks that are due, after the page has
+been sent. That works only where PHP runs under FPM or LiteSpeed, and only
+while the site has visitors. Under Settings, "Scheduled tasks" shows when each
+task last ran and what started it.
+
+### Backups
+
+Only owners see Backups in the admin. Lumos makes a backup every day (it can
+be turned off) and on request. Each one is a zip of the database and the
+uploaded files, kept in `storage/backups`; the newest seven stay. Each backup
+can be copied off the host to an S3-compatible bucket or a WebDAV folder over
+HTTPS. Removing old copies there is left to the bucket's or folder's own rules.
+
+To move a site, or to start again after losing one:
+
+1. Install Lumos as above, on an empty database.
+2. Sign in as the new owner, open Backups and upload the backup. A file larger
+   than the host allows to upload can be copied into `storage/backups` over
+   FTP instead.
+3. Restore it. Lumos first backs up the site as it is, then replaces the
+   database and the uploaded files, and signs you out. Sign in with an account
+   from the backup.
+
+A new install has its own app key, so what the old key encrypted cannot be
+read and is removed: authenticator apps, recovery codes, passkeys, and saved
+passwords such as the mail server's. Passwords still sign in. Set the rest up
+again.
+
+## Update
+
+An owner can upload a release as a zip under Packages in the admin. The
+zip holds the repository with `public/` in it, or `public/` alone. Lumos
+checks the zip, backs up the site, and replaces its own files and the
+modules and themes the release ships. It never touches the config, storage
+or uploads. If any file cannot be written, the files already replaced are
+put back. "Check for updates" on the same screen finds the newest release on
+GitHub and installs it the same way. The files a release replaced are kept,
+so "Go back" returns to the release before, as long as the database has not
+changed since. Once it has, restore the backup made before the update first.
+Then continue with step 3 below. Modules and themes are uploaded
+the same way, each as a zip with one folder named after its key.
+
+By hand:
+
+1. Back up the database.
+2. Upload the new `public/` folder over the old one, but do not mirror it:
+   leave the files that exist only on the host, listed above, where they are.
+3. Sign in to the admin. If the update changes the database, the admin opens
+   on "Update the database", which says what will change; apply the changes
+   with its button. Until then, the rest of the admin stays closed.
+
+## Check after every upload
+
+Each of these must answer 403 or 404, never 200:
+
+```bash
+curl -sI https://example.com/config/lumos-config.sample.php
+curl -sI https://example.com/src/App.php
+curl -sI https://example.com/views/errors/message.php
+curl -sI https://example.com/storage/.htaccess
+```
+
+`GET /api/v1/health` answers `{"status":"ok"}` when Lumos can reach its
+database, and 503 otherwise.
+
+## nginx
+
+nginx does not read `.htaccess`. These rules do the same work. They have not
+yet been run on a live nginx server.
+
+```nginx
+root /path/to/public;
+index index.php;
+
+location ^~ /.well-known/ { try_files $uri =404; }
+location ~ (^|/)\. { return 403; }
+location ~ ^/(config|src|views|lang|database|storage|scripts|vendor)(/|$) { return 403; }
+location ~ ^/(modules|themes)/[^/]+/assets/ {
+    location ~* \.(php[0-9]?|phtml|phar|pht)(\.|$) { return 403; }
+    try_files $uri =404;
+}
+location ~ ^/(modules|themes)(/|$) { return 403; }
+location ^~ /uploads/ {
+    add_header X-Content-Type-Options nosniff always;
+    location ~* \.(php[0-9]?|phtml|phar|pht|cgi|pl|py|sh|asp|aspx|jsp)(\.|$) { return 403; }
+    location ~* \.(svgz?|[sx]?html?|xht|xml|xslt?)$ {
+        add_header X-Content-Type-Options nosniff always;
+        add_header Content-Security-Policy "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox" always;
+    }
+}
+location ~* \.(sql|log|bak|dist|sample|neon|lock|ini)$ { return 403; }
+location = /index.php {
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+    fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+}
+location ~* \.(php[0-9]?|phtml|phar|pht)(\.|$) { return 403; }
+location / { try_files $uri /index.php$is_args$args; }
+```

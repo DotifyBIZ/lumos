@@ -1,0 +1,17 @@
+/* A form block (views/blocks/form.php): plain, in the theme's own type and colours, its parts styled in the editor.
+   One selector per line: line breaks are removed when it is inlined. */
+.l-form__form{display:flex;flex-wrap:wrap;gap:1rem}
+.l-form__field{flex:1 1 100%;min-width:0}
+.l-form__field--50{flex-basis:calc(50% - .5rem)}
+.l-form__field--33{flex-basis:calc(33.333% - .667rem)}
+@media (max-width:600px){.l-form__field--50,.l-form__field--33{flex-basis:100%}}
+.l-form__group{margin:0;padding:0;border:0}
+.l-form__label{display:block;margin-bottom:.25rem;padding:0;font-size:.875em;font-weight:600}
+.l-form__label--hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.l-form__input{display:block;width:100%;box-sizing:border-box;padding:.6rem .75rem;font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:8px}
+.l-form__input option{color:initial}
+.l-form__check{display:flex;gap:.5rem;align-items:baseline;margin:.25rem 0}
+.l-form__check input{accent-color:currentColor}
+.l-form__button{padding:.6rem 1.25rem;font:inherit;font-weight:600;color:inherit;background:transparent;border:1px solid currentColor;border-radius:999px;cursor:pointer}
+.l-form__message{flex:1 1 100%;margin:0;font-weight:600}
+.l-form__trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}

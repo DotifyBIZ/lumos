@@ -1,0 +1,12 @@
+/* A calculator in a page: plain enough to take the theme's type and colours. */
+.calc{display:grid;gap:1.5rem}
+.calc__field{margin:0;padding:0;border:0;display:grid;gap:.5rem}
+.calc__label{padding:0;font-weight:600}
+.calc__choice{display:grid;grid-template-columns:auto 1fr;column-gap:.6rem;align-items:baseline;cursor:pointer}
+.calc__choice input{accent-color:currentColor}
+.calc__hint{grid-column:2;opacity:.75}
+.calc__number{max-width:10rem;padding:.4rem .6rem;font:inherit}
+.calc__note{margin:0}
+.calc__total{margin:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.5rem;padding-top:1rem;border-top:1px solid currentColor;
+  font-weight:600}
+.calc__sum{font-size:1.5em;font-variant-numeric:tabular-nums}

@@ -1,0 +1,2 @@
+/* An anchor takes no room, not even the space between blocks. */
+.l-w.l-anchor:not(:last-child){margin-bottom:0}

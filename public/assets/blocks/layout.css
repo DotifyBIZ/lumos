@@ -1,0 +1,16 @@
+/* Sections, columns and the space between blocks, drawn as Elementor draws them, so an imported page keeps its look.
+   Inlined into each page that has a layout. One selector per line: line breaks are removed when it is inlined. */
+.l-section{position:relative}
+.l-section::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit}
+.l-section--video{isolation:isolate}
+.l-section__video{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;container-type:size}
+.l-section__video iframe{position:absolute;top:50%;left:50%;width:max(100cqw,177.78cqh);height:max(100cqh,56.25cqw);border:0;transform:translate(-50%,-50%)}
+.l-container{display:flex;margin:0 auto;position:relative;max-width:1140px;--l-gap:10px}
+.l-column{position:relative;min-height:1px;display:flex;flex:1 1 0;min-width:0}
+.l-wrap{position:relative;width:100%;display:flex;flex-wrap:wrap;align-content:flex-start;padding:var(--l-gap)}
+.l-wrap>*{width:100%}
+.l-w{position:relative}
+.l-w:not(:last-child){margin-bottom:20px}
+.l-w img[data-media]{max-width:100%;height:auto}
+@media(max-width:1024px){.l-container{flex-wrap:wrap}}
+@media(max-width:767px){.l-column{flex:none;width:100%}}

@@ -1,0 +1,7 @@
+/* An icon list: items one below another or side by side, each an icon before its text. Each item follows the list's alignment. */
+.l-icon-list__list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.l-icon-list__list--horizontal{flex-direction:row;flex-wrap:wrap;gap:0 16px}
+.l-icon-list__list>li{display:flex;justify-content:inherit}
+.l-icon-list__item{display:flex;align-items:center;gap:5px;color:inherit;text-decoration:none}
+.l-icon-list__icon{display:flex;flex:none;font-size:14px;line-height:1}
+.l-icon-list__icon svg,.l-icon-list__icon img{display:block;width:1em;height:1em}

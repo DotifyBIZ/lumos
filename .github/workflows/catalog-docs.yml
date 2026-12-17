@@ -1,0 +1,28 @@
+# A copy of the catalog-docs workflow of DotifyBIZ/one-engineering-system. This
+# repository is public, and a public repository cannot call a reusable workflow
+# kept in a private one. Keep it in step with the original.
+
+name: Catalog and docs
+
+on:
+  pull_request:
+    paths: ['catalog-info.yaml', 'mkdocs.yml', 'docs/**', '.github/workflows/catalog-docs.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  catalog-docs:
+    name: Catalog file and documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Check catalog-info.yaml, mkdocs.yml and the links in docs/
+        run: |
+          mkdir "$RUNNER_TEMP/catalog-docs"
+          cd "$RUNNER_TEMP/catalog-docs"
+          curl -fsSL -o check.mjs https://repo.dotify.biz/one/engineering-system/tools/check-catalog-docs.mjs
+          npm install --no-save --silent yaml@2.6.1
+          node check.mjs "$GITHUB_WORKSPACE"
