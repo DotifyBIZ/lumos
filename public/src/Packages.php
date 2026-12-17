@@ -53,12 +53,13 @@ final class Packages
     }
 
     /**
-     * Puts what the zip holds in place.
+     * Puts what the zip holds in place. The files a release replaces are kept, with the number of migrations the
+     * database had, so the site can go back while the database is as it was (previous(), back()).
      *
      * @return Package
      * @throws ValidationException with the reason under "package"
      */
-    public function install(string $zip): array
+    public function install(string $zip, int $migrations = 0): array
     {
         $archive = $this->open($zip);
         try {
@@ -84,7 +85,16 @@ final class Packages
             $archive->close();
         }
         try {
-            $this->swap($this->moves($package, $work . '/new'), $work . '/old');
+            $done = $this->swap($this->moves($package, $work . '/new'), $work . '/old');
+            if ($package['kind'] === 'release') {
+                self::remove($this->previousFolder());
+                // ponytail: without room for the old files the update stands, with no way back but the backup.
+                $kept = (is_dir($work . '/old') || @mkdir($work . '/old', 0775, true)) && @rename($work . '/old', $this->previousFolder());
+                $kept && file_put_contents($this->previousFolder() . '/previous.json', json_encode(
+                    ['version' => $this->version, 'migrations' => $migrations, 'moves' => $done],
+                    JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
+                ));
+            }
         } finally {
             self::remove($work);
         }
@@ -93,6 +103,56 @@ final class Packages
         }
 
         return $package;
+    }
+
+    /**
+     * The release the site can go back to, and how many migrations the database had then; null when there is none.
+     *
+     * @return array{version: string, migrations: int}|null
+     */
+    public function previous(): ?array
+    {
+        $kept = json_decode((string) @file_get_contents($this->previousFolder() . '/previous.json'), true);
+
+        return is_array($kept) && is_string($kept['version'] ?? null) && is_int($kept['migrations'] ?? null)
+            ? ['version' => $kept['version'], 'migrations' => $kept['migrations']] : null;
+    }
+
+    /**
+     * Puts back the files the last release replaced, and takes away those it added. Returns the version back.
+     *
+     * @throws ValidationException with the reason under "package"
+     */
+    public function back(): string
+    {
+        $folder = $this->previousFolder();
+        $kept = json_decode((string) @file_get_contents($folder . '/previous.json'), true);
+        $previous = $this->previous() ?? throw self::refused('There is no earlier release to go back to.');
+        $moves = [];
+        foreach (is_array($kept['moves'] ?? null) ? $kept['moves'] : [] as $move) {
+            [$index, $to, $existed] = is_array($move) && count($move) === 3 ? array_values($move) : [null, null, null];
+            if (!is_int($index) || !is_string($to) || preg_match('#(^|/)\.\.(/|$)#', $to) === 1) {
+                throw self::refused('There is no earlier release to go back to.');
+            }
+            $moves[] = [$existed === true ? $folder . '/' . $index : null, $this->root . '/' . $to];
+        }
+        $work = $this->root . '/storage/packages/' . bin2hex(random_bytes(6));
+        try {
+            $this->swap($moves, $work);
+        } finally {
+            self::remove($work);
+        }
+        self::remove($folder);
+        if (function_exists('opcache_reset')) {
+            @opcache_reset();
+        }
+
+        return $previous['version'];
+    }
+
+    private function previousFolder(): string
+    {
+        return $this->root . '/storage/packages/previous';
     }
 
     private function open(string $zip): \ZipArchive
@@ -218,11 +278,14 @@ final class Packages
     }
 
     /**
-     * Moves each one in, the one it replaces aside first; on a failure, puts back those already moved.
+     * Moves each one in, the one it replaces aside first, or only takes that away when there is nothing to move in;
+     * on a failure, puts back those already moved. Returns each place changed, relative to the root: its number
+     * among the moves, which is its name aside, and whether something was there before.
      *
-     * @param list<array{string, string}> $moves
+     * @param list<array{string|null, string}> $moves
+     * @return list<array{int, string, bool}>
      */
-    private function swap(array $moves, string $aside): void
+    private function swap(array $moves, string $aside): array
     {
         $done = [];
         try {
@@ -232,11 +295,11 @@ final class Packages
                     if (!is_dir($aside) && !@mkdir($aside, 0775, true) || !@rename($to, $old)) {
                         throw self::refused('Lumos cannot write its own files here.');
                     }
-                    $done[] = [$to, $old, true];
+                    $done[] = [$to, $old, true, $index];
                 } else {
-                    $done[] = [$to, $old, false];
+                    $done[] = [$to, $old, false, $index];
                 }
-                if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0775, true) || !@rename($from, $to)) {
+                if ($from !== null && (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0775, true) || !@rename($from, $to))) {
                     throw self::refused('Lumos cannot write its own files here.');
                 }
             }
@@ -251,6 +314,8 @@ final class Packages
             }
             throw $exception;
         }
+
+        return array_map(fn (array $one): array => [$one[3], substr($one[0], strlen($this->root) + 1), $one[2]], $done);
     }
 
     private static function remove(string $path): void

@@ -98,6 +98,28 @@ final class PackagesTest extends TestCase
         )), 'Nothing outside the release\'s public/ comes in.');
     }
 
+    public function testTheSiteCanGoBackToTheReleaseBefore(): void
+    {
+        $packages = new Packages($this->root, '1.0.0');
+        self::assertNull($packages->previous());
+        $packages->install($this->release(), 42);
+        self::assertSame(['index.php', 'src', 'config', 'modules', 'storage', 'uploads'], array_values(array_filter(
+            ['index.php', 'src', 'config', 'modules', 'storage', 'uploads', 'tests', 'Test.php'],
+            fn (string $item): bool => file_exists($this->root . '/' . $item),
+        )), 'Nothing outside the release\'s public/ comes in.');
+        self::assertSame(['version' => '1.0.0', 'migrations' => 42], $packages->previous());
+
+        self::assertSame('1.0.0', (new Packages($this->root, '1.1.0'))->back());
+        self::assertSame('old', file_get_contents($this->root . '/index.php'));
+        self::assertFileExists($this->root . '/src/Gone.php');
+        self::assertFileDoesNotExist($this->root . '/config/.htaccess', 'What the release added goes.');
+        self::assertSame('secret', file_get_contents($this->root . '/config/lumos-config.php'));
+        self::assertSame('old', file_get_contents($this->root . '/modules/calculator/module.json'));
+        self::assertNull($packages->previous());
+        $this->expectExceptionObject(new ValidationException(['package' => 'There is no earlier release to go back to.']));
+        $packages->back();
+    }
+
     public function testAReleaseThatCannotBeWrittenWholeLeavesTheSiteAsItWas(): void
     {
         // The calculator cannot be moved aside: on Windows, a file in it is open; elsewhere, its folder is read-only.
