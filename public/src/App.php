@@ -489,6 +489,7 @@ final class App
         $r->get('/admin/redirects', [Admin\RedirectsController::class, 'index'], $moderate);
         $r->post('/admin/redirects', [Admin\RedirectsController::class, 'add'], $moderate);
         $r->post('/admin/redirects/{id:\d+}/delete', [Admin\RedirectsController::class, 'delete'], $moderate);
+        $r->post('/admin/redirects/missing/{id:\d+}/forget', [Admin\RedirectsController::class, 'forget'], $moderate);
         $terms = $admin + ['permission' => 'content.edit_any'];
         $r->get('/admin/terms', [Admin\TermsController::class, 'index'], $terms);
         $r->get('/admin/terms/{id:\d+}', [Admin\TermsController::class, 'edit'], $terms);

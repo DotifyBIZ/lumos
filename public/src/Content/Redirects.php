@@ -20,6 +20,9 @@ final class Redirects
 {
     public const PER_PAGE = 100;
 
+    /** The 404 log keeps the addresses asked for most recently, so a scan cannot fill the database. */
+    public const MISSED_KEPT = 1000;
+
     public function __construct(private readonly Database $db)
     {
     }
@@ -128,6 +131,55 @@ final class Redirects
             ], array_slice($rows, 0, self::PER_PAGE)),
             'more' => count($rows) > self::PER_PAGE,
         ];
+    }
+
+    /** Counts an address nothing was found at, for the 404 log. */
+    public function missed(string $locale, string $path): void
+    {
+        if (mb_strlen($path) > 700 || !mb_check_encoding($path, 'UTF-8')) {
+            return;
+        }
+        $now = Database::now();
+        $added = $this->db->run(
+            'INSERT INTO not_found (locale, path, hits, last_at) VALUES (?, ?, 1, ?) ON DUPLICATE KEY UPDATE hits = hits + 1, last_at = ?',
+            [$locale, self::trim($path), $now, $now],
+        )->rowCount() === 1;
+        if ($added) {
+            // ponytail: trimmed on each new address; the scheduled tasks (#75) can take this over if it shows.
+            $this->db->run(
+                'DELETE FROM not_found WHERE id NOT IN (SELECT id FROM (SELECT id FROM not_found ORDER BY last_at DESC, id DESC
+                 LIMIT ' . self::MISSED_KEPT . ') kept)',
+            );
+        }
+    }
+
+    /**
+     * The 404 log, most asked first, without the addresses that lead on or have an entry by now.
+     *
+     * @return list<array{id: int, locale: string, path: string, hits: int, last_at: string}>
+     */
+    public function missing(): array
+    {
+        $rows = $this->db->all(
+            'SELECT n.id, n.locale, n.path, n.hits, n.last_at FROM not_found n
+             WHERE NOT EXISTS (SELECT 1 FROM redirects r WHERE r.locale = n.locale AND r.path = n.path)
+               AND NOT EXISTS (SELECT 1 FROM content c WHERE c.locale = n.locale AND c.path = n.path)
+             ORDER BY n.hits DESC, n.last_at DESC, n.id DESC LIMIT ' . self::PER_PAGE,
+        );
+
+        return array_map(static fn (array $row): array => [
+            'id' => (int) $row['id'],
+            'locale' => (string) $row['locale'],
+            'path' => (string) $row['path'],
+            'hits' => (int) $row['hits'],
+            'last_at' => (string) $row['last_at'],
+        ], $rows);
+    }
+
+    /** Takes an address off the 404 log; it comes back if visitors ask for it again. */
+    public function forget(int $id): void
+    {
+        $this->db->delete('not_found', ['id' => $id]);
     }
 
     public function delete(int $id): void

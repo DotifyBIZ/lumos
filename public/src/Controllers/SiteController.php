@@ -172,6 +172,9 @@ final class SiteController
 
                 return Response::redirect($to, 301);
             }
+            if (!$editor) {
+                $this->app->redirects()->missed($locale, $path);
+            }
 
             return $this->notFound($request, $locale, $home, $edited);
         }
