@@ -1210,4 +1210,5 @@ return [
     'The admin sees which missing addresses visitors ask for.' => 'Panel pokazuje, o jakie brakujące adresy pytają odwiedzający.',
     'Rules for search engine robots (robots.txt)' => 'Reguły dla robotów wyszukiwarek (robots.txt)',
     'Keep robots.txt to at most 5000 characters.' => 'robots.txt może mieć najwyżej 5000 znaków.',
+    'Only a redirect from one address to another comes in.' => 'Przenoszone są tylko przekierowania z jednego adresu na inny.',
 ];

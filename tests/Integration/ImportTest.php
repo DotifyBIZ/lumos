@@ -204,6 +204,35 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 1], $state['counts']['media']);
         self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'post'"));
         self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
+        self::assertSame(['created' => 0, 'updated' => 0, 'skipped' => 4], $state['counts']['redirect'], 'Those there already are kept.');
+    }
+
+    public function testAPageKeepsItsOldSearchSettingsAndRedirectsFromYoastOrRankMath(): void
+    {
+        $state = $this->import();
+
+        $entries = $this->app->entries();
+        $logo = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'media' AND source_id = 30");
+        self::assertSame(
+            ['title' => 'O nas – Stara strona', 'description' => 'Poznaj nasz zespół.', 'image' => $logo, 'keyword' => 'zespół'],
+            $entries->findByPath('pl', '/o-nas')?->seo,
+            'Yoast\'s, with its variables filled in.',
+        );
+        self::assertSame(
+            ['title' => 'Witaj – Blog', 'description' => 'Pierwszy wpis.', 'noindex' => true, 'keyword' => 'witaj'],
+            $entries->findByPath('pl', '/witaj')?->seo,
+            'Rank Math\'s, with its first focus keyword.',
+        );
+
+        self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 2], $state['counts']['redirect']);
+        $redirects = $this->app->redirects();
+        self::assertSame('/witaj', $redirects->find('pl', '/stary-blog/witaj')['target'] ?? null);
+        self::assertSame('/en/about-us', $redirects->find('en', '/old-about')['target'] ?? null);
+        $moved = $this->app->handle(new Request('GET', '/stary-blog/witaj', ''));
+        self::assertSame([301, '/witaj'], [$moved->status, $moved->header('Location')]);
+        $left = array_values(array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'redirect'));
+        self::assertSame(['/kategoria/.* → /blog', '/usuniete → '], array_column($left, 'title'));
+        self::assertSame('Only a redirect from one address to another comes in.', $left[0]['reason']);
     }
 
     public function testItsTranslationsComeInLinkedWithTheirLanguage(): void
@@ -391,6 +420,10 @@ final class ImportTest extends DatabaseTestCase
             'entries:page' => ['items' => [
                 [
                     'id' => 10, 'status' => 'publish', 'slug' => 'o-nas', 'parent' => 0, 'title' => 'O nas', 'image' => 30,
+                    'seo' => [
+                        '_yoast_wpseo_title' => '%%title%% %%sep%% %%sitename%%', '_yoast_wpseo_metadesc' => 'Poznaj nasz zespół.',
+                        '_yoast_wpseo_focuskw' => 'zespół', '_yoast_wpseo_opengraph-image-id' => '30',
+                    ],
                     'address' => $old . '/o-nas/', 'language' => ['code' => 'pl', 'translations' => ['pl' => 10, 'en' => 13]],
                     'content' => '<h2>Kim jesteśmy</h2><p>Poznaj <a href="' . $old . '/o-nas/zespol/">zespół</a>.</p>'
                         . '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo.png" alt="Logo"></p>',
@@ -455,8 +488,19 @@ final class ImportTest extends DatabaseTestCase
                 'id' => 20, 'status' => 'publish', 'slug' => 'witaj', 'title' => $renamed['Witaj'] ?? 'Witaj',
                 'date' => '2025-03-01 10:00:00', 'author' => 'Anna Kowalska',
                 'address' => $old . '/witaj/', 'content' => "Pierwszy akapit.\n\nDrugi\nwiersz.",
+                'seo' => [
+                    'rank_math_title' => '%title% %page% %sep% Blog', 'rank_math_description' => 'Pierwszy wpis.',
+                    'rank_math_focus_keyword' => 'witaj,start', 'rank_math_robots' => ['noindex', 'nofollow'],
+                ],
                 'terms' => ['category' => [5], 'post_tag' => [6]],
             ]]],
+            // Redirection's, Rank Math's and Yoast Premium's, as the exporter gives them.
+            'redirects' => ['items' => [
+                ['source' => 'redirection', 'from' => '/stary-blog/witaj/', 'match' => 'exact', 'to' => $old . '/witaj/', 'code' => 301],
+                ['source' => 'rank-math', 'from' => 'en/old-about', 'match' => 'exact', 'to' => $old . '/en/about-us/', 'code' => 302],
+                ['source' => 'yoast', 'from' => 'kategoria/.*', 'match' => 'regex', 'to' => '/blog', 'code' => 301],
+                ['source' => 'rank-math', 'from' => 'usuniete', 'match' => 'exact', 'to' => '', 'code' => 410],
+            ]],
             'menus' => [
                 'locations' => [['location' => 'primary', 'name' => 'Main', 'menu' => 2]],
                 'menus' => [['id' => 2, 'name' => 'Główne', 'slug' => 'glowne', 'items' => [

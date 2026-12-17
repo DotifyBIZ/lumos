@@ -10,6 +10,7 @@ use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Fields;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Menus;
+use Dotify\Lumos\Content\Redirects;
 use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
@@ -30,7 +31,8 @@ use Dotify\Lumos\Utils\Slug;
  * the rest as their text. Elementor's templates and kit come in first, kept in
  * import_map, so the kit's global colours and fonts can be resolved. The
  * entries of the site's own post types come in as content types' (Types),
- * their custom fields as text fields; they are mapped as kind entry.
+ * their custom fields as text fields; they are mapped as kind entry. Yoast's or Rank Math's search settings come
+ * in with each entry, and the redirects of Redirection, Rank Math and Yoast Premium as the site's own.
  *
  * @phpstan-import-type Type from Types
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
@@ -47,7 +49,8 @@ final class Importer
 
     /** The steps, in order: what entries point at comes in before them, and links are rewritten last. */
     public const STEPS = [
-        'category', 'tag', 'media', 'templates', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'links', 'fonts', 'done',
+        'category', 'tag', 'media', 'templates', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'links', 'redirects', 'fonts',
+        'done',
     ];
 
     /**
@@ -157,6 +160,7 @@ final class Importer
             'parts' => $this->parts($state),
             'menus' => $this->menus($state),
             'links' => $this->links($state),
+            'redirects' => $this->redirects($state),
             'fonts' => $this->fonts($state),
             default => false,
         };
@@ -347,6 +351,11 @@ final class Importer
                 $input['excerpt'] = mb_substr(trim(strip_tags((string) ($item['excerpt'] ?? ''))), 0, 1000);
                 $input['published_at'] = is_string($item['date'] ?? null) ? $item['date'] : null;
                 $input['author_name'] = is_string($item['author'] ?? null) ? $item['author'] : '';
+            }
+            // Kept as they are here when the old site has none.
+            $seo = $this->seo($state, is_array($item['seo'] ?? null) ? $item['seo'] : [], $input['title']);
+            if ($seo !== []) {
+                $input['seo'] = $seo;
             }
             if ($kind !== null) {
                 [$kind, $input['fields']] = $this->fields($kind, is_array($item['fields'] ?? null) ? $item['fields'] : []);
@@ -913,6 +922,85 @@ final class Importer
         $walk(0, 0);
 
         return array_slice($list, 0, Menus::MAX_ITEMS);
+    }
+
+    /**
+     * Yoast's or Rank Math's search title, description, focus keyword, social image and noindex as an entry's search
+     * settings. Their variables are filled in as the old site showed them; those that change with the page are left out.
+     *
+     * @param State                $state
+     * @param array<string, mixed> $meta
+     * @return array<string, mixed>
+     */
+    private function seo(array $state, array $meta, string $title): array
+    {
+        $known = ['title' => $title, 'sitename' => $state['name'], 'sep' => '–'];
+        $text = static function (mixed $value, string $variables) use ($known): string {
+            $fill = static fn (array $match): string => $known[$match[1]] ?? '';
+            $filled = preg_replace_callback($variables, $fill, is_string($value) ? $value : '');
+
+            return trim((string) preg_replace(['/\s+/u', '/^[\s–|-]+|[\s–|-]+$/u'], [' ', ''], (string) $filled));
+        };
+        $yoast = static fn (string $key): string => $text($meta['_yoast_wpseo_' . $key] ?? null, '/%%([a-z_]+)%%/');
+        $rankMath = static fn (string $key): string => $text($meta['rank_math_' . $key] ?? null, '/%([a-z_]+)(?:\([^)%]*\))?%/');
+        $image = $yoast('opengraph-image-id') ?: $rankMath('facebook_image_id');
+        $robots = $meta['rank_math_robots'] ?? null;
+
+        return Entries::seo([
+            'title' => mb_substr($yoast('title') ?: $rankMath('title'), 0, 190),
+            'description' => mb_substr($yoast('metadesc') ?: $rankMath('description'), 0, 320),
+            'keyword' => mb_substr(trim($yoast('focuskw') ?: explode(',', $rankMath('focus_keyword'))[0]), 0, 100),
+            'image' => ctype_digit($image) ? $this->mapped($state['site'], 'media', (int) $image) ?? 0 : 0,
+            'noindex' => $yoast('meta-robots-noindex') === '1' || (is_array($robots) && in_array('noindex', $robots, true)),
+        ]);
+    }
+
+    /**
+     * The redirects of Redirection, Rank Math and Yoast Premium as the site's own, all permanent. Patterns, and those
+     * that answer with an error rather than lead on, stay behind; the report names them. One there already is kept.
+     *
+     * @param State $state
+     */
+    private function redirects(array &$state): bool
+    {
+        $list = $this->client->get('redirects', ['page' => $state['page']]);
+        $redirects = $this->app->redirects();
+        $locales = $this->app->contentLocales();
+        $base = rtrim((string) parse_url($state['address'], PHP_URL_PATH), '/');
+        // An address on the old site as a path here; one written below its home as well.
+        $here = function (string $address) use ($state, $base): string {
+            if (str_starts_with($address, $state['address']) || preg_match('~^[a-z][a-z0-9+.-]*:~i', $address) === 1) {
+                return $this->localUrl($state, $address);
+            }
+            $path = '/' . ltrim($address, '/');
+
+            return $base !== '' && str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : $path;
+        };
+        foreach (self::items($list) as $item) {
+            $from = rawurldecode($here((string) ($item['from'] ?? '')));
+            $to = trim((string) ($item['to'] ?? ''));
+            $to = $to === '' ? '' : $here($to);
+            // Straight to the page: Lumos's own addresses end without a slash.
+            $to = str_starts_with($to, '/') && !str_contains($to, '?') ? (rtrim($to, '/') ?: '/') : $to;
+            $named = ['title' => $from . ' → ' . $to];
+            if (($item['match'] ?? 'exact') !== 'exact' || $to === '') {
+                $this->problem($state, 'redirect', $named, 'Only a redirect from one address to another comes in.');
+                continue;
+            }
+            [$locale, $path] = Redirects::split($locales, $from);
+            if ($redirects->find($locale, $path) !== null) {
+                $this->count($state, 'redirect', 'skipped');
+                continue;
+            }
+            try {
+                $redirects->add($locales, $from, $to);
+                $this->count($state, 'redirect', 'created');
+            } catch (ValidationException $exception) {
+                $this->problem($state, 'redirect', $named, $exception->first());
+            }
+        }
+
+        return $this->next($state, $list);
     }
 
     /**
