@@ -10,6 +10,7 @@ use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\Redirects;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
@@ -82,6 +83,44 @@ final class PagesTest extends DatabaseTestCase
 
         $this->signIn('author');
         self::assertSame(403, $this->get('/admin/redirects')->status);
+    }
+
+    public function testAMissingAddressShowsInTheLogWithItsCountAndARedirectOneClickAway(): void
+    {
+        $this->signIn('editor');
+        $this->app->settings()->set('content.locales', ['pl', 'en']);
+        self::assertSame(404, $this->get('/stary-cennik')->status);
+        $this->get('/stary-cennik');
+        $this->get('/en/old-prices');
+        $this->get('/nowosci');
+        $log = static fn (array $missing): array => array_map(
+            static fn (array $miss): string => $miss['locale'] . $miss['path'] . ' ' . $miss['hits'],
+            $missing,
+        );
+        self::assertSame(['pl/stary-cennik 2', 'pl/nowosci 1', 'en/old-prices 1'], $log($this->app->redirects()->missing()));
+
+        $admin = $this->get('/admin/redirects')->body;
+        self::assertStringContainsString('<code>/en/old-prices</code>', $admin);
+        self::assertStringContainsString('href="/admin/redirects?from=%2Fen%2Fold-prices"', $admin);
+        $form = $this->get('/admin/redirects', ['from' => '/stary-cennik'])->body;
+        self::assertMatchesRegularExpression('#id="from"[^>]+value="/stary-cennik"#', $form, 'The old address is filled in.');
+        self::assertStringContainsString(' autofocus>', $form);
+
+        $this->page('Cennik', ['status' => 'published']);
+        $this->post('/admin/redirects', ['from' => '/stary-cennik', 'to' => '/cennik']);
+        $this->page('Nowości', ['status' => 'published']);
+        $missing = $this->app->redirects()->missing();
+        self::assertSame(['en/old-prices 1'], $log($missing), 'An address that leads on, or has a page by now, is off the log.');
+        self::assertSame(302, $this->post('/admin/redirects/missing/' . $missing[0]['id'] . '/forget', [])->status);
+        self::assertSame([], $this->app->redirects()->missing());
+
+        // Only the most recently asked are kept.
+        for ($i = 0; $i < Redirects::MISSED_KEPT; $i++) {
+            self::$db->insert('not_found', ['locale' => 'pl', 'path' => '/skan-' . $i, 'last_at' => '2020-01-01 00:00:00']);
+        }
+        $this->get('/jeszcze-jeden');
+        self::assertSame(Redirects::MISSED_KEPT, (int) self::$db->value('SELECT COUNT(*) FROM not_found'));
+        self::assertSame(1, (int) self::$db->value("SELECT hits FROM not_found WHERE path = '/jeszcze-jeden'"));
     }
 
     public function testANestedPageTellsSearchEnginesTheTrailOfPagesAboveIt(): void
