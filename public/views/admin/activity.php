@@ -75,6 +75,8 @@ $labels = [
     'menu.deleted' => $t->t('Deleted a menu'),
     'system.database_updated' => $t->t('Updated the database'),
     'settings.updated' => $t->t('Changed the site settings'),
+    'mail.updated' => $t->t('Changed how mail is sent'),
+    'mail.tested' => $t->t('Sent a test message'),
 ];
 $filters = ['' => $t->t('Everything'), 'auth.' => $t->t('Signing in'), 'user.' => $t->t('Users'), 'role.' => $t->t('Roles'), 'page.' => $t->t('Pages'), 'settings.' => $t->t('Settings')];
 ?>
