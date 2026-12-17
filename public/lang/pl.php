@@ -1308,4 +1308,13 @@ return [
     'Past month' => 'Ostatni miesiąc',
     'Past year' => 'Ostatni rok',
     'Site search' => 'Wyszukiwarka',
+    'The admin sees what visitors search for, and which searches find nothing.' => 'Administrator widzi, czego szukają odwiedzający i które wyszukiwania nic nie znajdują.',
+    'Searches with no results' => 'Wyszukiwania bez wyników',
+    'Most searched' => 'Najczęściej wyszukiwane',
+    'Every search has found something so far' => 'Jak dotąd każde wyszukiwanie coś znalazło',
+    'No searches yet' => 'Brak wyszukiwań',
+    'Searches' => 'Wyszukiwania',
+    'Results' => 'Wyniki',
+    'Last search' => 'Ostatnio',
+    'The search is off the list.' => 'Wyszukiwanie zostało usunięte z listy.',
 ];

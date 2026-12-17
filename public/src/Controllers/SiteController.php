@@ -424,6 +424,9 @@ final class SiteController
             return Response::json($suggested)->withHeader('X-Robots-Tag', 'noindex');
         }
         $page = max(1, (int) $request->queryString('page', '1'));
+        if ($query !== '' && $page === 1) {
+            $this->app->search()->searched($locale, $query, count($found));
+        }
 
         $names = ['page' => $this->app->translator()->t('Pages'), 'post' => $this->app->translator()->t('Posts')];
         foreach ($this->types() as $key => $type) {

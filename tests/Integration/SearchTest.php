@@ -140,6 +140,47 @@ final class SearchTest extends DatabaseTestCase
         self::assertStringContainsString('<option value="post" selected>Wpisy</option>', $results(['type' => 'post']));
     }
 
+    public function testTheAdminSeesWhatVisitorsSearchForAndWhatFoundNothing(): void
+    {
+        (new Roles(self::$db))->seedDefaults(Permissions::keys($this->app->events));
+        $this->page('pl', 'Kawiarnia', [['type' => 'text', 'content' => ['html' => '<p>Parzymy kawę.</p>']]]);
+        $search = fn (array $query): int => $this->app->handle(new Request('GET', '/', '', $query))->status;
+        $search(['s' => 'kawa']);
+        $search(['s' => 'Kawa ']);
+        $search(['s' => 'Słoń']);
+        $search(['s' => 'słoń']);
+        $search(['s' => 'kawa', 'page' => '2']);
+        $search(['s' => 'kaw', 'suggest' => '1']);
+        $search(['s' => '']);
+
+        $terms = $this->app->search()->terms();
+        $counts = static fn (array $list): array => array_map(
+            static fn (array $term): array => [$term['shown'], $term['searches'], $term['results']],
+            $list,
+        );
+        self::assertSame([['słoń', 2, 0]], $counts($terms['empty']), 'As last typed, in lower case.');
+        // The latest first on a tie; not a further page of results, nor what the box suggests as the visitor types.
+        self::assertSame([['słoń', 2, 0], ['kawa', 2, 1]], $counts($terms['top']));
+
+        $this->signIn('editor');
+        $admin = $this->get('/admin/search')->body;
+        self::assertStringContainsString('Wyszukiwania bez wyników', $admin);
+        self::assertStringContainsString('query=s%C5%82o%C5%84', $admin, 'A click from pinning a result for it.');
+        self::assertSame(302, $this->post('/admin/search/terms/' . $terms['empty'][0]['id'] . '/forget')->status);
+        self::assertSame([], $this->app->search()->terms()['empty']);
+
+        for ($i = 0; $i < Search::TERMS_KEPT; $i++) {
+            $old = 'stare ' . $i;
+            self::$db->insert('search_terms', [
+                'locale' => 'pl', 'query' => $old, 'shown' => $old, 'results' => 0, 'last_at' => '2020-01-01 00:00:00',
+            ]);
+        }
+        $search(['s' => 'nowe']);
+        $kept = (int) self::$db->value('SELECT COUNT(*) FROM search_terms');
+        self::assertSame(Search::TERMS_KEPT, $kept, 'A script cannot fill the database.');
+        self::assertSame(1, (int) self::$db->value("SELECT searches FROM search_terms WHERE query = 'nowe'"));
+    }
+
     public function testTheTextOfALayoutIsWhatVisitorsRead(): void
     {
         $text = Search::text(['sections' => [['type' => 'section', 'children' => [['type' => 'column', 'children' => [
