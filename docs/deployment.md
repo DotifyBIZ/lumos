@@ -127,6 +127,16 @@ database updates waiting. It needs an API token with the metrics scope, made
 under System › API tokens and sent as `Authorization: Bearer lumos_…`. The
 token is shown once; revoking it refuses it on its next request.
 
+## Request filtering
+
+Before Lumos does anything else, it refuses requests that only scanners and
+attacks send, with 403, and logs them: WordPress sign-in and XML-RPC, `.env`
+and `.git`, path traversal, script and SQL injection in the query string, and
+known scanner user agents. It reads the path, the query and the user agent,
+never the body. Old WordPress upload addresses still reach their redirects. If
+it ever stands in a real visitor's way, `'firewall' => false,` in
+`config/lumos-config.php` turns it off.
+
 ## nginx
 
 nginx does not read `.htaccess`. These rules do the same work. They have not

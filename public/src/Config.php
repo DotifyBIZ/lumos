@@ -64,6 +64,12 @@ final class Config
         ];
     }
 
+    /** False when the file says 'firewall' => false: request filtering (Firewall) is off. */
+    public function firewall(): bool
+    {
+        return ($this->values['firewall'] ?? true) !== false;
+    }
+
     /** 32 random bytes that encrypt the secrets kept in the database. */
     public function appKey(): string
     {
