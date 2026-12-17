@@ -10,6 +10,10 @@ DirectoryIndex index.php
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
+    # API tokens: CGI and FastCGI hosts drop the Authorization header unless it is passed on.
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
     # The front controller itself.
     RewriteRule ^index\.php$ - [L]
 
