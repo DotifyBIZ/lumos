@@ -269,7 +269,7 @@ final class App
 
     public function search(): Search
     {
-        return $this->search ??= new Search($this->db(), $this->entries());
+        return $this->search ??= new Search($this->db(), $this->entries(), $this->settings());
     }
 
     public function menus(): Menus
@@ -516,6 +516,10 @@ final class App
         $r->post('/admin/redirects', [Admin\RedirectsController::class, 'add'], $moderate);
         $r->post('/admin/redirects/{id:\d+}/delete', [Admin\RedirectsController::class, 'delete'], $moderate);
         $r->post('/admin/redirects/missing/{id:\d+}/forget', [Admin\RedirectsController::class, 'forget'], $moderate);
+        $r->get('/admin/search', [Admin\SearchController::class, 'index'], $moderate);
+        $r->post('/admin/search/synonyms', [Admin\SearchController::class, 'synonyms'], $moderate);
+        $r->post('/admin/search/pinned', [Admin\SearchController::class, 'pin'], $moderate);
+        $r->post('/admin/search/pinned/{index:\d+}/delete', [Admin\SearchController::class, 'unpin'], $moderate);
         $r->get('/admin/submissions', [Admin\SubmissionsController::class, 'index'], $moderate);
         $r->post('/admin/submissions/{id:\d+}/delete', [Admin\SubmissionsController::class, 'delete'], $moderate);
         $terms = $admin + ['permission' => 'content.edit_any'];

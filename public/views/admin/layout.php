@@ -32,6 +32,7 @@ $items = [
     ['group' => $t->t('Content'), 'label' => $t->t('Comments'), 'path' => '/admin/comments', 'icon' => 'inbox', 'permission' => 'content.publish'],
     ['group' => $t->t('Content'), 'label' => $t->t('Submissions'), 'path' => '/admin/submissions', 'icon' => 'inbox', 'permission' => 'content.publish'],
     ['group' => $t->t('Content'), 'label' => $t->t('Redirects'), 'path' => '/admin/redirects', 'icon' => 'arrow-uturn-right', 'permission' => 'content.publish'],
+    ['group' => $t->t('Content'), 'label' => $t->t('Site search'), 'path' => '/admin/search', 'icon' => 'magnifying-glass', 'permission' => 'content.publish'],
     ['group' => $t->t('Content'), 'label' => $t->t('Media'), 'path' => '/admin/media', 'icon' => 'photo', 'permission' => 'media.upload'],
     ['group' => $t->t('Content'), 'label' => $t->t('Menus'), 'path' => '/admin/menus', 'icon' => 'queue-list', 'permission' => 'menus.manage'],
     ['group' => $t->t('Content'), 'label' => $t->t('Brand'), 'path' => '/admin/brand', 'icon' => 'paint-brush', 'permission' => 'themes.manage'],

@@ -391,13 +391,28 @@ final class SiteController
     }
 
     /**
-     * What a visitor searched the site for, best first, a page at a time; for a search box as they type, the
-     * first few as JSON. Search engines index no results page.
+     * What a visitor searched the site for, best first, a page at a time, only of a type, in a category or from a
+     * recent month or year when they choose; for a search box as they type, the first few as JSON. Search engines
+     * index no results page.
      */
     private function results(Request $request, string $locale, string $home): Response
     {
         $query = mb_substr(trim($request->queryString('s')), 0, 200);
-        $found = $query === '' ? [] : $this->app->search()->site($query, $locale, $this->publicTypes(), 240);
+        $types = $this->publicTypes();
+        $categories = $this->app->terms()->all('category', $locale);
+        // A filter the site does not have is no filter.
+        $pick = static fn (string $value, array $allowed): string => in_array($value, $allowed, true) ? $value : '';
+        $chosen = [
+            'type' => $pick($request->queryString('type'), $types),
+            'category' => $pick($request->queryString('category'), array_column($categories, 'slug')),
+            'period' => $pick($request->queryString('period'), ['month', 'year']),
+        ];
+        $only = array_filter([
+            'type' => $chosen['type'],
+            'category' => array_column($categories, 'id', 'slug')[$chosen['category']] ?? null,
+            'since' => $chosen['period'] === '' ? '' : gmdate('Y-m-d H:i:s', time() - ($chosen['period'] === 'month' ? 30 : 365) * 86400),
+        ], static fn (mixed $value): bool => $value !== '' && $value !== null);
+        $found = $query === '' ? [] : $this->app->search()->site($query, $locale, $types, 240, $only);
         $entries = $this->app->entries();
         if ($request->queryString('suggest') === '1') {
             $prefix = $home === '/' ? '' : $home;
@@ -410,8 +425,16 @@ final class SiteController
         }
         $page = max(1, (int) $request->queryString('page', '1'));
 
+        $names = ['page' => $this->app->translator()->t('Pages'), 'post' => $this->app->translator()->t('Posts')];
+        foreach ($this->types() as $key => $type) {
+            $names[(string) $key] = $type['plural'];
+        }
+
         return $this->render('search', [
             'query' => $query,
+            'chosen' => $chosen,
+            'types' => array_intersect_key($names, array_flip($types)),
+            'categories' => array_column($categories, 'name', 'slug'),
             'total' => count($found),
             'posts' => $entries->cards(array_column(array_slice($found, ($page - 1) * self::PER_PAGE, self::PER_PAGE), 'id')),
             'page' => $page,
