@@ -1271,4 +1271,7 @@ return [
     'Email subject' => 'Temat wiadomości',
     'Show labels' => 'Pokazuj etykiety',
     'Go to once sent' => 'Po wysłaniu przejdź do',
+    'Your comment was not sent: too many were sent from here. Try again in a few minutes.' => 'Komentarz nie został wysłany: wysłano stąd zbyt wiele. Spróbuj ponownie za kilka minut.',
+    'Too many messages were sent from here. Try again in a few minutes.' => 'Wysłano stąd zbyt wiele wiadomości. Spróbuj ponownie za kilka minut.',
+    'Scripts cannot flood the site with comments and form messages.' => 'Skrypty nie zaleją strony komentarzami ani wiadomościami z formularzy.',
 ];

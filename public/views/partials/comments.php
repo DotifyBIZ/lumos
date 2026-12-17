@@ -12,12 +12,13 @@ declare(strict_types=1);
  * @var \Dotify\Lumos\Auth\User|null $user someone signed in: their account's name is used
  * @var bool $open this visitor may write one
  * @var string $token
- * @var string $result sent, invalid or expired after a comment was sent; empty otherwise
+ * @var string $result sent, invalid, expired or busy after a comment was sent; empty otherwise
  */
 $notices = [
     'sent' => $this->t('Thank you. Your comment will appear once it is approved.'),
     'invalid' => $this->t('Your comment was not sent: fill in every field, with at most 5000 characters of comment.'),
     'expired' => $this->t('Your comment was not sent. Please try again.'),
+    'busy' => $this->t('Your comment was not sent: too many were sent from here. Try again in a few minutes.'),
 ];
 ?>
 <section class="l-comments" id="comments" aria-labelledby="comments-title">

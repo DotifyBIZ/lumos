@@ -15,6 +15,7 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Security\Spam;
 use Dotify\Lumos\Security\Csrf;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -361,7 +362,9 @@ final class PostsTest extends DatabaseTestCase
         $this->post('/comments', ['token' => $quick, 'body' => 'Za szybko'] + $comment);
         $invalid = $this->post('/comments', ['email' => 'nie'] + $comment + ['body' => 'x']);
         self::assertStringEndsWith('comment=invalid#comments', (string) $invalid->header('Location'));
-        self::assertSame(1, (int) self::$db->value('SELECT COUNT(*) FROM comments'), 'Not the trap, the hurried one or the invalid one.');
+        $linked = $this->post('/comments', $comment + ['body' => 'Tanio [url=https://spam.example]tutaj[/url]']);
+        self::assertStringEndsWith('comment=sent#comments', (string) $linked->header('Location'), 'A script learns nothing.');
+        self::assertSame(1, (int) self::$db->value('SELECT COUNT(*) FROM comments'), 'Not the trap, the hurried, invalid or linking one.');
 
         $waiting = $this->app->comments()->listing('pending', 1)['items'];
         self::assertSame(['Anna', 'anna@example.com'], [$waiting[0]['name'], $waiting[0]['email']]);
@@ -370,6 +373,12 @@ final class PostsTest extends DatabaseTestCase
         $page = $visitor();
         self::assertStringContainsString("Pyszna!<br>\n&lt;b&gt;Polecam&lt;/b&gt;", $page, 'Approved, and shown as text.');
         self::assertStringNotContainsString('anna@example.com', $page, 'The email address is never shown.');
+        for ($i = 2; $i <= Spam::MAX_SENT; $i++) {
+            $this->post('/comments', $comment + ['body' => 'Komentarz ' . $i]);
+        }
+        $busy = $this->post('/comments', $comment + ['body' => 'O jeden za dużo']);
+        self::assertStringEndsWith('comment=busy#comments', (string) $busy->header('Location'));
+        self::assertSame(Spam::MAX_SENT, (int) self::$db->value('SELECT COUNT(*) FROM comments'), 'One address sends only a few.');
 
         self::assertSame(302, $this->save($post, ['comments' => '', 'status' => 'published'])->status);
         self::assertFalse($this->reload($post)->comments);
