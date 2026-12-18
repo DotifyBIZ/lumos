@@ -140,7 +140,8 @@ final class PostsTest extends DatabaseTestCase
 
     public function testTwoEditorsSeeEachOthersChangesWithoutSaving(): void
     {
-        $post = $this->app->entries()->create('post', 'pl', ['title' => 'Kariera', 'body' => self::text('<p>Praca</p><p>Zespół</p>')], null);
+        $body = self::text('<p>Praca</p><p>Zespół</p>');
+        $post = $this->app->entries()->create('post', 'pl', ['title' => 'Kariera', 'body' => $body], null);
         $live = '/admin/posts/' . $post->id . '/live';
         $anna = $this->signIn('editor');
         $start = $this->json($this->postJson($live, ['epoch' => null, 'seq' => -1]));
