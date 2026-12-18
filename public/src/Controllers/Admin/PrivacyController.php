@@ -94,6 +94,9 @@ final class PrivacyController extends Controller
                 ? ['p', $this->t('If you make an account, we keep your name, your email address and a hash of your password.')]
                 : null,
             ['p', $this->t('The server keeps IP addresses for %d days, to keep the site safe.', $privacy->addressesDays())],
+            $settings->bool('stats.enabled', true)
+                ? ['p', $this->t('We count visits to each page without cookies and without keeping anything that could tell who you are.')]
+                : null,
             ['h2', $this->t('Cookies')],
             ['p', $this->t('This site sets a cookie only when you sign in, to keep you signed in, and deletes it when you sign out.')],
             ['h2', $this->t('Your rights')],

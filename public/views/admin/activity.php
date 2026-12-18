@@ -61,6 +61,7 @@ $labels = [
     'members.updated' => $t->t('Changed who may register'),
     'member.deleted' => $t->t('Deleted a visitor account'),
     'security.updated' => $t->t('Changed the security settings'),
+    'stats.updated' => $t->t('Turned counting visits on or off'),
     'privacy.updated' => $t->t('Changed how long data is kept'),
     'privacy.exported' => $t->t('Exported a person\'s data'),
     'privacy.erased' => $t->t('Erased a person\'s data'),
