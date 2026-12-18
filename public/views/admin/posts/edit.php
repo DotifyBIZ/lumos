@@ -329,12 +329,13 @@ $error = function (string $key) use ($errors, $yours): string {
 <?php endif; ?>
 <script type="application/json" id="post-config"><?= json_encode([
     'editing' => $entry === null ? null : $this->url($base . '/' . $entry->id . '/editing'),
+    'live' => $entry === null ? null : $this->url($base . '/' . $entry->id . '/live'),
     'updatedAt' => $updatedAt,
     'base' => $this->basePath(),
     'sprite' => $this->asset('assets/icons.svg'),
     'strings' => [
         'editing' => $t->t('Editing: %s'),
-        'alsoEditing' => $t->t('Also editing this post: %s. Your saves merge; if you both change the same thing, the later save waits to be checked.'),
+        'alsoEditing' => $t->t('Also editing this post: %s. You see each other\'s changes as you make them.'),
         'stale' => $t->t('Someone else saved this post since it was opened here. Saving merges your changes with theirs.'),
         'linkPrompt' => $t->t('Link address'),
     ],

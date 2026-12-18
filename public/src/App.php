@@ -866,6 +866,7 @@ final class App
             $r->post($entries . '/{id:\d+}', [Admin\PostsController::class, 'update'], $pages);
             $r->post($entries . '/{id:\d+}/review', [Admin\PostsController::class, 'review'], $pages);
             $r->post($entries . '/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages);
+            $r->post($entries . '/{id:\d+}/live', [Admin\PostsController::class, 'live'], $pages);
             $r->post(
                 $entries . '/{id:\d+}/delete',
                 [Admin\PostsController::class, 'delete'],

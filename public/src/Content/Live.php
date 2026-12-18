@@ -28,7 +28,7 @@ final class Live
     }
 
     /**
-     * @param array{fields: array<string, mixed>, body: array<string, mixed>} $saved the entry as stored
+     * @param array<string, mixed> $saved the entry as stored, as the editor shares it
      * @param array{0: array<string, mixed>, 1: array<string, mixed>}|null $push base and mine, both checked
      * @param \Closure(array<string, mixed>, array<string, mixed>, array<string, mixed>): array<string, mixed> $merge
      *

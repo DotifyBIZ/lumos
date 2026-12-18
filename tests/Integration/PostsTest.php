@@ -138,6 +138,43 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame('post.unpublished', self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
     }
 
+    public function testTwoEditorsSeeEachOthersChangesWithoutSaving(): void
+    {
+        $body = self::text('<p>Praca</p><p>Zespół</p>');
+        $post = $this->app->entries()->create('post', 'pl', ['title' => 'Kariera', 'body' => $body], null);
+        $live = '/admin/posts/' . $post->id . '/live';
+        $anna = $this->signIn('editor');
+        $start = $this->json($this->postJson($live, ['epoch' => null, 'seq' => -1]));
+        $saved = $start['state'];
+        self::assertSame(['Kariera', '<p>Praca</p><p>Zespół</p>', ''], [$saved['title'], $saved['body'], $saved['seo_title']]);
+
+        $this->signIn(Roles::ADMIN);
+        $sent = $this->json($this->postJson($live, ['epoch' => 1, 'seq' => 0, 'base' => $saved, 'mine' => [
+            'title' => 'Kariera u nas', 'body' => '<p>Praca</p><p>Nasz zespół</p>',
+        ] + $saved]));
+        self::assertSame([], $sent['changed'], 'Nothing to take in: it is all theirs.');
+
+        // Anna typed in the other paragraph, from the same start.
+        $this->loginAs($anna);
+        $both = $this->json($this->postJson($live, ['epoch' => 1, 'seq' => 0, 'base' => $saved, 'mine' => [
+            'body' => '<p>Praca dla Ciebie</p><p>Zespół</p>', 'seo_noindex' => '1',
+        ] + $saved]));
+        self::assertSame(2, $both['seq']);
+        self::assertSame(['Kariera u nas', '<p>Praca dla Ciebie</p><p>Nasz zespół</p>', '1'], [
+            $both['state']['title'], $both['state']['body'], $both['state']['seo_noindex'],
+        ]);
+        self::assertSame(['title', 'body'], $both['changed'], 'What she takes in.');
+        self::assertSame('Kariera', $this->reload($post)->title, 'Nothing is saved.');
+
+        $bad = ['epoch' => 1, 'seq' => 2, 'base' => $saved, 'mine' => ['categories' => ['x']] + $saved];
+        self::assertSame(422, $this->postJson($live, $bad)->status);
+        $xss = $this->json($this->postJson($live, ['epoch' => 1, 'seq' => 2, 'base' => $both['state'], 'mine' => [
+            'body' => '<p onclick="x()">Praca</p><script>x()</script>',
+        ] + $both['state']]));
+        self::assertStringNotContainsString('script', $xss['state']['body'], 'Cleaned as saving cleans it.');
+        self::assertStringNotContainsString('onclick', $xss['state']['body']);
+    }
+
     public function testAnAuthorWritesDraftsOnly(): void
     {
         $theirs = $this->app->entries()->create('post', 'pl', ['title' => 'Cudzy'], null);
@@ -648,6 +685,16 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString($link . '/drugi" rel="prev"><span class="l-post-navigation__words">', $last, 'No arrow.');
         self::assertStringNotContainsString('rel="next"', $last, 'Nothing published after it yet.');
         self::assertStringContainsString('href="/trzeci" rel="next"', $second);
+    }
+
+    /** @return array<string, mixed> */
+    private function json(Response $response): array
+    {
+        self::assertSame(200, $response->status, $response->body);
+        $data = json_decode($response->body, true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+
+        return $data;
     }
 
     /** @return array<string, mixed> a layout of one text block, as the article editor keeps a post */
