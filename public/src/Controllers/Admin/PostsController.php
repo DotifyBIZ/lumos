@@ -37,6 +37,12 @@ final class PostsController extends Controller
         'members_only', 'seo',
     ];
 
+    /** What the editors of one post share as they type (Live); pictures and the type's own fields merge when saved. */
+    private const LIVE = [
+        'title', 'slug', 'excerpt', 'published_at', 'tags', 'categories', 'comments', 'members_only', 'seo_title', 'seo_description',
+        'seo_keyword', 'seo_noindex', 'body',
+    ];
+
     private string $type = 'post';
 
     /** Where this type's entries are listed in the admin. */
@@ -321,6 +327,46 @@ final class PostsController extends Controller
         ]);
     }
 
+    /**
+     * Editing together (Live), as the page editor does: JSON {epoch, seq} and, with changes, base and mine, each the
+     * fields in LIVE. The text merges by its paragraphs; changed holds what differs from mine, for the editor to show.
+     *
+     * @param array<string, string> $params
+     */
+    public function live(Request $request, array $params): Response
+    {
+        $entry = $this->entry($params);
+        $input = $request->body;
+        $epoch = $input['epoch'] ?? null;
+        $seq = $input['seq'] ?? null;
+        $push = array_key_exists('mine', $input) ? [$this->liveState($input['base'] ?? null), $this->liveState($input['mine'])] : null;
+        if (!(is_int($epoch) || $epoch === null) || !is_int($seq) || ($push !== null && in_array(null, $push, true))) {
+            return Response::jsonError(422, 'invalid', $this->t('The content could not be read. Reload the page and try again.'));
+        }
+        $merge = static function (array $base, array $mine, array $theirs): array {
+            $text = static fn (array $state): array => array_diff_key($state, ['body' => true]);
+            $fields = Merge::fields($text($base), $text($mine), $text($theirs))['values'];
+            [$body] = Merge::text($base['body'], $mine['body'], $theirs['body']);
+
+            return array_merge(array_fill_keys(self::LIVE, ''), $fields, ['body' => $body]);
+        };
+        /** @var array{0: array<string, mixed>, 1: array<string, mixed>}|null $push */
+        $live = $this->app->live()->sync($entry->id, $this->liveOf($entry->proposed()), $epoch, $push, $merge, time());
+        $new = $push !== null || $live['epoch'] !== $epoch || $live['seq'] !== $seq;
+
+        return Response::json([
+            'epoch' => $live['epoch'],
+            'seq' => $live['seq'],
+            'state' => $new ? $live['state'] : null,
+            'changed' => $push === null ? null : array_keys(array_filter(
+                $live['state'],
+                static fn (mixed $value, string $key): bool => $value !== ($push[1][$key] ?? null),
+                ARRAY_FILTER_USE_BOTH,
+            )),
+            'editors' => $this->app->entries()->editing($entry, $this->user()->id),
+        ]);
+    }
+
     /** @param array<string, string> $params */
     public function delete(Request $request, array $params): Response
     {
@@ -602,6 +648,60 @@ final class PostsController extends Controller
         }
 
         return $time->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+
+    /**
+     * The post as the editors share it (LIVE).
+     *
+     * @return array<string, mixed>
+     */
+    private function liveOf(Entry $entry): array
+    {
+        $values = $this->values($entry);
+        $seo = $entry->seo;
+
+        return [
+            'title' => $values['title'], 'slug' => $values['slug'], 'excerpt' => $values['excerpt'],
+            'published_at' => $values['published_at'],
+            'tags' => $values['tags'], 'categories' => $values['categories'], 'comments' => $entry->comments ? '1' : '',
+            'members_only' => $entry->membersOnly ? '1' : '', 'seo_title' => (string) ($seo['title'] ?? ''),
+            'seo_description' => (string) ($seo['description'] ?? ''), 'seo_keyword' => (string) ($seo['keyword'] ?? ''),
+            'seo_noindex' => ($seo['noindex'] ?? false) === true ? '1' : '', 'body' => $values['body'],
+        ];
+    }
+
+    /**
+     * A state an editor sent (LIVE): text fields as text, ticked categories as their ids, switches as '1' or '', the
+     * text cleaned as saving cleans it. Null when it is not one.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function liveState(mixed $state): ?array
+    {
+        if (!is_array($state)) {
+            return null;
+        }
+        $clean = [];
+        foreach (self::LIVE as $key) {
+            $value = $state[$key] ?? null;
+            if ($key === 'categories') {
+                $ids = is_array($value) ? array_filter($value, static fn (mixed $id): bool => is_string($id) && ctype_digit($id)) : [];
+                if (!is_array($value) || count($value) > 500 || count($ids) !== count($value)) {
+                    return null;
+                }
+                $value = array_values(array_unique($value));
+                sort($value);
+            } elseif (!is_string($value) || strlen($value) > ($key === 'body' ? 2000000 : 5000)) {
+                return null;
+            } elseif (in_array($key, ['comments', 'members_only', 'seo_noindex'], true)) {
+                $value = $value === '1' ? '1' : '';
+            } elseif ($key === 'body') {
+                $value = Layout::onlyText($this->body($value)) ?? '';
+            }
+            $clean[$key] = $value;
+        }
+
+        return $clean;
     }
 
     /**

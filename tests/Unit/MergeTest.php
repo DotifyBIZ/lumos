@@ -199,4 +199,27 @@ final class MergeTest extends TestCase
 
         return $document;
     }
+
+    public function testTwoPeopleEditingDifferentParagraphsKeepBoth(): void
+    {
+        $base = '<p>Kawa</p><h2>Herbata</h2><ul><li>Mleko</li><li>Cukier</li></ul><p>Woda</p>';
+        $mine = '<p>Kawa czarna</p><h2>Herbata</h2><ul><li>Mleko</li><li>Cukier</li></ul><p>Woda</p>';
+        $theirs = '<p>Kawa</p><h2>Herbata</h2><ul><li>Mleko</li></ul><p>Woda</p><p>Sok</p>';
+        self::assertSame(
+            ['<p>Kawa czarna</p><h2>Herbata</h2><ul><li>Mleko</li></ul><p>Woda</p><p>Sok</p>', false],
+            Merge::text($base, $mine, $theirs),
+        );
+        self::assertSame(
+            ['<p>Kawa z mlekiem</p><p>Woda</p>', true],
+            Merge::text('<p>Kawa</p><p>Woda</p>', '<p>Kawa czarna</p><p>Woda</p>', '<p>Kawa z mlekiem</p><p>Woda</p>'),
+            'Both changed one paragraph: the first sent keeps it.',
+        );
+        self::assertSame(['<p>A<br>B</p>Tekst', false], Merge::text('<p>A<br>B</p>', '<p>A<br>B</p>Tekst', '<p>A<br>B</p>'));
+        self::assertSame(['<p>Nowy</p>', false], Merge::text('', '<p>Nowy</p>', ''));
+        self::assertSame(
+            ['<p>A2</p><p>B2</p>', false],
+            Merge::text('<p>A</p><p>B</p>', '<p>A2</p><p>B</p>', '<p>A</p><p>B2</p>'),
+            'Neighbouring paragraphs, one changed by each.',
+        );
+    }
 }

@@ -243,6 +243,143 @@ final class Merge
     }
 
     /**
+     * Rich text, cleaned (Html::rich), merged by its top-level blocks: paragraphs, headings, lists. Blocks one side
+     * changed take that side; where both changed the same blocks differently, theirs is kept.
+     *
+     * @return array{0: string, 1: bool} the text, and whether both changed the same blocks
+     */
+    public static function text(string $base, string $mine, string $theirs): array
+    {
+        [$merged, $clash] = self::lists(self::blocks($base), self::blocks($mine), self::blocks($theirs));
+
+        return [implode('', $merged), $clash];
+    }
+
+    /**
+     * A three-way merge of lists (diff3): the parts between the items all three keep take the side that changed them.
+     *
+     * @param list<string> $base
+     * @param list<string> $mine
+     * @param list<string> $theirs
+     * @return array{0: list<string>, 1: bool}
+     */
+    public static function lists(array $base, array $mine, array $theirs): array
+    {
+        if ($mine === $base || $mine === $theirs) {
+            return [$theirs, false];
+        }
+        if ($theirs === $base) {
+            return [$mine, false];
+        }
+        $toMine = self::matches($base, $mine);
+        $toTheirs = self::matches($base, $theirs);
+        $merged = [];
+        $clash = false;
+        [$i, $j, $k] = [0, 0, 0];
+        $count = count($base);
+        while (true) {
+            $kept = $i;
+            while ($kept < $count && !(isset($toMine[$kept], $toTheirs[$kept]))) {
+                $kept++;
+            }
+            $untilMine = $kept < $count ? $toMine[$kept] : count($mine);
+            $untilTheirs = $kept < $count ? $toTheirs[$kept] : count($theirs);
+            $was = array_slice($base, $i, $kept - $i);
+            $ours = array_slice($mine, $j, $untilMine - $j);
+            $their = array_slice($theirs, $k, $untilTheirs - $k);
+            if ($ours === $was || $ours === $their) {
+                array_push($merged, ...$their);
+            } elseif ($their === $was) {
+                array_push($merged, ...$ours);
+            } elseif (count($ours) === count($was) && count($their) === count($was)) {
+                // Neighbouring blocks changed in place, one by each side: merged block by block.
+                foreach ($was as $at => $block) {
+                    $merged[] = $ours[$at] === $block ? $their[$at] : ($their[$at] === $block ? $ours[$at] : $their[$at]);
+                    $clash = $clash || ($ours[$at] !== $block && $their[$at] !== $block && $ours[$at] !== $their[$at]);
+                }
+            } else {
+                array_push($merged, ...$their);
+                $clash = true;
+            }
+            if ($kept >= $count) {
+                return [$merged, $clash];
+            }
+            $merged[] = $base[$kept];
+            [$i, $j, $k] = [$kept + 1, $untilMine + 1, $untilTheirs + 1];
+        }
+    }
+
+    /**
+     * The longest common subsequence of two lists, as index in a => index in b.
+     *
+     * @param list<string> $a
+     * @param list<string> $b
+     * @return array<int, int>
+     */
+    private static function matches(array $a, array $b): array
+    {
+        [$n, $m] = [count($a), count($b)];
+        // ponytail: a full table; a text of thousands of blocks merges as one piece instead.
+        if ($n * $m > 1000000) {
+            return [];
+        }
+        $length = array_fill(0, $n + 1, array_fill(0, $m + 1, 0));
+        for ($x = $n - 1; $x >= 0; $x--) {
+            for ($y = $m - 1; $y >= 0; $y--) {
+                $length[$x][$y] = $a[$x] === $b[$y] ? $length[$x + 1][$y + 1] + 1 : max($length[$x + 1][$y], $length[$x][$y + 1]);
+            }
+        }
+        $pairs = [];
+        [$x, $y] = [0, 0];
+        while ($x < $n && $y < $m) {
+            if ($a[$x] === $b[$y]) {
+                $pairs[$x++] = $y++;
+            } elseif ($length[$x + 1][$y] >= $length[$x][$y + 1]) {
+                $x++;
+            } else {
+                $y++;
+            }
+        }
+
+        return $pairs;
+    }
+
+    /**
+     * Cleaned HTML cut into its top-level blocks. Cleaned, no attribute or text holds a bare < or >; anything else
+     * stays one block.
+     *
+     * @return list<string>
+     */
+    private static function blocks(string $html): array
+    {
+        preg_match_all('#<(/?)([a-z][a-z0-9]*)\b[^<>]*>#i', $html, $tags, PREG_OFFSET_CAPTURE | PREG_SET_ORDER);
+        $blocks = [];
+        $depth = 0;
+        $start = 0;
+        foreach ($tags as $tag) {
+            $end = $tag[0][1] + strlen($tag[0][0]);
+            if ($tag[1][0] === '/') {
+                $depth--;
+            } elseif (!in_array(strtolower($tag[2][0]), ['br', 'img', 'hr', 'wbr'], true)) {
+                $depth++;
+                continue;
+            }
+            if ($depth < 0) {
+                return $html === '' ? [] : [$html];
+            }
+            if ($depth === 0) {
+                $blocks[] = substr($html, $start, $end - $start);
+                $start = $end;
+            }
+        }
+        if ($start < strlen($html)) {
+            $blocks[] = substr($html, $start);
+        }
+
+        return $blocks;
+    }
+
+    /**
      * @param array<string, array<string, mixed>> $nodes
      * @param array<string, list<string>>         $order
      * @return list<array<string, mixed>>
