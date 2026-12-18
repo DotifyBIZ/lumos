@@ -873,8 +873,8 @@ return [
     'Remove the image' => 'Usuń obraz',
     'Delete the post “%s”? This cannot be undone.' => 'Usunąć wpis „%s”? Tego nie da się cofnąć.',
     'Delete the post' => 'Usuń wpis',
-    'Also editing this post: %s. Your saves merge; if you both change the same thing, the later save waits to be checked.'
-        => 'Ten wpis edytuje też: %s. Zapisy się łączą; jeśli po obu stronach zmieni się to samo, późniejszy zapis czeka na sprawdzenie.',
+    'Also editing this post: %s. You see each other\'s changes as you make them.'
+        => 'Ten wpis edytuje też: %s. Widzicie nawzajem swoje zmiany na bieżąco.',
     'Someone else saved this post since it was opened here. Saving merges your changes with theirs.'
         => 'Ktoś inny zapisał ten wpis, odkąd jest tu otwarty. Zapis połączy twoje zmiany z tamtymi.',
     'Not saved: someone else changed the same things. Theirs is kept and marked; your version is shown beside it.'
