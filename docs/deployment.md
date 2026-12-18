@@ -150,6 +150,31 @@ two days, database updates wait, or the certificate is near its end. The
 certificate check needs Zabbix agent 2 on the server or proxy that polls.
 Change the limits with the other `{$LUMOS.*}` macros.
 
+## Nox
+
+Nox watches many Lumos sites from one place. Under System › Nox an owner
+connects the site: it makes a key, shows it once with the address to give Nox,
+`https://example.com/api/nox/v1`, and keeps it encrypted. **New key** replaces
+it; **Disconnect** removes it, and the address answers 404 again.
+
+`GET /api/nox/v1/site` answers with the site's name, address and languages,
+the Lumos, PHP and database versions, the theme and its version, each module
+with its version and whether it is on or failing, and the same figures as
+`/api/v1/metrics`.
+
+Each request carries three headers:
+
+- `X-Nox-Time`: the Unix time it was sent. More than five minutes from the
+  site's clock is refused.
+- `X-Nox-Nonce`: 16 to 64 letters, digits, `-` or `_`, never sent twice. The
+  site remembers each for ten minutes and refuses it a second time.
+- `X-Nox-Signature`: the hex HMAC-SHA256, with the key, of these lines joined
+  by a newline: the time, the nonce, the method in capitals, the path with its
+  query (encoded as RFC 3986), and the hex SHA-256 of the body (of an empty
+  string for `GET`).
+
+A request that is not signed right gets 401.
+
 ## Statistics
 
 The site counts its own visits without cookies, so it needs no consent banner

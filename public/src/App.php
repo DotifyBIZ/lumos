@@ -24,6 +24,7 @@ use Dotify\Lumos\Controllers\AccountController;
 use Dotify\Lumos\Controllers\Admin;
 use Dotify\Lumos\Controllers\HealthController;
 use Dotify\Lumos\Controllers\InstallController;
+use Dotify\Lumos\Controllers\NoxController;
 use Dotify\Lumos\Controllers\SiteController;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
@@ -475,6 +476,11 @@ final class App
         return new Live($this->db());
     }
 
+    public function nox(): Nox
+    {
+        return new Nox($this->db(), $this->settings());
+    }
+
     public function members(): Members
     {
         return new Members($this->db(), $this->users());
@@ -728,6 +734,7 @@ final class App
         $r = $this->router;
         $r->get('/api/v1/health', [HealthController::class, 'show'], ['area' => 'api', 'boot' => false]);
         $r->get('/api/v1/metrics', [HealthController::class, 'metrics'], ['area' => 'api', 'scope' => 'metrics']);
+        $r->get('/api/nox/v1/site', [NoxController::class, 'site'], ['area' => 'api', 'nox' => true]);
 
         // Signing in. These are the only admin routes open to visitors.
         $open = ['area' => 'admin', 'auth' => false];
@@ -909,6 +916,9 @@ final class App
         $r->post($backup . '/restore', [Admin\BackupsController::class, 'restore'], $backups + ['confirm' => true]);
         $r->post($backup . '/delete', [Admin\BackupsController::class, 'delete'], $backups + ['confirm' => true]);
         $r->get('/admin/privacy', [Admin\PrivacyController::class, 'index'], $backups);
+        $r->get('/admin/nox', [Admin\NoxController::class, 'index'], $backups);
+        $r->post('/admin/nox', [Admin\NoxController::class, 'connect'], $backups + ['confirm' => true]);
+        $r->post('/admin/nox/disconnect', [Admin\NoxController::class, 'disconnect'], $backups + ['confirm' => true]);
         $r->post('/admin/privacy', [Admin\PrivacyController::class, 'update'], $backups);
         $r->post('/admin/privacy/export', [Admin\PrivacyController::class, 'export'], $backups + ['confirm' => true]);
         $r->post('/admin/privacy/erase', [Admin\PrivacyController::class, 'erase'], $backups + ['confirm' => true]);
@@ -1052,6 +1062,9 @@ final class App
         $scope = $route->option('scope');
         if ($area === 'api' && is_string($scope)) {
             $this->apiTokens()->authorize($request, $scope);
+        }
+        if ($area === 'api' && $route->option('nox') === true) {
+            $this->nox()->verify($request, time());
         }
         if ($area === 'admin' && $route->option('auth', true) !== false) {
             $redirect = $this->guardAdmin($request, $route);
