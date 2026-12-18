@@ -413,6 +413,9 @@ final class App
                 'integrity' => ['label' => 'File check', 'every' => 86400, 'run' => function (): void {
                     $this->checkFiles();
                 }],
+                'privacy' => ['label' => 'Privacy clean-up', 'every' => 86400, 'run' => function (): void {
+                    $this->privacy()->prune(time());
+                }],
                 'backup' => ['label' => 'Daily backup', 'every' => 86400, 'run' => function (): void {
                     if ($this->settings()->bool('backups.daily', true)) {
                         $name = $this->backups()->create(time());
@@ -454,6 +457,11 @@ final class App
     public function statistics(): Statistics
     {
         return new Statistics($this->db(), $this->settings());
+    }
+
+    public function privacy(): Privacy
+    {
+        return new Privacy($this->db(), $this->settings(), $this->root . '/storage/logs');
     }
 
     public function members(): Members
@@ -884,6 +892,11 @@ final class App
         $r->get($backup, [Admin\BackupsController::class, 'download'], $backups);
         $r->post($backup . '/restore', [Admin\BackupsController::class, 'restore'], $backups + ['confirm' => true]);
         $r->post($backup . '/delete', [Admin\BackupsController::class, 'delete'], $backups + ['confirm' => true]);
+        $r->get('/admin/privacy', [Admin\PrivacyController::class, 'index'], $backups);
+        $r->post('/admin/privacy', [Admin\PrivacyController::class, 'update'], $backups);
+        $r->post('/admin/privacy/export', [Admin\PrivacyController::class, 'export'], $backups + ['confirm' => true]);
+        $r->post('/admin/privacy/erase', [Admin\PrivacyController::class, 'erase'], $backups + ['confirm' => true]);
+        $r->post('/admin/privacy/page', [Admin\PrivacyController::class, 'policy'], $backups);
         $r->get('/admin/security', [Admin\SecurityController::class, 'edit'], $backups);
         $r->post('/admin/security', [Admin\SecurityController::class, 'update'], $backups + ['confirm' => true]);
         $r->get('/admin/packages', [Admin\PackagesController::class, 'index'], $backups);
