@@ -42,6 +42,8 @@ final class Privacy
         $months = gmdate('Y-m-d H:i:s', (int) strtotime('-' . $this->submissionsMonths() . ' months', $now));
         $days = gmdate('Y-m-d H:i:s', $now - $this->addressesDays() * 86400);
         $this->db->run('DELETE FROM form_submissions WHERE created_at < ?', [$months]);
+        // A record of consent is kept as long as what was sent with it.
+        $this->db->run('DELETE FROM consents WHERE created_at < ?', [$months]);
         $this->db->run("UPDATE audit_log SET ip = '' WHERE ip <> '' AND created_at < ?", [$days]);
         $this->db->run('DELETE FROM user_sessions WHERE last_seen_at < ?', [$days]);
         $this->db->run('DELETE FROM login_attempts WHERE created_at < ?', [$days]);

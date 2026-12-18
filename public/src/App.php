@@ -459,6 +459,11 @@ final class App
         return new Statistics($this->db(), $this->settings());
     }
 
+    public function consent(): Consent
+    {
+        return new Consent($this->db(), $this->settings());
+    }
+
     public function privacy(): Privacy
     {
         return new Privacy($this->db(), $this->settings(), $this->root . '/storage/logs');
@@ -759,6 +764,9 @@ final class App
 
         $r->get('/admin/statistics', [Admin\StatisticsController::class, 'index'], $admin + ['permission' => 'content.view']);
         $r->post('/admin/statistics', [Admin\StatisticsController::class, 'update'], $admin + ['permission' => 'settings.manage']);
+        $r->get('/admin/cookies', [Admin\CookiesController::class, 'index'], $admin + ['permission' => 'settings.manage']);
+        $r->post('/admin/cookies', [Admin\CookiesController::class, 'update'], $admin + ['permission' => 'settings.manage']);
+        $r->post('/admin/cookies/again', [Admin\CookiesController::class, 'again'], $admin + ['permission' => 'settings.manage']);
 
         $users = $admin + ['permission' => 'users.manage'];
         $r->get('/admin/users', [Admin\UsersController::class, 'index'], $users);
@@ -934,6 +942,7 @@ final class App
         $r->post('/forms', [SiteController::class, 'form']);
         // Deliberately public: each page counts its view (Statistics).
         $r->post('/stats', [SiteController::class, 'stats'], ['clears' => false]);
+        $r->post('/consent', [SiteController::class, 'consent'], ['clears' => false]);
         // Deliberately public: visitors register and sign in to their own accounts; /account itself needs one.
         $account = ['session' => true];
         $r->get('/account', [AccountController::class, 'show'], $account);

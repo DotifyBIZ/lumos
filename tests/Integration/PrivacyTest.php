@@ -98,6 +98,7 @@ final class PrivacyTest extends DatabaseTestCase
     {
         $this->signIn();
         $this->app->settings()->set('comments.enabled', true);
+        $this->app->consent()->save(['ga4' => 'G-ABC123XYZ', 'gtm' => '', 'matomo_url' => '', 'matomo_site' => '', 'pixel' => '12345678']);
         $made = $this->post('/admin/privacy/page', []);
         self::assertSame(303, $made->status);
         $entry = $this->app->entries()->find((int) basename((string) $made->header('Location'))) ?? self::fail();
@@ -106,6 +107,7 @@ final class PrivacyTest extends DatabaseTestCase
         self::assertStringContainsString('Tę stronę prowadzi Kawiarnia.', (string) $text);
         self::assertStringContainsString('przez 24 mies.', (string) $text);
         self::assertStringContainsString('Gdy komentujesz', (string) $text);
+        self::assertStringContainsString('wczytuje też Google Analytics, Meta Pixel', (string) $text);
         self::assertStringNotContainsString('Gdy zakładasz konto', (string) $text, 'Only what this site does.');
     }
 
