@@ -37,6 +37,16 @@ final class HealthController
     /** Every key here is read by the Zabbix template in docs/zabbix-template-lumos.json (ZabbixTemplateTest). */
     public function metrics(Request $request): Response
     {
+        return Response::json($this->figures());
+    }
+
+    /**
+     * The site's health in figures, for monitoring and for Nox.
+     *
+     * @return array<string, mixed>
+     */
+    public function figures(): array
+    {
         $db = $this->app->db();
         $day = gmdate('Y-m-d H:i:s', time() - 86400);
         $count = static fn (string $sql, array $params = []): int => (int) $db->value($sql, $params);
@@ -49,7 +59,7 @@ final class HealthController
             static fn (array $entry): bool => in_array($entry['message'] ?? null, $messages, true),
         ));
 
-        return Response::json([
+        return [
             'version' => App::VERSION,
             'php' => PHP_VERSION,
             'database_updates_pending' => count($this->app->pendingMigrations()),
@@ -73,6 +83,6 @@ final class HealthController
                 'submissions_24h' => $count('SELECT COUNT(*) FROM form_submissions WHERE created_at >= ?', [$day]),
                 'comments_waiting' => $count("SELECT COUNT(*) FROM comments WHERE status = 'pending'"),
             ],
-        ]);
+        ];
     }
 }
