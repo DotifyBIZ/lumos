@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Controllers;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Consent;
 use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
@@ -91,6 +92,20 @@ final class SiteController
         $this->spam()->sent('comment', $request->ip());
 
         return $back('sent');
+    }
+
+    /** A visitor's answer to the cookie banner, sent by assets/consent.js: kept as the record of their consent. */
+    public function consent(Request $request): Response
+    {
+        $this->app->consent()->record(
+            $request->input('id'),
+            (int) $request->input('v'),
+            $request->input('s') === '1',
+            $request->input('m') === '1',
+            time(),
+        );
+
+        return new Response('', 204);
     }
 
     /** A page's view, sent by assets/stats.js once it is shown: counted, never answered with anything. */
@@ -399,6 +414,38 @@ final class SiteController
         }
 
         return $languages;
+    }
+
+    /** The cookie banner's style and script, with what the script needs to know: the tools, the words, the policy. */
+    private function banner(View $view, Consent $consent, string $home): string
+    {
+        $settings = $this->app->settings();
+        $policy = $this->linked($settings->int('consent.page'), $home);
+        $config = [
+            'v' => $consent->version(),
+            'url' => $view->url('/consent'),
+            'tools' => $consent->tools(),
+            'button' => $settings->bool('consent.button', true),
+            'policy' => $policy === null || $policy['path'] === '' ? '' : $view->url($policy['path']),
+            't' => [
+                'title' => $settings->string('consent.title') !== '' ? $settings->string('consent.title') : $view->t('Cookies'),
+                'text' => $settings->string('consent.text') !== '' ? $settings->string('consent.text') : $view->t(
+                    'We would like to use cookies to see how the site is used and to measure our ads. You decide.',
+                ),
+                'policy' => $view->t('Privacy policy'),
+                'statistics' => $view->t('Statistics'),
+                'marketing' => $view->t('Marketing'),
+                'accept' => $view->t('Accept all'),
+                'reject' => $view->t('Reject all'),
+                'choose' => $view->t('Choose'),
+                'save' => $view->t('Save choice'),
+                'settings' => $view->t('Cookie settings'),
+            ],
+        ];
+
+        return '<link rel="stylesheet" href="' . $view->asset('assets/consent.css') . '">'
+            . '<script src="' . $view->asset('assets/consent.js') . '" data-config="'
+            . $view->e((string) json_encode($config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) . '" defer></script>';
     }
 
     /**
@@ -882,6 +929,12 @@ final class SiteController
         if (!$editor && $this->app->settings()->bool('stats.enabled', true)) {
             $head .= '<script src="' . $view->asset('assets/stats.js') . '" data-url="' . $view->url('/stats') . '" defer></script>';
         }
+        $csp = [];
+        $consent = $this->app->consent();
+        if (!$editor && $consent->used()) {
+            $head .= $this->banner($view, $consent, $home);
+            $csp = $consent->csp();
+        }
         // Search engines learn the entry's versions in other languages, each linking all the others and itself.
         $own = array_filter($languages, static fn (array $language): bool => $language['own']);
         $site = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/');
@@ -901,7 +954,6 @@ final class SiteController
             $view->share('documentTitle', $entry->seo['title'] ?? null);
         }
         $head .= $this->schema($url === null ? null : $entry, $url, $site, $locale, $home);
-        $csp = [];
         // The brand's colours, and its own fonts, which the browser downloads only where a page uses them.
         $brand = $this->app->palette()->css() . $this->app->fonts()->css(rtrim($view->url('/uploads'), '/'));
         if ($brand !== '') {

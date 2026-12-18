@@ -78,6 +78,9 @@ final class PrivacyController extends Controller
         $privacy = $this->app->privacy();
         $comments = $settings->bool('comments.enabled');
         $accounts = $settings->bool('members.registration');
+        $used = $this->app->consent()->tools();
+        $names = ['ga4' => 'Google Analytics', 'gtm' => 'Google Tag Manager', 'matomo_url' => 'Matomo', 'pixel' => 'Meta Pixel'];
+        $tools = array_values(array_intersect_key($names, array_filter($used)));
         $parts = [
             ['h2', $this->t('Who we are')],
             ['p', $this->t(
@@ -99,6 +102,12 @@ final class PrivacyController extends Controller
                 : null,
             ['h2', $this->t('Cookies')],
             ['p', $this->t('This site sets a cookie only when you sign in, to keep you signed in, and deletes it when you sign out.')],
+            $tools !== []
+                ? ['p', $this->t(
+                    'Only if you allow it, the site also loads %s, which set their own cookies. You can change your choice at any time.',
+                    implode(', ', $tools),
+                )]
+                : null,
             ['h2', $this->t('Your rights')],
             ['p', $this->t('You may ask what we keep about you, have it corrected, exported or deleted, and complain to the authority.')],
         ];

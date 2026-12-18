@@ -162,6 +162,34 @@ and the other site they came from. Programs that say so are not counted.
 Statistics, below Dashboard, shows the last 7, 30 or 90 days. People who may
 change settings can turn counting off there.
 
+## Cookies and outside analytics
+
+System › Cookies sets the outside tools a site may load: Google Analytics 4,
+Google Tag Manager, Matomo and the Meta Pixel. With none set, there is no
+banner. With any set, each page asks once, in a banner at the bottom, and loads
+nothing from outside until the visitor answers:
+
+- **Statistics** loads Google Analytics and Matomo.
+- **Marketing** loads the Meta Pixel.
+- Google Tag Manager loads when either is allowed. Google's Consent Mode v2
+  signals (`analytics_storage`, `ad_storage`, `ad_user_data`,
+  `ad_personalization`) are set from the answer before it loads.
+
+The answer stays in the visitor's browser, so cached pages still serve
+everyone. A visitor changes it with the small button the banner leaves, or with
+any link to `#cookie-settings`, for example in the footer menu. Allowing less
+than before deletes the tools' cookies and reloads the page.
+
+The site keeps each answer as the record of consent: a random number the
+browser made, what was allowed, when, and the version of the question. There is
+no address and no name. Records are kept as long as form submissions (Privacy).
+Adding a tool, or **Ask everyone again**, asks every visitor again.
+
+The banner's title and text default to the site's language. A privacy page
+chosen there is linked from the banner. The Content-Security-Policy allows the
+tools' hosts only while they are set. Tags that Tag Manager adds as custom
+HTML need inline scripts, which the policy refuses.
+
 ## Admin addresses
 
 Under System › Security an owner can list the IP addresses and ranges the
