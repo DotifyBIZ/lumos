@@ -48,11 +48,12 @@ final class ConsentTest extends DatabaseTestCase
 
         $page = $this->app->handle(new Request('GET', '/kawa', ''));
         // Only the site's own script, which loads the tools after the visitor allows them.
-        self::assertSame(1, preg_match('#<script src="/assets/consent\.js\?v=[^"]+" data-config="([^"]+)" defer></script>#', $page->body, $found));
+        $script = '#<script src="/assets/consent\.js\?v=[^"]+" data-config="([^"]+)" defer></script>#';
+        $config = preg_match($script, $page->body, $found) === 1 ? json_decode(html_entity_decode($found[1]), true) : self::fail();
         self::assertDoesNotMatchRegularExpression('#<script[^>]+src="https://#', $page->body);
-        $config = json_decode(html_entity_decode($found[1]), true);
         self::assertIsArray($config);
-        self::assertSame([2, 'G-ABC123XYZ', 'https://stats.example.com/'], [$config['v'], $config['tools']['ga4'], $config['tools']['matomo_url']]);
+        self::assertSame(2, $config['v']);
+        self::assertSame(['G-ABC123XYZ', 'https://stats.example.com/'], [$config['tools']['ga4'], $config['tools']['matomo_url']]);
         self::assertSame('Akceptuj wszystkie', $config['t']['accept']);
         $csp = (string) $page->header('Content-Security-Policy');
         self::assertStringContainsString('https://www.googletagmanager.com', $csp);
