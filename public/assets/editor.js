@@ -50,6 +50,16 @@
   const past = [];
   const future = [];
   let typing = null;
+  // Editing together (Live): the server's start and change number this editor has, the state it had then, and the
+  // version of this editor's changes the server has seen.
+  let liveEpoch = null;
+  let liveSeq = -1;
+  let liveBase = null;
+  let liveVersion = 0;
+  let liveTimer = 0;
+  let lastSync = 0;
+  let syncing = null;
+  let travelling = false;
   // A part just added is shown once the page is drawn with it.
   let showNew = false;
 
@@ -236,11 +246,18 @@
 
   // ---- Changes and history ------------------------------------------------------------------
 
+  // Each step keeps the layout before it and, once it ends, after it. When others changed the page since, undo
+  // takes back only this step, merged on the page as it is now (Live).
+  const closeStep = () => {
+    const step = past.at(-1);
+    if (step && step.after === null) step.after = JSON.stringify(body);
+  };
   // Called before a change. Typing into one field is one step, not one step per key.
   const remember = (key = null) => {
     if (key !== null && key === typing) return;
+    closeStep();
     typing = key;
-    past.push(JSON.stringify(body));
+    past.push({ before: JSON.stringify(body), after: null });
     if (past.length > 100) past.shift();
     future.length = 0;
   };
@@ -250,11 +267,27 @@
     renderTree();
     if (panel) renderPanel();
     schedule();
+    queue();
   };
-  const travel = (from, to) => {
-    if (!from.length) return;
-    to.push(JSON.stringify(body));
-    body = JSON.parse(from.pop());
+  const travel = async (from, to) => {
+    if (!from.length || travelling) return;
+    closeStep();
+    const step = from.at(-1);
+    if (JSON.stringify(body) !== step.after) {
+      travelling = true;
+      try {
+        const fields = stateOf(page, null).fields;
+        if (!(await liveSend({ fields, body: JSON.parse(step.after) }, { fields, body: JSON.parse(step.before) }))) return;
+      } finally {
+        travelling = false;
+      }
+      from.pop();
+      to.push({ before: step.after, after: step.before });
+      return;
+    }
+    from.pop();
+    to.push({ before: step.after, after: step.before });
+    body = JSON.parse(step.before);
     typing = null;
     if (selected && !find(selected)) selected = null;
     if (!selected && view === 'element') view = 'widgets';
@@ -281,7 +314,7 @@
     const taken = takenIds();
     const { list, index, owner } = place(taken);
     if (type === 'inner' && isInner(owner)) {
-      body = JSON.parse(past.pop());
+      body = JSON.parse(past.pop().before);
       future.push(...redo);
       toast(S.noNesting, 'warning');
       return;
@@ -404,7 +437,7 @@
     list.splice(where === 'inside' ? list.length : find(targetId).index + (where === 'after' ? 1 : 0), 0, node);
     selected = id;
     // Dropped where it already was: nothing to undo or save.
-    if (JSON.stringify(body) === past.at(-1)) {
+    if (JSON.stringify(body) === past.at(-1).before) {
       past.pop();
       future.push(...redo);
       select(id);
@@ -1862,6 +1895,7 @@ text-align:center;cursor:pointer}`;
     version++;
     updateBar();
     renderTree();
+    queue();
     // The Label field would otherwise send back the old text with its next keystroke.
     if (entry.node.type === 'button') renderPanel();
   };
@@ -2197,18 +2231,20 @@ text-align:center;cursor:pointer}`;
     }
     // A save of ours went out meanwhile: its time is the one to compare, at the next check.
     if (saving || at !== saves) return;
-    const names = result.editors;
-    const warning = S.alsoEditing.replace('%s', names.join(', '));
-    if (names.some((name) => !others.includes(name))) toast(warning, 'warning', true);
-    others = names;
-    editorsBadge.hidden = !names.length;
-    editorsBadge.title = warning;
-    editorsBadge.replaceChildren(icon('users'), ` ${S.editing.replace('%s', names.join(', '))}`);
+    showEditors(result.editors);
     if (!stale && result.updatedAt !== updatedAt) {
       stale = true;
       toast(S.stale);
     }
   };
+  function showEditors(names) {
+    const warning = S.alsoEditing.replace('%s', names.join(', '));
+    if (names.some((name) => !others.includes(name))) toast(warning);
+    others = names;
+    editorsBadge.hidden = !names.length;
+    editorsBadge.title = warning;
+    editorsBadge.replaceChildren(icon('users'), ` ${S.editing.replace('%s', names.join(', '))}`);
+  }
   function touch() {
     const idle = Date.now() - active > IDLE;
     active = Date.now();
@@ -2226,6 +2262,118 @@ text-align:center;cursor:pointer}`;
   });
   setInterval(checkIn, 30 * 1000);
   checkIn();
+
+  // ---- Editing together ---------------------------------------------------------------------
+
+  // Everyone with the page open sees the others' changes within seconds. This editor sends what it changed since
+  // the state it last had from the server, and takes in what is new: the server merges changes in the order they
+  // arrive, and where two people changed the same thing, the one who sent first keeps it. Saving stays a step of
+  // its own; what is saved is what this editor shows.
+  function stateOf(fields, layout) {
+    return {
+      fields: {
+        title: fields.title, slug: fields.slug, parent_id: fields.parent_id, frame: fields.frame, show_title: fields.show_title,
+        members_only: fields.members_only, seo: fields.seo,
+      },
+      body: layout,
+    };
+  }
+  // Redraws the panel, and puts the cursor back where it was, so a change from someone else never takes it away.
+  const keepFocus = (render) => {
+    const FIELDS = 'input, select, textarea, [contenteditable="true"]';
+    const active = document.activeElement;
+    const at = panel.contains(active) ? [...panel.querySelectorAll(FIELDS)].indexOf(active) : -1;
+    const range = at >= 0 && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
+    render();
+    const again = at >= 0 ? panel.querySelectorAll(FIELDS)[at] : null;
+    if (!again) return;
+    again.focus();
+    try {
+      if (range) again.setSelectionRange(...range);
+    } catch {
+      // Not a field with a cursor.
+    }
+  };
+  // Takes in the state from the server. It is not a step of this editor's own: undo does not take it back.
+  const takeIn = (state) => {
+    if (JSON.stringify(state) === JSON.stringify(stateOf(page, body))) return;
+    closeStep();
+    typing = null;
+    body = structuredClone(state.body);
+    Object.assign(page, structuredClone(state.fields));
+    if (selected && !find(selected)) selected = null;
+    if (!selected && view === 'element') view = 'widgets';
+    version++;
+    if (JSON.stringify(state) === JSON.stringify(stateOf(base, base.body))) savedVersion = version;
+    updateBar();
+    renderTree();
+    keepFocus(renderPanel);
+    schedule();
+  };
+  // Asks the server what is new and sends this editor's changes, or the given base and mine; one ask at a time.
+  async function sync(send = null) {
+    while (syncing) await syncing;
+    const at = version;
+    const mine = send ?? (liveEpoch !== null && at !== liveVersion ? [liveBase, stateOf(page, body)] : null);
+    syncing = (async () => {
+      lastSync = Date.now();
+      let result;
+      try {
+        result = await post(config.urls.live, { epoch: liveEpoch, seq: liveSeq, ...(mine ? { base: mine[0], mine: mine[1] } : {}) });
+      } catch {
+        return false;
+      }
+      showEditors(result.editors);
+      if (liveEpoch !== null && result.epoch !== liveEpoch) {
+        // Everyone had left and the page started again from the saved one: this editor's changes go again.
+        liveEpoch = result.epoch;
+        liveSeq = result.seq;
+        if (version !== savedVersion) {
+          liveBase = stateOf(base, base.body);
+          liveVersion = -1;
+          queue();
+          return false;
+        }
+      }
+      liveEpoch = result.epoch;
+      if (!result.state) {
+        liveSeq = result.seq;
+        return true;
+      }
+      // Changed again while the answer was on its way: sent again against the same base, so nothing is lost.
+      if (version !== at || saving) {
+        queue();
+        return false;
+      }
+      takeIn(result.state);
+      liveBase = result.state;
+      liveSeq = result.seq;
+      liveVersion = version;
+      return true;
+    })();
+    const done = await syncing;
+    syncing = null;
+    return done;
+  }
+  // A change of a step of this editor's own, merged on the page as it is now: what is not sent yet goes first.
+  async function liveSend(from, to) {
+    if (version !== liveVersion && !(await sync())) return false;
+    return sync([from, to]);
+  }
+  function queue() {
+    if (liveTimer || liveEpoch === null) return;
+    liveTimer = setTimeout(() => {
+      liveTimer = 0;
+      sync();
+    }, 600);
+  }
+  liveBase = stateOf(base, base.body);
+  // Every 2 seconds while others edit too, every 10 while alone; not while the tab is hidden or left alone.
+  setInterval(() => {
+    if (document.visibilityState !== 'visible' || Date.now() - active > IDLE) return;
+    if (others.length || Date.now() - lastSync > 10000) sync();
+  }, 2000);
+  sync();
   publishButton?.addEventListener('click', () => save(page.status === 'published' ? 'draft' : 'published'));
   approveButton?.addEventListener('click', () => decide(true));
   rejectButton?.addEventListener('click', () => decide(false));

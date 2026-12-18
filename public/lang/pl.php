@@ -781,8 +781,7 @@ return [
     'The page list and the editor show who else is editing a page.' => 'Lista stron i edytor pokazują, kto jeszcze edytuje stronę.',
     'Editing: %s' => 'Edytuje: %s',
     'Saves merge; a clash waits to be checked.' => 'Zapisy się łączą; konflikt czeka na sprawdzenie.',
-    'Also editing this page: %s. Your saves merge; if you both change the same thing, the later save waits to be checked.'
-        => 'Tę stronę edytuje też: %s. Zapisy się łączą; jeśli po obu stronach zmieni się to samo, późniejszy zapis czeka na sprawdzenie.',
+    'Also editing this page: %s. You see each other\'s changes as you make them.' => 'Tę stronę edytuje też: %s. Widzicie nawzajem swoje zmiany na bieżąco.',
     'Someone else saved this page since it was opened here. Saving merges your changes with theirs.'
         => 'Ktoś inny zapisał tę stronę, odkąd jest tu otwarta. Zapis połączy twoje zmiany z tamtymi.',
     'Saved, together with changes someone else saved meanwhile.' => 'Zapisano razem ze zmianami, które w międzyczasie zapisał ktoś inny.',
@@ -1553,4 +1552,5 @@ return [
     'No cookies, and nothing that tells who a visitor is' => 'Bez plików cookie i bez niczego, co zdradza, kim jest odwiedzający',
     'Count visits' => 'Licz odwiedziny',
     'We count visits to each page without cookies and without keeping anything that could tell who you are.' => 'Liczymy odwiedziny każdej strony bez ciasteczek i bez zapisywania czegokolwiek, co pozwoliłoby ustalić, kim jesteś.',
+    'Several people can edit the same page at once and see each other\'s changes.' => 'Kilka osób może edytować tę samą stronę naraz i widzieć nawzajem swoje zmiany.',
 ];
