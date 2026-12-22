@@ -2,7 +2,7 @@
     "name": "dotify/lumos",
     "description": "Lumos: a modular, secure content management system in plain PHP and MySQL.",
     "type": "project",
-    "license": "proprietary",
+    "license": "GPL-2.0-or-later",
     "require": {
         "php": ">=8.2",
         "ext-ctype": "*",
