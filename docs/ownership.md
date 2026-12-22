@@ -7,7 +7,8 @@ For the team that owns Lumos in the catalog.
 - The source in [DotifyBIZ/lumos](https://github.com/DotifyBIZ/lumos) and the
   releases cut from it.
 - Security fixes, and getting them to every site that runs Lumos.
-- The licence: Lumos is published under the PolyForm Shield License 1.0.0.
+- The licence: Lumos is published under the GNU General Public License,
+  version 2 or later.
 
 ## What it depends on
 
