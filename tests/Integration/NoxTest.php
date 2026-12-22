@@ -117,6 +117,31 @@ final class NoxTest extends DatabaseTestCase
         self::assertCount(2, $this->app->backups()->all(), 'One for each update tried; none for a refused one.');
     }
 
+    public function testSupportSignsInOnceFromASignedLink(): void
+    {
+        $link = fn (string $key, string $email, int $time): string => $this->link($key, $email, $time);
+        self::assertSame(404, $this->open($link('anything', 'ania@dotify.biz', time()))->status, 'Not connected: not there.');
+        $key = $this->app->nox()->connect(time());
+
+        $first = $link($key, 'ania@dotify.biz', time());
+        self::assertSame('/admin', $this->open($first)->headers['Location'] ?? null);
+        $user = $this->app->auth()->user();
+        self::assertSame(['ania@dotify.biz', Roles::ADMIN], [$user?->email, $user?->roleSlug]);
+        self::assertSame(200, $this->app->handle(new Request('GET', '/admin', ''))->status, 'Signed in.');
+        self::assertSame('nox.support_signed_in', $this->app->audit()->recent(1)[0]['action']);
+        self::assertSame(401, $this->open($first)->status, 'Once.');
+
+        self::assertSame(401, $this->open($link($key, 'ania@dotify.biz', time() - Nox::WINDOW - 1))->status, 'Expired.');
+        self::assertSame(401, $this->open(str_replace('ania', 'ola', $link($key, 'ania@dotify.biz', time())))->status, 'Changed.');
+        self::assertSame(302, $this->open($link($key, 'ania@dotify.biz', time()))->status, 'Again, with a new link.');
+        self::assertCount(1, array_filter($this->app->users()->all(), static fn ($one): bool => $one->email === 'ania@dotify.biz'));
+
+        $this->signIn();
+        self::assertSame(403, $this->open($link($key, 'owner@example.com', time()))->status, 'Not anyone else.');
+        $this->app->users()->setRoleAndStatus((int) $user?->id, (int) $user?->roleId, false);
+        self::assertSame(403, $this->open($link($key, 'ania@dotify.biz', time()))->status, 'Not when turned off.');
+    }
+
     public function testOnlyOwnersHoldTheKey(): void
     {
         $this->signIn(Roles::ADMIN);
@@ -196,6 +221,23 @@ final class NoxTest extends DatabaseTestCase
             'x-nox-nonce' => $nonce,
             'x-nox-signature' => Nox::sign($key, $time, $nonce, 'POST', $target, $zip),
         ], rawBody: $zip));
+    }
+
+    /** A sign-in link as Nox makes it: the query in this order, signed over the path and all of it but the signature. */
+    private function link(string $key, string $email, int $time): string
+    {
+        $nonce = bin2hex(random_bytes(12));
+        $query = http_build_query(['email' => $email, 'name' => 'Ania', 'time' => $time, 'nonce' => $nonce], '', '&', PHP_QUERY_RFC3986);
+
+        return '/admin/nox/support?' . $query . '&signature=' . Nox::sign($key, $time, $nonce, 'GET', '/admin/nox/support?' . $query, '');
+    }
+
+    private function open(string $link): Response
+    {
+        [$path, $query] = explode('?', $link, 2);
+        parse_str($query, $params);
+
+        return $this->app->handle(new Request('GET', $path, '', query: array_filter($params, 'is_string', ARRAY_FILTER_USE_KEY)));
     }
 
     private function hasTable(string $name): bool

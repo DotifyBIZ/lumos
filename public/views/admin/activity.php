@@ -67,6 +67,7 @@ $labels = [
     'privacy.erased' => $t->t('Erased a person\'s data'),
     'nox.connected' => $t->t('Connected the site to Nox'),
     'nox.disconnected' => $t->t('Disconnected the site from Nox'),
+    'nox.support_signed_in' => $t->t('Signed in as Dotify support'),
     'nox.update_failed' => $t->t('An update from Nox failed and was taken back'),
     'nox.rolled_back' => $t->t('Took back an update from Nox'),
     'consent.updated' => $t->t('Changed the cookie banner'),
