@@ -75,6 +75,19 @@ final class Nox
         }
     }
 
+    /**
+     * The headers of a request signed as Nox signs it, so the site can read itself after an update.
+     *
+     * @return list<string>
+     */
+    public function headers(string $method, string $target, string $body, int $now): array
+    {
+        $nonce = bin2hex(random_bytes(16));
+        $signature = self::sign($this->settings->secret(self::SECRET) ?? '', $now, $nonce, $method, $target, $body);
+
+        return ['X-Nox-Time: ' . $now, 'X-Nox-Nonce: ' . $nonce, 'X-Nox-Signature: ' . $signature];
+    }
+
     /** The signature of a request: what Nox sends, and what the site expects. */
     public static function sign(string $key, int $time, string $nonce, string $method, string $target, string $body): string
     {

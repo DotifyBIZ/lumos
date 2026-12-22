@@ -126,6 +126,12 @@ final class App
     /** @var (\Closure(string): ?string)|null what reads Google Fonts; tests set their own */
     public ?\Closure $fetchFonts = null;
 
+    /** @var (\Closure(string, list<string>): array{int, string})|null how the site reads itself after a pushed update; tests set their own */
+    public ?\Closure $fetchSelf = null;
+
+    /** Where modules, themes and Lumos itself are put in place: the root; tests set their own. */
+    public ?string $packagesRoot = null;
+
     private string $locale = 'en';
 
     private ?Request $request = null;
@@ -361,7 +367,7 @@ final class App
 
     public function packages(): Packages
     {
-        return new Packages($this->root, self::VERSION);
+        return new Packages($this->packagesRoot ?? $this->root, self::VERSION);
     }
 
     public function updates(): Updates
@@ -735,6 +741,8 @@ final class App
         $r->get('/api/v1/health', [HealthController::class, 'show'], ['area' => 'api', 'boot' => false]);
         $r->get('/api/v1/metrics', [HealthController::class, 'metrics'], ['area' => 'api', 'scope' => 'metrics']);
         $r->get('/api/nox/v1/site', [NoxController::class, 'site'], ['area' => 'api', 'nox' => true]);
+        $r->post('/api/nox/v1/update', [NoxController::class, 'update'], ['area' => 'api', 'nox' => true]);
+        $r->post('/api/nox/v1/rollback', [NoxController::class, 'rollback'], ['area' => 'api', 'nox' => true]);
 
         // Signing in. These are the only admin routes open to visitors.
         $open = ['area' => 'admin', 'auth' => false];

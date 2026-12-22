@@ -78,6 +78,9 @@ final class Request
             $rawBody = (string) file_get_contents('php://input');
             $decoded = json_decode($rawBody, true);
             $body = is_array($decoded) ? $decoded : [];
+        } elseif ($contentType === 'application/zip') {
+            // A package Nox pushes, signed over its bytes (NoxController::update).
+            $rawBody = (string) file_get_contents('php://input');
         }
 
         $https = strtolower((string) ($_SERVER['HTTPS'] ?? ''));
