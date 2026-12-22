@@ -36,6 +36,8 @@ final class Styles
 
     private const GRAMMAR = [
         'length' => self::LENGTH,
+        // A row gap and a column gap, or one for both.
+        'gap' => self::LENGTH . '(?: ' . self::LENGTH . ')?',
         'size' => '(?:' . self::LENGTH . '|auto|none)',
         'box' => '(?:' . self::LENGTH . '|auto)(?: (?:' . self::LENGTH . '|auto)){0,3}',
         'color' => self::COLOR,
@@ -63,7 +65,7 @@ final class Styles
         'height' => 'size',
         'min-height' => 'size',
         // The space between a section's columns: drawn as padding inside each column, as Elementor does.
-        'gap' => 'length',
+        'gap' => 'gap',
         'color' => 'color',
         'background-color' => 'color',
         'background-image' => 'image',
@@ -101,6 +103,11 @@ final class Styles
         'align-content' => self::FLEX,
         'justify-content' => self::FLEX,
         'align-self' => self::FLEX,
+        // How a container lays out what it holds, and how a container in one grows or shrinks.
+        'flex-direction' => ['row', 'column', 'row-reverse', 'column-reverse'],
+        'flex-wrap' => ['nowrap', 'wrap'],
+        'flex-grow' => ['0', '1'],
+        'flex-shrink' => ['0', '1'],
         'display' => ['none', 'block', 'flex'],
         'object-fit' => ['fill', 'contain', 'cover', 'none', 'scale-down'],
         'grid-template-columns' => 'columns',

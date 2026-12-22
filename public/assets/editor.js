@@ -221,6 +221,15 @@
   };
   const column = (taken) => ({ id: newId(taken), type: 'column', children: [] });
   const section = (count, taken) => ({ id: newId(taken), type: 'section', children: Array.from({ length: count }, () => column(taken)) });
+  const container = (taken, children = []) => ({ id: newId(taken), type: 'container', children });
+  // What may hold what, as Layout.php keeps it: a page holds sections and containers; a section, columns; a column, blocks,
+  // sections and containers; a container, blocks and containers.
+  const holds = (holder, node) => ({
+    root: ['section', 'synced', 'container'].includes(node.type),
+    section: node.type === 'column',
+    column: !['column', 'synced'].includes(node.type),
+    container: !['column', 'section', 'synced'].includes(node.type),
+  })[holder?.type ?? 'root'] ?? false;
   const copyOf = (node, taken) => {
     const copy = JSON.parse(JSON.stringify(node));
     for (const entry of walk([copy])) entry.node.id = newId(taken);
@@ -294,12 +303,16 @@
     changed(true);
   };
 
-  // Where a new widget goes: into the selected column, after the selected widget, or into the last column.
+  // Where a new widget goes: into the selected column or container, after the selected widget, or into the last column
+  // or container.
   const place = (taken) => {
     const entry = selected ? find(selected) : null;
     if (entry?.node.type === 'column') return { list: entry.node.children, index: entry.node.children.length, owner: entry.parent };
+    if (entry?.node.type === 'container') return { list: entry.node.children, index: entry.node.children.length, owner: entry.node };
     if (entry && entry.parent?.type === 'column') return { list: entry.list, index: entry.index + 1, owner: find(entry.parent.id).parent };
-    const holder = entry?.node.type === 'section' ? entry.node : body.sections.findLast((node) => node.type === 'section');
+    if (entry && entry.parent?.type === 'container') return { list: entry.list, index: entry.index + 1, owner: entry.parent };
+    const holder = entry?.node.type === 'section' ? entry.node : body.sections.findLast((node) => node.type === 'section' || node.type === 'container');
+    if (holder?.type === 'container') return { list: holder.children, index: holder.children.length, owner: holder };
     if (holder) {
       const last = holder.children.at(-1);
       return { list: last.children, index: last.children.length, owner: holder };
@@ -313,13 +326,14 @@
     remember();
     const taken = takenIds();
     const { list, index, owner } = place(taken);
-    if (type === 'inner' && isInner(owner)) {
+    if (type === 'inner' && (owner.type === 'container' || isInner(owner))) {
       body = JSON.parse(past.pop().before);
       future.push(...redo);
       toast(S.noNesting, 'warning');
       return;
     }
-    const node = type === 'inner' ? section(2, taken) : { id: newId(taken), type, content: CONTENT[type](kind) };
+    const node = type === 'inner' ? section(2, taken) : type === 'container' ? container(taken)
+      : { id: newId(taken), type, content: CONTENT[type](kind) };
     list.splice(index, 0, node);
     selected = node.id;
     showNew = true;
@@ -335,6 +349,22 @@
     while (top?.parent) top = find(top.parent.id);
     body.sections.splice(top ? top.index + 1 : body.sections.length, 0, node);
     selected = node.children[0].id;
+    showNew = true;
+    view = 'element';
+    tab = 'content';
+    changed(true);
+  };
+  // A container on its own, or a row of containers side by side.
+  const addContainer = (count) => {
+    remember();
+    const taken = takenIds();
+    const node = container(taken, count > 1 ? Array.from({ length: count }, () => container(taken)) : []);
+    // Side by side, and stacked on phones, as a section's columns are.
+    if (count > 1) node.style = { desktop: { 'flex-direction': 'row' }, mobile: { 'flex-direction': 'column' } };
+    let top = selected ? find(selected) : null;
+    while (top?.parent) top = find(top.parent.id);
+    body.sections.splice(top ? top.index + 1 : body.sections.length, 0, node);
+    selected = count > 1 ? node.children[0].id : node.id;
     showNew = true;
     view = 'element';
     tab = 'content';
@@ -420,8 +450,10 @@
     const to = find(targetId);
     if (!from || !to || id === targetId || trail(targetId).some((node) => node.id === id)) return null;
     const holder = where === 'inside' ? to.node : to.parent;
-    if ((holder?.type ?? 'root') !== (from.parent?.type ?? 'root')) return null;
+    if (!holds(holder, from.node)) return null;
     if (from.node.type === 'section' && holder && isInner(find(holder.id).parent)) return null;
+    // A section that holds inner sections cannot become one.
+    if (from.node.type === 'section' && holder && from.node.children.some((item) => item.children.some((node) => node.type === 'section'))) return null;
     if (from.node.type === 'column' && holder !== from.parent && (from.list.length === 1 || holder.children.length >= 10)) return null;
     // A column moved into an inner section would bring its own inner sections along.
     if (from.node.type === 'column' && isInner(holder) && from.node.children.some((node) => node.type === 'section')) return null;
@@ -493,6 +525,25 @@
       ['columnGap', 'gap', 'length'],
       ['verticalAlign', 'align-items', 'select', [...VERTICAL, ['stretch', 'stretch']]],
       ['padding', 'padding', 'box'],
+    ],
+    container: [
+      ['direction', 'flex-direction', 'select', [['row', 'row'], ['column', 'column'], ['row-reverse', 'rowReverse'], ['column-reverse', 'columnReverse']]],
+      ['wrap', 'flex-wrap', 'select', [['nowrap', 'noWrap'], ['wrap', 'wrap']]],
+      ['justify', 'justify-content', 'select', [['flex-start', 'start'], ['center', 'center'], ['flex-end', 'end'],
+        ['space-between', 'spaceBetween'], ['space-around', 'spaceAround'], ['space-evenly', 'spaceEvenly']]],
+      ['alignItems', 'align-items', 'select', [['flex-start', 'start'], ['center', 'center'], ['flex-end', 'end'], ['stretch', 'stretch']]],
+      ['gridColumns', 'grid-template-columns', 'select', [1, 2, 3, 4, 5, 6].map((count) => [`repeat(${count},minmax(0,1fr))`, String(count)])],
+      ['itemGap', 'gap', 'length'],
+      ['contentWidth', 'max-width', 'length'],
+      ['width', 'width', 'length'],
+      ['flexSize', 'flex-grow', 'select', [['0', 'keep'], ['1', 'grow']]],
+      ['minHeight', 'min-height', 'length'],
+      ['backgroundColor', 'background-color', 'color'],
+      ['backgroundImage', 'background-image', 'image'],
+      ['backgroundSize', 'background-size', 'select', SIZES],
+      ['backgroundPosition', 'background-position', 'select', POSITIONS.map((value) => [value, value])],
+      ['padding', 'padding', 'box'],
+      ['radius', 'border-radius', 'box'],
     ],
     column: [
       ['width', 'width', 'length'],
@@ -1018,7 +1069,7 @@
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
     ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'],
     ['call-to-action', 'megaphone'],
-    ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
+    ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'], ['container', 'rectangle-group'],
     ['html', 'puzzle-piece']];
   // A post template also places the parts of the post it draws.
   if (config.template) {
@@ -1029,6 +1080,11 @@
     h('p', { class: 'ed__heading' }, S.addSection),
     h('div', { class: 'ed__layouts' }, [1, 2, 3, 4].map((count) => h('button', {
       type: 'button', class: 'ed__layout', title: S.layouts[count - 1], 'aria-label': S.layouts[count - 1], onclick: () => addSection(count),
+    }, Array.from({ length: count }, () => h('span'))))),
+    h('p', { class: 'ed__heading' }, S.addContainer),
+    h('div', { class: 'ed__layouts' }, (can.design ? [1, 2, 3, 4] : [1]).map((count) => h('button', {
+      type: 'button', class: 'ed__layout ed__layout--box', title: S.containers[count - 1], 'aria-label': S.containers[count - 1],
+      onclick: () => addContainer(count),
     }, Array.from({ length: count }, () => h('span'))))),
     config.sections.length ? h('p', { class: 'ed__heading' }, S.syncedSections) : null,
     config.sections.length ? h('div', { class: 'ed__widgets' }, config.sections.map((item) => h('button', {
@@ -1640,6 +1696,13 @@
           type: 'button', class: 'button button--secondary button--small', onclick: () => saveSynced(node, name.value),
         }, icon('link'), S.saveSynced)];
       }
+      case 'container': {
+        if (!can.design || find(node.id)?.parent) return [hint(S.containerHint)];
+        const name = h('input', { class: 'input', maxlength: 300, placeholder: S.title, 'aria-label': S.title });
+        return [hint(S.containerHint), name, h('button', {
+          type: 'button', class: 'button button--secondary button--small', onclick: () => saveSynced(node, name.value),
+        }, icon('link'), S.saveSynced)];
+      }
       case 'synced':
         return [h('a', {
           class: 'button button--secondary button--small', href: `${config.urls.pages}/${node.content.entry}`, target: '_blank', rel: 'noopener',
@@ -1658,9 +1721,9 @@
     if (node.type === 'synced') tab = 'content';
     else if (can.design) kinds.push(['style', S.tabStyle], ['advanced', S.tabAdvanced]);
     const fields = tab === 'style'
-      ? [...STYLES[node.type].map((spec) => styleField(node, spec)), node.type === 'section' ? videoField(node) : null]
+      ? [...STYLES[node.type].map((spec) => styleField(node, spec)), node.type === 'section' || node.type === 'container' ? videoField(node) : null]
       : tab === 'advanced'
-        ? [...(node.type === 'section' || node.type === 'column' ? BOX_ADVANCED : BLOCK_ADVANCED).map((spec) => styleField(node, spec)), sticking(node), hiding(node)]
+        ? [...(['section', 'column', 'container'].includes(node.type) ? BOX_ADVANCED : BLOCK_ADVANCED).map((spec) => styleField(node, spec)), sticking(node), hiding(node)]
         : [...contentFields(node), can.design ? null : hint(S.designNote)];
     return [
       h('div', { class: 'ed__element' },
@@ -1820,6 +1883,7 @@ html:not([data-ed-preview]) [data-ed-clash]{outline:2px dashed #c2410c;outline-o
 html:not([data-ed-preview]) .l-synced{display:block;min-height:56px;outline:1px dashed #6d5bd0;outline-offset:-1px}
 html:not([data-ed-preview]) [data-ed-selected]{outline:2px solid #f2a81d;outline-offset:-2px}
 html:not([data-ed-preview]) .l-wrap:empty{min-height:80px;outline:1px dashed #b8ad9c;outline-offset:-8px}
+html:not([data-ed-preview]) .l-box__in:empty{min-height:80px;outline:1px dashed #b8ad9c;outline-offset:-8px}
 [contenteditable]{cursor:text}
 [contenteditable]:focus{outline:none}
 html:not([data-ed-preview]) [data-l-body]:empty::before{content:${JSON.stringify(S.emptyPage.replace(/[\\"\n]/g, ''))};display:block;max-width:36rem;

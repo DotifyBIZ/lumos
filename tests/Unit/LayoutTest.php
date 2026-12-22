@@ -704,6 +704,69 @@ final class LayoutTest extends TestCase
         self::assertStringEndsWith('<div class="l-synced" data-l-id="p2"></div>', $editor, 'Unpublished: empty.');
     }
 
+    public function testContainersNestAndLayOutWhatTheyHoldAsFlexboxesOrGrids(): void
+    {
+        $heading = ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Hi', 'tag' => 'h2']];
+        $document = ['v' => 1, 'sections' => [
+            ['id' => 'x1', 'type' => 'container', 'style' => [
+                'desktop' => ['flex-direction' => 'row', 'gap' => '20px 30px', 'overlay.background-color' => '#0008', 'padding' => '0px'],
+                'mobile' => ['flex-direction' => 'column'],
+            ], 'children' => [
+                ['id' => 'x2', 'type' => 'container', 'style' => ['desktop' => ['flex-grow' => '1', 'width' => '40%']], 'children' => [
+                    $heading,
+                ]],
+                ['id' => 'x3', 'type' => 'container', 'style' => [
+                    'desktop' => ['grid-template-columns' => 'repeat(3,minmax(0,1fr))'],
+                ], 'children' => []],
+            ]],
+            ['id' => 's1', 'type' => 'section', 'children' => [
+                ['id' => 'c1', 'type' => 'column', 'children' => [['id' => 'x4', 'type' => 'container', 'children' => []]]],
+            ]],
+        ]];
+        $clean = Layout::clean($document, null, true, true, self::images());
+        self::assertSame($document, $clean, 'Kept as it is.');
+
+        $page = Layout::render($clean, self::view());
+        self::assertSame(
+            '<div class="l-box l-n-x1"><div class="l-box__in">'
+            . '<div class="l-box l-n-x2"><div class="l-box__in">'
+            . '<div class="l-w l-heading"><h2 class="l-heading__title">Hi</h2></div>'
+            . '</div></div>'
+            . '<div class="l-box l-n-x3"><div class="l-box__in"></div></div>'
+            . '</div></div>',
+            (string) preg_replace('/>\s+</', '><', explode('<section', trim($page['html']))[0]),
+        );
+        self::assertStringContainsString('.l-n-x1::before{background-color:#0008}', $page['css']);
+        self::assertStringContainsString('.l-n-x1>.l-box__in{flex-direction:row;gap:20px 30px}', $page['css'], 'Its own gap.');
+        self::assertStringContainsString('.l-n-x1{padding:0px}', $page['css']);
+        self::assertStringContainsString('.l-n-x2{flex-grow:1;width:40%}', $page['css']);
+        $grid = '.l-n-x3>.l-box__in{grid-template-columns:repeat(3,minmax(0,1fr));display:grid}';
+        self::assertStringContainsString($grid, $page['css']);
+        self::assertStringContainsString('@media(max-width:767px){.l-n-x1>.l-box__in{flex-direction:column}}', $page['css']);
+
+        $wrong = [
+            'A column in a container' => ['id' => 'x9', 'type' => 'container', 'children' => [self::column('c9', [])]],
+            'A section in a container' => ['id' => 'x9', 'type' => 'container', 'children' => [
+                self::section('s9', [self::column('c9', [])]),
+            ]],
+            'A container in a section' => self::section('s9', [['id' => 'x8', 'type' => 'container', 'children' => []]]),
+        ];
+        foreach ($wrong as $case => $node) {
+            try {
+                Layout::clean(['v' => 1, 'sections' => [$node]], null, true, true, self::images());
+                self::fail('Kept: ' . $case);
+            } catch (ValidationException) {
+                self::addToAssertionCount(1);
+            }
+        }
+        $deep = ['id' => 'd0', 'type' => 'container', 'children' => []];
+        for ($i = 1; $i <= 21; $i++) {
+            $deep = ['id' => 'd' . $i, 'type' => 'container', 'children' => [$deep]];
+        }
+        $this->expectException(ValidationException::class);
+        Layout::clean(['v' => 1, 'sections' => [$deep]], null, true, true, self::images());
+    }
+
     public function testAnEmptyPageNeedsNothing(): void
     {
         self::assertSame(['html' => '', 'css' => '', 'scripts' => []], Layout::render(Layout::EMPTY, self::view()));

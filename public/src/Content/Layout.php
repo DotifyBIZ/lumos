@@ -8,16 +8,18 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\View;
 
 /**
- * An entry's body: sections of columns holding blocks, each node styled per
- * device (docs/adr/0003).
+ * An entry's body: sections of columns, or containers, holding blocks, each
+ * node styled per device (docs/adr/0003).
  *
  *   {"v": 1, "sections": [node, ...]}
- *   node: {"id": "k3x9a2mq", "type": "section" | "column" | a block type,
- *          "content": {...} (blocks), "style": {...}, "children": [...] (sections and columns)}
+ *   node: {"id": "k3x9a2mq", "type": "section" | "column" | "container" | a block type,
+ *          "content": {...} (blocks), "style": {...}, "children": [...] (sections, columns and containers)}
  *   synced section: {"id": "p2m8x0qa", "type": "synced", "content": {"entry": 42}}
  *
  * A section holds 1 to 10 columns; a column holds blocks, or inner sections
- * whose columns hold blocks. A synced section stands where a section does and
+ * whose columns hold blocks. A container is Elementor's flexbox or grid box:
+ * it stands where a section or a block does and holds blocks and containers,
+ * nested up to MAX_DEPTH deep. A synced section stands where a section does and
  * shows the sections of a template (ThemeParts, part "section"), so a change
  * to it shows wherever it is placed. clean() keeps a document only in this shape;
  * render() draws it and gathers the CSS and scripts the page needs.
@@ -32,11 +34,19 @@ final class Layout
 
     private const MAX_COLUMNS = 10;
 
+    /** How deep containers may sit in containers. */
+    private const MAX_DEPTH = 20;
+
     /** Media queries in the order their rules come, so a later one wins where both apply. */
     private const MEDIA = ['', '(min-width:768px)', '(max-width:1024px)', '(min-width:768px) and (max-width:1024px)', '(max-width:767px)'];
 
     /** A section's properties that style its inner box: content width, height, column alignment and gap. */
     private const SECTION_BOX = ['max-width', 'min-height', 'align-items', 'gap'];
+
+    /** A container's properties that lay out what it holds, on its inner box: the rest style the container itself. */
+    private const CONTAINER_BOX = [
+        'flex-direction', 'flex-wrap', 'justify-content', 'align-items', 'align-content', 'gap', 'grid-template-columns', 'max-width',
+    ];
 
     /** A column's properties that style the column itself; the rest style its inner box, inside the gap. */
     private const COLUMN_OWN = ['width', 'display', 'z-index', 'align-self'];
@@ -45,6 +55,8 @@ final class Layout
     private array $seen = [];
 
     private int $count = 0;
+
+    private int $depth = 0;
 
     /** @var array<string, array<mixed>> the stored style of each stored node */
     private array $styles = [];
@@ -169,7 +181,7 @@ final class Layout
     }
 
     /**
-     * @param 'root'|'section'|'column' $parent
+     * @param 'root'|'section'|'column'|'container' $parent
      * @return list<array<string, mixed>>
      */
     private function nodes(mixed $nodes, string $parent, bool $inner): array
@@ -186,8 +198,8 @@ final class Layout
     }
 
     /**
-     * @param 'root'|'section'|'column' $parent
-     * @param bool                      $inner  the parent is an inner section, or a column of one
+     * @param 'root'|'section'|'column'|'container' $parent
+     * @param bool                                  $inner  the parent is an inner section, or a column of one
      * @return array<string, mixed>
      */
     private function node(mixed $node, string $parent, bool $inner): array
@@ -195,9 +207,10 @@ final class Layout
         $type = is_array($node) ? ($node['type'] ?? null) : null;
         $id = is_array($node) ? ($node['id'] ?? null) : null;
         $fits = match ($parent) {
-            'root' => $type === 'section' || $type === 'synced',
+            'root' => $type === 'section' || $type === 'synced' || $type === 'container',
             'section' => $type === 'column',
-            'column' => is_string($type) && (isset(Blocks::TYPES[$type]) || ($type === 'section' && !$inner)),
+            'column' => is_string($type) && (isset(Blocks::TYPES[$type]) || ($type === 'section' && !$inner) || $type === 'container'),
+            'container' => is_string($type) && (isset(Blocks::TYPES[$type]) || $type === 'container'),
         };
         if (
             !is_array($node) || !is_string($type) || !$fits || !is_string($id) || preg_match(self::ID, $id) !== 1
@@ -220,7 +233,7 @@ final class Layout
             $clean['content'] = Blocks::content($type, $node['content'] ?? [], $this->html ? null : $this->kept, $this->image);
         }
         $style = Styles::clean($node['style'] ?? null, Blocks::parts($type));
-        $video = $type === 'section' ? self::video($node['video'] ?? null) : null;
+        $video = $type === 'section' || $type === 'container' ? self::video($node['video'] ?? null) : null;
         if (!$this->design && !$this->mayKeep($id, $style + ($video === null ? [] : ['video' => $video]))) {
             throw new ValidationException(['body' => 'Only people allowed to change the design can change styles.']);
         }
@@ -238,6 +251,12 @@ final class Layout
             $clean['children'] = $columns;
         } elseif ($type === 'column') {
             $clean['children'] = $this->nodes($node['children'] ?? [], 'column', $inner);
+        } elseif ($type === 'container') {
+            if (++$this->depth > self::MAX_DEPTH) {
+                throw self::unreadable();
+            }
+            $clean['children'] = $this->nodes($node['children'] ?? [], 'container', $inner);
+            $this->depth--;
         }
 
         return $clean;
@@ -337,7 +356,7 @@ final class Layout
         $body = $find instanceof \Closure ? $find($entry) : null;
         $html = '';
         foreach (is_array($body) && is_array($body['sections'] ?? null) ? $body['sections'] : [] as $section) {
-            if (is_array($section) && ($section['type'] ?? null) === 'section') {
+            if (is_array($section) && in_array($section['type'] ?? null, ['section', 'container'], true)) {
                 $html .= self::draw($section, $view, $used, $rules, $lazy, $base, false);
             }
         }
@@ -360,7 +379,7 @@ final class Layout
         $type = $node['type'];
         // Nothing of a node that cannot be drawn: no CSS and no script for it or what it holds.
         $block = isset(Blocks::TYPES[$type]);
-        if ($block ? !Blocks::drawable($type, $node['content'] ?? null) : $type !== 'section' && $type !== 'column') {
+        if ($block ? !Blocks::drawable($type, $node['content'] ?? null) : !in_array($type, ['section', 'column', 'container'], true)) {
             return '';
         }
         $class = '';
@@ -383,6 +402,13 @@ final class Layout
         }
         if ($type === 'column') {
             return '<div class="l-column' . $class . '"' . $mark . '><div class="l-wrap">' . $inside . '</div></div>';
+        }
+        if ($type === 'container') {
+            $video = self::video($node['video'] ?? null);
+            $backdrop = $video === null ? '' : self::backdrop($video, $view, $lazy);
+
+            return '<div class="l-box' . ($backdrop === '' ? '' : ' l-box--video') . $class . '"' . $mark . '>' . $backdrop
+                . '<div class="l-box__in">' . $inside . '</div></div>';
         }
         if ($type === 'missing') {
             // Only the editor shows it, with the widget's name.
@@ -426,10 +452,12 @@ final class Layout
                 }
                 $hover = $rule['hover'] ? ':hover' : '';
                 $media = Styles::DEVICES[$device];
-                // A section's or column's gap is the padding its children share (layout.css); a part's is its own.
-                $declaration = ($property === 'gap' && $rule['part'] === '' ? '--l-gap' : $property) . ':' . $value;
+                // A section's or column's gap is the padding its children share (layout.css); a container's and a part's
+                // are their own.
+                $shared = $property === 'gap' && $rule['part'] === '' && $type !== 'container';
+                $declaration = ($shared ? '--l-gap' : $property) . ':' . $value;
                 $on = Blocks::HOVER_ON[$type] ?? $rule['part'];
-                if ($type === 'section' && $rule['part'] === 'overlay') {
+                if (($type === 'section' || $type === 'container') && $rule['part'] === 'overlay') {
                     $selector = $node . $hover . '::before';
                 } elseif ($rule['part'] !== '' && $hover !== '' && $on !== $rule['part']) {
                     $selector = $node . ' .l-' . $type . '__' . $on . ':hover .l-' . $type . '__' . $rule['part'];
@@ -437,6 +465,10 @@ final class Layout
                     $selector = $node . ' .l-' . $type . '__' . $rule['part'] . $hover;
                 } elseif ($type === 'section' && in_array($property, self::SECTION_BOX, true)) {
                     $selector = $node . $hover . '>.l-container';
+                } elseif ($type === 'container' && in_array($property, self::CONTAINER_BOX, true)) {
+                    $selector = $node . $hover . '>.l-box__in';
+                    // A grid of columns, where the container sets them; a flexbox elsewhere.
+                    $declaration .= $property === 'grid-template-columns' ? ';display:grid' : '';
                 } elseif ($type === 'column' && !in_array($property, self::COLUMN_OWN, true)) {
                     $selector = $node . $hover . '>.l-wrap';
                 } else {

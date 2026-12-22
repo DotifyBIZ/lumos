@@ -398,7 +398,7 @@ final class Merge
                     $node['style'][$device][$property] = $value;
                 }
             }
-            if (in_array($fields['type'] ?? null, ['section', 'column'], true)) {
+            if (in_array($fields['type'] ?? null, ['section', 'column', 'container'], true)) {
                 $node['children'] = self::build($id, $nodes, $order);
             } elseif (isset(Blocks::TYPES[(string) ($fields['type'] ?? '')])) {
                 $node['content'] ??= [];

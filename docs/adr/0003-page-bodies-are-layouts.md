@@ -28,6 +28,10 @@ in `content.body`:
 
 - A section holds 1 to 10 columns. A column holds blocks, or inner sections
   whose columns hold blocks: one level of nesting, as in Elementor.
+- A container is Elementor's flexbox or grid container (added 2026-12-22). It
+  stands where a section or a block does and holds blocks and containers,
+  up to 20 deep. Its direction, wrapping, alignment, gap and grid columns are
+  styles per device like any other, drawn on its inner box.
 - Blocks are the leaves: heading, text, image, button, spacer, divider,
   counter, html and posts (the newest posts) so far. A post is a layout with
   one section, one column and one text block. The post template, a layout

@@ -205,7 +205,7 @@ final class ThemeParts
                 continue;
             }
             $name = self::translate($name, $locale);
-            if (($body['sections'][0]['type'] ?? null) === 'section') {
+            if (in_array($body['sections'][0]['type'] ?? null, ['section', 'container'], true)) {
                 $ready[] = ['title' => is_string($name) ? mb_substr($name, 0, 60) : $key, 'section' => $body['sections'][0]];
             }
         }

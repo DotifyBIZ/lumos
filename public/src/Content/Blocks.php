@@ -232,7 +232,7 @@ final class Blocks
      */
     public static function parts(string $type): array
     {
-        return self::TYPES[$type] ?? ($type === 'section' ? ['overlay'] : []);
+        return self::TYPES[$type] ?? ($type === 'section' || $type === 'container' ? ['overlay'] : []);
     }
 
     /**
