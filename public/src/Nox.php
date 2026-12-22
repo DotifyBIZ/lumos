@@ -51,21 +51,50 @@ final class Nox
     /** Refuses a request Nox did not sign, or one sent before. Not connected, the address is not there. */
     public function verify(Request $request, int $now): void
     {
+        $target = $request->path . ($request->query === [] ? '' : '?' . http_build_query($request->query, '', '&', PHP_QUERY_RFC3986));
+        $this->check(
+            [$request->header('x-nox-time') ?? '', $request->header('x-nox-nonce') ?? '', $request->header('x-nox-signature') ?? ''],
+            $request->method,
+            $target,
+            $request->rawBody,
+            $now,
+        );
+    }
+
+    /**
+     * Refuses a link Nox did not make, or one opened before. The link carries time, nonce and signature in its query,
+     * signed over its path and the rest of its query, in the order sent, as a GET with no body.
+     */
+    public function verifyLink(Request $request, int $now): void
+    {
+        $query = $request->query;
+        $signed = [];
+        foreach (['time', 'nonce', 'signature'] as $name) {
+            $signed[] = is_string($query[$name] ?? null) ? $query[$name] : '';
+        }
+        unset($query['signature']);
+        $this->check($signed, 'GET', $request->path . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986), '', $now);
+    }
+
+    /**
+     * @param array{string, string, string} $signed time, nonce and signature, as sent
+     * @throws HttpException 404 when not connected, 401 when not signed right or sent before
+     */
+    private function check(array $signed, string $method, string $target, string $body, int $now): void
+    {
         $key = $this->settings->secret(self::SECRET) ?? '';
         if ($key === '') {
             throw HttpException::notFound();
         }
-        $time = $request->header('x-nox-time') ?? '';
-        $nonce = $request->header('x-nox-nonce') ?? '';
-        $signature = strtolower($request->header('x-nox-signature') ?? '');
+        [$time, $nonce, $signature] = $signed;
+        $signature = strtolower($signature);
         if (
             preg_match('/^\d{1,12}$/D', $time) !== 1 || abs($now - (int) $time) > self::WINDOW
             || preg_match('/^[A-Za-z0-9_-]{16,64}$/D', $nonce) !== 1 || preg_match('/^[0-9a-f]{64}$/D', $signature) !== 1
         ) {
             throw new HttpException(401, 'The request is not signed by Nox.');
         }
-        $target = $request->path . ($request->query === [] ? '' : '?' . http_build_query($request->query, '', '&', PHP_QUERY_RFC3986));
-        if (!hash_equals(self::sign($key, (int) $time, $nonce, $request->method, $target, $request->rawBody), $signature)) {
+        if (!hash_equals(self::sign($key, (int) $time, $nonce, $method, $target, $body), $signature)) {
             throw new HttpException(401, 'The request is not signed by Nox.');
         }
         $this->db->run('DELETE FROM nox_nonces WHERE seen_at < ?', [gmdate('Y-m-d H:i:s', $now - 2 * self::WINDOW)]);

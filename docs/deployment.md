@@ -197,6 +197,24 @@ from the backup if the update changed it, which also takes back anything
 saved since. Later, restore the backup under System › Backups. Both are
 logged under Activity.
 
+### Support sign-in
+
+Nox signs Dotify support in with a link:
+
+```
+https://example.com/admin/nox/support?email=…&name=…&time=…&nonce=…&signature=…
+```
+
+`time` and `nonce` are as in the headers above, and `signature` is made the
+same way, as a `GET` with no body, over the path below the site's address and
+the query before `&signature=`, in the order sent. The link works once and
+for five minutes.
+
+The first sign-in of an address makes an Administrator account for it, with
+no password, so it can be used only from Nox. An address that belongs to
+anyone else is refused, and so is a support account an owner has turned off
+under Users. Each sign-in is logged under Activity.
+
 ## Statistics
 
 The site counts its own visits without cookies, so it needs no consent banner

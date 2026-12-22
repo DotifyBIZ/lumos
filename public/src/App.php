@@ -927,6 +927,8 @@ final class App
         $r->get('/admin/nox', [Admin\NoxController::class, 'index'], $backups);
         $r->post('/admin/nox', [Admin\NoxController::class, 'connect'], $backups + ['confirm' => true]);
         $r->post('/admin/nox/disconnect', [Admin\NoxController::class, 'disconnect'], $backups + ['confirm' => true]);
+        // Deliberately open: the link is signed by Nox, works once and expires (Nox::verifyLink).
+        $r->get('/admin/nox/support', [Admin\NoxController::class, 'support'], ['area' => 'admin', 'auth' => false]);
         $r->post('/admin/privacy', [Admin\PrivacyController::class, 'update'], $backups);
         $r->post('/admin/privacy/export', [Admin\PrivacyController::class, 'export'], $backups + ['confirm' => true]);
         $r->post('/admin/privacy/erase', [Admin\PrivacyController::class, 'erase'], $backups + ['confirm' => true]);
