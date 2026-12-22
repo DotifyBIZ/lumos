@@ -89,7 +89,7 @@ final class PagesController extends Controller
         $title = $request->body['title'] ?? null;
         $section = $request->body['section'] ?? null;
         try {
-            if (!is_array($section) || ($section['type'] ?? null) !== 'section') {
+            if (!is_array($section) || !in_array($section['type'] ?? null, ['section', 'container'], true)) {
                 throw Layout::unreadable();
             }
             $entry = $this->app->entries()->create('template', $this->app->contentLocales()[0], [

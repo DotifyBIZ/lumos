@@ -74,34 +74,53 @@ final class ElementorTest extends TestCase
         self::assertSame([1200, ','], [$counter['content']['end'], $counter['content']['separator']]);
     }
 
-    public function testContainersBecomeSectionsAndColumns(): void
+    public function testContainersComeAcrossAsContainersNestedAsDeep(): void
     {
         $widget = static fn (string $id, string $type, array $settings = []): array
             => ['id' => $id, 'elType' => 'widget', 'widgetType' => $type, 'settings' => $settings];
         $container = static fn (string $id, array $settings, array $elements): array
             => ['id' => $id, 'elType' => 'container', 'settings' => $settings, 'elements' => $elements];
         $layout = self::converter()->layout([
-            $container('c1', ['flex_direction' => 'row', 'content_width' => 'full', 'flex_gap' => ['unit' => 'px', 'size' => 40]], [
-                $container('c2', ['width' => ['unit' => '%', 'size' => 60]], [
-                    $widget('w1', 'heading', ['title' => 'Lewa']),
-                    // A container inside a column: an inner section; deeper still, its widgets join that section.
+            $container('c1', [
+                'flex_direction' => 'row', 'flex_direction_mobile' => 'column', 'content_width' => 'full',
+                'flex_gap' => ['unit' => 'px', 'column' => '40', 'row' => '20', 'isLinked' => false], 'flex_align_items' => 'center',
+            ], [
+                $container('c2', ['width' => ['unit' => '%', 'size' => 60], '_flex_size' => 'grow'], [
+                    $widget('w1', 'heading', [
+                        'title' => 'Lewa', '_element_width' => 'initial', '_element_custom_width' => ['unit' => 'px', 'size' => 300],
+                    ]),
                     $container('c3', [], [
                         $widget('w2', 'text-editor', ['editor' => '<p>Środek</p>']),
-                        $container('c4', [], [$widget('w3', 'spacer')]),
+                        $container('c4', [
+                            'container_type' => 'grid', 'grid_columns_grid' => ['unit' => 'fr', 'size' => 4], 'grid_align_items' => 'start',
+                        ], [
+                            $widget('w3', 'spacer'),
+                        ]),
                     ]),
                 ]),
-                $container('c5', ['width' => ['unit' => '%', 'size' => 40]], [$widget('w4', 'heading', ['title' => 'Prawa'])]),
+                $container('c5', ['content_width' => 'boxed', 'boxed_width' => ['unit' => 'px', 'size' => 800]], [
+                    $widget('w4', 'heading', ['title' => 'Prawa']),
+                ]),
             ]),
         ]);
 
         self::assertSame($layout, Layout::clean($layout, null, true, true, self::images(...)));
-        $section = $layout['sections'][0];
-        self::assertSame(['gap' => '20px', 'max-width' => 'none'], $section['style']['desktop']);
-        self::assertSame(['c2', 'c5'], array_column($section['children'], 'id'));
-        self::assertSame('60%', $section['children'][0]['style']['desktop']['width']);
-        [$heading, $inner] = $section['children'][0]['children'];
-        self::assertSame(['w1', 'section'], [$heading['id'], $inner['type']]);
-        self::assertSame(['w2', 'w3'], array_column($inner['children'][0]['children'], 'id'));
+        $top = $layout['sections'][0];
+        self::assertSame(['c1', 'container'], [$top['id'], $top['type']]);
+        self::assertSame(
+            ['align-items' => 'center', 'flex-direction' => 'row', 'gap' => '20px 40px', 'max-width' => 'none'],
+            $top['style']['desktop'],
+        );
+        self::assertSame(['flex-direction' => 'column'], $top['style']['mobile']);
+        [$left, $right] = $top['children'];
+        self::assertSame(['flex-grow' => '1', 'width' => '60%'], $left['style']['desktop']);
+        self::assertSame(['max-width' => '800px'], $right['style']['desktop']);
+        [$heading, $middle] = $left['children'];
+        self::assertSame('300px', $heading['style']['desktop']['width']);
+        self::assertArrayNotHasKey('style', $middle, 'One inside fills its parent, as layout.css draws it.');
+        $grid = $middle['children'][1];
+        self::assertSame(['align-items' => 'flex-start', 'grid-template-columns' => 'repeat(4,minmax(0,1fr))'], $grid['style']['desktop']);
+        self::assertSame(['w3'], array_column($grid['children'], 'id'));
     }
 
     public function testAWidgetHiddenOnDesktopShowsElsewhere(): void
