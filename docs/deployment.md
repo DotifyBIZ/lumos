@@ -175,6 +175,28 @@ Each request carries three headers:
 
 A request that is not signed right gets 401.
 
+### Pushed updates
+
+`POST /api/nox/v1/update?change=CHG-123` puts a module, a theme or a Lumos
+release in place, sent as the body with `Content-Type: application/zip`. The
+`change` names Nox's change record: letters, digits, `_`, `.`, `:` or `-`,
+at most 64. One update runs at a time; a second gets 409.
+
+1. The zip is checked as an upload under System › Packages is. A zip that
+   cannot be used gets 422, and nothing changes.
+2. The site is backed up. If that fails, nothing changes.
+3. The package goes in, the database changes it brings are made, and the site
+   reads itself as Nox does. If a change fails, or the site does not answer
+   with the new version, the files go back, and the database too if it
+   changed; the answer is 500 with the code `rolled_back`. A site that cannot
+   reach itself at all is not counted as failing: Nox reads it next.
+
+`POST /api/nox/v1/rollback?change=CHG-123` takes back the last update pushed,
+named by its change record, within an hour of it: the files, and the database
+from the backup if the update changed it, which also takes back anything
+saved since. Later, restore the backup under System › Backups. Both are
+logged under Activity.
+
 ## Statistics
 
 The site counts its own visits without cookies, so it needs no consent banner
