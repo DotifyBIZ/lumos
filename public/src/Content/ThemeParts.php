@@ -28,7 +28,7 @@ use Dotify\Lumos\Exceptions\ValidationException;
  * conditions: it shows where a layout places it (Layout).
  *
  * @phpstan-type Place array{entry: Entry|null, front: bool, archive: bool, missing: bool}
- * @phpstan-type Popup array{trigger: string, delay: int, times: int, width: int}
+ * @phpstan-type Popup array{trigger: string, delay: int, times: int, width: int, place: string, full: bool, backdrop: bool, close: bool}
  */
 final class ThemeParts
 {
@@ -36,9 +36,16 @@ final class ThemeParts
 
     /**
      * A popup's settings: link (opened by a link to it) or load (opened when the page loads, after delay seconds);
-     * times, how many times a visitor sees it on load, 0 for every visit; width in pixels.
+     * times, how many times a visitor sees it on load, 0 for every visit; width in pixels, or the full width; place,
+     * top, middle or bottom of the window; backdrop, whether it dims the page and keeps it from use while open; close,
+     * whether it has a close button.
      */
-    public const POPUP = ['trigger' => 'link', 'delay' => 0, 'times' => 0, 'width' => 640];
+    public const POPUP = [
+        'trigger' => 'link', 'delay' => 0, 'times' => 0, 'width' => 640, 'place' => 'middle', 'full' => false, 'backdrop' => true,
+        'close' => true,
+    ];
+
+    public const PLACES = ['top', 'middle', 'bottom'];
     /** The most rules a part may have. */
     public const MAX_RULES = 20;
 
@@ -72,10 +79,11 @@ final class ThemeParts
     }
 
     /**
-     * A popup's settings as an admin or an import sent them, within bounds; what is missing takes POPUP's.
+     * A popup's settings as an admin or an import sent them, within bounds; a number or place that is missing takes
+     * POPUP's, and a switch that is missing is off, as a form sends it.
      *
      * @param array<mixed> $sent
-     * @return array{trigger: string, delay: int, times: int, width: int}
+     * @return Popup
      */
     public static function popup(array $sent): array
     {
@@ -87,6 +95,10 @@ final class ThemeParts
             'delay' => $number('delay', 0, 600, self::POPUP['delay']),
             'times' => $number('times', 0, 100, self::POPUP['times']),
             'width' => $number('width', 200, 1600, self::POPUP['width']),
+            'place' => in_array($sent['place'] ?? null, self::PLACES, true) ? $sent['place'] : self::POPUP['place'],
+            'full' => in_array($sent['full'] ?? null, [true, '1'], true),
+            'backdrop' => in_array($sent['backdrop'] ?? null, [true, '1'], true),
+            'close' => in_array($sent['close'] ?? null, [true, '1'], true),
         ];
     }
 
@@ -110,7 +122,7 @@ final class ThemeParts
         ));
     }
 
-    /** @return array{part: string, conditions: list<string>, settings: array{trigger: string, delay: int, times: int, width: int}}|null */
+    /** @return array{part: string, conditions: list<string>, settings: Popup}|null */
     public function of(int $entryId): ?array
     {
         $row = $this->db->one('SELECT part, conditions, settings FROM theme_parts WHERE content_id = ?', [$entryId]);
@@ -118,13 +130,13 @@ final class ThemeParts
         return $row === null ? null : [
             'part' => (string) $row['part'],
             'conditions' => self::decode((string) $row['conditions']),
-            'settings' => self::popup(self::settings($row['settings'])),
+            'settings' => self::popup(self::settings($row['settings']) + self::POPUP),
         ];
     }
 
     /**
      * @param list<string>                                                      $conditions already clean()
-     * @param array{trigger: string, delay: int, times: int, width: int}|null $settings   a popup's, from popup(); null keeps them
+     * @param Popup|null $settings   a popup's, from popup(); null keeps them
      */
     public function save(int $entryId, string $part, array $conditions, ?array $settings = null): void
     {
@@ -145,7 +157,7 @@ final class ThemeParts
      * The published popups that show at a place in a language, oldest first, with their settings.
      *
      * @param Place $place
-     * @return list<array{id: int, settings: array{trigger: string, delay: int, times: int, width: int}}>
+     * @return list<array{id: int, settings: Popup}>
      */
     public function popups(string $locale, array $place): array
     {
@@ -157,7 +169,7 @@ final class ThemeParts
         $shown = [];
         foreach ($rows as $row) {
             if (self::score(self::decode((string) $row['conditions']), $place) > 0) {
-                $shown[] = ['id' => (int) $row['id'], 'settings' => self::popup(self::settings($row['settings']))];
+                $shown[] = ['id' => (int) $row['id'], 'settings' => self::popup(self::settings($row['settings']) + self::POPUP)];
             }
         }
 

@@ -35,6 +35,7 @@ use Dotify\Lumos\Utils\Slug;
  * in with each entry, and the redirects of Redirection, Rank Math and Yoast Premium as the site's own.
  *
  * @phpstan-import-type Type from Types
+ * @phpstan-import-type Popup from ThemeParts
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
@@ -685,7 +686,7 @@ final class Importer
      *
      * @param State $state
      * @param array<string, mixed> $item
-     * @return array{trigger: string, delay: int, times: int, width: int}
+     * @return Popup
      */
     private function popup(array &$state, array $item): array
     {
@@ -706,6 +707,11 @@ final class Importer
             'delay' => $load ? (int) ($triggers['page_load_delay'] ?? 0) : 0,
             'times' => ($timing['times'] ?? '') === 'yes' ? (int) ($timing['times_times'] ?? 0) : 0,
             'width' => is_array($width) && ($width['unit'] ?? 'px') === 'px' ? ($width['size'] ?? null) : null,
+            'place' => ['top' => 'top', 'bottom' => 'bottom'][$settings['vertical_position'] ?? ''] ?? 'middle',
+            // Elementor's switches are on until turned off, which stores them empty.
+            'full' => is_array($width) && in_array($width['unit'] ?? '', ['vw', '%'], true) && (float) ($width['size'] ?? 0) >= 100,
+            'backdrop' => ($settings['overlay'] ?? 'yes') !== '',
+            'close' => ($settings['close_button'] ?? 'yes') !== '',
         ]);
     }
 
