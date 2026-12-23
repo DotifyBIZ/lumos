@@ -1721,7 +1721,7 @@ final class Elementor
 
     /**
      * Elementor's two-colour gradient under $prefix, with its defaults: linear from the top, the second colour
-     * Elementor's pink. Null without a first colour, which Elementor would not draw either.
+     * Elementor's pink, unless it is present and empty. Null without a first colour, which Elementor would not draw either.
      *
      * @param array<string, mixed> $settings
      */
@@ -1731,7 +1731,8 @@ final class Elementor
         if ($from === null) {
             return null;
         }
-        $to = $this->color($settings, $prefix . 'color_b') ?? '#f2295b';
+        // Elementor draws no gradient when the second colour is cleared: the first one stays, alone.
+        $to = $this->color($settings, $prefix . 'color_b') ?? (array_key_exists($prefix . 'color_b', $settings) ? $from : '#f2295b');
         $stop = static fn (mixed $value, int $default): string => self::number(
             max(0.0, min(100.0, is_numeric($value['size'] ?? null) ? (float) $value['size'] : $default)),
         ) . '%';
