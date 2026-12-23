@@ -144,15 +144,17 @@ final class Consent
         return $csp;
     }
 
-    /** Keeps one visitor's answer. The visitor is the random number their browser made. */
+    /** Keeps one visitor's answer; a later answer to the same version replaces it. The visitor is the random number their browser made. */
     public function record(string $visitor, int $version, bool $statistics, bool $marketing, int $now): bool
     {
         if (preg_match('/^[a-f0-9]{32}$/D', $visitor) !== 1 || $version < 1 || $version > $this->version()) {
             return false;
         }
+        $at = gmdate('Y-m-d H:i:s', $now);
         $this->db->run(
-            'INSERT INTO consents (visitor, version, statistics, marketing, created_at) VALUES (?, ?, ?, ?, ?)',
-            [$visitor, $version, $statistics ? 1 : 0, $marketing ? 1 : 0, gmdate('Y-m-d H:i:s', $now)],
+            'INSERT INTO consents (visitor, version, statistics, marketing, created_at) VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE statistics = ?, marketing = ?, created_at = ?',
+            [$visitor, $version, $statistics ? 1 : 0, $marketing ? 1 : 0, $at, $statistics ? 1 : 0, $marketing ? 1 : 0, $at],
         );
 
         return true;

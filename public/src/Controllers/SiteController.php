@@ -97,6 +97,11 @@ final class SiteController
     /** A visitor's answer to the cookie banner, sent by assets/consent.js: kept as the record of their consent. */
     public function consent(Request $request): Response
     {
+        // One answer is a few requests; a network sending dozens in ten minutes is not a visitor.
+        if ($this->spam()->busy('consent', $request->ip(), 20)) {
+            return new Response('', 204);
+        }
+        $this->spam()->sent('consent', $request->ip());
         $this->app->consent()->record(
             $request->input('id'),
             (int) $request->input('v'),

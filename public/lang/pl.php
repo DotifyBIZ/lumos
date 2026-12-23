@@ -1571,6 +1571,7 @@ return [
     'We count visits to each page without cookies and without keeping anything that could tell who you are.' => 'Liczymy odwiedziny każdej strony bez ciasteczek i bez zapisywania czegokolwiek, co pozwoliłoby ustalić, kim jesteś.',
     'Several people can edit the same page at once and see each other\'s changes.' => 'Kilka osób może edytować tę samą stronę naraz i widzieć nawzajem swoje zmiany.',
     'The site keeps a record of what each visitor allowed in the cookie banner.' => 'Strona zapisuje, na co każdy odwiedzający zgodził się w banerze cookie.',
+    'The record of consent holds one answer for each visitor and version.' => 'Zapis zgód zawiera jedną odpowiedź na odwiedzającego i wersję pytania.',
     'Matomo needs both its address and the site number.' => 'Matomo wymaga adresu i numeru strony.',
     'Use at most 120 characters.' => 'Użyj najwyżej 120 znaków.',
     'Use at most 600 characters.' => 'Użyj najwyżej 600 znaków.',
