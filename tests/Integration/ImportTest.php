@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Integration;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Calculator\Calculators;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Auth\Permissions;
@@ -88,7 +89,8 @@ final class ImportTest extends DatabaseTestCase
         self::assertNotNull($this->app->media()->image((int) $about->imageId), 'The featured image came in.');
         $logo = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'media' AND source_id = 30");
         self::assertSame($logo, $this->app->settings()->int('site.logo'), 'The old site\'s logo is the logo here.');
-        self::assertSame('An image in its text is not in the library, so it is left out.', $state['problems'][1]['reason']);
+        $pages = array_values(array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'page'));
+        self::assertSame('An image in its text is not in the library, so it is left out.', $pages[0]['reason']);
         $text = (string) json_encode($team->body, JSON_UNESCAPED_SLASHES);
         self::assertStringContainsString('alt=\\"Logo\\"', $text, 'An image in its text, found by the address of its resized copy.');
         self::assertStringContainsString('data-media=\\"' . $logo . '\\"', $text);
@@ -241,6 +243,42 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame('Only a redirect from one address to another comes in.', $left[0]['reason']);
     }
 
+    public function testCostCalculatorsComeInAsCalculatorsWhereTheirShortcodeStood(): void
+    {
+        $off = $this->import();
+        $calculators = static fn (array $state): array
+            => array_values(array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'calculator'));
+        $needed = 'Cost calculators need the Calculator module. Turn it on under Modules and import again.';
+        self::assertSame([$needed], array_column($calculators($off), 'reason'));
+        self::assertSame(['wydarzenie'], array_keys(Types::all($this->app->settings())), 'Not content types.');
+
+        $this->app->modules()->enable('calculator');
+        $this->app = new App(LUMOS_ROOT, self::config(), $this->dir . '/uploads');
+        $this->app->modules()->load($this->app);
+        $state = $this->import();
+
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['calculator'], 'The draft demo stays behind.');
+        $id = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'calculator' AND source_id = 870");
+        $calculator = (new Calculators(self::$db))->find($id) ?? self::fail('No calculator.');
+        self::assertSame('Koszt usług', $calculator['name']);
+        $definition = $calculator['definition'];
+        self::assertSame(
+            [['checkboxes', 'checkbox_field_id_0', 2], ['choice', 'radio_field_id_2', 2], ['note', '', 0]],
+            array_map(static fn (array $field): array => [$field['kind'], $field['name'], count($field['choices'])], $definition['fields']),
+        );
+        $choice = ['label' => 'Wsparcie sieci', 'value' => 390.0, 'hint' => 'Urządzenia sieciowe.'];
+        self::assertSame($choice, $definition['fields'][0]['choices'][0]);
+        self::assertSame('Większe firmy: hi@example.com', $definition['fields'][2]['label']);
+        $total = ['( checkbox_field_id_0 ) * radio_field_id_2', 'Całkowita wartość'];
+        self::assertSame($total, [$definition['formula'], $definition['total']]);
+        self::assertContains('Koszt usług – Termin', array_column($calculators($state), 'title'), 'The date picker is named.');
+
+        $calendar = $this->app->entries()->findByPath('pl', '/kalendarz') ?? self::fail('No calendar.');
+        $block = $calendar->body['sections'][0]['children'][0]['children'][3];
+        self::assertSame(['module', ['module' => 'calculator', 'item' => (string) $id]], [$block['type'], $block['content']]);
+        self::assertStringContainsString('Rozmiar firmy', $this->app->handle(new Request('GET', '/kalendarz', ''))->body);
+    }
+
     public function testItsContactFormComesInAndTakesMessages(): void
     {
         $this->import();
@@ -387,7 +425,10 @@ final class ImportTest extends DatabaseTestCase
             'manifest' => [
                 'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
                 // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
-                'counts' => ['page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 1, 'acf-field-group' => 2],
+                'counts' => [
+                    'page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 1, 'acf-field-group' => 2, 'cost-calc' => 2,
+                    'cost-calc-templates' => 3,
+                ],
                 'media' => 2,
                 'kit' => 49,
             ],
@@ -526,6 +567,11 @@ final class ImportTest extends DatabaseTestCase
                                     'unit' => 'px', 'top' => '5', 'right' => '5', 'bottom' => '5', 'left' => '5',
                                 ],
                             ]],
+                            // Stylemix's cost calculator, as dotify.biz's price list places it.
+                            [
+                                'id' => 'k6', 'elType' => 'widget', 'widgetType' => 'shortcode',
+                                'settings' => ['shortcode' => '[stm-calc id="870"]'],
+                            ],
                         ]],
                     ]]]],
                 ],
@@ -547,6 +593,31 @@ final class ImportTest extends DatabaseTestCase
                     'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo-300x120.png" alt="Logo" class="wp-image-99">'
                         . '<img src="' . $old . '/wp-content/uploads/2025/03/gone.png"></p>',
                 ],
+            ]],
+            // dotify.biz's, cut down, and one of the plugin's demos, a draft.
+            'entries:cost-calc' => ['items' => [
+                ['id' => 870, 'status' => 'publish', 'title' => 'Koszt usług', 'fields' => [
+                    'stm-fields' => [['type' => 'page-break', 'groupElements' => [['type' => 'section', 'fields' => [
+                        ['type' => 'Checkbox', 'alias' => 'checkbox_field_id_0', 'label' => 'Usługi podstawowe', 'options' => [
+                            ['optionText' => 'Wsparcie sieci', 'optionValue' => '390', 'optionHint' => 'Urządzenia sieciowe.'],
+                            ['optionText' => 'Wsparcie stanowisk', 'optionValue' => '440', 'optionHint' => ''],
+                        ]],
+                        ['type' => 'Radio Button', 'alias' => 'radio_field_id_2', 'label' => 'Rozmiar firmy', 'options' => [
+                            ['optionText' => '1-20', 'optionValue' => '1'], ['optionText' => '21-50', 'optionValue' => '2'],
+                        ]],
+                        [
+                            'type' => 'Html', 'alias' => 'html_field_id_4',
+                            'htmlContent' => '<p>Większe firmy: <a href="mailto:hi@example.com">hi@example.com</a></p>',
+                        ],
+                        ['type' => 'Date Picker', 'alias' => 'datePicker_field_id_5', 'label' => 'Termin'],
+                        ['type' => 'Total', 'alias' => 'total_field_id_1', 'label' => 'Całkowita wartość'],
+                    ]]]]],
+                    'stm-formula' => [[
+                        'alias' => 'total_field_id_1', 'label' => 'Całkowita wartość',
+                        'formula' => ' (  checkbox_field_id_0  )  *  radio_field_id_2 ',
+                    ]],
+                ]],
+                ['id' => 1392, 'status' => 'draft', 'title' => 'Barber Shop Booking', 'fields' => []],
             ]],
             'entries:wydarzenie' => ['items' => [[
                 'id' => 60, 'status' => 'publish', 'slug' => 'zlot', 'title' => 'Zlot', 'date' => '2026-05-01 12:00:00',
