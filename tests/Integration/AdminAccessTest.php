@@ -9,6 +9,7 @@ use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Auth\Throttle;
 use Dotify\Lumos\Auth\TwoFactor;
+use Dotify\Lumos\Config;
 use Dotify\Lumos\Controllers\Admin\LoginController;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
@@ -55,7 +56,7 @@ final class AdminAccessTest extends DatabaseTestCase
         $this->signIn('owner');
         $pages = [
             '/admin', '/admin/account', '/admin/account/two-factor', '/admin/users', '/admin/users/new', '/admin/users/1',
-            '/admin/roles', '/admin/activity', '/admin/brand', '/admin/backups', '/admin/packages',
+            '/admin/roles', '/admin/activity', '/admin/brand', '/admin/backups', '/admin/packages', '/admin/tokens', '/admin/security',
         ];
 
         foreach ($pages as $path) {
@@ -92,6 +93,98 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertStringContainsString('The release cannot be downloaded now.', $this->get('/admin/packages')->body);
         $this->post('/admin/packages/back', []);
         self::assertStringContainsString('There is no earlier release to go back to.', $this->get('/admin/packages')->body);
+    }
+
+    public function testARevokedApiTokenIsRefusedAtOnce(): void
+    {
+        $this->signIn('owner');
+        $made = $this->post('/admin/tokens', ['name' => 'Zabbix', 'scopes' => ['metrics'], 'expires' => '']);
+        self::assertSame(201, $made->status);
+        self::assertSame(1, preg_match('/lumos_[0-9a-f]{16}_[0-9a-f]{64}/', $made->body, $found), 'The token is shown once.');
+        $token = $found[0] ?? self::fail();
+        $metrics = fn (string $authorization): Response => $this->app->handle(
+            new Request('GET', '/api/v1/metrics', '', headers: ['authorization' => $authorization])
+        );
+
+        $read = $metrics('Bearer ' . $token);
+        self::assertSame(200, $read->status);
+        self::assertStringContainsString('"version":"' . App::VERSION . '"', $read->body);
+        self::assertSame(401, $metrics('')->status);
+        $wrong = substr($token, 0, -1) . ($token[-1] === '0' ? '1' : '0');
+        self::assertSame(401, $metrics('Bearer ' . $wrong)->status, 'A wrong secret is refused.');
+        self::assertStringNotContainsString($token, $this->get('/admin/tokens')->body, 'It is not shown again.');
+
+        $id = (int) self::$db->value('SELECT id FROM api_tokens');
+        self::assertSame('/admin/tokens', $this->post('/admin/tokens/' . $id . '/revoke', [])->header('Location'));
+        self::assertSame(401, $metrics('Bearer ' . $token)->status);
+    }
+
+    public function testTheZabbixTemplateReadsWhatTheMetricsSay(): void
+    {
+        $token = $this->app->apiTokens()->create('Zabbix', ['metrics'], '', null)['token'];
+        $read = $this->app->handle(new Request('GET', '/api/v1/metrics', '', headers: ['authorization' => 'Bearer ' . $token]));
+        self::assertSame(200, $read->status);
+        $metrics = json_decode($read->body, true);
+        $export = json_decode((string) file_get_contents(LUMOS_ROOT . '/../docs/zabbix-template-lumos.json'), true);
+        self::assertIsArray($metrics);
+        self::assertIsArray($export);
+        $template = $export['zabbix_export']['templates'][0];
+
+        $keys = array_column($template['items'], 'key');
+        $read = 0;
+        foreach ($template['items'] as $item) {
+            if (($item['master_item']['key'] ?? null) !== 'lumos.metrics') {
+                continue;
+            }
+            $value = $metrics;
+            foreach (explode('.', substr($item['preprocessing'][0]['parameters'][0], 2)) as $step) {
+                self::assertIsArray($value);
+                self::assertArrayHasKey($step, $value, $item['key'] . ' reads a key the metrics have.');
+                $value = $value[$step];
+            }
+            self::assertTrue(is_int($value) || is_string($value), $item['key'] . ' reads a value.');
+            $read++;
+            foreach ($item['triggers'] ?? [] as $trigger) {
+                preg_match_all('~/' . preg_quote($template['template'], '~') . '/([^,)]+)~', $trigger['expression'], $used);
+                self::assertSame([], array_diff($used[1], $keys), $trigger['name'] . ' watches items of the template.');
+            }
+        }
+        self::assertGreaterThan(10, $read);
+
+        preg_match_all('/"uuid": "([^"]+)"/', (string) file_get_contents(LUMOS_ROOT . '/../docs/zabbix-template-lumos.json'), $uuids);
+        self::assertSame($uuids[1], array_unique($uuids[1]), 'Each uuid is used once.');
+        foreach ($uuids[1] as $uuid) {
+            self::assertMatchesRegularExpression('/^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/', $uuid, 'A version 4 uuid, no dashes.');
+        }
+    }
+
+    public function testTheAdminAnswersOnlyToListedAddresses(): void
+    {
+        $this->signIn('owner');
+        $refused = $this->post('/admin/security', ['admin_addresses' => '203.0.113.7', 'trusted_proxies' => '']);
+        self::assertSame(422, $refused->status);
+        self::assertStringContainsString('Your address, 127.0.0.1, is not on the list.', $refused->body);
+        self::assertSame(422, $this->post('/admin/security', ['admin_addresses' => 'nonsense', 'trusted_proxies' => ''])->status);
+
+        $saved = $this->post('/admin/security', ['admin_addresses' => "127.0.0.1\n203.0.113.0/24", 'trusted_proxies' => '']);
+        self::assertSame('/admin/security', $saved->header('Location'));
+        $from = fn (App $app, string $ip): int => $app->handle(new Request('GET', '/admin/login', '', remoteAddr: $ip))->status;
+        self::assertSame(403, $from($this->app, '198.51.100.1'));
+        self::assertNotSame(403, $from($this->app, '203.0.113.9'));
+        self::assertSame(200, $this->get('/admin/security')->status);
+
+        $wayBack = new App(LUMOS_ROOT, Config::fromArray(['admin_allowlist' => false] + self::configValues()));
+        self::assertNotSame(403, $from($wayBack, '198.51.100.1'), 'The config file turns the list off.');
+    }
+
+    public function testACopyFromGitHasNoFileListToCheck(): void
+    {
+        $this->signIn('owner');
+
+        self::assertSame('/admin/packages', $this->post('/admin/packages/files', [])->header('Location'));
+        $page = $this->get('/admin/packages')->body;
+        self::assertStringContainsString('This copy of Lumos has no file list to check against.', $page);
+        self::assertStringContainsString('The files have not been checked yet.', $page);
     }
 
     public function testAdministratorsCannotOpenOwners(): void
@@ -269,7 +362,7 @@ final class AdminAccessTest extends DatabaseTestCase
         return $this->app->handle(new Request('GET', $path, ''));
     }
 
-    /** @param array<string, string> $body */
+    /** @param array<string, mixed> $body */
     private function post(string $path, array $body): Response
     {
         return $this->app->handle(new Request('POST', $path, '', body: [Csrf::FIELD => $this->app->csrf()->token()] + $body));

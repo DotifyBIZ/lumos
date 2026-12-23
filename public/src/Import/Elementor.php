@@ -18,8 +18,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
  * Lumos layout (ADR 0003). Sections, columns, inner sections and the widgets
  * Lumos has come across with their styles per device: spacing, backgrounds,
  * borders, shadows, colours and type, the kit's global colours and fonts
- * resolved. Flexbox containers become sections and columns until Lumos has
- * containers of its own. A widget Lumos lacks becomes a "missing" block that
+ * resolved. Flexbox and grid containers become containers, nested as deep as
+ * they were. A widget Lumos lacks becomes a "missing" block that
  * keeps its place and name, and is counted, so the report says what to build.
  *
  * Every style value is checked against Styles before it is kept, so a value
@@ -154,7 +154,7 @@ final class Elementor
             }
             $section = match ($element['elType'] ?? null) {
                 'section' => $this->section($element),
-                'container' => $this->container($element, false),
+                'container' => $this->container($element),
                 // A widget at the top, as some imports leave them: a section of its own.
                 'widget' => $this->wrap($this->widgets([$element])),
                 default => null,
@@ -207,6 +207,8 @@ final class Elementor
             $this->put($style, 'desktop', 'min-height', '100vh', 'section');
         } elseif ($height === 'min-height') {
             $this->each($settings, 'custom_height', $style, 'min-height', 'section', fn (mixed $value): ?string => self::slider($value));
+            // Elementor's own default when the height is left at it, as it is not stored then.
+            $this->put($style, 'desktop', 'min-height', $style['desktop']['min-height'] ?? '400px', 'section');
         }
         $this->put($style, 'desktop', 'align-items', self::POSITIONS[$settings['column_position'] ?? ''] ?? null, 'section');
 
@@ -252,90 +254,82 @@ final class Elementor
     }
 
     /**
-     * A flexbox container: a row of containers becomes a section of columns; anything else, a section with one column.
-     * Containers within a column become an inner section, and deeper ones give up their widgets to it.
-     *
-     * @param array<mixed> $element
-     * @return Node|null
-     */
-    private function container(array $element, bool $inner): ?array
-    {
-        $settings = self::settings($element);
-        $children = self::children($element);
-        $row = ($settings['flex_direction'] ?? 'column') === 'row' || ($settings['container_type'] ?? '') === 'grid';
-        $columns = [];
-        if ($row) {
-            foreach ($children as $child) {
-                $columns[] = ($child['elType'] ?? null) === 'container'
-                    ? $this->containerColumn($child, $inner)
-                    : $this->node([], 'column', [], ['children' => $this->widgets([$child])]);
-            }
-        } else {
-            $columns[] = $this->node([], 'column', [], ['children' => $this->blocks($children, $inner)]);
-        }
-        if ($columns === []) {
-            return null;
-        }
-        $style = $this->box($settings, 'section');
-        $video = $this->video($settings, $style);
-        if (($settings['content_width'] ?? 'boxed') === 'full') {
-            $this->put($style, 'desktop', 'max-width', 'none', 'section');
-        } else {
-            $this->each($settings, 'boxed_width', $style, 'max-width', 'section', fn (mixed $value): ?string => self::slider($value));
-        }
-        $this->each($settings, 'min_height', $style, 'min-height', 'section', fn (mixed $value): ?string => self::slider($value));
-        // Elementor's gap is the space between items; Lumos pads each column by half of it, as sections do.
-        $gap = is_array($settings['flex_gap'] ?? null) ? ($settings['flex_gap']['column'] ?? $settings['flex_gap']['size'] ?? '') : '';
-        $this->put($style, 'desktop', 'gap', is_numeric($gap) ? self::number((float) $gap / 2) . 'px' : null, 'section');
-        $this->put($style, 'desktop', 'align-items', self::POSITIONS[$settings['flex_align_items'] ?? ''] ?? null, 'section');
-
-        return $this->node($element, 'section', $style, ['children' => $columns] + $video);
-    }
-
-    /**
-     * A container in a row: a column with its width.
+     * A flexbox or grid container, as a container: how it lays out what it holds on each device, its width and the
+     * width of its content, and what it holds, widgets and containers nested as deep as they are.
      *
      * @param array<mixed> $element
      * @return Node
      */
-    private function containerColumn(array $element, bool $inner): array
+    private function container(array $element, bool $nested = false): array
     {
         $settings = self::settings($element);
-        $style = $this->box($settings, 'column');
-        $this->each($settings, 'width', $style, 'width', 'column', fn (mixed $value): ?string => self::slider($value));
-        $this->put($style, 'desktop', 'justify-content', self::POSITIONS[$settings['flex_justify_content'] ?? ''] ?? null, 'column');
-
-        return $this->node($element, 'column', $style, ['children' => $this->blocks(self::children($element), $inner)]);
-    }
-
-    /**
-     * What a column made of a container holds: widgets as blocks, containers as an inner section, or their widgets when already inside one.
-     *
-     * @param list<array<mixed>> $children
-     * @return list<Node>
-     */
-    private function blocks(array $children, bool $inner): array
-    {
-        $nodes = [];
-        $widgets = [];
-        foreach ($children as $child) {
-            if (($child['elType'] ?? null) !== 'container') {
-                $widgets[] = $child;
-                continue;
-            }
-            array_push($nodes, ...$this->widgets($widgets));
-            $widgets = [];
-            if ($inner) {
-                array_push($nodes, ...$this->blocks(self::children($child), true));
+        $children = [];
+        foreach (self::children($element) as $child) {
+            if (($child['elType'] ?? null) === 'container') {
+                $children[] = $this->container($child, true);
             } else {
-                $section = $this->container($child, true);
-                if ($section !== null) {
-                    $nodes[] = $section;
-                }
+                array_push($children, ...$this->widgets([$child]));
             }
         }
+        $style = $this->box($settings, 'container');
+        $video = $this->video($settings, $style);
+        // Elementor boxes the content of a container at the top and lets one inside fill its parent (layout.css).
+        if (($settings['content_width'] ?? ($nested ? 'full' : 'boxed')) === 'full') {
+            $this->put($style, 'desktop', 'max-width', $nested ? null : 'none', 'container');
+        } else {
+            $this->each($settings, 'boxed_width', $style, 'max-width', 'container', fn (mixed $value): ?string => self::slider($value));
+        }
+        $this->each($settings, 'width', $style, 'width', 'container', fn (mixed $value): ?string => self::slider($value));
+        $this->each($settings, 'min_height', $style, 'min-height', 'container', fn (mixed $value): ?string => self::slider($value));
+        $text = self::flex(...);
+        if (($settings['container_type'] ?? 'flex') === 'grid') {
+            $columns = static function (mixed $value): ?string {
+                $count = is_array($value) && is_numeric($value['size'] ?? null) ? (int) $value['size'] : 0;
 
-        return [...$nodes, ...$this->widgets($widgets)];
+                return $count >= 1 && $count <= 12 ? 'repeat(' . $count . ',minmax(0,1fr))' : null;
+            };
+            // Elementor's grid has three columns until it is told otherwise.
+            $this->put($style, 'desktop', 'grid-template-columns', 'repeat(3,minmax(0,1fr))', 'container');
+            $this->each($settings, 'grid_columns_grid', $style, 'grid-template-columns', 'container', $columns);
+            $this->each($settings, 'grid_gaps', $style, 'gap', 'container', self::gap(...));
+            $this->each($settings, 'grid_align_items', $style, 'align-items', 'container', $text);
+        } else {
+            $this->each($settings, 'flex_direction', $style, 'flex-direction', 'container', $text);
+            $this->each($settings, 'flex_wrap', $style, 'flex-wrap', 'container', $text);
+            $this->each($settings, 'flex_justify_content', $style, 'justify-content', 'container', $text);
+            $this->each($settings, 'flex_align_items', $style, 'align-items', 'container', $text);
+            $this->each($settings, 'flex_align_content', $style, 'align-content', 'container', $text);
+            $this->each($settings, 'flex_gap', $style, 'gap', 'container', self::gap(...));
+        }
+        // How it sizes in a row: grows into the space left, or keeps its width.
+        $size = $settings['_flex_size'] ?? '';
+        $this->put($style, 'desktop', 'flex-grow', $size === 'grow' ? '1' : null, 'container');
+        $this->put($style, 'desktop', 'flex-shrink', $size === 'none' ? '0' : null, 'container');
+
+        return $this->node($element, 'container', $style, ['children' => $children] + $video);
+    }
+
+    /** An alignment as flexbox reads it: Elementor's grid says start and end. */
+    private static function flex(mixed $value): ?string
+    {
+        return is_string($value) && $value !== '' ? (['start' => 'flex-start', 'end' => 'flex-end'][$value] ?? $value) : null;
+    }
+
+    /** Elementor's gap between items, {"row": "10", "column": "20", "unit": "px"}, as "10px 20px", or one value for both. */
+    private static function gap(mixed $value): ?string
+    {
+        if (!is_array($value)) {
+            return null;
+        }
+        $unit = in_array($value['unit'] ?? 'px', self::UNITS, true) ? (string) ($value['unit'] ?? 'px') : 'px';
+        $column = $value['column'] ?? $value['size'] ?? null;
+        $row = $value['row'] ?? $column;
+        if (!is_numeric($column) || !is_numeric($row)) {
+            return null;
+        }
+        [$row, $column] = [self::number((float) $row) . $unit, self::number((float) $column) . $unit];
+
+        return $row === $column ? $row : $row . ' ' . $column;
     }
 
     /**
@@ -378,6 +372,14 @@ final class Elementor
         $settings = self::settings($element);
         $widget = is_string($element['widgetType'] ?? null) ? $element['widgetType'] : '';
         $style = $this->box($settings, 'widget', '_');
+        // Its width in a container or a column: the whole width, as wide as it is, or its own; and where it sits across.
+        $width = is_string($settings['_element_width'] ?? null) ? $settings['_element_width'] : '';
+        if ($width === 'initial') {
+            $this->each($settings, '_element_custom_width', $style, 'width', 'widget', fn (mixed $value): ?string => self::slider($value));
+        } else {
+            $this->put($style, 'desktop', 'width', ['inherit' => '100%', 'auto' => 'auto'][$width] ?? null, 'widget');
+        }
+        $this->each($settings, '_flex_align_self', $style, 'align-self', 'widget', self::flex(...));
         [$type, $content] = match ($widget) {
             'heading' => $this->heading($settings, $style),
             'animated-headline' => $this->headline($settings, $style),
@@ -388,11 +390,14 @@ final class Elementor
             'divider' => $this->divider($settings, $style),
             'counter' => $this->counter($settings, $style),
             'html' => ['html', ['html' => self::string($settings['html'] ?? '')]],
+            'shortcode' => $this->shortcode($settings),
             'posts' => $this->posts($settings, $style),
             'nav-menu' => $this->menu($settings, $style),
             'theme-site-logo' => $this->siteLogo($settings, $style),
             // Polylang's and WPML's language switchers: the site's languages, as Lumos lists them.
             'polylang-language-switcher', 'wpml-language-switcher', 'wp-widget-polylang' => ['languages', []],
+            // Elementor Pro's login form: the way in to a visitor's account.
+            'login' => ['account', []],
             'menu-anchor' => ['anchor', ['anchor' => self::string($settings['anchor'] ?? '')]],
             'social-icons' => $this->social($settings, $style),
             'icon' => $this->icon($settings, $style),
@@ -644,8 +649,18 @@ final class Elementor
         $this->put($style, 'desktop', 'color', $this->color($settings, 'text_color', 'text'), 'text');
         $this->typography($settings, 'typography', '', $style, 'text', 'text');
         $this->align($settings, 'align', $style, 'text');
+        $html = self::string($settings['editor'] ?? '');
+        // The editor's alignment, written on each paragraph: the block's when they all share it.
+        if (!isset($style['desktop']['text-align']) && preg_match_all('/<(?:p|h[1-6]|li|div)\b[^>]*>/i', $html, $tags) > 0) {
+            $aligns = array_unique(array_map(
+                static fn (string $tag): string => preg_match('/text-align:\s*(center|right|justify)/i', $tag, $found) === 1
+                    ? strtolower($found[1]) : 'left',
+                $tags[0],
+            ));
+            $this->put($style, 'desktop', 'text-align', count($aligns) === 1 && $aligns[0] !== 'left' ? $aligns[0] : null, 'text');
+        }
 
-        return ['text', ['html' => self::string($settings['editor'] ?? '')]];
+        return ['text', ['html' => $html]];
     }
 
     /**
@@ -1494,9 +1509,26 @@ final class Elementor
     }
 
     /**
+     * A shortcode: Stylemix's cost calculator as the calculator it becomes, its item the old id until the import's
+     * links step puts the new one in (Importer::linkMap). Any other shortcode is missing.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{string, array<string, mixed>}
+     */
+    private function shortcode(array $settings): array
+    {
+        $code = self::string($settings['shortcode'] ?? '');
+        if (preg_match('/^\s*\[stm-calc\s+id=["\']?(\d{1,10})["\']?\s*\]\s*$/', $code, $found) === 1) {
+            return ['module', ['module' => 'calculator', 'item' => 'stm-calc-' . $found[1]]];
+        }
+
+        return ['missing', ['widget' => 'shortcode']];
+    }
+
+    /**
      * Elementor Pro's posts widget: how many, of which category, and what each card shows; its cards skin becomes
-     * the card look, with its columns, gaps, colours and type. Badges, avatars and other post types are not
-     * carried over.
+     * the card look, with its columns, gaps, colours and type, its category badge and its author. Avatars are not
+     * carried over. WordPress writes dates long, as its sites mostly do.
      *
      * @param array<string, mixed>                 $settings
      * @param array<string, array<string, string>> $style
@@ -1529,6 +1561,12 @@ final class Elementor
         $this->typography($settings, $key('excerpt_typography'), 'excerpt.', $style, $type);
         $this->put($style, 'desktop', 'more.color', $this->color($settings, $key('read_more_color'), 'accent'), $type);
         $this->typography($settings, $key('read_more_typography'), 'more.', $style, $type, 'accent');
+        $this->put($style, 'desktop', 'date.color', $this->color($settings, $key('meta_color')), $type);
+        $this->typography($settings, $key('meta_typography'), 'date.', $style, $type);
+        $this->put($style, 'desktop', 'badge.background-color', $this->color($settings, 'cards_badge_bg_color'), $type);
+        $this->put($style, 'desktop', 'badge.color', $this->color($settings, 'cards_badge_color'), $type);
+        $this->put($style, 'desktop', 'badge.border-radius', self::slider($settings['cards_badge_radius'] ?? null), $type);
+        $this->typography($settings, 'cards_badge_typography', 'badge.', $style, $type);
         $terms = ($settings['posts_include'] ?? []) === ['terms'] && is_array($settings['posts_include_term_ids'] ?? null)
             ? $settings['posts_include_term_ids'] : [];
         // ponytail: one category, the first; Lumos's list takes one.
@@ -1543,6 +1581,9 @@ final class Elementor
             'image' => ($settings[$key('thumbnail')] ?? 'top') !== 'none',
             'date' => is_array($meta) && in_array('date', $meta, true),
             'excerpt' => ($settings[$key('show_excerpt')] ?? 'yes') === 'yes',
+            'badge' => $skin === 'cards' && ($settings['cards_show_badge'] ?? 'yes') === 'yes' && $kind === 'post',
+            'author' => is_array($meta) && in_array('author', $meta, true),
+            'format' => 'long',
             'more' => ($settings[$key('show_read_more')] ?? 'yes') === 'yes'
                 ? mb_substr(self::string($settings[$key('read_more_text')] ?? 'Read More »'), 0, 100) : '',
             'tag' => self::tag($settings[$key('title_tag')] ?? 'h3'),

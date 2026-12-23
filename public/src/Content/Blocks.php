@@ -79,11 +79,12 @@ final class Blocks
         'divider' => ['line'],
         'counter' => ['number', 'title'],
         'html' => [],
-        'posts' => ['grid', 'card', 'image', 'text', 'title', 'date', 'excerpt', 'more'],
+        'posts' => ['grid', 'card', 'image', 'text', 'title', 'date', 'excerpt', 'more', 'badge'],
         'menu' => ['list', 'link', 'dropdown', 'toggle'],
         'site-logo' => ['img', 'name'],
         // The language shown is current, not link, so its colour holds whatever order styles come in.
         'languages' => ['list', 'link', 'current'],
+        'account' => ['list', 'link'],
         'anchor' => [],
         'social' => ['list', 'icon'],
         'contact' => ['link'],
@@ -164,11 +165,12 @@ final class Blocks
         'posts' => [
             'count' => ['int'], 'category' => ['int', 'null'], 'look' => ['string', 'null'], 'image' => ['bool', 'null'],
             'date' => ['bool', 'null'], 'excerpt' => ['bool', 'null'], 'more' => ['string', 'null'], 'tag' => ['string', 'null'],
-            'type' => ['string', 'null'],
+            'type' => ['string', 'null'], 'badge' => ['bool', 'null'], 'author' => ['bool', 'null'], 'format' => ['string', 'null'],
         ],
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'site-logo' => [],
         'languages' => [],
+        'account' => [],
         'anchor' => ['anchor' => ['string']],
         'social' => ['items' => ['array'], 'site' => ['bool', 'null']],
         'contact' => ['field' => ['string']],
@@ -230,7 +232,7 @@ final class Blocks
      */
     public static function parts(string $type): array
     {
-        return self::TYPES[$type] ?? ($type === 'section' ? ['overlay'] : []);
+        return self::TYPES[$type] ?? ($type === 'section' || $type === 'container' ? ['overlay'] : []);
     }
 
     /**
@@ -384,7 +386,8 @@ final class Blocks
                 'arrows' => ($content['arrows'] ?? true) === true,
                 'category' => ($content['category'] ?? false) === true,
             ],
-            'spacer', 'divider', 'site-logo', 'languages', 'post-content', 'post-image', 'post-excerpt', 'post-date', 'post-terms' => [],
+            'spacer', 'divider', 'site-logo', 'languages', 'account',
+            'post-content', 'post-image', 'post-excerpt', 'post-date', 'post-terms' => [],
             'module' => [
                 'module' => is_string($content['module'] ?? null) && preg_match(Modules::KEY, $content['module']) === 1
                     ? $content['module'] : '',
@@ -481,6 +484,10 @@ final class Blocks
             'image' => ($content['image'] ?? true) === true,
             'date' => ($content['date'] ?? true) === true,
             'excerpt' => ($content['excerpt'] ?? true) === true,
+            // The first category over the image, the author before the date, and the date as 6.10.2025 or 6 October 2025.
+            'badge' => ($content['badge'] ?? false) === true,
+            'author' => ($content['author'] ?? false) === true,
+            'format' => ($content['format'] ?? 'short') === 'long' ? 'long' : 'short',
             'more' => mb_substr(self::text($content['more'] ?? ''), 0, 100),
             'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h3',
             // A type that is gone, or not made yet while a site comes in, lists nothing.

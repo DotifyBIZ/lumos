@@ -1,0 +1,4 @@
+/* A visitor's way in to their account: links in a row, in the theme's own type and colours. */
+.l-account__list{display:flex;flex-wrap:wrap;gap:12px;margin:0;padding:0;list-style:none;font-weight:500}
+.l-account__link{color:inherit;text-decoration:none}
+.l-account__link:hover{text-decoration:underline;text-underline-offset:4px}

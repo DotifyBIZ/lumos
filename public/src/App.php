@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos;
 
+use Dotify\Lumos\Auth\ApiTokens;
+use Dotify\Lumos\Auth\Members;
 use Dotify\Lumos\Auth\Auth;
 use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Auth\Users;
@@ -12,14 +14,17 @@ use Dotify\Lumos\Content\Redirects;
 use Dotify\Lumos\Content\Search;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Forms;
+use Dotify\Lumos\Content\Live;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Palette;
 use Dotify\Lumos\Content\Terms;
 use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Content\Types;
+use Dotify\Lumos\Controllers\AccountController;
 use Dotify\Lumos\Controllers\Admin;
 use Dotify\Lumos\Controllers\HealthController;
 use Dotify\Lumos\Controllers\InstallController;
+use Dotify\Lumos\Controllers\NoxController;
 use Dotify\Lumos\Controllers\SiteController;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
@@ -34,8 +39,11 @@ use Dotify\Lumos\Media\Fonts;
 use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Crypto;
 use Dotify\Lumos\Security\Csrf;
+use Dotify\Lumos\Security\Firewall;
+use Dotify\Lumos\Security\Integrity;
 use Dotify\Lumos\Security\SecurityHeaders;
 use Dotify\Lumos\Security\WebAuthn\WebAuthn;
+use Dotify\Lumos\Utils\Ip;
 
 /**
  * The application: reads the configuration, connects the services, matches the
@@ -45,7 +53,7 @@ use Dotify\Lumos\Security\WebAuthn\WebAuthn;
  */
 final class App
 {
-    public const VERSION = '0.1.0';
+    public const VERSION = '0.2.0';
 
     public readonly Events $events;
 
@@ -118,6 +126,12 @@ final class App
     /** @var (\Closure(string): ?string)|null what reads Google Fonts; tests set their own */
     public ?\Closure $fetchFonts = null;
 
+    /** @var (\Closure(string, list<string>): array{int, string})|null how the site reads itself after a pushed update; tests set their own */
+    public ?\Closure $fetchSelf = null;
+
+    /** Where modules, themes and Lumos itself are put in place: the root; tests set their own. */
+    public ?string $packagesRoot = null;
+
     private string $locale = 'en';
 
     private ?Request $request = null;
@@ -183,6 +197,16 @@ final class App
         $area = 'site';
         try {
             $installed = $this->isInstalled();
+            $refused = !$installed || $this->config()->firewall() ? Firewall::refuses($request) : null;
+            if ($refused !== null) {
+                $this->log->warning('A request was refused by the firewall', [
+                    'rule' => $refused,
+                    'ip' => $request->ip(),
+                    'path' => $request->path,
+                ]);
+
+                return $this->finish(Response::text('Forbidden', 403), 'api');
+            }
             // Decided before anything is read: a kept page is sent without opening the database.
             $kept = $installed ? $this->pageCache?->key($request) : null;
             $page = $kept === null ? null : $this->pageCache->get($kept, time());
@@ -210,7 +234,9 @@ final class App
             }
 
             $response = $this->finish($this->dispatch($request, $match->route, $match->params), $area);
-            if ($this->pageCache !== null && $request->changesState() && ($area !== 'site' || $this->visitor() !== null)) {
+            // A beacon from a page (route option "clears" false) changes nothing a page shows.
+            $clears = $match->route->option('clears', true) !== false;
+            if ($this->pageCache !== null && $request->changesState() && $clears && ($area !== 'site' || $this->visitor() !== null)) {
                 // ponytail: any change in the admin clears every page; per-page clearing if sites grow large.
                 $this->pageCache->clear();
             }
@@ -341,7 +367,7 @@ final class App
 
     public function packages(): Packages
     {
-        return new Packages($this->root, self::VERSION);
+        return new Packages($this->packagesRoot ?? $this->root, self::VERSION);
     }
 
     public function updates(): Updates
@@ -365,6 +391,24 @@ final class App
         return new RemoteCopy($this->settings(), $this->sendBackup);
     }
 
+    /**
+     * Checks Lumos's own files against its release and keeps the answer (setting "integrity.last"); what differs is
+     * logged as a warning. Null for a copy without a file list.
+     *
+     * @return array{at: string, changed: list<string>, missing: list<string>, added: list<string>}|null
+     */
+    public function checkFiles(): ?array
+    {
+        $found = (new Integrity($this->root))->check();
+        $last = $found === null ? null : ['at' => Database::now()] + $found;
+        $this->settings()->set('integrity.last', $last);
+        if ($found !== null && ($found['changed'] !== [] || $found['missing'] !== [] || $found['added'] !== [])) {
+            $this->log->warning('Files differ from the release', $found);
+        }
+
+        return $last;
+    }
+
     /** The scheduled tasks: Lumos's own, then the modules' ("tasks" filter); one that is not a task is left out. */
     public function tasks(): Tasks
     {
@@ -373,6 +417,12 @@ final class App
                 // Read ahead, so the first search after a change does not wait for it.
                 'search' => ['label' => 'Search index', 'every' => 900, 'run' => function (): void {
                     $this->search()->refresh($this->entries()->indexable(Types::public($this->settings())));
+                }],
+                'integrity' => ['label' => 'File check', 'every' => 86400, 'run' => function (): void {
+                    $this->checkFiles();
+                }],
+                'privacy' => ['label' => 'Privacy clean-up', 'every' => 86400, 'run' => function (): void {
+                    $this->privacy()->prune(time());
                 }],
                 'backup' => ['label' => 'Daily backup', 'every' => 86400, 'run' => function (): void {
                     if ($this->settings()->bool('backups.daily', true)) {
@@ -405,6 +455,67 @@ final class App
     public function comments(): Comments
     {
         return $this->comments ??= new Comments($this->db());
+    }
+
+    public function apiTokens(): ApiTokens
+    {
+        return new ApiTokens($this->db());
+    }
+
+    public function statistics(): Statistics
+    {
+        return new Statistics($this->db(), $this->settings());
+    }
+
+    public function consent(): Consent
+    {
+        return new Consent($this->db(), $this->settings());
+    }
+
+    public function privacy(): Privacy
+    {
+        return new Privacy($this->db(), $this->settings(), $this->root . '/storage/logs');
+    }
+
+    public function live(): Live
+    {
+        return new Live($this->db());
+    }
+
+    public function nox(): Nox
+    {
+        return new Nox($this->db(), $this->settings());
+    }
+
+    public function members(): Members
+    {
+        return new Members($this->db(), $this->users());
+    }
+
+    /**
+     * The visitor's account signed in on the site, or null; a request without a session starts none. Ends with
+     * the password: a session made before it changed is signed out.
+     *
+     * @return array{id: int, email: string, name: string, password_hash: string, confirmed_at: string|null,
+     *               created_at: string, last_login_at: string|null}|null
+     */
+    public function member(): ?array
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE && !isset($this->request()->cookies[$this->session()->cookieName()])) {
+            return null;
+        }
+        $this->session()->start();
+        $signed = $this->session()->get('member');
+        $member = is_array($signed) && is_int($signed['id'] ?? null) ? $this->members()->find($signed['id']) : null;
+        if ($member === null || !hash_equals(Members::fingerprint($member), (string) ($signed['print'] ?? ''))) {
+            if ($signed !== null) {
+                $this->session()->remove('member');
+            }
+
+            return null;
+        }
+
+        return $member;
     }
 
     public function redirects(): Redirects
@@ -477,6 +588,24 @@ final class App
         $name = $this->settings()->string('site.theme', 'default');
 
         return preg_match('/^[a-z0-9][a-z0-9_-]*$/', $name) === 1 && is_dir($this->root . '/themes/' . $name) ? $name : 'default';
+    }
+
+    /**
+     * The origins the active theme's pages load from, as its theme.json names them under "sources"
+     * (directive => list); SecurityHeaders drops any it does not allow.
+     *
+     * @return array<mixed>
+     */
+    private function themeSources(): array
+    {
+        try {
+            $file = $this->root . '/themes/' . $this->theme() . '/theme.json';
+            $manifest = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+        } catch (\Throwable) {
+            return [];
+        }
+
+        return is_array($manifest) && is_array($manifest['sources'] ?? null) ? $manifest['sources'] : [];
     }
 
     /** Who is signed in to the admin. Starts the session. */
@@ -628,6 +757,10 @@ final class App
     {
         $r = $this->router;
         $r->get('/api/v1/health', [HealthController::class, 'show'], ['area' => 'api', 'boot' => false]);
+        $r->get('/api/v1/metrics', [HealthController::class, 'metrics'], ['area' => 'api', 'scope' => 'metrics']);
+        $r->get('/api/nox/v1/site', [NoxController::class, 'site'], ['area' => 'api', 'nox' => true]);
+        $r->post('/api/nox/v1/update', [NoxController::class, 'update'], ['area' => 'api', 'nox' => true]);
+        $r->post('/api/nox/v1/rollback', [NoxController::class, 'rollback'], ['area' => 'api', 'nox' => true]);
 
         // Signing in. These are the only admin routes open to visitors.
         $open = ['area' => 'admin', 'auth' => false];
@@ -668,6 +801,12 @@ final class App
         $r->post('/admin/account/passkeys/{id:\d+}/delete', [Admin\AccountController::class, 'deletePasskey'], $confirm);
         $r->post('/admin/account/sessions/{id:[0-9a-f]{64}}/revoke', [Admin\AccountController::class, 'revokeSession'], $admin);
 
+        $r->get('/admin/statistics', [Admin\StatisticsController::class, 'index'], $admin + ['permission' => 'content.view']);
+        $r->post('/admin/statistics', [Admin\StatisticsController::class, 'update'], $admin + ['permission' => 'settings.manage']);
+        $r->get('/admin/cookies', [Admin\CookiesController::class, 'index'], $admin + ['permission' => 'settings.manage']);
+        $r->post('/admin/cookies', [Admin\CookiesController::class, 'update'], $admin + ['permission' => 'settings.manage']);
+        $r->post('/admin/cookies/again', [Admin\CookiesController::class, 'again'], $admin + ['permission' => 'settings.manage']);
+
         $users = $admin + ['permission' => 'users.manage'];
         $r->get('/admin/users', [Admin\UsersController::class, 'index'], $users);
         $r->get('/admin/users/new', [Admin\UsersController::class, 'create'], $users);
@@ -677,6 +816,10 @@ final class App
         $r->post('/admin/users/{id:\d+}/invite', [Admin\UsersController::class, 'invite'], $users + ['confirm' => true]);
         $r->post('/admin/users/{id:\d+}/reset-two-factor', [Admin\UsersController::class, 'resetTwoFactor'], $users + ['confirm' => true]);
         $r->post('/admin/users/{id:\d+}/delete', [Admin\UsersController::class, 'delete'], $users + ['confirm' => true]);
+
+        $r->get('/admin/members', [Admin\MembersController::class, 'index'], $users);
+        $r->post('/admin/members', [Admin\MembersController::class, 'update'], $users);
+        $r->post('/admin/members/{id:\d+}/delete', [Admin\MembersController::class, 'delete'], $users);
 
         $roles = $admin + ['permission' => 'roles.manage'];
         $r->get('/admin/roles', [Admin\RolesController::class, 'index'], $roles);
@@ -736,6 +879,7 @@ final class App
         $r->get('/admin/pages/{id:\d+}/revisions/{revision:\d+}', [Admin\PagesController::class, 'revision'], $pages);
         $r->get('/admin/pages/{id:\d+}/revisions/{revision:\d+}/compare', [Admin\PagesController::class, 'compare'], $pages);
         $r->post('/admin/pages/{id:\d+}/editing', [Admin\PagesController::class, 'editing'], $pages);
+        $r->post('/admin/pages/{id:\d+}/live', [Admin\PagesController::class, 'live'], $pages);
         $r->post('/admin/pages/{id:\d+}/translations', [Admin\PagesController::class, 'translate'], $pages);
         $r->post('/admin/pages/{id:\d+}/review', [Admin\PagesController::class, 'review'], $pages);
         $r->get('/admin/posts/template', [Admin\PostsController::class, 'template'], $admin + ['permission' => 'content.design']);
@@ -748,6 +892,7 @@ final class App
             $r->post($entries . '/{id:\d+}', [Admin\PostsController::class, 'update'], $pages);
             $r->post($entries . '/{id:\d+}/review', [Admin\PostsController::class, 'review'], $pages);
             $r->post($entries . '/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages);
+            $r->post($entries . '/{id:\d+}/live', [Admin\PostsController::class, 'live'], $pages);
             $r->post(
                 $entries . '/{id:\d+}/delete',
                 [Admin\PostsController::class, 'delete'],
@@ -796,11 +941,28 @@ final class App
         $r->get($backup, [Admin\BackupsController::class, 'download'], $backups);
         $r->post($backup . '/restore', [Admin\BackupsController::class, 'restore'], $backups + ['confirm' => true]);
         $r->post($backup . '/delete', [Admin\BackupsController::class, 'delete'], $backups + ['confirm' => true]);
+        $r->get('/admin/privacy', [Admin\PrivacyController::class, 'index'], $backups);
+        $r->get('/admin/nox', [Admin\NoxController::class, 'index'], $backups);
+        $r->post('/admin/nox', [Admin\NoxController::class, 'connect'], $backups + ['confirm' => true]);
+        $r->post('/admin/nox/disconnect', [Admin\NoxController::class, 'disconnect'], $backups + ['confirm' => true]);
+        // Deliberately open: the link is signed by Nox, works once and expires (Nox::verifyLink).
+        $r->get('/admin/nox/support', [Admin\NoxController::class, 'support'], ['area' => 'admin', 'auth' => false]);
+        $r->post('/admin/privacy', [Admin\PrivacyController::class, 'update'], $backups);
+        $r->post('/admin/privacy/export', [Admin\PrivacyController::class, 'export'], $backups + ['confirm' => true]);
+        $r->post('/admin/privacy/erase', [Admin\PrivacyController::class, 'erase'], $backups + ['confirm' => true]);
+        $r->post('/admin/privacy/page', [Admin\PrivacyController::class, 'policy'], $backups);
+        $r->get('/admin/security', [Admin\SecurityController::class, 'edit'], $backups);
+        $r->post('/admin/security', [Admin\SecurityController::class, 'update'], $backups + ['confirm' => true]);
         $r->get('/admin/packages', [Admin\PackagesController::class, 'index'], $backups);
         $r->post('/admin/packages', [Admin\PackagesController::class, 'upload'], $backups + ['confirm' => true]);
         $r->post('/admin/packages/check', [Admin\PackagesController::class, 'check'], $backups);
+        $r->post('/admin/packages/files', [Admin\PackagesController::class, 'files'], $backups);
         $r->post('/admin/packages/update', [Admin\PackagesController::class, 'update'], $backups + ['confirm' => true]);
         $r->post('/admin/packages/back', [Admin\PackagesController::class, 'back'], $backups + ['confirm' => true]);
+        $tokens = $admin + ['permission' => 'tokens.manage'];
+        $r->get('/admin/tokens', [Admin\TokensController::class, 'index'], $tokens);
+        $r->post('/admin/tokens', [Admin\TokensController::class, 'create'], $tokens + ['confirm' => true]);
+        $r->post('/admin/tokens/{id:\d+}/revoke', [Admin\TokensController::class, 'revoke'], $tokens);
         $r->post('/admin/import', [Admin\ImportController::class, 'start'], $import + ['confirm' => true]);
         $r->post('/admin/import/step', [Admin\ImportController::class, 'step'], $import);
         $r->post('/admin/import/clear', [Admin\ImportController::class, 'clear'], $import);
@@ -824,6 +986,24 @@ final class App
         $r->post('/comments', [SiteController::class, 'comment']);
         // Deliberately public: anyone may send a form a page shows.
         $r->post('/forms', [SiteController::class, 'form']);
+        // Deliberately public: each page counts its view (Statistics).
+        $r->post('/stats', [SiteController::class, 'stats'], ['clears' => false]);
+        $r->post('/consent', [SiteController::class, 'consent'], ['clears' => false]);
+        // Deliberately public: visitors register and sign in to their own accounts; /account itself needs one.
+        $account = ['session' => true];
+        $r->get('/account', [AccountController::class, 'show'], $account);
+        $r->post('/account', [AccountController::class, 'update'], $account);
+        $r->post('/account/delete', [AccountController::class, 'delete'], $account);
+        $r->get('/account/sign-in', [AccountController::class, 'signInForm'], $account);
+        $r->post('/account/sign-in', [AccountController::class, 'signIn'], $account);
+        $r->post('/account/sign-out', [AccountController::class, 'signOut'], $account);
+        $r->get('/account/register', [AccountController::class, 'registerForm'], $account);
+        $r->post('/account/register', [AccountController::class, 'register'], $account);
+        $r->get('/account/confirm', [AccountController::class, 'confirm'], $account);
+        $r->get('/account/forgot', [AccountController::class, 'forgotForm'], $account);
+        $r->post('/account/forgot', [AccountController::class, 'forgot'], $account);
+        $r->get('/account/reset', [AccountController::class, 'resetForm'], $account);
+        $r->post('/account/reset', [AccountController::class, 'reset'], $account);
         $r->get('/', [SiteController::class, 'show'], ['fallback' => true]);
         $r->get('/{path:(?!(?:admin|api|install)(?:/|$)).+}', [SiteController::class, 'show'], ['fallback' => true]);
     }
@@ -879,15 +1059,40 @@ final class App
         return null;
     }
 
+    /**
+     * The admin, sign-in included, answers only to the addresses on the list under Security, if there is one.
+     *
+     * @throws HttpException
+     */
+    private function guardAddress(Request $request): void
+    {
+        $allowed = $this->settings()->list('security.admin_addresses');
+        if ($allowed !== [] && $this->config()->adminAllowlist() && !Ip::matchesAny($request->ip(), $allowed)) {
+            $this->log->warning('The admin refused an address off the list', ['ip' => $request->ip(), 'path' => $request->path]);
+            throw HttpException::forbidden('The admin does not open from this address.');
+        }
+    }
+
     /** @param array<string, string> $params */
     private function dispatch(Request $request, Route $route, array $params): Response
     {
         $area = $route->area();
-        if ($area === 'admin' || $area === 'install') {
+        if ($area === 'admin') {
+            $this->guardAddress($request);
+        }
+        // Visitors' own accounts keep a session on the site too (route option "session").
+        if ($area === 'admin' || $area === 'install' || $route->option('session') === true) {
             $this->session()->start();
             if ($request->changesState() && $route->option('csrf', true) !== false && !$this->csrf()->isValid($request)) {
                 throw new HttpException(419, 'The form has expired. Go back, reload the page and try again.');
             }
+        }
+        $scope = $route->option('scope');
+        if ($area === 'api' && is_string($scope)) {
+            $this->apiTokens()->authorize($request, $scope);
+        }
+        if ($area === 'api' && $route->option('nox') === true) {
+            $this->nox()->verify($request, time());
         }
         if ($area === 'admin' && $route->option('auth', true) !== false) {
             $redirect = $this->guardAdmin($request, $route);
@@ -923,6 +1128,9 @@ final class App
             }
         }
         $extra = is_array($extra) ? array_merge_recursive($extra, $response->csp) : $response->csp;
+        if ($area === 'site') {
+            $extra = array_merge_recursive($extra, $this->themeSources());
+        }
         SecurityHeaders::apply($response, $area, $this->request()->isSecure(), $extra, $this->hstsEnabled());
         $response->withHeader('X-Request-Id', $this->log->requestId());
 

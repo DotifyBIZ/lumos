@@ -21,8 +21,10 @@ $t = $this->translator();
 
 $items = [
     ['group' => '', 'label' => $t->t('Dashboard'), 'path' => '/admin', 'icon' => 'home', 'permission' => null],
+    ['group' => '', 'label' => $t->t('Statistics'), 'path' => '/admin/statistics', 'icon' => 'chart-bar', 'permission' => 'content.view'],
     ['group' => $t->t('People'), 'label' => $t->t('Users'), 'path' => '/admin/users', 'icon' => 'users', 'permission' => 'users.manage'],
     ['group' => $t->t('People'), 'label' => $t->t('Roles'), 'path' => '/admin/roles', 'icon' => 'key', 'permission' => 'roles.manage'],
+    ['group' => $t->t('People'), 'label' => $t->t('Visitor accounts'), 'path' => '/admin/members', 'icon' => 'user-circle', 'permission' => 'users.manage'],
     ['group' => $t->t('Content'), 'label' => $t->t('Pages'), 'path' => '/admin/pages', 'icon' => 'document-text', 'permission' => 'content.view'],
     ['group' => $t->t('Content'), 'label' => $t->t('Posts'), 'path' => '/admin/posts', 'icon' => 'newspaper', 'permission' => 'content.view'],
     ...array_map(static fn (array $type): array => [
@@ -39,11 +41,16 @@ $items = [
     ['group' => $t->t('Content'), 'label' => $t->t('Theme parts'), 'path' => '/admin/theme-parts', 'icon' => 'rectangle-stack', 'permission' => 'themes.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Content types'), 'path' => '/admin/types', 'icon' => 'rectangle-group', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Settings'), 'path' => '/admin/settings', 'icon' => 'cog-6-tooth', 'permission' => 'settings.manage'],
+    ['group' => $t->t('System'), 'label' => $t->t('Cookies'), 'path' => '/admin/cookies', 'icon' => 'clipboard-document-check', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Mail'), 'path' => '/admin/mail', 'icon' => 'envelope', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Activity'), 'path' => '/admin/activity', 'icon' => 'clock', 'permission' => 'audit.view'],
     ['group' => $t->t('System'), 'label' => $t->t('Modules'), 'path' => '/admin/modules', 'icon' => 'puzzle-piece', 'permission' => 'modules.manage'],
+    ['group' => $t->t('System'), 'label' => $t->t('API tokens'), 'path' => '/admin/tokens', 'icon' => 'key', 'permission' => 'tokens.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Import'), 'path' => '/admin/import', 'icon' => 'arrow-down-tray', 'permission' => 'import.run'],
     ['group' => $t->t('System'), 'label' => $t->t('Backups'), 'path' => '/admin/backups', 'icon' => 'archive-box', 'permission' => null, 'owner' => true],
+    ['group' => $t->t('System'), 'label' => $t->t('Security'), 'path' => '/admin/security', 'icon' => 'shield-check', 'permission' => null, 'owner' => true],
+    ['group' => $t->t('System'), 'label' => $t->t('Privacy'), 'path' => '/admin/privacy', 'icon' => 'finger-print', 'permission' => null, 'owner' => true],
+    ['group' => $t->t('System'), 'label' => $t->t('Nox'), 'path' => '/admin/nox', 'icon' => 'signal', 'permission' => null, 'owner' => true],
     ['group' => $t->t('System'), 'label' => $t->t('Packages'), 'path' => '/admin/packages', 'icon' => 'arrow-up-tray', 'permission' => null, 'owner' => true],
 ];
 $items = $app->events->filter('admin.nav', $items);

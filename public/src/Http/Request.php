@@ -56,6 +56,10 @@ final class Request
                 $headers[strtolower(str_replace('_', '-', $key))] = $value;
             }
         }
+        // Apache hides Authorization from PHP on CGI hosts; public/.htaccess passes it on under this name.
+        if (!isset($headers['authorization']) && is_string($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null)) {
+            $headers['authorization'] = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
+        }
 
         // dirname() answers "\" for "/index.php" on Windows.
         $basePath = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/index.php'))), '/.');
@@ -74,6 +78,9 @@ final class Request
             $rawBody = (string) file_get_contents('php://input');
             $decoded = json_decode($rawBody, true);
             $body = is_array($decoded) ? $decoded : [];
+        } elseif ($contentType === 'application/zip') {
+            // A package Nox pushes, signed over its bytes (NoxController::update).
+            $rawBody = (string) file_get_contents('php://input');
         }
 
         $https = strtolower((string) ($_SERVER['HTTPS'] ?? ''));

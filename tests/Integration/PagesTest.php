@@ -419,6 +419,10 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame(200, $this->save($page, ['frame' => 'canvas'])->status);
         self::assertStringNotContainsString('site-header', $this->get('/kariera')->body, 'Alone: no header.');
         self::assertSame('canvas', $this->json($this->save($this->reload($page), []))['saved']['frame']);
+
+        self::assertSame(422, $this->save($this->reload($page), ['members_only' => 'yes'])->status);
+        self::assertTrue($this->json($this->save($this->reload($page), ['members_only' => true]))['saved']['members_only']);
+        self::assertTrue($this->reload($page)->membersOnly);
     }
 
     public function testANewPageMayStartFromAnotherPagesLayout(): void
@@ -674,6 +678,58 @@ final class PagesTest extends DatabaseTestCase
 
         $this->signIn('author');
         self::assertSame(403, $this->postJson($editing, [])->status, 'Only someone who may change the page.');
+    }
+
+    public function testTwoEditorsTypingInDifferentWidgetsSeeEachOtherWithoutSaving(): void
+    {
+        ['id' => $id] = $this->opened(['h1' => 'Praca', 'h2' => 'Zespół']);
+        $live = '/admin/pages/' . $id . '/live';
+        $anna = $this->signIn('editor', null, 'anna');
+        $start = $this->json($this->postJson($live, ['epoch' => null, 'seq' => -1]));
+        self::assertSame([1, 0], [$start['epoch'], $start['seq']]);
+        self::assertSame('Praca', self::html($start['state']['body'], 0), 'Starts from the saved page.');
+        $saved = $start['state'];
+        $typed = static function (array $state, int $index, string $html): array {
+            $state['body']['sections'][0]['children'][0]['children'][$index]['content']['html'] = $html;
+
+            return $state;
+        };
+
+        $piotr = $this->signIn('editor', null, 'piotr');
+        $send = fn (int $epoch, int $seq, array $mine): array => $this->json(
+            $this->postJson($live, ['epoch' => $epoch, 'seq' => $seq, 'base' => $saved, 'mine' => $mine]),
+        );
+        $sent = $send(1, 0, $typed($saved, 1, 'Nasz zespół'));
+        self::assertSame(1, $sent['seq']);
+        self::assertSame(['Anna'], $sent['editors']);
+
+        // Anna typed in the other heading from the same start, before she saw Piotr's change.
+        $this->signInAs($anna);
+        $both = $send(1, 0, $typed($saved, 0, 'Praca u nas'));
+        self::assertSame(2, $both['seq']);
+        self::assertSame(['Praca u nas', 'Nasz zespół'], [self::html($both['state']['body'], 0), self::html($both['state']['body'], 1)]);
+        self::assertNull($this->json($this->postJson($live, ['epoch' => 1, 'seq' => 2]))['state'], 'Nothing new.');
+
+        $this->signInAs($piotr);
+        $seen = $this->json($this->postJson($live, ['epoch' => 1, 'seq' => 1]));
+        self::assertSame('Praca u nas', self::html($seen['state']['body'], 0), 'Piotr sees Anna\'s change.');
+        self::assertSame('Praca', self::html(($this->entries()->find($id) ?? self::fail())->body, 0), 'Nothing is saved.');
+
+        // Both changed the same heading: the one who sent first keeps it.
+        $late = $send(1, 1, $typed($saved, 0, 'Praca dla Ciebie'));
+        self::assertSame('Praca u nas', self::html($late['state']['body'], 0));
+
+        // Everyone left: the next to open starts again from the saved page; an editor still open from before sends again.
+        self::$db->update('content_live', ['updated_at' => '2026-01-01 10:00:00'], ['content_id' => $id]);
+        self::assertSame(['epoch' => 2, 'seq' => 0, 'title' => 'Praca'], (static fn (array $r): array => [
+            'epoch' => $r['epoch'], 'seq' => $r['seq'], 'title' => self::html($r['state']['body'], 0),
+        ])($this->json($this->postJson($live, ['epoch' => null, 'seq' => -1]))));
+        $old = $send(1, 2, $typed($saved, 1, 'Ekipa'));
+        self::assertSame([2, 'Zespół'], [$old['epoch'], self::html($old['state']['body'], 1)], 'Not merged into the new start.');
+
+        self::assertSame(422, $this->postJson($live, ['epoch' => 2, 'seq' => 0, 'base' => $saved, 'mine' => ['body' => []]])->status);
+        $this->signIn('author');
+        self::assertSame(403, $this->postJson($live, ['epoch' => 2, 'seq' => 0])->status, 'Only someone who may change the page.');
     }
 
     /** @param array{slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string} $input */

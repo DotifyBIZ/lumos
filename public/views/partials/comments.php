@@ -10,6 +10,7 @@ declare(strict_types=1);
  * @var \Dotify\Lumos\Content\Entry $entry
  * @var list<array{id: int, name: string, body: string, created_at: string}> $comments
  * @var \Dotify\Lumos\Auth\User|null $user someone signed in: their account's name is used
+ * @var array{name: string}|null $member a visitor signed in to their account: its name and address are used
  * @var bool $open this visitor may write one
  * @var string $token
  * @var string $result sent, invalid, expired or busy after a comment was sent; empty otherwise
@@ -44,7 +45,7 @@ $notices = [
         <div class="l-comments__trap" aria-hidden="true">
             <label>Website <input name="website" tabindex="-1" autocomplete="off"></label>
         </div>
-        <?php if ($user === null) : ?>
+        <?php if ($user === null && ($member ?? null) === null) : ?>
         <p class="l-comments__field">
             <label for="comment-name"><?= $this->t('Name') ?></label>
             <input id="comment-name" name="name" required maxlength="100" autocomplete="name">
@@ -61,6 +62,6 @@ $notices = [
         <p><button class="l-comments__send" type="submit"><?= $this->t('Send') ?></button></p>
     </form>
     <?php else : ?>
-    <p class="l-comments__notice"><?= $this->t('Sign in to comment.') ?></p>
+    <p class="l-comments__notice"><a href="<?= $this->url('/account/sign-in', ['back' => $this->get('app')->request()->path]) ?>"><?= $this->t('Sign in to comment.') ?></a></p>
     <?php endif; ?>
 </section>

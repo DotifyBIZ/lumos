@@ -19,7 +19,7 @@
   let body = config.body;
   const page = {
     title: config.title, slug: config.slug, parent_id: config.parentId, status: config.status, frame: config.frame, show_title: config.showTitle,
-    seo: { ...config.seo },
+    members_only: config.membersOnly, seo: { ...config.seo },
   };
   // The social image's address, for its preview in the panel.
   let seoImage = config.seoImage;
@@ -50,6 +50,16 @@
   const past = [];
   const future = [];
   let typing = null;
+  // Editing together (Live): the server's start and change number this editor has, the state it had then, and the
+  // version of this editor's changes the server has seen.
+  let liveEpoch = null;
+  let liveSeq = -1;
+  let liveBase = null;
+  let liveVersion = 0;
+  let liveTimer = 0;
+  let lastSync = 0;
+  let syncing = null;
+  let travelling = false;
   // A part just added is shown once the page is drawn with it.
   let showNew = false;
 
@@ -156,10 +166,13 @@
     divider: () => ({}),
     counter: () => ({ start: 0, end: 100, prefix: '', suffix: '', duration: 2000, separator: '', title: S.newCounter }),
     html: () => ({ html: '' }),
-    posts: () => ({ count: 3, category: null, look: 'card', image: true, date: true, excerpt: true, more: '', tag: 'h3' }),
+    posts: () => ({
+      count: 3, category: null, look: 'card', image: true, date: true, excerpt: true, more: '', tag: 'h3', badge: false, author: false, format: 'short',
+    }),
     menu: () => ({ menu: Object.keys(config.menus)[0] || '', layout: 'horizontal', toggle: 'tablet' }),
     'site-logo': () => ({}),
     languages: () => ({}),
+    account: () => ({}),
     anchor: () => ({ anchor: '' }),
     social: () => ({ items: [{ network: 'facebook', url: '' }], site: true }),
     contact: () => ({ field: 'phone' }),
@@ -210,6 +223,15 @@
   };
   const column = (taken) => ({ id: newId(taken), type: 'column', children: [] });
   const section = (count, taken) => ({ id: newId(taken), type: 'section', children: Array.from({ length: count }, () => column(taken)) });
+  const container = (taken, children = []) => ({ id: newId(taken), type: 'container', children });
+  // What may hold what, as Layout.php keeps it: a page holds sections and containers; a section, columns; a column, blocks,
+  // sections and containers; a container, blocks and containers.
+  const holds = (holder, node) => ({
+    root: ['section', 'synced', 'container'].includes(node.type),
+    section: node.type === 'column',
+    column: !['column', 'synced'].includes(node.type),
+    container: !['column', 'section', 'synced'].includes(node.type),
+  })[holder?.type ?? 'root'] ?? false;
   const copyOf = (node, taken) => {
     const copy = JSON.parse(JSON.stringify(node));
     for (const entry of walk([copy])) entry.node.id = newId(taken);
@@ -235,11 +257,18 @@
 
   // ---- Changes and history ------------------------------------------------------------------
 
+  // Each step keeps the layout before it and, once it ends, after it. When others changed the page since, undo
+  // takes back only this step, merged on the page as it is now (Live).
+  const closeStep = () => {
+    const step = past.at(-1);
+    if (step && step.after === null) step.after = JSON.stringify(body);
+  };
   // Called before a change. Typing into one field is one step, not one step per key.
   const remember = (key = null) => {
     if (key !== null && key === typing) return;
+    closeStep();
     typing = key;
-    past.push(JSON.stringify(body));
+    past.push({ before: JSON.stringify(body), after: null });
     if (past.length > 100) past.shift();
     future.length = 0;
   };
@@ -249,23 +278,43 @@
     renderTree();
     if (panel) renderPanel();
     schedule();
+    queue();
   };
-  const travel = (from, to) => {
-    if (!from.length) return;
-    to.push(JSON.stringify(body));
-    body = JSON.parse(from.pop());
+  const travel = async (from, to) => {
+    if (!from.length || travelling) return;
+    closeStep();
+    const step = from.at(-1);
+    if (JSON.stringify(body) !== step.after) {
+      travelling = true;
+      try {
+        const fields = stateOf(page, null).fields;
+        if (!(await liveSend({ fields, body: JSON.parse(step.after) }, { fields, body: JSON.parse(step.before) }))) return;
+      } finally {
+        travelling = false;
+      }
+      from.pop();
+      to.push({ before: step.after, after: step.before });
+      return;
+    }
+    from.pop();
+    to.push({ before: step.after, after: step.before });
+    body = JSON.parse(step.before);
     typing = null;
     if (selected && !find(selected)) selected = null;
     if (!selected && view === 'element') view = 'widgets';
     changed(true);
   };
 
-  // Where a new widget goes: into the selected column, after the selected widget, or into the last column.
+  // Where a new widget goes: into the selected column or container, after the selected widget, or into the last column
+  // or container.
   const place = (taken) => {
     const entry = selected ? find(selected) : null;
     if (entry?.node.type === 'column') return { list: entry.node.children, index: entry.node.children.length, owner: entry.parent };
+    if (entry?.node.type === 'container') return { list: entry.node.children, index: entry.node.children.length, owner: entry.node };
     if (entry && entry.parent?.type === 'column') return { list: entry.list, index: entry.index + 1, owner: find(entry.parent.id).parent };
-    const holder = entry?.node.type === 'section' ? entry.node : body.sections.findLast((node) => node.type === 'section');
+    if (entry && entry.parent?.type === 'container') return { list: entry.list, index: entry.index + 1, owner: entry.parent };
+    const holder = entry?.node.type === 'section' ? entry.node : body.sections.findLast((node) => node.type === 'section' || node.type === 'container');
+    if (holder?.type === 'container') return { list: holder.children, index: holder.children.length, owner: holder };
     if (holder) {
       const last = holder.children.at(-1);
       return { list: last.children, index: last.children.length, owner: holder };
@@ -279,13 +328,14 @@
     remember();
     const taken = takenIds();
     const { list, index, owner } = place(taken);
-    if (type === 'inner' && isInner(owner)) {
-      body = JSON.parse(past.pop());
+    if (type === 'inner' && (owner.type === 'container' || isInner(owner))) {
+      body = JSON.parse(past.pop().before);
       future.push(...redo);
       toast(S.noNesting, 'warning');
       return;
     }
-    const node = type === 'inner' ? section(2, taken) : { id: newId(taken), type, content: CONTENT[type](kind) };
+    const node = type === 'inner' ? section(2, taken) : type === 'container' ? container(taken)
+      : { id: newId(taken), type, content: CONTENT[type](kind) };
     list.splice(index, 0, node);
     selected = node.id;
     showNew = true;
@@ -301,6 +351,22 @@
     while (top?.parent) top = find(top.parent.id);
     body.sections.splice(top ? top.index + 1 : body.sections.length, 0, node);
     selected = node.children[0].id;
+    showNew = true;
+    view = 'element';
+    tab = 'content';
+    changed(true);
+  };
+  // A container on its own, or a row of containers side by side.
+  const addContainer = (count) => {
+    remember();
+    const taken = takenIds();
+    const node = container(taken, count > 1 ? Array.from({ length: count }, () => container(taken)) : []);
+    // Side by side, and stacked on phones, as a section's columns are.
+    if (count > 1) node.style = { desktop: { 'flex-direction': 'row' }, mobile: { 'flex-direction': 'column' } };
+    let top = selected ? find(selected) : null;
+    while (top?.parent) top = find(top.parent.id);
+    body.sections.splice(top ? top.index + 1 : body.sections.length, 0, node);
+    selected = count > 1 ? node.children[0].id : node.id;
     showNew = true;
     view = 'element';
     tab = 'content';
@@ -386,8 +452,10 @@
     const to = find(targetId);
     if (!from || !to || id === targetId || trail(targetId).some((node) => node.id === id)) return null;
     const holder = where === 'inside' ? to.node : to.parent;
-    if ((holder?.type ?? 'root') !== (from.parent?.type ?? 'root')) return null;
+    if (!holds(holder, from.node)) return null;
     if (from.node.type === 'section' && holder && isInner(find(holder.id).parent)) return null;
+    // A section that holds inner sections cannot become one.
+    if (from.node.type === 'section' && holder && from.node.children.some((item) => item.children.some((node) => node.type === 'section'))) return null;
     if (from.node.type === 'column' && holder !== from.parent && (from.list.length === 1 || holder.children.length >= 10)) return null;
     // A column moved into an inner section would bring its own inner sections along.
     if (from.node.type === 'column' && isInner(holder) && from.node.children.some((node) => node.type === 'section')) return null;
@@ -403,7 +471,7 @@
     list.splice(where === 'inside' ? list.length : find(targetId).index + (where === 'after' ? 1 : 0), 0, node);
     selected = id;
     // Dropped where it already was: nothing to undo or save.
-    if (JSON.stringify(body) === past.at(-1)) {
+    if (JSON.stringify(body) === past.at(-1).before) {
       past.pop();
       future.push(...redo);
       select(id);
@@ -459,6 +527,25 @@
       ['columnGap', 'gap', 'length'],
       ['verticalAlign', 'align-items', 'select', [...VERTICAL, ['stretch', 'stretch']]],
       ['padding', 'padding', 'box'],
+    ],
+    container: [
+      ['direction', 'flex-direction', 'select', [['row', 'row'], ['column', 'column'], ['row-reverse', 'rowReverse'], ['column-reverse', 'columnReverse']]],
+      ['wrap', 'flex-wrap', 'select', [['nowrap', 'noWrap'], ['wrap', 'wrap']]],
+      ['justify', 'justify-content', 'select', [['flex-start', 'start'], ['center', 'center'], ['flex-end', 'end'],
+        ['space-between', 'spaceBetween'], ['space-around', 'spaceAround'], ['space-evenly', 'spaceEvenly']]],
+      ['alignItems', 'align-items', 'select', [['flex-start', 'start'], ['center', 'center'], ['flex-end', 'end'], ['stretch', 'stretch']]],
+      ['gridColumns', 'grid-template-columns', 'select', [1, 2, 3, 4, 5, 6].map((count) => [`repeat(${count},minmax(0,1fr))`, String(count)])],
+      ['itemGap', 'gap', 'length'],
+      ['contentWidth', 'max-width', 'length'],
+      ['width', 'width', 'length'],
+      ['flexSize', 'flex-grow', 'select', [['0', 'keep'], ['1', 'grow']]],
+      ['minHeight', 'min-height', 'length'],
+      ['backgroundColor', 'background-color', 'color'],
+      ['backgroundImage', 'background-image', 'image'],
+      ['backgroundSize', 'background-size', 'select', SIZES],
+      ['backgroundPosition', 'background-position', 'select', POSITIONS.map((value) => [value, value])],
+      ['padding', 'padding', 'box'],
+      ['radius', 'border-radius', 'box'],
     ],
     column: [
       ['width', 'width', 'length'],
@@ -524,6 +611,7 @@
       ['backgroundColor', 'card.background-color', 'color'],
       ['padding', 'card.padding', 'box'],
       ['radius', 'card.border-radius', 'box'],
+      ['badgeColor', 'badge.background-color', 'color'],
     ],
     'site-logo': [
       ['align', 'text-align', 'select', ALIGN.slice(0, 3)],
@@ -541,6 +629,12 @@
       ['padding', 'link.padding', 'box'],
       ['dropdownBackground', 'dropdown.background-color', 'color'],
       ['toggleColor', 'toggle.color', 'color'],
+    ],
+    account: [
+      ['align', 'list.justify-content', 'select', [['flex-start', 'left'], ['center', 'center'], ['flex-end', 'right']]],
+      ['itemGap', 'list.gap', 'length'],
+      ['textColor', 'link.color', 'color'],
+      ['fontSize', 'list.font-size', 'length'],
     ],
     languages: [
       ['align', 'list.justify-content', 'select', [['flex-start', 'left'], ['center', 'center'], ['flex-end', 'right']]],
@@ -974,11 +1068,11 @@
       class: 'tabs__tab', type: 'button', role: 'tab', 'aria-selected': String(key === current), onclick: () => choose(key),
     }, text)));
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
-    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'],
+    ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'], ['account', 'user-circle'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
     ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'],
     ['call-to-action', 'megaphone'],
-    ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'],
+    ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'], ['container', 'rectangle-group'],
     ['html', 'puzzle-piece']];
   // A post template also places the parts of the post it draws.
   if (config.template) {
@@ -989,6 +1083,11 @@
     h('p', { class: 'ed__heading' }, S.addSection),
     h('div', { class: 'ed__layouts' }, [1, 2, 3, 4].map((count) => h('button', {
       type: 'button', class: 'ed__layout', title: S.layouts[count - 1], 'aria-label': S.layouts[count - 1], onclick: () => addSection(count),
+    }, Array.from({ length: count }, () => h('span'))))),
+    h('p', { class: 'ed__heading' }, S.addContainer),
+    h('div', { class: 'ed__layouts' }, (can.design ? [1, 2, 3, 4] : [1]).map((count) => h('button', {
+      type: 'button', class: 'ed__layout ed__layout--box', title: S.containers[count - 1], 'aria-label': S.containers[count - 1],
+      onclick: () => addContainer(count),
     }, Array.from({ length: count }, () => h('span'))))),
     config.sections.length ? h('p', { class: 'ed__heading' }, S.syncedSections) : null,
     config.sections.length ? h('div', { class: 'ed__widgets' }, config.sections.map((item) => h('button', {
@@ -1028,6 +1127,9 @@
       config.template ? null : h('label', { class: 'check' }, h('input', {
         class: 'checkbox', type: 'checkbox', checked: page.show_title, onchange: (event) => { page.show_title = event.target.checked; settings(); },
       }), S.showTitle),
+      config.template ? null : h('label', { class: 'check' }, h('input', {
+        class: 'checkbox', type: 'checkbox', checked: page.members_only, onchange: (event) => { page.members_only = event.target.checked; settings(); },
+      }), S.membersOnly),
       // What search engines and link previews show: the page's own title, summary and image unless set here.
       config.template ? null : h('p', { class: 'ed__heading' }, S.search),
       ...(config.template ? [] : (() => {
@@ -1283,6 +1385,9 @@
         const check = (key, text) => h('label', { class: 'check' }, h('input', {
           class: 'checkbox', type: 'checkbox', checked: content[key] !== false, onchange: (event) => set(key)(event.target.checked),
         }), text);
+        const offByDefault = (key, text) => h('label', { class: 'check' }, h('input', {
+          class: 'checkbox', type: 'checkbox', checked: content[key] === true, onchange: (event) => set(key)(event.target.checked),
+        }), text);
         const category = h('select', { class: 'select', onchange: () => set('category')(category.value === '' ? null : Number(category.value)) },
           h('option', { value: '' }, S.allCategories),
           config.categories.map(([id, name]) => h('option', { value: String(id), selected: id === content.category }, name)));
@@ -1296,12 +1401,16 @@
           choose('look', Object.entries(S.looks), S.look),
           check('image', S.showImage),
           check('date', S.showDate),
+          content.date !== false ? choose('format', Object.entries(S.dateFormats), S.dateFormat) : null,
+          offByDefault('author', S.showAuthor),
+          type === 'post' ? offByDefault('badge', S.showBadge) : null,
           check('excerpt', S.showExcerpt),
           textInput(S.readMore, content.more ?? '', set('more')),
         ];
       }
       case 'site-logo':
       case 'languages':
+      case 'account':
         return [];
       case 'menu': {
         const choose = (key, options) => {
@@ -1596,6 +1705,13 @@
           type: 'button', class: 'button button--secondary button--small', onclick: () => saveSynced(node, name.value),
         }, icon('link'), S.saveSynced)];
       }
+      case 'container': {
+        if (!can.design || find(node.id)?.parent) return [hint(S.containerHint)];
+        const name = h('input', { class: 'input', maxlength: 300, placeholder: S.title, 'aria-label': S.title });
+        return [hint(S.containerHint), name, h('button', {
+          type: 'button', class: 'button button--secondary button--small', onclick: () => saveSynced(node, name.value),
+        }, icon('link'), S.saveSynced)];
+      }
       case 'synced':
         return [h('a', {
           class: 'button button--secondary button--small', href: `${config.urls.pages}/${node.content.entry}`, target: '_blank', rel: 'noopener',
@@ -1614,9 +1730,9 @@
     if (node.type === 'synced') tab = 'content';
     else if (can.design) kinds.push(['style', S.tabStyle], ['advanced', S.tabAdvanced]);
     const fields = tab === 'style'
-      ? [...STYLES[node.type].map((spec) => styleField(node, spec)), node.type === 'section' ? videoField(node) : null]
+      ? [...STYLES[node.type].map((spec) => styleField(node, spec)), node.type === 'section' || node.type === 'container' ? videoField(node) : null]
       : tab === 'advanced'
-        ? [...(node.type === 'section' || node.type === 'column' ? BOX_ADVANCED : BLOCK_ADVANCED).map((spec) => styleField(node, spec)), sticking(node), hiding(node)]
+        ? [...(['section', 'column', 'container'].includes(node.type) ? BOX_ADVANCED : BLOCK_ADVANCED).map((spec) => styleField(node, spec)), sticking(node), hiding(node)]
         : [...contentFields(node), can.design ? null : hint(S.designNote)];
     return [
       h('div', { class: 'ed__element' },
@@ -1776,6 +1892,7 @@ html:not([data-ed-preview]) [data-ed-clash]{outline:2px dashed #c2410c;outline-o
 html:not([data-ed-preview]) .l-synced{display:block;min-height:56px;outline:1px dashed #6d5bd0;outline-offset:-1px}
 html:not([data-ed-preview]) [data-ed-selected]{outline:2px solid #f2a81d;outline-offset:-2px}
 html:not([data-ed-preview]) .l-wrap:empty{min-height:80px;outline:1px dashed #b8ad9c;outline-offset:-8px}
+html:not([data-ed-preview]) .l-box__in:empty{min-height:80px;outline:1px dashed #b8ad9c;outline-offset:-8px}
 [contenteditable]{cursor:text}
 [contenteditable]:focus{outline:none}
 html:not([data-ed-preview]) [data-l-body]:empty::before{content:${JSON.stringify(S.emptyPage.replace(/[\\"\n]/g, ''))};display:block;max-width:36rem;
@@ -1851,6 +1968,7 @@ text-align:center;cursor:pointer}`;
     version++;
     updateBar();
     renderTree();
+    queue();
     // The Label field would otherwise send back the old text with its next keystroke.
     if (entry.node.type === 'button') renderPanel();
   };
@@ -2064,8 +2182,8 @@ text-align:center;cursor:pointer}`;
     const at = version;
     try {
       const result = await post(config.urls.save, {
-        title: page.title, slug: page.slug, parent_id: page.parent_id, status, frame: page.frame, show_title: page.show_title, seo: page.seo,
-        body, updated_at: updatedAt, base,
+        title: page.title, slug: page.slug, parent_id: page.parent_id, status, frame: page.frame, show_title: page.show_title, members_only: page.members_only,
+        seo: page.seo, body, updated_at: updatedAt, base,
       });
       const before = page.status;
       // The frame and the title are drawn by the theme around the layout: the page shows them once saved.
@@ -2140,6 +2258,7 @@ text-align:center;cursor:pointer}`;
     page.parent_id = fields.parent_id;
     page.frame = fields.frame ?? page.frame;
     page.show_title = fields.show_title ?? page.show_title;
+    page.members_only = fields.members_only ?? page.members_only;
     page.seo = { ...(fields.seo ?? page.seo) };
     if (selected && !find(selected)) selected = null;
     changed(true);
@@ -2185,18 +2304,20 @@ text-align:center;cursor:pointer}`;
     }
     // A save of ours went out meanwhile: its time is the one to compare, at the next check.
     if (saving || at !== saves) return;
-    const names = result.editors;
-    const warning = S.alsoEditing.replace('%s', names.join(', '));
-    if (names.some((name) => !others.includes(name))) toast(warning, 'warning', true);
-    others = names;
-    editorsBadge.hidden = !names.length;
-    editorsBadge.title = warning;
-    editorsBadge.replaceChildren(icon('users'), ` ${S.editing.replace('%s', names.join(', '))}`);
+    showEditors(result.editors);
     if (!stale && result.updatedAt !== updatedAt) {
       stale = true;
       toast(S.stale);
     }
   };
+  function showEditors(names) {
+    const warning = S.alsoEditing.replace('%s', names.join(', '));
+    if (names.some((name) => !others.includes(name))) toast(warning);
+    others = names;
+    editorsBadge.hidden = !names.length;
+    editorsBadge.title = warning;
+    editorsBadge.replaceChildren(icon('users'), ` ${S.editing.replace('%s', names.join(', '))}`);
+  }
   function touch() {
     const idle = Date.now() - active > IDLE;
     active = Date.now();
@@ -2214,6 +2335,118 @@ text-align:center;cursor:pointer}`;
   });
   setInterval(checkIn, 30 * 1000);
   checkIn();
+
+  // ---- Editing together ---------------------------------------------------------------------
+
+  // Everyone with the page open sees the others' changes within seconds. This editor sends what it changed since
+  // the state it last had from the server, and takes in what is new: the server merges changes in the order they
+  // arrive, and where two people changed the same thing, the one who sent first keeps it. Saving stays a step of
+  // its own; what is saved is what this editor shows.
+  function stateOf(fields, layout) {
+    return {
+      fields: {
+        title: fields.title, slug: fields.slug, parent_id: fields.parent_id, frame: fields.frame, show_title: fields.show_title,
+        members_only: fields.members_only, seo: fields.seo,
+      },
+      body: layout,
+    };
+  }
+  // Redraws the panel, and puts the cursor back where it was, so a change from someone else never takes it away.
+  const keepFocus = (render) => {
+    const FIELDS = 'input, select, textarea, [contenteditable="true"]';
+    const active = document.activeElement;
+    const at = panel.contains(active) ? [...panel.querySelectorAll(FIELDS)].indexOf(active) : -1;
+    const range = at >= 0 && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
+    render();
+    const again = at >= 0 ? panel.querySelectorAll(FIELDS)[at] : null;
+    if (!again) return;
+    again.focus();
+    try {
+      if (range) again.setSelectionRange(...range);
+    } catch {
+      // Not a field with a cursor.
+    }
+  };
+  // Takes in the state from the server. It is not a step of this editor's own: undo does not take it back.
+  const takeIn = (state) => {
+    if (JSON.stringify(state) === JSON.stringify(stateOf(page, body))) return;
+    closeStep();
+    typing = null;
+    body = structuredClone(state.body);
+    Object.assign(page, structuredClone(state.fields));
+    if (selected && !find(selected)) selected = null;
+    if (!selected && view === 'element') view = 'widgets';
+    version++;
+    if (JSON.stringify(state) === JSON.stringify(stateOf(base, base.body))) savedVersion = version;
+    updateBar();
+    renderTree();
+    keepFocus(renderPanel);
+    schedule();
+  };
+  // Asks the server what is new and sends this editor's changes, or the given base and mine; one ask at a time.
+  async function sync(send = null) {
+    while (syncing) await syncing;
+    const at = version;
+    const mine = send ?? (liveEpoch !== null && at !== liveVersion ? [liveBase, stateOf(page, body)] : null);
+    syncing = (async () => {
+      lastSync = Date.now();
+      let result;
+      try {
+        result = await post(config.urls.live, { epoch: liveEpoch, seq: liveSeq, ...(mine ? { base: mine[0], mine: mine[1] } : {}) });
+      } catch {
+        return false;
+      }
+      showEditors(result.editors);
+      if (liveEpoch !== null && result.epoch !== liveEpoch) {
+        // Everyone had left and the page started again from the saved one: this editor's changes go again.
+        liveEpoch = result.epoch;
+        liveSeq = result.seq;
+        if (version !== savedVersion) {
+          liveBase = stateOf(base, base.body);
+          liveVersion = -1;
+          queue();
+          return false;
+        }
+      }
+      liveEpoch = result.epoch;
+      if (!result.state) {
+        liveSeq = result.seq;
+        return true;
+      }
+      // Changed again while the answer was on its way: sent again against the same base, so nothing is lost.
+      if (version !== at || saving) {
+        queue();
+        return false;
+      }
+      takeIn(result.state);
+      liveBase = result.state;
+      liveSeq = result.seq;
+      liveVersion = version;
+      return true;
+    })();
+    const done = await syncing;
+    syncing = null;
+    return done;
+  }
+  // A change of a step of this editor's own, merged on the page as it is now: what is not sent yet goes first.
+  async function liveSend(from, to) {
+    if (version !== liveVersion && !(await sync())) return false;
+    return sync([from, to]);
+  }
+  function queue() {
+    if (liveTimer || liveEpoch === null) return;
+    liveTimer = setTimeout(() => {
+      liveTimer = 0;
+      sync();
+    }, 600);
+  }
+  liveBase = stateOf(base, base.body);
+  // Every 2 seconds while others edit too, every 10 while alone; not while the tab is hidden or left alone.
+  setInterval(() => {
+    if (document.visibilityState !== 'visible' || Date.now() - active > IDLE) return;
+    if (others.length || Date.now() - lastSync > 10000) sync();
+  }, 2000);
+  sync();
   publishButton?.addEventListener('click', () => save(page.status === 'published' ? 'draft' : 'published'));
   approveButton?.addEventListener('click', () => decide(true));
   rejectButton?.addEventListener('click', () => decide(false));

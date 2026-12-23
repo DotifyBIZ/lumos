@@ -89,7 +89,7 @@ final class PagesController extends Controller
         $title = $request->body['title'] ?? null;
         $section = $request->body['section'] ?? null;
         try {
-            if (!is_array($section) || ($section['type'] ?? null) !== 'section') {
+            if (!is_array($section) || !in_array($section['type'] ?? null, ['section', 'container'], true)) {
                 throw Layout::unreadable();
             }
             $entry = $this->app->entries()->create('template', $this->app->contentLocales()[0], [
@@ -158,6 +158,7 @@ final class PagesController extends Controller
                 'status' => $entry->status,
                 'frame' => $entry->frame,
                 'showTitle' => $entry->showTitle,
+                'membersOnly' => $entry->membersOnly,
                 'seo' => (object) $entry->seo,
                 'keyword' => (object) Keyword::of($entry),
                 'excerpt' => $entry->excerpt,
@@ -195,6 +196,7 @@ final class PagesController extends Controller
                     'library' => $this->app->url('/admin/media/library'),
                     'revisions' => $this->app->url('/admin/pages/' . $entry->id . '/revisions'),
                     'editing' => $this->app->url('/admin/pages/' . $entry->id . '/editing'),
+                    'live' => $this->app->url('/admin/pages/' . $entry->id . '/live'),
                     'translations' => $this->app->url('/admin/pages/' . $entry->id . '/translations'),
                     'sections' => $this->app->url('/admin/pages/sections'),
                     'pages' => $this->app->url('/admin/pages'),
@@ -225,9 +227,11 @@ final class PagesController extends Controller
         // An editor from before these settings sends neither: the page keeps its own.
         $frame = $input['frame'] ?? $entry->frame;
         $showTitle = $input['show_title'] ?? $entry->showTitle;
+        $membersOnly = $input['members_only'] ?? $entry->membersOnly;
         $seo = $input['seo'] ?? $entry->seo;
         if (
             !is_string($title) || !is_string($slug) || !is_string($status) || !is_string($frame) || !is_bool($showTitle) || !is_array($seo)
+            || !is_bool($membersOnly)
             || !array_key_exists('parent_id', $input) || !(is_int($parentId) || $parentId === null)
         ) {
             return $this->invalid(Layout::unreadable());
@@ -242,7 +246,7 @@ final class PagesController extends Controller
             || ($input['status'] ?? $stored->status) === Entries::PUBLISHED;
         $mine = [
             'title' => $title, 'slug' => $slug, 'parent_id' => $parentId, 'status' => $status,
-            'frame' => $frame, 'show_title' => $showTitle, 'seo' => Entries::seo($seo),
+            'frame' => $frame, 'show_title' => $showTitle, 'members_only' => $membersOnly, 'seo' => Entries::seo($seo),
         ];
         $merged = false;
         $clash = null;
@@ -369,7 +373,7 @@ final class PagesController extends Controller
     }
 
     /**
-     * @return array{title: string, slug: string, parent_id: int|null, status: string, frame: string, show_title: bool,
+     * @return array{title: string, slug: string, parent_id: int|null, status: string, frame: string, show_title: bool, members_only: bool,
      *               seo: array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string}}
      *         what the editor's page settings change
      */
@@ -377,7 +381,7 @@ final class PagesController extends Controller
     {
         return [
             'title' => $entry->title, 'slug' => $entry->slug, 'parent_id' => $entry->parentId, 'status' => $entry->status,
-            'frame' => $entry->frame, 'show_title' => $entry->showTitle, 'seo' => $entry->seo,
+            'frame' => $entry->frame, 'show_title' => $entry->showTitle, 'members_only' => $entry->membersOnly, 'seo' => $entry->seo,
         ];
     }
 
@@ -474,6 +478,49 @@ final class PagesController extends Controller
     }
 
     /**
+     * Editing together (Live). JSON {epoch, seq} asks what is new; with base and mine, it also sends this editor's
+     * changes, merged into the latest state in the order they arrive. The state comes back only when it is new to
+     * this editor; where two people changed the same thing, the one who sent first keeps it.
+     *
+     * @param array<string, string> $params
+     */
+    public function live(Request $request, array $params): Response
+    {
+        $entry = $this->entry($params);
+        $input = $request->body;
+        $epoch = $input['epoch'] ?? null;
+        $seq = $input['seq'] ?? null;
+        if (!(is_int($epoch) || $epoch === null) || !is_int($seq)) {
+            return $this->invalid(Layout::unreadable());
+        }
+        $stored = $entry->proposed();
+        $push = null;
+        try {
+            if (array_key_exists('mine', $input)) {
+                $push = [$this->liveState($input['base'] ?? null, $stored), $this->liveState($input['mine'], $stored)];
+            }
+        } catch (ValidationException $exception) {
+            return $this->invalid($exception);
+        }
+        $merge = function (array $base, array $mine, array $theirs) use ($stored): array {
+            $fields = Merge::fields($base['fields'], $mine['fields'], $theirs['fields'])['values'] + ['parent_id' => null];
+
+            $body = Merge::layout($base['body'], $mine['body'], $theirs['body'])['document'];
+
+            return ['fields' => $fields, 'body' => $this->clean($body, $stored->body)];
+        };
+        $saved = ['fields' => array_diff_key(self::fields($stored), ['status' => true]), 'body' => $stored->body];
+        $live = $this->app->live()->sync($entry->id, $saved, $epoch, $push, $merge, time());
+
+        return Response::json([
+            'epoch' => $live['epoch'],
+            'seq' => $live['seq'],
+            'state' => $push !== null || $live['epoch'] !== $epoch || $live['seq'] !== $seq ? $live['state'] : null,
+            'editors' => $this->app->entries()->editing($entry, $this->user()->id),
+        ]);
+    }
+
+    /**
      * Links the page to its version in another language, or unlinks it: JSON {locale, id}, id 0 for none.
      *
      * @param array<string, string> $params
@@ -561,6 +608,33 @@ final class PagesController extends Controller
             $user->can('content.html'),
             fn (int $id): ?array => $this->app->media()->image($id),
         );
+    }
+
+    /**
+     * A state the editor sent for editing together: the page's fields but its status, and its layout, checked as
+     * saving would check them.
+     *
+     * @return array{fields: array<string, mixed>, body: array<string, mixed>}
+     */
+    private function liveState(mixed $state, Entry $stored): array
+    {
+        $fields = is_array($state) ? ($state['fields'] ?? null) : null;
+        if (
+            !is_array($fields) || !is_string($fields['title'] ?? null) || !is_string($fields['slug'] ?? null)
+            || !is_string($fields['frame'] ?? null) || !is_bool($fields['show_title'] ?? null) || !is_bool($fields['members_only'] ?? null)
+            || !is_array($fields['seo'] ?? null) || !array_key_exists('parent_id', $fields)
+            || !(is_int($fields['parent_id']) || $fields['parent_id'] === null)
+        ) {
+            throw Layout::unreadable();
+        }
+
+        return [
+            'fields' => [
+                'title' => $fields['title'], 'slug' => $fields['slug'], 'parent_id' => $fields['parent_id'], 'frame' => $fields['frame'],
+                'show_title' => $fields['show_title'], 'members_only' => $fields['members_only'], 'seo' => Entries::seo($fields['seo']),
+            ],
+            'body' => $this->clean($state['body'] ?? null, $stored->body),
+        ];
     }
 
     private function invalid(ValidationException $exception): Response

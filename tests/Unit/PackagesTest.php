@@ -75,7 +75,26 @@ final class PackagesTest extends TestCase
         self::assertStringContainsString('2.0.0', (string) file_get_contents($this->root . '/modules/calculator/module.json'));
         self::assertFileExists($this->root . '/modules/calculator/assets/calculator.js');
         self::assertFileExists($this->root . '/modules/other/module.json', 'Others stay.');
-        self::assertSame([], array_diff(scandir($this->root . '/storage/packages') ?: [], ['.', '..']), 'Nothing is left behind.');
+        $left = array_values(array_diff(scandir($this->root . '/storage/packages') ?: [], ['.', '..']));
+        self::assertSame(['previous-module-calculator'], $left, 'Only the one replaced, to go back to.');
+    }
+
+    public function testAModuleCanGoBackToTheOneBefore(): void
+    {
+        $packages = new Packages($this->root, '1.0.0');
+        $calculator = ['calculator/module.json' => '{"name": "Calculator", "version": "2.0.0"}', 'calculator/module.php' => ''];
+        $packages->install($this->zip($calculator), 7);
+        $packages->install($this->zip(['hello/module.json' => '{"name": "Hello", "version": "1.0.0"}', 'hello/module.php' => '']));
+        self::assertSame(['version' => '', 'migrations' => 7], $packages->previous('module', 'calculator'));
+        self::assertNull($packages->previous(), 'Lumos itself has nothing to go back to.');
+
+        $packages->back('module', 'calculator');
+        $packages->back('module', 'hello');
+        self::assertSame('old', file_get_contents($this->root . '/modules/calculator/module.json'));
+        self::assertDirectoryDoesNotExist($this->root . '/modules/hello', 'A new one goes.');
+        self::assertNull($packages->previous('module', 'calculator'));
+        $this->expectExceptionObject(new ValidationException(['package' => 'There is no earlier release to go back to.']));
+        $packages->back('module', '../x');
     }
 
     public function testAReleaseReplacesLumosAndLeavesTheSiteItsOwnFiles(): void

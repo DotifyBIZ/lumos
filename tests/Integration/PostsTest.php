@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Integration;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Auth\Members;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
@@ -137,6 +138,43 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame('post.unpublished', self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
     }
 
+    public function testTwoEditorsSeeEachOthersChangesWithoutSaving(): void
+    {
+        $body = self::text('<p>Praca</p><p>Zespół</p>');
+        $post = $this->app->entries()->create('post', 'pl', ['title' => 'Kariera', 'body' => $body], null);
+        $live = '/admin/posts/' . $post->id . '/live';
+        $anna = $this->signIn('editor');
+        $start = $this->json($this->postJson($live, ['epoch' => null, 'seq' => -1]));
+        $saved = $start['state'];
+        self::assertSame(['Kariera', '<p>Praca</p><p>Zespół</p>', ''], [$saved['title'], $saved['body'], $saved['seo_title']]);
+
+        $this->signIn(Roles::ADMIN);
+        $sent = $this->json($this->postJson($live, ['epoch' => 1, 'seq' => 0, 'base' => $saved, 'mine' => [
+            'title' => 'Kariera u nas', 'body' => '<p>Praca</p><p>Nasz zespół</p>',
+        ] + $saved]));
+        self::assertSame([], $sent['changed'], 'Nothing to take in: it is all theirs.');
+
+        // Anna typed in the other paragraph, from the same start.
+        $this->loginAs($anna);
+        $both = $this->json($this->postJson($live, ['epoch' => 1, 'seq' => 0, 'base' => $saved, 'mine' => [
+            'body' => '<p>Praca dla Ciebie</p><p>Zespół</p>', 'seo_noindex' => '1',
+        ] + $saved]));
+        self::assertSame(2, $both['seq']);
+        self::assertSame(['Kariera u nas', '<p>Praca dla Ciebie</p><p>Nasz zespół</p>', '1'], [
+            $both['state']['title'], $both['state']['body'], $both['state']['seo_noindex'],
+        ]);
+        self::assertSame(['title', 'body'], $both['changed'], 'What she takes in.');
+        self::assertSame('Kariera', $this->reload($post)->title, 'Nothing is saved.');
+
+        $bad = ['epoch' => 1, 'seq' => 2, 'base' => $saved, 'mine' => ['categories' => ['x']] + $saved];
+        self::assertSame(422, $this->postJson($live, $bad)->status);
+        $xss = $this->json($this->postJson($live, ['epoch' => 1, 'seq' => 2, 'base' => $both['state'], 'mine' => [
+            'body' => '<p onclick="x()">Praca</p><script>x()</script>',
+        ] + $both['state']]));
+        self::assertStringNotContainsString('script', $xss['state']['body'], 'Cleaned as saving cleans it.');
+        self::assertStringNotContainsString('onclick', $xss['state']['body']);
+    }
+
     public function testAnAuthorWritesDraftsOnly(): void
     {
         $theirs = $this->app->entries()->create('post', 'pl', ['title' => 'Cudzy'], null);
@@ -217,6 +255,26 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringNotContainsString('class="l-posts__date"', $page);
         self::assertStringNotContainsString('Krótko', $page);
         self::assertStringContainsString('<span class="l-posts__more" aria-hidden="true">Sprawdź »</span>', $page);
+    }
+
+    public function testPostCardsCanShowTheirCategoryOnTheImageAndTheirAuthorBeforeALongDate(): void
+    {
+        $entries = $this->app->entries();
+        $live = ['status' => Entries::PUBLISHED, 'published_at' => '2025-10-06 10:00:00', 'author_name' => 'Anna Kowalska'];
+        $post = $entries->create('post', 'pl', ['title' => '5 lat później'] + $live, null);
+        $this->app->terms()->file($post->id, 'pl', 'category', ['ids' => [], 'names' => ['News', 'Aktualności']]);
+        $block = ['id' => 'p', 'type' => 'posts', 'content' => [
+            'count' => 3, 'look' => 'card', 'badge' => true, 'author' => true, 'format' => 'long',
+        ]];
+        $body = ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [$block]],
+        ]]]];
+        $entries->create('page', 'pl', ['title' => 'Start', 'body' => $body, 'status' => Entries::PUBLISHED], null);
+
+        $page = $this->get('/start')->body;
+        self::assertStringContainsString('<span class="l-posts__badge">Aktualności</span>', $page, 'The first category by name.');
+        $meta = '#<p class="l-posts__date">Anna Kowalska • <time [^>]+>6 października 2025</time></p>#';
+        self::assertMatchesRegularExpression($meta, $page);
     }
 
     public function testEachLanguageHasAFeedOfItsNewestPosts(): void
@@ -389,6 +447,18 @@ final class PostsTest extends DatabaseTestCase
         $this->app->settings()->set('comments.who', 'signed-in');
         self::assertStringNotContainsString('name="email"', $visitor(), 'Only people signed in.');
         self::assertSame(403, $this->post('/comments', $comment + ['body' => 'Anonim'])->status);
+        // A visitor signed in to their account writes under its name and address.
+        $members = $this->app->members();
+        $ewa = $members->register('ewa@example.com', 'Ewa', 'correct horse battery staple') ?? self::fail();
+        $members->confirm($ewa);
+        $this->app->session()->set('member', ['id' => $ewa, 'print' => Members::fingerprint($members->find($ewa) ?? self::fail())]);
+        self::$db->run('DELETE FROM sends');
+        $this->post('/comments', ['entry' => (string) $post->id, 'token' => $token, 'website' => '', 'body' => 'Od Ewy']);
+        self::assertSame(
+            ['name' => 'Ewa', 'email' => 'ewa@example.com'],
+            self::$db->one("SELECT name, email FROM comments WHERE body = 'Od Ewy'"),
+        );
+        $this->app->session()->remove('member');
 
         $this->signIn('author');
         self::assertSame(403, $this->get('/admin/comments')->status, 'Approving a comment publishes it.');
@@ -635,6 +705,16 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString($link . '/drugi" rel="prev"><span class="l-post-navigation__words">', $last, 'No arrow.');
         self::assertStringNotContainsString('rel="next"', $last, 'Nothing published after it yet.');
         self::assertStringContainsString('href="/trzeci" rel="next"', $second);
+    }
+
+    /** @return array<string, mixed> */
+    private function json(Response $response): array
+    {
+        self::assertSame(200, $response->status, $response->body);
+        $data = json_decode($response->body, true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+
+        return $data;
     }
 
     /** @return array<string, mixed> a layout of one text block, as the article editor keeps a post */

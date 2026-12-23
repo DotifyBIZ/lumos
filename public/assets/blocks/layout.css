@@ -10,7 +10,14 @@
 .l-wrap{position:relative;width:100%;display:flex;flex-wrap:wrap;align-content:flex-start;padding:var(--l-gap)}
 .l-wrap>*{width:100%}
 .l-w{position:relative}
-.l-w:not(:last-child){margin-bottom:20px}
+.l-wrap>.l-w:not(:last-child){margin-bottom:20px}
 .l-w img[data-media]{max-width:100%;height:auto}
+/* Containers: Elementor flexbox and grid boxes. Blocks in one are spaced by its gap. */
+.l-box{position:relative;width:100%;padding:10px}
+.l-box::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit}
+.l-box--video{isolation:isolate}
+.l-box__in{position:relative;display:flex;flex-direction:column;gap:20px;width:100%;max-width:1140px;margin:0 auto}
+:where(.l-box__in,.l-wrap) .l-box>.l-box__in{max-width:none}
+:where(.l-box__in>.l-w,.l-box__in>.l-box){max-width:100%;min-width:0}
 @media(max-width:1024px){.l-container{flex-wrap:wrap}}
 @media(max-width:767px){.l-column{flex:none;width:100%}}

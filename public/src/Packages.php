@@ -17,7 +17,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *
  * It is unpacked into storage/packages/, then each folder it replaces is moved aside and the new one moved in;
  * if a move fails, those done are undone, so the site is as it was. A release replaces Lumos's own files and the
- * modules and themes it ships, and never the config, storage or uploads of the site.
+ * modules and themes it ships, and never the config, storage or uploads of the site. What the last package of each
+ * module, theme or Lumos replaced is kept, so it can be put back (previous(), back()).
  *
  * @phpstan-type Package array{kind: 'module'|'theme'|'release', key: string, version: string}
  */
@@ -53,8 +54,8 @@ final class Packages
     }
 
     /**
-     * Puts what the zip holds in place. The files a release replaces are kept, with the number of migrations the
-     * database had, so the site can go back while the database is as it was (previous(), back()).
+     * Puts what the zip holds in place. The files it replaces are kept, with the number of migrations the database
+     * had, so the site can go back while the database is as it was (previous(), back()).
      *
      * @return Package
      * @throws ValidationException with the reason under "package"
@@ -86,15 +87,14 @@ final class Packages
         }
         try {
             $done = $this->swap($this->moves($package, $work . '/new'), $work . '/old');
-            if ($package['kind'] === 'release') {
-                self::remove($this->previousFolder());
-                // ponytail: without room for the old files the update stands, with no way back but the backup.
-                $kept = (is_dir($work . '/old') || @mkdir($work . '/old', 0775, true)) && @rename($work . '/old', $this->previousFolder());
-                $kept && file_put_contents($this->previousFolder() . '/previous.json', json_encode(
-                    ['version' => $this->version, 'migrations' => $migrations, 'moves' => $done],
-                    JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
-                ));
-            }
+            $previous = $this->previousFolder($package['kind'], $package['key']);
+            self::remove($previous);
+            // ponytail: without room for the old files the update stands, with no way back but the backup.
+            $kept = (is_dir($work . '/old') || @mkdir($work . '/old', 0775, true)) && @rename($work . '/old', $previous);
+            $kept && file_put_contents($previous . '/previous.json', json_encode(
+                ['version' => $package['kind'] === 'release' ? $this->version : '', 'migrations' => $migrations, 'moves' => $done],
+                JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
+            ));
         } finally {
             self::remove($work);
         }
@@ -106,28 +106,30 @@ final class Packages
     }
 
     /**
-     * The release the site can go back to, and how many migrations the database had then; null when there is none.
+     * What the site can go back to, and how many migrations the database had then; null when there is none. The
+     * version is known for a release only.
      *
      * @return array{version: string, migrations: int}|null
      */
-    public function previous(): ?array
+    public function previous(string $kind = 'release', string $key = 'lumos'): ?array
     {
-        $kept = json_decode((string) @file_get_contents($this->previousFolder() . '/previous.json'), true);
+        $kept = json_decode((string) @file_get_contents($this->previousFolder($kind, $key) . '/previous.json'), true);
 
         return is_array($kept) && is_string($kept['version'] ?? null) && is_int($kept['migrations'] ?? null)
             ? ['version' => $kept['version'], 'migrations' => $kept['migrations']] : null;
     }
 
     /**
-     * Puts back the files the last release replaced, and takes away those it added. Returns the version back.
+     * Puts back the files the last package of this module, theme or Lumos replaced, and takes away those it added.
+     * Returns the version back, for a release.
      *
      * @throws ValidationException with the reason under "package"
      */
-    public function back(): string
+    public function back(string $kind = 'release', string $key = 'lumos'): string
     {
-        $folder = $this->previousFolder();
+        $folder = $this->previousFolder($kind, $key);
         $kept = json_decode((string) @file_get_contents($folder . '/previous.json'), true);
-        $previous = $this->previous() ?? throw self::refused('There is no earlier release to go back to.');
+        $previous = $this->previous($kind, $key) ?? throw self::refused('There is no earlier release to go back to.');
         $moves = [];
         foreach (is_array($kept['moves'] ?? null) ? $kept['moves'] : [] as $move) {
             [$index, $to, $existed] = is_array($move) && count($move) === 3 ? array_values($move) : [null, null, null];
@@ -150,9 +152,23 @@ final class Packages
         return $previous['version'];
     }
 
-    private function previousFolder(): string
+    /** Where the files a package replaced are kept: one place for Lumos, one for each module and theme. */
+    private function previousFolder(string $kind, string $key): string
     {
-        return $this->root . '/storage/packages/previous';
+        if ($kind === 'release') {
+            return $this->root . '/storage/packages/previous';
+        }
+        if (!in_array($kind, ['module', 'theme'], true) || preg_match(self::KEY, $key) !== 1) {
+            throw self::refused('There is no earlier release to go back to.');
+        }
+
+        return $this->root . '/storage/packages/previous-' . $kind . '-' . $key;
+    }
+
+    /** Where a package is unpacked, and a zip waits to be put in place. */
+    public function workFolder(): string
+    {
+        return $this->root . '/storage/packages';
     }
 
     private function open(string $zip): \ZipArchive

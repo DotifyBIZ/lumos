@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Integration;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Calculator\Calculators;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Auth\Permissions;
@@ -88,7 +89,12 @@ final class ImportTest extends DatabaseTestCase
         self::assertNotNull($this->app->media()->image((int) $about->imageId), 'The featured image came in.');
         $logo = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'media' AND source_id = 30");
         self::assertSame($logo, $this->app->settings()->int('site.logo'), 'The old site\'s logo is the logo here.');
-        self::assertSame('Its text has images, which are left out until text can hold them.', $state['problems'][1]['reason']);
+        $pages = array_values(array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'page'));
+        self::assertSame('An image in its text is not in the library, so it is left out.', $pages[0]['reason']);
+        $text = (string) json_encode($team->body, JSON_UNESCAPED_SLASHES);
+        self::assertStringContainsString('alt=\\"Logo\\"', $text, 'An image in its text, found by the address of its resized copy.');
+        self::assertStringContainsString('data-media=\\"' . $logo . '\\"', $text);
+        self::assertStringNotContainsString('gone.png', $text);
         $html = json_encode($about->body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         self::assertStringContainsString('href=\"/o-nas/zespol\"', (string) $html, 'A link to another page points here.');
         self::assertStringNotContainsString('old.example.com', (string) $html);
@@ -138,8 +144,14 @@ final class ImportTest extends DatabaseTestCase
         );
         $settings = fn (array $part): mixed => $this->app->themeParts()->of($part['id'])['settings'] ?? null;
         $expected = [
-            ['trigger' => 'link', 'delay' => 0, 'times' => 0, 'width' => 800],
-            ['trigger' => 'load', 'delay' => 3, 'times' => 100, 'width' => 800],
+            [
+                'trigger' => 'link', 'delay' => 0, 'times' => 0, 'width' => 800, 'place' => 'middle', 'full' => false, 'backdrop' => true,
+                'close' => true,
+            ],
+            [
+                'trigger' => 'load', 'delay' => 3, 'times' => 100, 'width' => 640, 'place' => 'bottom', 'full' => true, 'backdrop' => false,
+                'close' => false,
+            ],
         ];
         self::assertSame($expected, [$settings($parts[1]), $settings($parts[2])]);
         $login = $about->body['sections'][0]['children'][0]['children'][5];
@@ -204,7 +216,7 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 1], $state['counts']['media']);
         self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'post'"));
         self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
-        self::assertSame(['created' => 0, 'updated' => 0, 'skipped' => 4], $state['counts']['redirect'], 'Those there already are kept.');
+        self::assertSame(['created' => 0, 'updated' => 0, 'skipped' => 5], $state['counts']['redirect'], 'Those there already are kept.');
     }
 
     public function testAPageKeepsItsOldSearchSettingsAndRedirectsFromYoastOrRankMath(): void
@@ -224,8 +236,10 @@ final class ImportTest extends DatabaseTestCase
             'Rank Math\'s, with its first focus keyword.',
         );
 
-        self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 2], $state['counts']['redirect']);
+        self::assertSame(['created' => 3, 'updated' => 0, 'skipped' => 2], $state['counts']['redirect']);
         $redirects = $this->app->redirects();
+        $old = 'The post\'s old address, as WordPress\'s permalinks made it.';
+        self::assertSame('/witaj', $redirects->find('pl', '/blog/witaj')['target'] ?? null, $old);
         self::assertSame('/witaj', $redirects->find('pl', '/stary-blog/witaj')['target'] ?? null);
         self::assertSame('/en/about-us', $redirects->find('en', '/old-about')['target'] ?? null);
         $moved = $this->app->handle(new Request('GET', '/stary-blog/witaj', ''));
@@ -233,6 +247,42 @@ final class ImportTest extends DatabaseTestCase
         $left = array_values(array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'redirect'));
         self::assertSame(['/kategoria/.* → /blog', '/usuniete → '], array_column($left, 'title'));
         self::assertSame('Only a redirect from one address to another comes in.', $left[0]['reason']);
+    }
+
+    public function testCostCalculatorsComeInAsCalculatorsWhereTheirShortcodeStood(): void
+    {
+        $off = $this->import();
+        $calculators = static fn (array $state): array
+            => array_values(array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'calculator'));
+        $needed = 'Cost calculators need the Calculator module. Turn it on under Modules and import again.';
+        self::assertSame([$needed], array_column($calculators($off), 'reason'));
+        self::assertSame(['wydarzenie'], array_keys(Types::all($this->app->settings())), 'Not content types.');
+
+        $this->app->modules()->enable('calculator');
+        $this->app = new App(LUMOS_ROOT, self::config(), $this->dir . '/uploads');
+        $this->app->modules()->load($this->app);
+        $state = $this->import();
+
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['calculator'], 'The draft demo stays behind.');
+        $id = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'calculator' AND source_id = 870");
+        $calculator = (new Calculators(self::$db))->find($id) ?? self::fail('No calculator.');
+        self::assertSame('Koszt usług', $calculator['name']);
+        $definition = $calculator['definition'];
+        self::assertSame(
+            [['checkboxes', 'checkbox_field_id_0', 2], ['choice', 'radio_field_id_2', 2], ['note', '', 0]],
+            array_map(static fn (array $field): array => [$field['kind'], $field['name'], count($field['choices'])], $definition['fields']),
+        );
+        $choice = ['label' => 'Wsparcie sieci', 'value' => 390.0, 'hint' => 'Urządzenia sieciowe.'];
+        self::assertSame($choice, $definition['fields'][0]['choices'][0]);
+        self::assertSame('Większe firmy: hi@example.com', $definition['fields'][2]['label']);
+        $total = ['( checkbox_field_id_0 ) * radio_field_id_2', 'Całkowita wartość'];
+        self::assertSame($total, [$definition['formula'], $definition['total']]);
+        self::assertContains('Koszt usług – Termin', array_column($calculators($state), 'title'), 'The date picker is named.');
+
+        $calendar = $this->app->entries()->findByPath('pl', '/kalendarz') ?? self::fail('No calendar.');
+        $block = $calendar->body['sections'][0]['children'][0]['children'][3];
+        self::assertSame(['module', ['module' => 'calculator', 'item' => (string) $id]], [$block['type'], $block['content']]);
+        self::assertStringContainsString('Rozmiar firmy', $this->app->handle(new Request('GET', '/kalendarz', ''))->body);
     }
 
     public function testItsContactFormComesInAndTakesMessages(): void
@@ -381,7 +431,10 @@ final class ImportTest extends DatabaseTestCase
             'manifest' => [
                 'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
                 // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
-                'counts' => ['page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 1, 'acf-field-group' => 2],
+                'counts' => [
+                    'page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 1, 'acf-field-group' => 2, 'cost-calc' => 2,
+                    'cost-calc-templates' => 3,
+                ],
                 'media' => 2,
                 'kit' => 49,
             ],
@@ -520,6 +573,11 @@ final class ImportTest extends DatabaseTestCase
                                     'unit' => 'px', 'top' => '5', 'right' => '5', 'bottom' => '5', 'left' => '5',
                                 ],
                             ]],
+                            // Stylemix's cost calculator, as dotify.biz's price list places it.
+                            [
+                                'id' => 'k6', 'elType' => 'widget', 'widgetType' => 'shortcode',
+                                'settings' => ['shortcode' => '[stm-calc id="870"]'],
+                            ],
                         ]],
                     ]]]],
                 ],
@@ -538,8 +596,34 @@ final class ImportTest extends DatabaseTestCase
                 [
                     'id' => 11, 'status' => 'draft', 'slug' => 'zespol', 'parent' => 10, 'title' => 'Zespół',
                     'address' => $old . '/o-nas/zespol/',
-                    'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo.png"></p>',
+                    'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo-300x120.png" alt="Logo" class="wp-image-99">'
+                        . '<img src="' . $old . '/wp-content/uploads/2025/03/gone.png"></p>',
                 ],
+            ]],
+            // dotify.biz's, cut down, and one of the plugin's demos, a draft.
+            'entries:cost-calc' => ['items' => [
+                ['id' => 870, 'status' => 'publish', 'title' => 'Koszt usług', 'fields' => [
+                    'stm-fields' => [['type' => 'page-break', 'groupElements' => [['type' => 'section', 'fields' => [
+                        ['type' => 'Checkbox', 'alias' => 'checkbox_field_id_0', 'label' => 'Usługi podstawowe', 'options' => [
+                            ['optionText' => 'Wsparcie sieci', 'optionValue' => '390', 'optionHint' => 'Urządzenia sieciowe.'],
+                            ['optionText' => 'Wsparcie stanowisk', 'optionValue' => '440', 'optionHint' => ''],
+                        ]],
+                        ['type' => 'Radio Button', 'alias' => 'radio_field_id_2', 'label' => 'Rozmiar firmy', 'options' => [
+                            ['optionText' => '1-20', 'optionValue' => '1'], ['optionText' => '21-50', 'optionValue' => '2'],
+                        ]],
+                        [
+                            'type' => 'Html', 'alias' => 'html_field_id_4',
+                            'htmlContent' => '<p>Większe firmy: <a href="mailto:hi@example.com">hi@example.com</a></p>',
+                        ],
+                        ['type' => 'Date Picker', 'alias' => 'datePicker_field_id_5', 'label' => 'Termin'],
+                        ['type' => 'Total', 'alias' => 'total_field_id_1', 'label' => 'Całkowita wartość'],
+                    ]]]]],
+                    'stm-formula' => [[
+                        'alias' => 'total_field_id_1', 'label' => 'Całkowita wartość',
+                        'formula' => ' (  checkbox_field_id_0  )  *  radio_field_id_2 ',
+                    ]],
+                ]],
+                ['id' => 1392, 'status' => 'draft', 'title' => 'Barber Shop Booking', 'fields' => []],
             ]],
             'entries:wydarzenie' => ['items' => [[
                 'id' => 60, 'status' => 'publish', 'slug' => 'zlot', 'title' => 'Zlot', 'date' => '2026-05-01 12:00:00',
@@ -549,7 +633,7 @@ final class ImportTest extends DatabaseTestCase
             'entries:post' => ['items' => [[
                 'id' => 20, 'status' => 'publish', 'slug' => 'witaj', 'title' => $renamed['Witaj'] ?? 'Witaj',
                 'date' => '2025-03-01 10:00:00', 'author' => 'Anna Kowalska',
-                'address' => $old . '/witaj/', 'content' => "Pierwszy akapit.\n\nDrugi\nwiersz.",
+                'address' => $old . '/blog/witaj/', 'content' => "Pierwszy akapit.\n\nDrugi\nwiersz.",
                 'seo' => [
                     'rank_math_title' => '%title% %page% %sep% Blog', 'rank_math_description' => 'Pierwszy wpis.',
                     'rank_math_focus_keyword' => 'witaj,start', 'rank_math_robots' => ['noindex', 'nofollow'],
@@ -558,7 +642,10 @@ final class ImportTest extends DatabaseTestCase
             ]]],
             // Redirection's, Rank Math's and Yoast Premium's, as the exporter gives them.
             'redirects' => ['items' => [
-                ['source' => 'redirection', 'from' => '/stary-blog/witaj/', 'match' => 'exact', 'to' => $old . '/witaj/', 'code' => 301],
+                [
+                    'source' => 'redirection', 'from' => '/stary-blog/witaj/', 'match' => 'exact',
+                    'to' => $old . '/blog/witaj/', 'code' => 301,
+                ],
                 ['source' => 'rank-math', 'from' => 'en/old-about', 'match' => 'exact', 'to' => $old . '/en/about-us/', 'code' => 302],
                 ['source' => 'yoast', 'from' => 'kategoria/.*', 'match' => 'regex', 'to' => '/blog', 'code' => 301],
                 ['source' => 'rank-math', 'from' => 'usuniete', 'match' => 'exact', 'to' => '', 'code' => 410],
@@ -599,7 +686,10 @@ final class ImportTest extends DatabaseTestCase
             'id' => $id, 'status' => 'publish', 'title' => 'Okno ' . $id,
             'elementor' => [
                 'mode' => 'builder', 'type' => 'popup', 'conditions' => $conditions, 'popup' => $display,
-                'settings' => ['width' => ['unit' => 'px', 'size' => 800]],
+                // 52 is a cookie bar: the full width at the bottom, without a backdrop or a close button.
+                'settings' => $id === 52
+                    ? ['width' => ['unit' => 'vw', 'size' => 100], 'vertical_position' => 'bottom', 'overlay' => '', 'close_button' => '']
+                    : ['width' => ['unit' => 'px', 'size' => 800]],
                 'data' => [['id' => 'p' . $id, 'elType' => 'section', 'settings' => [], 'elements' => [
                     ['id' => 'pc' . $id, 'elType' => 'column', 'settings' => [], 'elements' => [
                         ['id' => 'pb' . $id, 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [

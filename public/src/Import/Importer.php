@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Import;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Calculator\Calculators;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Fields;
@@ -35,6 +36,7 @@ use Dotify\Lumos\Utils\Slug;
  * in with each entry, and the redirects of Redirection, Rank Math and Yoast Premium as the site's own.
  *
  * @phpstan-import-type Type from Types
+ * @phpstan-import-type Popup from ThemeParts
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
@@ -49,8 +51,8 @@ final class Importer
 
     /** The steps, in order: what entries point at comes in before them, and links are rewritten last. */
     public const STEPS = [
-        'category', 'tag', 'media', 'templates', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'links', 'redirects', 'fonts',
-        'done',
+        'category', 'tag', 'media', 'calculators', 'templates', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'links',
+        'redirects', 'fonts', 'done',
     ];
 
     /**
@@ -58,7 +60,7 @@ final class Importer
      * ponytail: a list of the ones seen; a site with another plugin's type gets it as a content type to delete.
      */
     private const NOT_CONTENT = '/^(attachment|revision|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|'
-        . 'wp_|acf-|elementor_|e-|ea_|jetpack|ppma|wpcf7|wpforms|jet-|elementskit)/';
+        . 'wp_|acf-|elementor_|e-|ea_|jetpack|ppma|wpcf7|wpforms|jet-|elementskit|cost-calc)/';
 
     /** Media files downloaded in one step. */
     private const FILES_PER_STEP = 5;
@@ -73,6 +75,9 @@ final class Importer
 
     /** The converter of this step, made when the first Elementor page needs it. */
     private ?Elementor $elementor = null;
+
+    /** @var array<string, int>|null the library's images by their address on the old site, once asked for */
+    private ?array $addresses = null;
 
     public function __construct(
         private readonly App $app,
@@ -153,6 +158,7 @@ final class Importer
         $more = match ($state['step']) {
             'category', 'tag' => $this->terms($state),
             'media' => $this->media($state),
+            'calculators' => $this->calculators($state),
             'templates' => $this->templates($state),
             'page', 'post' => $this->entries($state),
             'custom' => $this->custom($state),
@@ -302,6 +308,48 @@ final class Importer
         $state['page'] = 1;
 
         return isset($custom[$state['offset']]);
+    }
+
+    /**
+     * Stylemix's cost calculators as calculators of the Calculator module, before the pages that place them; its
+     * templates stay behind. Without the module they are left out, and the report says how to bring them.
+     *
+     * @param State $state
+     */
+    private function calculators(array &$state): bool
+    {
+        if (!in_array('cost-calc', $state['types'] ?? [], true)) {
+            return false;
+        }
+        if (!in_array('calculator', $this->app->modules()->enabled(), true)) {
+            $reason = 'Cost calculators need the Calculator module. Turn it on under Modules and import again.';
+            $this->problem($state, 'calculator', ['title' => 'Cost Calculator'], $reason);
+
+            return false;
+        }
+        $list = $this->client->get('entries', ['type' => 'cost-calc', 'page' => $state['page']]);
+        $calculators = new Calculators($this->app->db());
+        foreach (self::items($list) as $item) {
+            if (($item['status'] ?? '') !== 'publish') {
+                $this->count($state, 'calculator', 'skipped');
+                continue;
+            }
+            [$definition, $left] = Calculators::fromStylemix(is_array($item['fields'] ?? null) ? $item['fields'] : []);
+            $name = trim((string) ($item['title'] ?? '')) ?: 'Calculator';
+            $id = $this->mapped($state['site'], 'calculator', (int) ($item['id'] ?? 0));
+            $id = $id !== null && $calculators->find($id) !== null ? $id : null;
+            $this->count($state, 'calculator', $id === null ? 'created' : 'updated');
+            $id ??= $calculators->create($name);
+            $calculators->save($id, $name, $definition);
+            $this->map($state['site'], 'calculator', $item, $id);
+            $this->note($state, 'calculator', $item, 'Set its currency: the plugin kept it in its own settings.');
+            foreach ($left as $field) {
+                $named = ['id' => $item['id'] ?? 0, 'title' => $name . ' – ' . $field];
+                $this->note($state, 'calculator', $named, 'This field could not come in.');
+            }
+        }
+
+        return $this->next($state, $list);
     }
 
     /**
@@ -500,14 +548,57 @@ final class Importer
             }
         }
 
-        $content = (string) ($item['content'] ?? '');
-        if (preg_match('/<img\\b/i', $content) === 1) {
-            // ponytail: text cannot hold images yet (#57); the report says so instead of dropping them unseen.
-            $reason = 'Its text has images, which are left out until text can hold them.';
+        return $this->body(self::html($this->textImages($state, $item, (string) ($item['content'] ?? ''))));
+    }
+
+    /**
+     * The images in an entry's text as images of the library: by WordPress's wp-image-<id> class, or else by address,
+     * a resized copy's (-1024x451) as its original's. One that is not in the library is left out, and the report says so.
+     *
+     * @param State                $state
+     * @param array<string, mixed> $item
+     */
+    private function textImages(array &$state, array $item, string $html): string
+    {
+        $left = 0;
+        $html = (string) preg_replace_callback('/<img\b[^>]*>/i', function (array $found) use ($state, &$left): string {
+            $tag = (string) preg_replace('/\sdata-media\s*=\s*("[^"]*"|\'[^\']*\'|\S+)/i', '', $found[0]);
+            $id = preg_match('/\bwp-image-(\d+)\b/', $tag, $class) === 1 ? $this->mapped($state['site'], 'media', (int) $class[1]) : null;
+            if ($id === null && preg_match('/\ssrc\s*=\s*["\']?([^"\'\s>]+)/i', $tag, $src) === 1) {
+                $id = $this->mediaAt($state, html_entity_decode($src[1]));
+            }
+            if ($id === null) {
+                $left++;
+
+                return '';
+            }
+
+            return '<img data-media="' . $id . '"' . substr($tag, 4);
+        }, $html);
+        if ($left > 0) {
+            $reason = 'An image in its text is not in the library, so it is left out.';
             $this->note($state, (string) ($item['type'] ?? 'page'), $item, $reason);
         }
 
-        return $this->body(self::html($content));
+        return $html;
+    }
+
+    /**
+     * The library's image that came from an address on the old site, or from a resized copy of it.
+     *
+     * @param State $state
+     */
+    private function mediaAt(array $state, string $address): ?int
+    {
+        $plain = static fn (string $url): string => (string) preg_replace('/-\d+x\d+(\.[a-z0-9]+)$/i', '$1', strtok($url, '?#') ?: '');
+        if ($this->addresses === null) {
+            $this->addresses = [];
+            foreach ($this->maps($state['site'], 'media') as $row) {
+                $this->addresses[$plain((string) ($row['item']['address'] ?? ''))] = $row['target'];
+            }
+        }
+
+        return $this->addresses[$plain($address)] ?? null;
     }
 
     /**
@@ -685,7 +776,7 @@ final class Importer
      *
      * @param State $state
      * @param array<string, mixed> $item
-     * @return array{trigger: string, delay: int, times: int, width: int}
+     * @return Popup
      */
     private function popup(array &$state, array $item): array
     {
@@ -706,6 +797,11 @@ final class Importer
             'delay' => $load ? (int) ($triggers['page_load_delay'] ?? 0) : 0,
             'times' => ($timing['times'] ?? '') === 'yes' ? (int) ($timing['times_times'] ?? 0) : 0,
             'width' => is_array($width) && ($width['unit'] ?? 'px') === 'px' ? ($width['size'] ?? null) : null,
+            'place' => ['top' => 'top', 'bottom' => 'bottom'][$settings['vertical_position'] ?? ''] ?? 'middle',
+            // Elementor's switches are on until turned off, which stores them empty.
+            'full' => is_array($width) && in_array($width['unit'] ?? '', ['vw', '%'], true) && (float) ($width['size'] ?? 0) >= 100,
+            'backdrop' => ($settings['overlay'] ?? 'yes') !== '',
+            'close' => ($settings['close_button'] ?? 'yes') !== '',
         ]);
     }
 
@@ -958,6 +1054,7 @@ final class Importer
     /**
      * The redirects of Redirection, Rank Math and Yoast Premium as the site's own, all permanent. Patterns, and those
      * that answer with an error rather than lead on, stay behind; the report names them. One there already is kept.
+     * First, each published entry's old address leads to where it is now, as /news/post/ does to /post.
      *
      * @param State $state
      */
@@ -976,13 +1073,29 @@ final class Importer
 
             return $base !== '' && str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : $path;
         };
-        foreach (self::items($list) as $item) {
+        $moved = [];
+        if ($state['page'] === 1) {
+            foreach ($this->maps($state['site'], null, ['page', 'post', 'entry']) as $row) {
+                $entry = $this->app->entries()->find($row['target']);
+                $old = $here((string) ($row['item']['address'] ?? ''));
+                if ($entry !== null && $entry->status === 'published' && str_starts_with($old, '/') && !str_contains($old, '?')) {
+                    $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
+                    $moved[rtrim($old, '/')] = ['from' => $old, 'to' => $home . $entry->path];
+                }
+            }
+        }
+        foreach ([...array_values($moved), ...self::items($list)] as $item) {
             $from = rawurldecode($here((string) ($item['from'] ?? '')));
             $to = trim((string) ($item['to'] ?? ''));
             $to = $to === '' ? '' : $here($to);
             // Straight to the page: Lumos's own addresses end without a slash.
             $to = str_starts_with($to, '/') && !str_contains($to, '?') ? (rtrim($to, '/') ?: '/') : $to;
+            // An entry's old address, as one of its redirects leads to it: where it is now, in one step.
+            $to = $moved[$to]['to'] ?? $to;
             $named = ['title' => $from . ' → ' . $to];
+            if (rtrim($from, '/') === rtrim($to, '/') || rtrim($from, '/') === '') {
+                continue;
+            }
             if (($item['match'] ?? 'exact') !== 'exact' || $to === '') {
                 $this->problem($state, 'redirect', $named, 'Only a redirect from one address to another comes in.');
                 continue;
@@ -1106,6 +1219,10 @@ final class Importer
                 $map[$state['address'] . '?p=' . $id] = $home . $entry->path;
                 $map[$state['address'] . '?page_id=' . $id] = $home . $entry->path;
             }
+        }
+        // Stylemix's calculators placed by their shortcode, whole JSON strings for the same reason.
+        foreach ($this->maps($state['site'], 'calculator') as $row) {
+            $map['"stm-calc-' . (int) ($row['item']['id'] ?? 0) . '"'] = '"' . $row['target'] . '"';
         }
         // The converter's popup links, whole JSON strings so #elementor-popup-24 never cuts into one to 2408.
         foreach ($this->maps($state['site'], 'part') as $row) {

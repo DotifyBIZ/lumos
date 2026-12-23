@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Controllers;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Consent;
 use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
@@ -65,7 +66,8 @@ final class SiteController
             303,
         );
         $user = $this->visitor();
-        if ($this->app->settings()->string('comments.who', 'everyone') === 'signed-in' && $user === null) {
+        $member = $user === null ? $this->app->member() : null;
+        if ($this->app->settings()->string('comments.who', 'everyone') === 'signed-in' && $user === null && $member === null) {
             throw HttpException::forbidden('Sign in to comment.');
         }
         $token = $this->app->crypto()->verify('comment', $request->input('token'));
@@ -81,14 +83,46 @@ final class SiteController
             return $back('busy');
         }
         try {
-            $name = $user->name ?? $request->input('name');
-            $this->app->comments()->add($entry->id, $name, $request->input('email'), $request->input('body'), $user?->id);
+            $name = $user->name ?? $member['name'] ?? $request->input('name');
+            $email = $member['email'] ?? $request->input('email');
+            $this->app->comments()->add($entry->id, $name, $email, $request->input('body'), $user?->id);
         } catch (ValidationException) {
             return $back('invalid');
         }
         $this->spam()->sent('comment', $request->ip());
 
         return $back('sent');
+    }
+
+    /** A visitor's answer to the cookie banner, sent by assets/consent.js: kept as the record of their consent. */
+    public function consent(Request $request): Response
+    {
+        $this->app->consent()->record(
+            $request->input('id'),
+            (int) $request->input('v'),
+            $request->input('s') === '1',
+            $request->input('m') === '1',
+            time(),
+        );
+
+        return new Response('', 204);
+    }
+
+    /** A page's view, sent by assets/stats.js once it is shown: counted, never answered with anything. */
+    public function stats(Request $request): Response
+    {
+        if ($this->app->settings()->bool('stats.enabled', true)) {
+            $this->app->statistics()->count(
+                $request->input('p'),
+                $request->input('r'),
+                $request->ip(),
+                $request->userAgent(),
+                $request->host,
+                time(),
+            );
+        }
+
+        return new Response('', 204);
     }
 
     /**
@@ -138,6 +172,22 @@ final class SiteController
         $this->tell($form, $entry, $back, $answers);
 
         return $form['redirect'] === '' ? $answer('sent') : Response::redirect($form['redirect'], 303);
+    }
+
+    /**
+     * A page of the site's own, such as a visitor's account, in the theme's layout and the site's first language.
+     * Never kept and never indexed.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function themed(string $template, array $data, int $status = 200): Response
+    {
+        $locale = $this->app->contentLocales()[0];
+        $this->app->setLocale($locale);
+
+        return $this->render($template, $data, $locale, '/', $status)
+            ->withHeader('Cache-Control', 'no-store')
+            ->withHeader('X-Robots-Tag', 'noindex');
     }
 
     /** @param array<string, string> $params */
@@ -246,6 +296,17 @@ final class SiteController
             // The template editor shows its template, saved or not, on a post.
             $data['design'] = $this->design($locale, $editor ? (int) $request->queryString('template', '0') : 0);
         }
+        if ($entry->isLive($now) && !$editor && $entry->membersOnly) {
+            // For visitors signed in to an account, and the site's own people; anyone else is asked to sign in.
+            if ($this->visitor() === null && $this->app->member() === null) {
+                return Response::redirect($this->app->url('/account/sign-in', ['back' => $request->path]), 303)
+                    ->withHeader('Cache-Control', 'no-store');
+            }
+
+            return $this->render('page', $data, $locale, $home)
+                ->withHeader('Cache-Control', 'private, no-store')
+                ->withHeader('X-Robots-Tag', 'noindex');
+        }
         if ($entry->isLive($now) && !$editor) {
             return $this->render('page', $data, $locale, $home);
         }
@@ -353,6 +414,38 @@ final class SiteController
         }
 
         return $languages;
+    }
+
+    /** The cookie banner's style and script, with what the script needs to know: the tools, the words, the policy. */
+    private function banner(View $view, Consent $consent, string $home): string
+    {
+        $settings = $this->app->settings();
+        $policy = $this->linked($settings->int('consent.page'), $home);
+        $config = [
+            'v' => $consent->version(),
+            'url' => $view->url('/consent'),
+            'tools' => $consent->tools(),
+            'button' => $settings->bool('consent.button', true),
+            'policy' => $policy === null || $policy['path'] === '' ? '' : $view->url($policy['path']),
+            't' => [
+                'title' => $settings->string('consent.title') !== '' ? $settings->string('consent.title') : $view->t('Cookies'),
+                'text' => $settings->string('consent.text') !== '' ? $settings->string('consent.text') : $view->t(
+                    'We would like to use cookies to see how the site is used and to measure our ads. You decide.',
+                ),
+                'policy' => $view->t('Privacy policy'),
+                'statistics' => $view->t('Statistics'),
+                'marketing' => $view->t('Marketing'),
+                'accept' => $view->t('Accept all'),
+                'reject' => $view->t('Reject all'),
+                'choose' => $view->t('Choose'),
+                'save' => $view->t('Save choice'),
+                'settings' => $view->t('Cookie settings'),
+            ],
+        ];
+
+        return '<link rel="stylesheet" href="' . $view->asset('assets/consent.css') . '">'
+            . '<script src="' . $view->asset('assets/consent.js') . '" data-config="'
+            . $view->e((string) json_encode($config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) . '" defer></script>';
     }
 
     /**
@@ -605,12 +698,14 @@ final class SiteController
     private function comments(View $view, Entry $entry): string
     {
         $user = $this->visitor();
+        $member = $user === null ? $this->app->member() : null;
 
         return $view->insert('partials/comments', [
             'entry' => $entry,
             'comments' => $this->app->comments()->shown($entry->id),
             'user' => $user,
-            'open' => $user !== null || $this->app->settings()->string('comments.who', 'everyone') !== 'signed-in',
+            'member' => $member,
+            'open' => $user !== null || $member !== null || $this->app->settings()->string('comments.who', 'everyone') !== 'signed-in',
             'token' => $this->app->crypto()->sign('comment', ['entry' => $entry->id, 'at' => time()], 86400),
             'result' => $this->app->request()->queryString('comment'),
         ]);
@@ -692,13 +787,17 @@ final class SiteController
             $this->drawing = $entry->id;
             $page = $marked ? Layout::render($entry->body, $view, true, $own) : Layout::render($entry->body, $view, false, $printed);
             $body = $marked ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
-            $html .= '<dialog class="l-popup' . ($marked ? ' l-popup--editing" open' : '"') . ' id="popup-' . $entry->id . '" aria-label="'
-                . $view->e($entry->title) . '" data-l-popup="' . $view->e(json_encode($popup['settings'], JSON_THROW_ON_ERROR)) . '">'
-                . '<button class="l-popup__close" type="button" data-l-popup-close aria-label="' . $view->e($view->t('Close')) . '">'
+            $settings = $popup['settings'];
+            $class = 'l-popup l-popup--' . $settings['place'] . ($settings['full'] ? ' l-popup--full' : '')
+                . ($marked ? ' l-popup--editing' : '');
+            $html .= '<dialog class="' . $class . '"' . ($marked ? ' open' : '') . ' id="popup-' . $entry->id . '" aria-label="'
+                . $view->e($entry->title) . '" data-l-popup="' . $view->e(json_encode($settings, JSON_THROW_ON_ERROR)) . '">'
+                . ($settings['close'] ? '<button class="l-popup__close" type="button" data-l-popup-close aria-label="'
+                . $view->e($view->t('Close')) . '">'
                 . '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
-                . '<path d="M6 18 18 6M6 6l12 12"/></svg></button>' . $body . '</dialog>';
-            $width = $popup['settings']['width'];
-            $css .= ($marked ? '' : $page['css']) . '#popup-' . $entry->id . '{width:min(' . $width . 'px,calc(100% - 32px))}';
+                . '<path d="M6 18 18 6M6 6l12 12"/></svg></button>' : '') . $body . '</dialog>';
+            $width = $popup['settings']['full'] ? '100%' : 'min(' . $popup['settings']['width'] . 'px,calc(100% - 32px))';
+            $css .= ($marked ? '' : $page['css']) . '#popup-' . $entry->id . '{width:' . $width . '}';
             if ($marked) {
                 $head .= '<style data-l-css>' . $page['css'] . '</style>';
                 $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $page['css'], true)) . "'";
@@ -831,6 +930,15 @@ final class SiteController
             $view->url(...),
         ));
         $head = '<link rel="alternate" type="application/rss+xml" href="' . $view->url(rtrim($home, '/') . '/feed') . '">';
+        if (!$editor && $this->app->settings()->bool('stats.enabled', true)) {
+            $head .= '<script src="' . $view->asset('assets/stats.js') . '" data-url="' . $view->url('/stats') . '" defer></script>';
+        }
+        $csp = [];
+        $consent = $this->app->consent();
+        if (!$editor && $consent->used()) {
+            $head .= $this->banner($view, $consent, $home);
+            $csp = $consent->csp();
+        }
         // Search engines learn the entry's versions in other languages, each linking all the others and itself.
         $own = array_filter($languages, static fn (array $language): bool => $language['own']);
         $site = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/');
@@ -850,7 +958,6 @@ final class SiteController
             $view->share('documentTitle', $entry->seo['title'] ?? null);
         }
         $head .= $this->schema($url === null ? null : $entry, $url, $site, $locale, $home);
-        $csp = [];
         // The brand's colours, and its own fonts, which the browser downloads only where a page uses them.
         $brand = $this->app->palette()->css() . $this->app->fonts()->css(rtrim($view->url('/uploads'), '/'));
         if ($brand !== '') {
@@ -900,6 +1007,10 @@ final class SiteController
             // Its cards are the posts block's.
             $page = ['html' => '', 'css' => Layout::baseCss('posts'), 'scripts' => []];
             $printed['posts'] = true;
+        } elseif ($template === 'account') {
+            // Its fields are the form block's.
+            $page = ['html' => '', 'css' => Layout::baseCss('form'), 'scripts' => []];
+            $printed['form'] = true;
         }
         if ($page !== null) {
             if ($page['css'] !== '') {

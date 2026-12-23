@@ -18,7 +18,7 @@ hold gigabytes.
 
 **An exporter plugin is installed on the old site.** It lives in its own
 repository, DotifyBIZ/lumos-exporter, under GPL-2.0-or-later as WordPress
-expects. Lumos is under PolyForm Shield. The plugin only reads: it never
+expects, as Lumos is. The plugin only reads: it never
 changes the site, and it removes its options when it is deleted.
 
 **Lumos pulls, in short steps.** In WordPress, Tools → Lumos export creates a

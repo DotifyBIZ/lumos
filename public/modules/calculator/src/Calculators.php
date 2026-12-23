@@ -170,6 +170,88 @@ final class Calculators
     }
 
     /**
+     * A calculator of Stylemix's Cost Calculator, from the post meta its WordPress plugin keeps: checkboxes and toggles
+     * as checkboxes, radio buttons and drop-downs as choices, quantities and ranges as numbers, HTML and text as notes,
+     * and its first total's formula, whose field aliases are names here already. What cannot come is named in the
+     * list beside it. Its currency is in the plugin's settings, not the calculator's: it is left for the admin to set.
+     *
+     * @param array<string, mixed> $meta stm-fields and stm-formula
+     * @return array{Definition, list<string>}
+     */
+    public static function fromStylemix(array $meta): array
+    {
+        $definition = self::blank();
+        $left = [];
+        $flat = static function (mixed $nodes) use (&$flat): array {
+            $found = [];
+            foreach (is_array($nodes) ? $nodes : [] as $node) {
+                if (is_array($node)) {
+                    $inner = [...$flat($node['groupElements'] ?? []), ...$flat($node['fields'] ?? [])];
+                    $found = [...$found, ...($inner === [] ? [$node] : $inner)];
+                }
+            }
+
+            return $found;
+        };
+        $text = static fn (mixed $value): string
+            => trim((string) preg_replace('/\s+/u', ' ', strip_tags(is_scalar($value) ? (string) $value : '')));
+        foreach ($flat($meta['stm-fields'] ?? []) as $node) {
+            $type = strtolower(is_string($node['type'] ?? null) ? $node['type'] : '');
+            $kind = match (true) {
+                in_array($type, ['checkbox', 'toggle', 'checkbox with image'], true) => 'checkboxes',
+                in_array($type, ['radio button', 'radio', 'drop down', 'dropdown', 'drop down with image'], true) => 'choice',
+                in_array($type, ['quantity', 'range button', 'range', 'multi range'], true) => 'number',
+                in_array($type, ['html', 'text'], true) => 'note',
+                default => null,
+            };
+            $label = $text($kind === 'note' ? ($node['htmlContent'] ?? $node['label'] ?? '') : ($node['label'] ?? ''));
+            if ($kind === null) {
+                if (!in_array($type, ['total', 'line', 'page-break', 'section'], true)) {
+                    $left[] = $label === '' ? $type : $label;
+                }
+                continue;
+            }
+            $name = is_string($node['alias'] ?? null) && preg_match(Formula::NAME, $node['alias']) === 1 ? $node['alias'] : '';
+            if ($label === '' || ($kind !== 'note' && $name === '')) {
+                $left[] = $label === '' ? $type : $label;
+                continue;
+            }
+            $choices = [];
+            foreach (is_array($node['options'] ?? null) ? $node['options'] : [] as $option) {
+                if (is_array($option) && $text($option['optionText'] ?? '') !== '') {
+                    $choices[] = [
+                        'label' => mb_substr($text($option['optionText']), 0, 120),
+                        'value' => is_numeric($option['optionValue'] ?? null) ? (float) $option['optionValue'] : 0.0,
+                        'hint' => mb_substr($text($option['optionHint'] ?? ''), 0, 300),
+                    ];
+                }
+            }
+            $definition['fields'][] = [
+                'kind' => $kind,
+                'name' => $kind === 'note' ? '' : $name,
+                'label' => mb_substr($label, 0, $kind === 'note' ? 500 : 120),
+                'choices' => in_array($kind, ['checkboxes', 'choice'], true) ? array_slice($choices, 0, self::MAX_CHOICES) : [],
+            ];
+        }
+        $definition['fields'] = array_slice($definition['fields'], 0, self::MAX_FIELDS);
+        $totals = array_values(array_filter(is_array($meta['stm-formula'] ?? null) ? $meta['stm-formula'] : [], 'is_array'));
+        $formula = mb_substr(trim((string) preg_replace('/\s+/', ' ', (string) ($totals[0]['formula'] ?? ''))), 0, 500);
+        $names = array_values(array_filter(array_column($definition['fields'], 'name')));
+        if (Formula::problem($formula, $names) === null) {
+            $definition['formula'] = $formula;
+            $definition['total'] = mb_substr($text($totals[0]['label'] ?? ''), 0, 120);
+        } else {
+            $left[] = $text($totals[0]['label'] ?? '') ?: 'Total';
+        }
+        if (count($totals) > 1) {
+            $left = [...$left, ...array_map(static fn (array $total): string => $text($total['label'] ?? ''), array_slice($totals, 1))];
+        }
+
+        /** @var Definition $definition */
+        return [$definition, array_values(array_filter($left))];
+    }
+
+    /**
      * The total before the visitor changes anything: every box unticked, every choice at its first.
      *
      * @param Definition $definition

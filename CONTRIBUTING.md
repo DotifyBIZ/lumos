@@ -8,9 +8,9 @@ and how to run it are in [AGENTS.md](AGENTS.md) and
 
 - For anything larger than a small fix, open an issue first and agree the
   approach. It saves rework on both sides.
-- Contributions are accepted under the [PolyForm Shield License 1.0.0](LICENSE):
-  by submitting a change you agree it is licensed on the same terms as the
-  rest of the project.
+- Contributions are accepted under the
+  [GNU General Public License, version 2 or later](LICENSE): by submitting a
+  change you agree it is licensed on the same terms as the rest of the project.
 
 ## Branches and commits
 

@@ -14,7 +14,7 @@ use PDO;
  * kept in storage/backups, where a backup copied over FTP shows too. A restore puts the database and the files back
  * as they were; on an install with another app key, what was encrypted with the old one cannot be read and is
  * dropped: secret settings, authenticator apps, recovery codes and passkeys (whose handle is keyed). Passwords
- * keep working.
+ * keep working. The site's address stays this install's.
  */
 final class Backups
 {
@@ -151,6 +151,8 @@ final class Backups
         if (function_exists('set_time_limit')) {
             @set_time_limit(0);
         }
+        // The address belongs to this install, not to the content: a backup from another host keeps this one's.
+        $address = $this->db->value("SELECT value FROM settings WHERE name = 'site.url'");
         $pdo = $this->db->pdo();
         $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
         foreach ($this->tables() as $table) {
@@ -168,6 +170,13 @@ final class Backups
         }
         fclose($sql);
         $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+        if (is_string($address)) {
+            $this->db->run(
+                "INSERT INTO settings (name, value, updated_at) VALUES ('site.url', ?, UTC_TIMESTAMP())"
+                . ' ON DUPLICATE KEY UPDATE value = VALUES(value)',
+                [$address],
+            );
+        }
 
         $this->clearUploads();
         for ($i = 0; $i < $zip->numFiles; $i++) {

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 // The calculator's own strings in Polish; the rest come from public/lang/pl.php.
 return [
-    'Calculators' => 'Kalkulatory',
     'Build price calculators' => 'Tworzenie kalkulatorów cen',
     'Price calculators can be built and placed in pages.' => 'Można tworzyć kalkulatory cen i umieszczać je na stronach.',
     'New calculator' => 'Nowy kalkulator',

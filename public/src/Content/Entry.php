@@ -40,6 +40,8 @@ final class Entry
         public readonly bool $comments = true,
         /** @var array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string} what search engines and link previews show */
         public readonly array $seo = [],
+        /** Only visitors signed in to an account see it (Members). */
+        public readonly bool $membersOnly = false,
     ) {
     }
 
@@ -75,6 +77,7 @@ final class Entry
             isset($row['pending_at']) ? (string) $row['pending_at'] : null,
             (bool) ($row['comments'] ?? true),
             Entries::seo(json_decode((string) ($row['seo'] ?? ''), true)),
+            (bool) ($row['members_only'] ?? false),
         );
     }
 
@@ -116,6 +119,7 @@ final class Entry
             $this->pendingAt,
             $this->comments,
             is_array($p['seo'] ?? null) ? Entries::seo($p['seo']) : $this->seo,
+            is_bool($p['members_only'] ?? null) ? $p['members_only'] : $this->membersOnly,
         );
     }
 
