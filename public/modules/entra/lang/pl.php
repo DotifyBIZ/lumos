@@ -23,4 +23,12 @@ return [
     'Your Microsoft account has no email address.' => 'Twoje konto Microsoft nie ma adresu e-mail.',
     'The sign-in from Microsoft could not be checked. Try again.' => 'Nie udało się sprawdzić logowania z Microsoft. Spróbuj ponownie.',
     'This account is turned off. Ask an administrator.' => 'To konto jest wyłączone. Zapytaj administratora.',
+    'Microsoft account' => 'Konto Microsoft',
+    'An owner signs in with their password.' => 'Właściciel loguje się hasłem.',
+    'An account with your email address already exists. Sign in to it and connect Microsoft under Your account.'
+        => 'Konto z Twoim adresem e-mail już istnieje. Zaloguj się na nie i połącz Microsoft w sekcji Twoje konto.',
+    'This Microsoft account is connected to another user.' => 'To konto Microsoft jest połączone z innym użytkownikiem.',
+    'Your Microsoft account is connected.' => 'Twoje konto Microsoft jest połączone.',
+    'Microsoft sign-in finds people by their Microsoft account, not by email.'
+        => 'Logowanie przez Microsoft rozpoznaje osoby po koncie Microsoft, a nie po adresie e-mail.',
 ];

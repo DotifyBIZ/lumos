@@ -6,13 +6,16 @@ namespace Dotify\Lumos\Entra;
 
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Controllers\Admin\Controller;
+use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 
 /**
  * Sign-in with Microsoft: its settings (owners), the start, which sends the browser to Entra, and the callback, which
- * signs the person in with the role of their group. An account is made the first time; an owner keeps their role.
+ * signs the person in with the role of their group. The Microsoft account (tenant and object id) finds the user, never
+ * the email: an account is made the first time, unless the email is taken, as an existing account is connected only
+ * by its holder, signed in to it. Owners neither connect nor sign in this way, so their second step stays.
  * Passwords and passkeys keep working.
  */
 final class EntraController extends Controller
@@ -57,13 +60,33 @@ final class EntraController extends Controller
 
     public function start(): Response
     {
+        return $this->begin(null);
+    }
+
+    /** The signed-in user connects their Microsoft account, after confirming it is them, as for a passkey. */
+    public function connect(): Response
+    {
+        $user = $this->user();
+        if ($user->isOwner()) {
+            return $this->redirectWith('/admin/account', 'danger', $this->t('An owner signs in with their password.'));
+        }
+        if (!$this->app->auth()->confirmedRecently()) {
+            return Response::redirect($this->app->url('/admin/confirm', ['return' => '/admin/account/entra']));
+        }
+
+        return $this->begin($user->id);
+    }
+
+    /** @param int|null $link the user to connect the Microsoft account to, or null to sign in */
+    private function begin(?int $link): Response
+    {
         $entra = $this->entra();
         if ($entra === null) {
-            return $this->app->redirect('/admin/login');
+            return $this->app->redirect($link === null ? '/admin/login' : '/admin/account');
         }
         $session = $this->app->session();
         $sign = ['state' => Entra::base64url(random_bytes(24)), 'nonce' => Entra::base64url(random_bytes(24)),
-            'verifier' => Entra::base64url(random_bytes(48))];
+            'verifier' => Entra::base64url(random_bytes(48)), 'link' => $link];
         $session->set('entra.pending', $sign);
 
         return Response::redirect($entra->authorizeUrl($this->returnUrl(), $sign['state'], $sign['nonce'], $sign['verifier']));
@@ -81,34 +104,87 @@ final class EntraController extends Controller
         ) {
             return $this->refuse('The sign-in with Microsoft expired. Try again.');
         }
+        $link = is_int($pending['link'] ?? null) ? $pending['link'] : null;
         try {
             $person = $entra->signIn($code, $this->returnUrl(), (string) $pending['verifier'], (string) $pending['nonce'], time());
         } catch (EntraException $exception) {
-            return $this->refuse($exception->getMessage());
+            return $this->refuse($exception->getMessage(), $link !== null);
+        }
+        if ($link !== null) {
+            return $this->link($link, $person['tid'], $person['oid']);
         }
 
         $users = $this->app->users();
         $roleId = (new Roles($this->app->db()))->idOf($person['role']);
-        $user = $users->findByEmail($person['email']);
         if ($roleId === null) {
             return $this->refuse('Your Microsoft account is in no group that may use this admin.');
         }
+        $user = $users->find($this->linkedUser($person['tid'], $person['oid']) ?? 0);
         if ($user === null) {
+            if ($users->findByEmail($person['email']) !== null) {
+                return $this->refuse(
+                    'An account with your email address already exists. Sign in to it and connect Microsoft under Your account.'
+                );
+            }
             try {
                 $user = $users->find($users->create($person['email'], mb_substr($person['name'], 0, 190), $roleId));
             } catch (ValidationException) {
                 $user = null;
             }
-        } elseif (!$user->isOwner() && $user->roleId !== $roleId) {
-            $users->setRoleAndStatus($user->id, $roleId, $user->isActive());
-            $user = $users->find($user->id);
+            if ($user !== null) {
+                $this->remember($user->id, $person['tid'], $person['oid']);
+            }
+        } elseif ($user->isOwner()) {
+            return $this->refuse('An owner signs in with their password.');
         }
         if ($user === null || !$user->isActive()) {
             return $this->refuse('This account is turned off. Ask an administrator.');
         }
+        if ($user->roleId !== $roleId) {
+            $users->setRoleAndStatus($user->id, $roleId, true);
+            $this->app->audit()->record($user->id, 'entra.role_changed', 'user:' . $user->id, $this->app->request()->ip(), [
+                'from' => $user->roleSlug, 'to' => $person['role'],
+            ]);
+            $user = $users->find($user->id) ?? $user;
+        }
         $this->app->auth()->login($user, 'entra');
 
         return $this->app->redirect('/admin');
+    }
+
+    /** Connects the Microsoft account to the user who started it, if they are still the one signed in. */
+    private function link(int $userId, string $tid, string $oid): Response
+    {
+        $user = $this->app->auth()->user();
+        if ($user === null || $user->id !== $userId || $user->isOwner()) {
+            return $this->refuse('The sign-in with Microsoft expired. Try again.');
+        }
+        $holder = $this->linkedUser($tid, $oid);
+        if ($holder !== null && $holder !== $user->id) {
+            return $this->refuse('This Microsoft account is connected to another user.', true);
+        }
+        if ($holder === null) {
+            $this->app->db()->delete('entra_accounts', ['user_id' => $user->id]);
+            $this->remember($user->id, $tid, $oid);
+            $this->audit('entra.connected', 'user:' . $user->id);
+        }
+
+        return $this->redirectWith('/admin/account', 'success', $this->t('Your Microsoft account is connected.'));
+    }
+
+    /** The user this Microsoft account signs in as, if any. */
+    private function linkedUser(string $tid, string $oid): ?int
+    {
+        $id = $this->app->db()->value('SELECT user_id FROM entra_accounts WHERE tenant_id = ? AND object_id = ?', [$tid, $oid]);
+
+        return $id === null ? null : (int) $id;
+    }
+
+    private function remember(int $userId, string $tid, string $oid): void
+    {
+        $this->app->db()->insert('entra_accounts', [
+            'tenant_id' => $tid, 'object_id' => $oid, 'user_id' => $userId, 'created_at' => Database::now(),
+        ]);
     }
 
     /** Ready once the tenant, the app and its secret are set. */
@@ -145,11 +221,14 @@ final class EntraController extends Controller
         return rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/') . '/admin/login/entra/callback';
     }
 
-    private function refuse(string $message): Response
+    /** @param bool $connecting back to the account page of the signed-in user, not the sign-in page */
+    private function refuse(string $message, bool $connecting = false): Response
     {
         $this->app->log->warning('A sign-in with Microsoft was refused', ['reason' => $message, 'ip' => $this->app->request()->ip()]);
 
-        return $this->page('auth/login', ['email' => '', 'error' => $this->t($message)], 403);
+        return $connecting
+            ? $this->redirectWith('/admin/account', 'danger', $this->t($message))
+            : $this->page('auth/login', ['email' => '', 'error' => $this->t($message)], 403);
     }
 
     /**
