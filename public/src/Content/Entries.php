@@ -438,20 +438,24 @@ final class Entries
             }
             // A published entry's old address, and those below it, lead to where each is now (Redirects).
             $moves = $values['path'] !== $current->path && $current->status === self::PUBLISHED;
-            $sql = 'SELECT id, path FROM content WHERE locale = :locale AND (id = :id OR path LIKE :below)';
-            $where = ['locale' => $current->locale, 'id' => $current->id, 'below' => self::below($current)];
-            $before = $moves ? array_column($db->all($sql, $where), 'path', 'id') : [];
+            // Only its own children move with it: another type may share the base address.
+            $own = $values['path'] !== $current->path ? $this->descendants($current->id) : [];
+            $before = $moves
+                ? array_column(
+                    $db->all('SELECT id, path FROM content WHERE id IN (' . implode(', ', [$current->id, ...$own]) . ')'),
+                    'path',
+                    'id',
+                )
+                : [];
             $db->update('content', $values + [
                 'updated_at' => Database::now(), 'pending' => null, 'pending_by' => null, 'pending_at' => null,
             ], ['id' => $current->id]);
-            if ($values['path'] !== $current->path) {
+            if ($own !== []) {
                 // In the column's own collation: MySQL 8 refuses to CONCAT a utf8mb4 parameter with ascii_bin.
                 $db->run('UPDATE content SET path = CONCAT(CONVERT(:path USING ascii) COLLATE ascii_bin, SUBSTRING(path, :rest))
-                    WHERE locale = :locale AND path LIKE :below', [
+                    WHERE id IN (' . implode(', ', $own) . ')', [
                     'path' => $values['path'],
                     'rest' => strlen($current->path) + 1,
-                    'locale' => $current->locale,
-                    'below' => self::below($current),
                 ]);
             }
             if ($before !== []) {
@@ -630,6 +634,18 @@ final class Entries
         $row = $this->db->one('SELECT * FROM content WHERE id = :id FOR UPDATE', ['id' => $id]);
 
         return $row === null ? null : Entry::fromRow($row);
+    }
+
+    /** @return list<int> the entries below this one by parent, at any depth */
+    private function descendants(int $id): array
+    {
+        $rows = $this->db->all(
+            'WITH RECURSIVE tree (id) AS (SELECT id FROM content WHERE parent_id = :id
+                UNION ALL SELECT c.id FROM content c JOIN tree t ON c.parent_id = t.id) SELECT id FROM tree',
+            ['id' => $id],
+        );
+
+        return array_map(intval(...), array_column($rows, 'id'));
     }
 
     /** A LIKE pattern for everything below an entry. Paths hold only a-z, 0-9, hyphens and slashes, so it needs no escaping. */
