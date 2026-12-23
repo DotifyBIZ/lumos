@@ -225,6 +225,27 @@ final class ElementorTest extends TestCase
         self::assertSame($expected, $image['style']['desktop']);
     }
 
+    public function testAGradientWhoseSecondColourIsClearedDrawsTheFirstAlone(): void
+    {
+        $layout = self::converter()->layout([['id' => 'a', 'elType' => 'section', 'settings' => [
+            'background_overlay_background' => 'gradient', 'background_overlay_color' => '#000000',
+            'background_overlay_color_b' => '', 'background_overlay_gradient_type' => 'radial',
+            'background_overlay_opacity' => ['size' => 0.25],
+        ], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'e', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                    'text' => 'Go', 'background_background' => 'gradient', 'background_color' => '#8A49A1', 'background_color_b' => '',
+                ]],
+            ]],
+        ]]]);
+
+        $overlay = $layout['sections'][0]['style']['desktop']['overlay.background-image'];
+        self::assertSame('radial-gradient(at center center, #000000 0%, #000000 100%)', $overlay);
+        self::assertStringNotContainsString('#f2295b', $overlay);
+        $button = $layout['sections'][0]['children'][0]['children'][0]['style']['desktop']['link.background-image'];
+        self::assertSame('linear-gradient(180deg, #8A49A1 0%, #8A49A1 100%)', $button);
+    }
+
     public function testASectionCentresItsContentUnlessItsPositionSaysOtherwise(): void
     {
         $position = static function (array $settings): ?string {
