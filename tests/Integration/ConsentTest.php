@@ -88,6 +88,24 @@ final class ConsentTest extends DatabaseTestCase
         self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM consents'), 'Kept as long as form submissions.');
     }
 
+    public function testAVisitorHasOneAnswerPerVersion(): void
+    {
+        $this->app->consent()->askAgain();
+        $this->answer(['id' => self::VISITOR, 'v' => '1', 's' => '1', 'm' => '1']);
+        $this->answer(['id' => self::VISITOR, 'v' => '2', 's' => '1', 'm' => '1']);
+        $this->answer(['id' => self::VISITOR, 'v' => '2', 's' => '0', 'm' => '0']);
+        self::assertSame(2, (int) self::$db->value('SELECT COUNT(*) FROM consents'), 'One for each version.');
+        self::assertSame(['all' => 1, 'some' => 0, 'none' => 1], $this->app->consent()->totals(time() - 60), 'The later answer stands.');
+    }
+
+    public function testANetworkThatSendsTooManyAnswersIsIgnored(): void
+    {
+        for ($i = 0; $i < 25; $i++) {
+            $this->answer(['id' => sprintf('%032x', $i), 'v' => '1', 's' => '1', 'm' => '1']);
+        }
+        self::assertSame(20, (int) self::$db->value('SELECT COUNT(*) FROM consents'));
+    }
+
     public function testWrongToolsAreRefused(): void
     {
         $this->signIn();
