@@ -63,6 +63,9 @@ final class Elementor
 
     private const BUTTON_SIZES = ['xs' => '10px 20px', 'sm' => '12px 24px', 'md' => '15px 30px', 'lg' => '20px 40px', 'xl' => '25px 50px'];
 
+    /** The font size of each button size, which Elementor applies when the button's typography sets none. */
+    private const BUTTON_FONTS = ['xs' => '13px', 'sm' => '15px', 'md' => '16px', 'lg' => '18px', 'xl' => '20px'];
+
     /** @var array<string, int> widgets without a Lumos block yet, by Elementor's name, with how many there were */
     public array $missing = [];
 
@@ -734,6 +737,10 @@ final class Elementor
             $this->put($style, 'desktop', 'link.padding', $size, 'button');
         }
         $this->typography($settings, 'typography', 'link.', $style, 'button', 'accent');
+        if (array_column($style, 'link.font-size') === []) {
+            $font = self::BUTTON_FONTS[$settings['size'] ?? 'sm'] ?? self::BUTTON_FONTS['sm'];
+            $this->put($style, 'desktop', 'link.font-size', $font, 'button');
+        }
 
         $label = mb_substr(self::string($settings['text'] ?? ''), 0, 200);
 
