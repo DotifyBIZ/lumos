@@ -12,6 +12,8 @@ final class FakeEntra
     public const TENANT = '11111111-2222-3333-4444-555555555555';
     public const CLIENT = '66666666-7777-8888-9999-000000000000';
     public const EDITORS = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    /** Ada's object id: her account in the tenant, whatever its email. */
+    public const ADA = 'adadadad-0000-4000-8000-adadadadadad';
     public const ADMINS = 'abababab-cdcd-efef-0101-232323232323';
 
     /** @var array<string, mixed> the claims the next token answer carries; the test fills in the nonce */
@@ -51,6 +53,7 @@ final class FakeEntra
         return [
             'iss' => 'https://login.microsoftonline.com/' . self::TENANT . '/v2.0',
             'tid' => self::TENANT,
+            'oid' => self::ADA,
             'aud' => self::CLIENT,
             'exp' => time() + 3600,
             'nbf' => time() - 10,

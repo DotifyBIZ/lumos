@@ -7,6 +7,7 @@ namespace Dotify\Lumos\Tests\Integration;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
@@ -81,7 +82,19 @@ final class UpdateTest extends DatabaseTestCase
         $failed = $this->post('/admin/update');
         self::assertSame('/admin/update', $failed->header('Location'));
         self::assertArrayHasKey(self::LAST, $this->app->pendingMigrations());
-        self::assertSame(1, (int) self::$db->value("SELECT IS_FREE_LOCK('lumos_update')"), 'The lock is let go.');
+        self::assertTrue(self::$db->lock('lumos_update'), 'The lock is let go.');
+        self::$db->unlock('lumos_update');
+    }
+
+    public function testALockHoldsWithinThisDatabaseOnly(): void
+    {
+        $other = Database::connect(self::databaseConfig());
+        self::assertTrue(self::$db->lock('lumos_update'));
+        self::assertFalse($other->lock('lumos_update'), 'A second request to the same site waits.');
+        self::assertSame(1, (int) $other->value("SELECT IS_FREE_LOCK('lumos_update')"), 'Another site on the server does not.');
+        self::$db->unlock('lumos_update');
+        self::assertTrue($other->lock('lumos_update'));
+        $other->unlock('lumos_update');
     }
 
     public function testAMigrationSaysWhatItChanges(): void

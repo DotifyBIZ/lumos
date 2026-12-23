@@ -306,12 +306,22 @@ Turn it on under Modules, then, in the Entra admin centre:
 
 Paste the Directory (tenant) ID, the Application (client) ID and the secret
 under Microsoft sign-in, and list which group gives which role, one
-`group ID = role` per line; the first match wins. Owners are made by hand, so
-no group gives that role, and an owner who signs in with Microsoft keeps it.
-Everyone else gets their group's role on each sign-in, and an account is made
-the first time. Someone in no listed group is refused. Entra's own multi-factor
-rules apply; Lumos does not ask for its second step after a Microsoft sign-in.
-Passwords and passkeys keep working.
+`group ID = role` per line; the first match wins. Everyone gets their group's
+role on each sign-in, and the change is written to Activity. Someone in no
+listed group is refused.
+
+A Microsoft account is known by its Entra tenant and object ID, never by its
+email. The first sign-in makes an account, unless one with that email already
+exists: its holder signs in to it with their password and connects Microsoft
+under Your account. Owners are made by hand, so no group gives that role, and
+an owner neither connects nor signs in with Microsoft, so Lumos's second step
+always guards them. For everyone else Entra's own multi-factor rules apply;
+Lumos does not ask for its second step after a Microsoft sign-in. Passwords and
+passkeys keep working.
+
+Accounts that Microsoft sign-in made before it knew accounts by their ID are
+not connected and have no password: send each a sign-in link from Users, so
+they can choose one and connect Microsoft.
 
 ## Visitor accounts
 
