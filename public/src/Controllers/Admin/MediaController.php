@@ -25,7 +25,7 @@ final class MediaController extends Controller
     {
         $this->mayOpen();
         $search = trim($request->queryString('q'));
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
         $result = $this->app->media()->list($search, $page, self::PER_PAGE);
         $user = $this->user();
 
@@ -44,7 +44,7 @@ final class MediaController extends Controller
     public function library(Request $request): Response
     {
         $this->mayOpen();
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
         $result = $this->app->media()->list(trim($request->queryString('q')), $page, self::PER_PAGE);
 
         return Response::json([

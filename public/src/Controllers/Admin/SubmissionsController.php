@@ -12,7 +12,7 @@ final class SubmissionsController extends Controller
 {
     public function index(Request $request): Response
     {
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
 
         return $this->page('admin/submissions', ['page' => $page, 'list' => $this->app->forms()->listing($page)]);
     }
