@@ -74,6 +74,9 @@ final class Importer
     /** The converter of this step, made when the first Elementor page needs it. */
     private ?Elementor $elementor = null;
 
+    /** @var array<string, int>|null the library's images by their address on the old site, once asked for */
+    private ?array $addresses = null;
+
     public function __construct(
         private readonly App $app,
         private readonly Client $client,
@@ -500,14 +503,57 @@ final class Importer
             }
         }
 
-        $content = (string) ($item['content'] ?? '');
-        if (preg_match('/<img\\b/i', $content) === 1) {
-            // ponytail: text cannot hold images yet (#57); the report says so instead of dropping them unseen.
-            $reason = 'Its text has images, which are left out until text can hold them.';
+        return $this->body(self::html($this->textImages($state, $item, (string) ($item['content'] ?? ''))));
+    }
+
+    /**
+     * The images in an entry's text as images of the library: by WordPress's wp-image-<id> class, or else by address,
+     * a resized copy's (-1024x451) as its original's. One that is not in the library is left out, and the report says so.
+     *
+     * @param State                $state
+     * @param array<string, mixed> $item
+     */
+    private function textImages(array &$state, array $item, string $html): string
+    {
+        $left = 0;
+        $html = (string) preg_replace_callback('/<img\b[^>]*>/i', function (array $found) use ($state, &$left): string {
+            $tag = (string) preg_replace('/\sdata-media\s*=\s*("[^"]*"|\'[^\']*\'|\S+)/i', '', $found[0]);
+            $id = preg_match('/\bwp-image-(\d+)\b/', $tag, $class) === 1 ? $this->mapped($state['site'], 'media', (int) $class[1]) : null;
+            if ($id === null && preg_match('/\ssrc\s*=\s*["\']?([^"\'\s>]+)/i', $tag, $src) === 1) {
+                $id = $this->mediaAt($state, html_entity_decode($src[1]));
+            }
+            if ($id === null) {
+                $left++;
+
+                return '';
+            }
+
+            return '<img data-media="' . $id . '"' . substr($tag, 4);
+        }, $html);
+        if ($left > 0) {
+            $reason = 'An image in its text is not in the library, so it is left out.';
             $this->note($state, (string) ($item['type'] ?? 'page'), $item, $reason);
         }
 
-        return $this->body(self::html($content));
+        return $html;
+    }
+
+    /**
+     * The library's image that came from an address on the old site, or from a resized copy of it.
+     *
+     * @param State $state
+     */
+    private function mediaAt(array $state, string $address): ?int
+    {
+        $plain = static fn (string $url): string => (string) preg_replace('/-\d+x\d+(\.[a-z0-9]+)$/i', '$1', strtok($url, '?#') ?: '');
+        if ($this->addresses === null) {
+            $this->addresses = [];
+            foreach ($this->maps($state['site'], 'media') as $row) {
+                $this->addresses[$plain((string) ($row['item']['address'] ?? ''))] = $row['target'];
+            }
+        }
+
+        return $this->addresses[$plain($address)] ?? null;
     }
 
     /**

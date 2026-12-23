@@ -88,7 +88,11 @@ final class ImportTest extends DatabaseTestCase
         self::assertNotNull($this->app->media()->image((int) $about->imageId), 'The featured image came in.');
         $logo = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'media' AND source_id = 30");
         self::assertSame($logo, $this->app->settings()->int('site.logo'), 'The old site\'s logo is the logo here.');
-        self::assertSame('Its text has images, which are left out until text can hold them.', $state['problems'][1]['reason']);
+        self::assertSame('An image in its text is not in the library, so it is left out.', $state['problems'][1]['reason']);
+        $text = (string) json_encode($team->body, JSON_UNESCAPED_SLASHES);
+        self::assertStringContainsString('alt=\\"Logo\\"', $text, 'An image in its text, found by the address of its resized copy.');
+        self::assertStringContainsString('data-media=\\"' . $logo . '\\"', $text);
+        self::assertStringNotContainsString('gone.png', $text);
         $html = json_encode($about->body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         self::assertStringContainsString('href=\"/o-nas/zespol\"', (string) $html, 'A link to another page points here.');
         self::assertStringNotContainsString('old.example.com', (string) $html);
@@ -540,7 +544,8 @@ final class ImportTest extends DatabaseTestCase
                 [
                     'id' => 11, 'status' => 'draft', 'slug' => 'zespol', 'parent' => 10, 'title' => 'Zespół',
                     'address' => $old . '/o-nas/zespol/',
-                    'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo.png"></p>',
+                    'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo-300x120.png" alt="Logo" class="wp-image-99">'
+                        . '<img src="' . $old . '/wp-content/uploads/2025/03/gone.png"></p>',
                 ],
             ]],
             'entries:wydarzenie' => ['items' => [[
