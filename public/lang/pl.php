@@ -231,6 +231,7 @@ return [
         => 'Usunąć wszystkie klucze dostępu, aplikację uwierzytelniającą i kody zapasowe: %s?',
     'Remove sign-in protection' => 'Usuń ochronę logowania',
     'Delete %s? This cannot be undone.' => 'Usunąć: %s? Tego nie można cofnąć.',
+    'Used in' => 'Używane w',
     'Delete user' => 'Usuń użytkownika',
     'Sign-in link' => 'Link logowania',
     '%s is invited' => 'Zaproszenie dla: %s',

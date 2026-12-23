@@ -199,6 +199,45 @@ final class Media
         $this->db->delete('media', ['id' => $id]);
     }
 
+    /**
+     * Where a file is used: the entries (pages, posts, theme parts) whose featured image, search image or layout
+     * names it, as an id (image, gallery, icon "media:<id>") or by its address (a background), and the site settings
+     * that hold it ("site.logo", "site.favicon").
+     *
+     * @param Item $item
+     * @return array{entries: list<array{id: int, type: string, path: string, title: string}>, settings: list<string>}
+     */
+    public function uses(array $item): array
+    {
+        $id = $item['id'];
+        $address = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], self::urlPath($item));
+        $rows = $this->db->all(
+            'SELECT id, type, path, title FROM content
+             WHERE image_id = :id OR seo REGEXP :seo OR body REGEXP :body OR body LIKE :address
+             ORDER BY title, id',
+            ['id' => $id, 'seo' => '"image":' . $id . '([^0-9]|$)', 'body' => '"media":' . $id . '([^0-9]|$)|"media:' . $id . '"',
+                'address' => '%' . $address . '%'],
+        );
+        $entries = [];
+        foreach ($rows as $row) {
+            $entries[] = [
+                'id' => (int) $row['id'],
+                'type' => (string) $row['type'],
+                'path' => (string) $row['path'],
+                'title' => (string) $row['title'],
+            ];
+        }
+        $settings = array_map(
+            static fn (array $row): string => (string) $row['name'],
+            $this->db->all(
+                "SELECT name FROM settings WHERE name IN ('site.logo', 'site.favicon') AND value = :id ORDER BY name",
+                ['id' => (string) $id],
+            ),
+        );
+
+        return ['entries' => $entries, 'settings' => $settings];
+    }
+
     /** A php.ini size such as "2M", "512K" or "1G" in bytes; 0 for no limit or nonsense. */
     public static function parseSize(string $value): int
     {

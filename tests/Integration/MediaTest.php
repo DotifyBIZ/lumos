@@ -278,6 +278,50 @@ final class MediaTest extends DatabaseTestCase
         self::assertFileDoesNotExist($this->dir . '/uploads/' . $item['path']);
     }
 
+    public function testTheDeleteScreenListsWhereAFileIsUsed(): void
+    {
+        $media = $this->app->media();
+        $used = $media->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'used.png', null);
+        $other = $media->storeFile($this->source(base64_decode(self::PNG), 'b.png'), 'unused.png', null);
+        $id = $used['id'];
+        $now = date('Y-m-d H:i:s');
+        $entry = static fn (string $slug, string $title, string $body, ?string $seo = null, ?int $image = null): array => [
+            'type' => 'page', 'locale' => 'en', 'slug' => $slug, 'path' => $slug, 'title' => $title, 'body' => $body, 'seo' => $seo,
+            'image_id' => $image, 'status' => 'published', 'created_at' => $now, 'updated_at' => $now,
+        ];
+        // The look-alike ids (media 1 against 12, 120) must not match.
+        self::$db->insert('content', $entry('in-body', 'Has the picture', '{"type":"image","media":' . $id . ',"alt":""}'));
+        self::$db->insert('content', $entry('in-icon', 'Has the icon', '{"icon":"media:' . $id . '"}'));
+        self::$db->insert('content', $entry('in-seo', 'Shares the picture', '{}', '{"image":' . $id . '}'));
+        self::$db->insert('content', $entry('featured', 'Features the picture', '{}', null, $id));
+        self::$db->insert('content', $entry('background', 'Background picture', '{"image":"' . Media::urlPath($used) . '"}'));
+        self::$db->insert('content', $entry('other', 'Other picture', '{"media":' . $other['id'] . '}', '{"image":' . $other['id'] . '}'));
+        $longer = $id . '0';
+        $json = static fn (string $key): string => '{"' . $key . '":' . $longer . '}';
+        self::$db->insert('content', $entry('longer', 'Longer id', $json('media'), $json('image')));
+        $this->app->settings()->set('site.logo', $id);
+        $this->signIn('editor');
+
+        $page = $this->get('/admin/media/' . $id . '/delete');
+
+        self::assertSame(200, $page->status);
+        foreach (['Has the picture', 'Has the icon', 'Shares the picture', 'Features the picture', 'Background picture', 'Logo'] as $t) {
+            self::assertStringContainsString('>' . $t . '</a>', $page->body);
+        }
+        self::assertStringNotContainsString('Other picture', $page->body);
+        self::assertStringNotContainsString('Longer id', $page->body);
+        self::assertStringContainsString('href="/admin/settings"', $page->body);
+
+        $none = $this->get('/admin/media/' . $other['id'] . '/delete');
+        self::assertStringContainsString('Other picture', $none->body, 'Its own uses are listed.');
+        self::assertStringNotContainsString('Has the picture', $none->body);
+        $unused = $media->storeFile($this->source(base64_decode(self::PNG), 'c.png'), 'free.png', null);
+        self::assertStringNotContainsString('<h2', $this->get('/admin/media/' . $unused['id'] . '/delete')->body);
+
+        self::assertSame('/admin/media', $this->post('/admin/media/' . $id . '/delete', [])->header('Location'));
+        self::assertNull($media->find($id), 'Deleting still works after the warning.');
+    }
+
     public function testTwoUploadsOfTheSameNameKeepBothFiles(): void
     {
         $png = $this->source(base64_decode(self::PNG), 'a.png');
