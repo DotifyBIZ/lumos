@@ -61,6 +61,24 @@ final class WebRootTest extends TestCase
         }
     }
 
+    public function testNoPhpFileRunsUnderAnAssetsFolder(): void
+    {
+        foreach (['', ...self::ASSET_ONLY_FOLDERS] as $folder) {
+            $rules = (string) file_get_contents(LUMOS_ROOT . '/' . ($folder === '' ? '' : $folder . '/') . '.htaccess');
+            preg_match('/RewriteRule (\S*php\S*) - \[F,L,NC\]/', $rules, $rule);
+            // Apache matches RewriteRule with PCRE, as preg_match does; NC is the i flag.
+            $pattern = '#' . ($rule[1] ?? '^$') . '#i';
+            foreach (['a/assets/x.php', 'a/assets/x.php/y', 'a/assets/x.PHP', 'a/assets/x.php.jpg', 'a/assets/x.phar/'] as $path) {
+                self::assertSame(1, preg_match($pattern, $path), "public/$folder would run $path.");
+            }
+            self::assertSame(0, preg_match($pattern, 'a/assets/photo.jpg'));
+            if ($folder !== '') {
+                $deny = '/<FilesMatch "[^"]*php[^"]*">\s*<IfModule mod_authz_core\.c>\s*Require all denied/';
+                self::assertMatchesRegularExpression($deny, $rules, "public/$folder/ must deny PHP files without mod_rewrite.");
+            }
+        }
+    }
+
     public function testUploadsNeverRunCode(): void
     {
         $rules = (string) file_get_contents(LUMOS_ROOT . '/uploads/.htaccess');
