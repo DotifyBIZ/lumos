@@ -381,7 +381,7 @@ final class Backups
         return true;
     }
 
-    /** Writes every table, its rows included, as SQL with one statement a line. */
+    /** Writes every table, its rows included, as SQL with one statement a line, as they all were at one moment. */
     private function dump(string $file): void
     {
         $pdo = $this->db->pdo();
@@ -395,6 +395,23 @@ final class Backups
             !mb_check_encoding((string) $value, 'UTF-8') => '0x' . bin2hex((string) $value),
             default => (string) $pdo->quote((string) $value),
         };
+        // One snapshot for every table, so rows written meanwhile never leave the backup half old and half new.
+        $pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $pdo->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT');
+        try {
+            $this->dumpTables($out, $quote);
+        } finally {
+            $pdo->exec('COMMIT');
+            fclose($out);
+        }
+    }
+
+    /**
+     * @param resource $out
+     * @param \Closure(mixed): string $quote
+     */
+    private function dumpTables($out, \Closure $quote): void
+    {
         foreach ($this->tables() as $name) {
             $create = array_values($this->db->one('SHOW CREATE TABLE ' . $name) ?? [])[1] ?? '';
             fwrite($out, str_replace(["\r", "\n"], ' ', (string) $create) . ";\n");
@@ -416,7 +433,6 @@ final class Backups
                 fwrite($out, 'INSERT INTO ' . $name . ' VALUES ' . implode(',', $rows) . ";\n");
             }
         }
-        fclose($out);
     }
 
     /** @return list<string> the database's tables, quoted as names; with $leftovers, only those a restore works with */
