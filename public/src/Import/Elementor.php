@@ -207,6 +207,8 @@ final class Elementor
             $this->put($style, 'desktop', 'min-height', '100vh', 'section');
         } elseif ($height === 'min-height') {
             $this->each($settings, 'custom_height', $style, 'min-height', 'section', fn (mixed $value): ?string => self::slider($value));
+            // Elementor's own default when the height is left at it, as it is not stored then.
+            $this->put($style, 'desktop', 'min-height', $style['desktop']['min-height'] ?? '400px', 'section');
         }
         $this->put($style, 'desktop', 'align-items', self::POSITIONS[$settings['column_position'] ?? ''] ?? null, 'section');
 

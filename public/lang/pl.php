@@ -921,7 +921,7 @@ return [
     'No site answers at this address. Check it and try again.' => 'Pod tym adresem nie odpowiada żadna witryna. Sprawdź go i spróbuj ponownie.',
     'This address points into a private network, which is not read.' => 'Ten adres prowadzi do sieci prywatnej, której się nie odczytuje.',
     'It has no name.' => 'Nie ma nazwy.',
-    'Its text has images, which are left out until text can hold them.' => 'W tekście są obrazy, które zostają pominięte, dopóki tekst nie będzie mógł ich zawierać.',
+    'An image in its text is not in the library, so it is left out.' => 'Obrazu z tekstu nie ma w bibliotece, więc został pominięty.',
     'Page order' => 'Kolejność stron',
     'Links' => 'Odnośniki',
     'WordPress site address' => 'Adres witryny WordPress',
