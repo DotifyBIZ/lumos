@@ -1497,8 +1497,8 @@ final class Elementor
 
     /**
      * Elementor Pro's posts widget: how many, of which category, and what each card shows; its cards skin becomes
-     * the card look, with its columns, gaps, colours and type. Badges, avatars and other post types are not
-     * carried over.
+     * the card look, with its columns, gaps, colours and type, its category badge and its author. Avatars are not
+     * carried over. WordPress writes dates long, as its sites mostly do.
      *
      * @param array<string, mixed>                 $settings
      * @param array<string, array<string, string>> $style
@@ -1531,6 +1531,12 @@ final class Elementor
         $this->typography($settings, $key('excerpt_typography'), 'excerpt.', $style, $type);
         $this->put($style, 'desktop', 'more.color', $this->color($settings, $key('read_more_color'), 'accent'), $type);
         $this->typography($settings, $key('read_more_typography'), 'more.', $style, $type, 'accent');
+        $this->put($style, 'desktop', 'date.color', $this->color($settings, $key('meta_color')), $type);
+        $this->typography($settings, $key('meta_typography'), 'date.', $style, $type);
+        $this->put($style, 'desktop', 'badge.background-color', $this->color($settings, 'cards_badge_bg_color'), $type);
+        $this->put($style, 'desktop', 'badge.color', $this->color($settings, 'cards_badge_color'), $type);
+        $this->put($style, 'desktop', 'badge.border-radius', self::slider($settings['cards_badge_radius'] ?? null), $type);
+        $this->typography($settings, 'cards_badge_typography', 'badge.', $style, $type);
         $terms = ($settings['posts_include'] ?? []) === ['terms'] && is_array($settings['posts_include_term_ids'] ?? null)
             ? $settings['posts_include_term_ids'] : [];
         // ponytail: one category, the first; Lumos's list takes one.
@@ -1545,6 +1551,9 @@ final class Elementor
             'image' => ($settings[$key('thumbnail')] ?? 'top') !== 'none',
             'date' => is_array($meta) && in_array('date', $meta, true),
             'excerpt' => ($settings[$key('show_excerpt')] ?? 'yes') === 'yes',
+            'badge' => $skin === 'cards' && ($settings['cards_show_badge'] ?? 'yes') === 'yes' && $kind === 'post',
+            'author' => is_array($meta) && in_array('author', $meta, true),
+            'format' => 'long',
             'more' => ($settings[$key('show_read_more')] ?? 'yes') === 'yes'
                 ? mb_substr(self::string($settings[$key('read_more_text')] ?? 'Read More »'), 0, 100) : '',
             'tag' => self::tag($settings[$key('title_tag')] ?? 'h3'),

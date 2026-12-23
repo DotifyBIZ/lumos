@@ -223,6 +223,8 @@ final class ElementorTest extends TestCase
                     'cards_meta_data' => [], 'cards_read_more_text' => 'Sprawdź »', 'posts_include' => ['terms'],
                     'posts_include_term_ids' => ['8'], 'cards_alignment' => 'center',
                     'cards_card_border_radius' => ['unit' => 'px', 'size' => 5, 'sizes' => []],
+                    // dotify.biz's badge.
+                    'cards_badge_bg_color' => '#B41618', 'cards_badge_radius' => ['unit' => 'px', 'size' => 15, 'sizes' => []],
                 ]),
                 $posts('b', [
                     'classic_show_read_more' => '', 'classic_thumbnail' => 'none', 'posts_include' => ['terms'],
@@ -233,16 +235,18 @@ final class ElementorTest extends TestCase
 
         [$cards, $classic] = $layout['sections'][0]['children'][0]['children'];
         self::assertSame([
-            'count' => 4, 'category' => 31, 'look' => 'card', 'image' => true, 'date' => false, 'excerpt' => false, 'more' => 'Sprawdź »',
-            'tag' => 'h3', 'type' => 'post',
+            'count' => 4, 'category' => 31, 'look' => 'card', 'image' => true, 'date' => false, 'excerpt' => false, 'badge' => true,
+            'author' => false, 'format' => 'long', 'more' => 'Sprawdź »', 'tag' => 'h3', 'type' => 'post',
         ], $cards['content']);
+        $badge = [$cards['style']['desktop']['badge.background-color'] ?? null, $cards['style']['desktop']['badge.border-radius'] ?? null];
+        self::assertSame(['#B41618', '15px'], $badge, 'Elementor shows the category badge on cards unless turned off.');
         self::assertSame('repeat(4,minmax(0,1fr))', $cards['style']['desktop']['grid.grid-template-columns']);
         self::assertSame('repeat(2,minmax(0,1fr))', $cards['style']['tablet']['grid.grid-template-columns']);
         self::assertSame('repeat(1,minmax(0,1fr))', $cards['style']['mobile']['grid.grid-template-columns']);
         self::assertSame(['5px', 'center'], [$cards['style']['desktop']['card.border-radius'], $cards['style']['desktop']['text-align']]);
-        self::assertSame([null, 'plain', false, true, true, ''], [
+        self::assertSame([null, 'plain', false, true, true, '', false], [
             $classic['content']['category'], $classic['content']['look'], $classic['content']['image'], $classic['content']['date'],
-            $classic['content']['excerpt'], $classic['content']['more'],
+            $classic['content']['excerpt'], $classic['content']['more'], $classic['content']['badge'],
         ], 'A category that did not come in lists all posts.');
         self::assertSame('wydarzenie', $classic['content']['type'], 'Events, as their content type.');
         self::assertSame([], $converter->missing);

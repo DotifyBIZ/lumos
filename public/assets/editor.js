@@ -166,7 +166,9 @@
     divider: () => ({}),
     counter: () => ({ start: 0, end: 100, prefix: '', suffix: '', duration: 2000, separator: '', title: S.newCounter }),
     html: () => ({ html: '' }),
-    posts: () => ({ count: 3, category: null, look: 'card', image: true, date: true, excerpt: true, more: '', tag: 'h3' }),
+    posts: () => ({
+      count: 3, category: null, look: 'card', image: true, date: true, excerpt: true, more: '', tag: 'h3', badge: false, author: false, format: 'short',
+    }),
     menu: () => ({ menu: Object.keys(config.menus)[0] || '', layout: 'horizontal', toggle: 'tablet' }),
     'site-logo': () => ({}),
     languages: () => ({}),
@@ -609,6 +611,7 @@
       ['backgroundColor', 'card.background-color', 'color'],
       ['padding', 'card.padding', 'box'],
       ['radius', 'card.border-radius', 'box'],
+      ['badgeColor', 'badge.background-color', 'color'],
     ],
     'site-logo': [
       ['align', 'text-align', 'select', ALIGN.slice(0, 3)],
@@ -1382,6 +1385,9 @@
         const check = (key, text) => h('label', { class: 'check' }, h('input', {
           class: 'checkbox', type: 'checkbox', checked: content[key] !== false, onchange: (event) => set(key)(event.target.checked),
         }), text);
+        const offByDefault = (key, text) => h('label', { class: 'check' }, h('input', {
+          class: 'checkbox', type: 'checkbox', checked: content[key] === true, onchange: (event) => set(key)(event.target.checked),
+        }), text);
         const category = h('select', { class: 'select', onchange: () => set('category')(category.value === '' ? null : Number(category.value)) },
           h('option', { value: '' }, S.allCategories),
           config.categories.map(([id, name]) => h('option', { value: String(id), selected: id === content.category }, name)));
@@ -1395,6 +1401,9 @@
           choose('look', Object.entries(S.looks), S.look),
           check('image', S.showImage),
           check('date', S.showDate),
+          content.date !== false ? choose('format', Object.entries(S.dateFormats), S.dateFormat) : null,
+          offByDefault('author', S.showAuthor),
+          type === 'post' ? offByDefault('badge', S.showBadge) : null,
           check('excerpt', S.showExcerpt),
           textInput(S.readMore, content.more ?? '', set('more')),
         ];

@@ -41,6 +41,11 @@ final class Entries
     /** How many revisions each entry keeps. */
     public const KEEP = 50;
 
+    /** A card's author and its first category by name, for a list on the site; the query joins users as u. */
+    private const CARD = "COALESCE(NULLIF(c.author_name, ''), u.name, '') AS author,
+        COALESCE((SELECT t.name FROM content_terms ct JOIN terms t ON t.id = ct.term_id
+            WHERE ct.content_id = c.id AND t.taxonomy = 'category' ORDER BY t.name LIMIT 1), '') AS category";
+
     /** How long, in seconds, someone counts as editing an entry after their editor last checked in. */
     public const EDITING_FOR = 90;
 
@@ -223,7 +228,7 @@ final class Entries
      * The newest live entries of a type in one language, with their main image, for a list on the site;
      * with a term, only the entries filed under it.
      *
-     * @return list<array{title: string, path: string, published_at: string, excerpt: string,
+     * @return list<array{title: string, path: string, published_at: string, excerpt: string, author: string, category: string,
      *                    image: array{src: string, width: int|null, height: int|null}|null}>
      */
     public function latest(string $type, string $locale, int $count, ?int $termId = null, int $offset = 0): array
@@ -233,8 +238,8 @@ final class Entries
             $params['term'] = $termId;
         }
         $rows = $this->db->all(
-            'SELECT c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.width, m.height
-             FROM content c LEFT JOIN media m ON m.id = c.image_id
+            'SELECT c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.width, m.height, ' . self::CARD . '
+             FROM content c LEFT JOIN media m ON m.id = c.image_id LEFT JOIN users u ON u.id = c.author_id
              WHERE c.type = :type AND c.locale = :locale AND c.status = :status AND c.published_at <= :now'
             . ($termId === null ? '' : ' AND c.id IN (SELECT content_id FROM content_terms WHERE term_id = :term)')
             . ' ORDER BY c.published_at DESC, c.id DESC LIMIT ' . max(0, $count) . ' OFFSET ' . max(0, $offset),
@@ -248,7 +253,7 @@ final class Entries
      * These entries for a list on the site, in the order given, as latest() gives them.
      *
      * @param list<int> $ids
-     * @return list<array{title: string, path: string, published_at: string, excerpt: string,
+     * @return list<array{title: string, path: string, published_at: string, excerpt: string, author: string, category: string,
      *                    image: array{src: string, width: int|null, height: int|null}|null}>
      */
     public function cards(array $ids): array
@@ -257,8 +262,9 @@ final class Entries
             return [];
         }
         $rows = $this->db->all(
-            'SELECT c.id, c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.width, m.height
-             FROM content c LEFT JOIN media m ON m.id = c.image_id WHERE c.id IN (' . implode(', ', array_map(intval(...), $ids)) . ')',
+            'SELECT c.id, c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.width, m.height, ' . self::CARD . '
+             FROM content c LEFT JOIN media m ON m.id = c.image_id LEFT JOIN users u ON u.id = c.author_id
+             WHERE c.id IN (' . implode(', ', array_map(intval(...), $ids)) . ')',
         );
         $byId = [];
         foreach ($rows as $row) {
@@ -276,7 +282,7 @@ final class Entries
 
     /**
      * @param array<string, mixed> $row
-     * @return array{title: string, path: string, published_at: string, excerpt: string,
+     * @return array{title: string, path: string, published_at: string, excerpt: string, author: string, category: string,
      *               image: array{src: string, width: int|null, height: int|null}|null}
      */
     private static function card(array $row): array
@@ -286,6 +292,8 @@ final class Entries
             'path' => (string) $row['path'],
             'published_at' => (string) $row['published_at'],
             'excerpt' => (string) $row['excerpt'],
+            'author' => (string) ($row['author'] ?? ''),
+            'category' => (string) ($row['category'] ?? ''),
             'image' => $row['image'] === null ? null : [
                 'src' => '/uploads/' . $row['image'],
                 'width' => $row['width'] === null ? null : (int) $row['width'],
