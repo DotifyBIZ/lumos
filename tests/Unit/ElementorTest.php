@@ -960,6 +960,14 @@ final class ElementorTest extends TestCase
             $plain['content']['ribbon'],
         ], 'Essential Addons\' defaults; a plain featured bar is no ribbon.');
         self::assertSame([], $converter->missing);
+        self::assertSame('var(--l-c-primary)', $plain['style']['desktop']['price.color'], 'The kit\'s primary colour, as EA draws it.');
+
+        $bare = new Elementor(static fn (int $id): ?array => null, [], []);
+        $layout = $bare->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [$widget('p', ['eael_pricing_table_price' => '9'])]],
+        ]]]);
+        $price = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertArrayNotHasKey('price.color', $price['style']['desktop'] ?? [], 'No kit, the block\'s own.');
     }
 
     public function testShareButtonsAndMapsKeepTheirNetworksLookAndPlace(): void
