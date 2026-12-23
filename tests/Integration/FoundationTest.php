@@ -25,6 +25,37 @@ final class FoundationTest extends DatabaseTestCase
         self::assertSame([], $migrator->pending($sources));
     }
 
+    public function testAMigrationThatFailedHalfwayGoesOnWhereItStopped(): void
+    {
+        $folder = sys_get_temp_dir() . '/lumos-migrations-' . bin2hex(random_bytes(4));
+        mkdir($folder);
+        file_put_contents(
+            $folder . '/20990101000000_half.sql',
+            "-- Summary: Half.\nCREATE TABLE half_a (id INT);\nINSERT INTO half_b (id) VALUES (1);\nCREATE TABLE half_c (id INT);\n",
+        );
+        $migrator = new Migrator(self::$db);
+        $sources = ['half' => $folder];
+
+        try {
+            $migrator->migrate($sources);
+            self::fail('The second statement fails: half_b is not there.');
+        } catch (\PDOException) {
+        }
+        self::assertArrayHasKey('half:20990101000000_half', $migrator->pending($sources));
+        self::assertNull(self::$db->value("SHOW TABLES LIKE 'half_c'"));
+
+        self::$db->run('CREATE TABLE half_b (id INT)');
+        self::assertSame(['half:20990101000000_half'], $migrator->migrate($sources), 'half_a is not made twice.');
+        self::assertSame(1, (int) self::$db->value('SELECT COUNT(*) FROM half_b'));
+        self::assertNotNull(self::$db->value("SHOW TABLES LIKE 'half_c'"));
+        self::assertSame([], $migrator->pending($sources));
+        self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM schema_migration_progress'));
+
+        self::$db->run('DROP TABLE half_a, half_b, half_c');
+        unlink($folder . '/20990101000000_half.sql');
+        rmdir($folder);
+    }
+
     public function testSettingsKeepTypesAndEncryptSecrets(): void
     {
         (new Migrator(self::$db))->migrate(['' => LUMOS_ROOT . '/database/migrations']);
