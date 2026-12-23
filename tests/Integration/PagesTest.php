@@ -204,6 +204,9 @@ final class PagesTest extends DatabaseTestCase
 
         $this->signInAs($author);
         self::assertSame(200, $this->get('/admin/pages/' . $page->id)->status, 'With reviews on, an author may change their live page.');
+        self::assertSame(403, $this->post('/admin/pages/' . $page->id . '/delete', [])->status, 'Deletes are not held for review.');
+        self::assertSame(403, $this->postJson('/admin/pages/' . $page->id . '/translations', ['locale' => 'en', 'id' => 1])->status);
+        self::assertNotNull($this->entries()->find($page->id));
         $saved = $this->json($this->save($live, ['title' => 'Praca']));
         self::assertSame('Author', $saved['review']['by']);
         self::assertSame('Praca', $saved['saved']['title'], 'The editor goes on from the change.');

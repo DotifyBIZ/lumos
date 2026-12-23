@@ -384,7 +384,7 @@ final class PostsController extends Controller
     /** @param array<string, string> $params */
     public function delete(Request $request, array $params): Response
     {
-        $entry = $this->entry($params);
+        $entry = $this->entry($params, false);
         if (!$this->app->entries()->delete($entry)) {
             throw HttpException::notFound();
         }
@@ -761,14 +761,14 @@ final class PostsController extends Controller
     }
 
     /** @param array<string, string> $params */
-    private function entry(array $params): Entry
+    private function entry(array $params, bool $held = true): Entry
     {
         $this->kind($params);
         $entry = $this->app->entries()->find((int) ($params['id'] ?? 0));
         if ($entry === null || $entry->type !== $this->type) {
             throw HttpException::notFound();
         }
-        if (!$this->mayEdit($entry->authorId, $entry->status, $this->reviewing())) {
+        if (!$this->mayEdit($entry->authorId, $entry->status, $held && $this->reviewing())) {
             throw HttpException::forbidden('You do not have permission to change this post.');
         }
 
