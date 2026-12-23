@@ -36,6 +36,7 @@ final class PageCacheTest extends DatabaseTestCase
     protected function tearDown(): void
     {
         (new PageCache($this->directory))->clear();
+        @unlink($this->directory . '/cleared');
         @rmdir($this->directory);
     }
 
@@ -86,6 +87,22 @@ final class PageCacheTest extends DatabaseTestCase
 
         $this->app->handle(new Request('GET', '/o-nas', '', host: 'example.com', secure: true));
         self::assertCount(1, glob($this->directory . '/*.json') ?: []);
+    }
+
+    public function testAPageBegunBeforeAClearIsNotKept(): void
+    {
+        $cache = new PageCache($this->directory);
+        $key = $cache->key(new Request('GET', '/o-nas', '')) ?? self::fail();
+        $page = new Response('<p>old</p>', 200, ['Content-Type' => 'text/html; charset=utf-8']);
+        $begun = microtime(true);
+        @mkdir($this->directory, 0775, true);
+        usleep(1000);
+        $cache->clear();
+        $cache->put($key, $page, time() + 60, $begun);
+        self::assertFileDoesNotExist($key, 'rendered before the save, so it may show what the save changed');
+
+        $cache->put($key, $page, time() + 60, microtime(true));
+        self::assertFileExists($key);
     }
 
     public function testAnOldPageIsDeletedWhenAskedFor(): void
