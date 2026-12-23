@@ -22,10 +22,19 @@ final class BlocksTest extends TestCase
             $this->content('text', ['html' => '<p style="color:red">One</p><ul><li><i>two</i></li></ul><img src=x onerror=alert(1)>']),
         );
         self::assertSame(
-            ['label' => 'Contact', 'url' => '/contact'],
+            ['label' => 'Contact', 'url' => '/contact', 'icon' => '', 'position' => 'left'],
             $this->content('button', ['label' => ' Contact ', 'url' => ' /contact ']),
         );
-        self::assertSame(['label' => 'Soon', 'url' => ''], $this->content('button', ['label' => 'Soon']), 'A link may come later.');
+        self::assertSame(
+            ['label' => 'Soon', 'url' => '', 'icon' => '', 'position' => 'left'],
+            $this->content('button', ['label' => 'Soon']),
+            'A link may come later.',
+        );
+        self::assertSame(
+            ['label' => 'Go', 'url' => '', 'icon' => 'star', 'position' => 'right'],
+            $this->content('button', ['label' => 'Go', 'icon' => 'star', 'position' => 'right']),
+        );
+        self::assertSame('left', $this->content('button', ['label' => 'Go', 'position' => 'up'])['position']);
         self::assertSame([], $this->content('spacer', ['height' => '9999px']), 'Its height is a style.');
         self::assertSame(
             ['start' => 0, 'end' => 4.5, 'prefix' => '', 'suffix' => '+', 'duration' => 2000, 'separator' => ' ', 'title' => 'lat'],
