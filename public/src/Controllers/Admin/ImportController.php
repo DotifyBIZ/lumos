@@ -13,7 +13,8 @@ use Dotify\Lumos\Import\Importer;
 /**
  * Importing a WordPress site (ADR 0004): the address and token of its Lumos
  * exporter start an import, which the browser then runs one step at a time
- * (assets/import.js), and the screen ends on a report of what came in.
+ * (assets/import.js), and the screen ends on a report of what came in. A
+ * dry run takes the same steps, writes nothing, and reports what would.
  */
 final class ImportController extends Controller
 {
@@ -37,13 +38,16 @@ final class ImportController extends Controller
                 throw new ValidationException(['token' => 'Paste the token from Tools → Lumos export on the WordPress site.']);
             }
             $settings->setSecret(Importer::TOKEN, $token);
-            $state = (new Importer($this->app, new Client($address, $token, $local), $this->user()->id))->start($address);
+            $dry = $request->input('dry') === '1';
+            $state = (new Importer($this->app, new Client($address, $token, $local), $this->user()->id))->start($address, $dry);
         } catch (ValidationException $exception) {
             $settings->setSecret(Importer::TOKEN, '');
 
             return $this->form(null, $request->input('address'), $this->translateErrors($exception->errors), 422);
         }
-        $this->audit('import.started', 'import:' . $state['site']);
+        if (!$dry) {
+            $this->audit('import.started', 'import:' . $state['site']);
+        }
 
         return $this->app->redirect('/admin/import');
     }
@@ -68,7 +72,7 @@ final class ImportController extends Controller
         } finally {
             $db->unlock('lumos_import');
         }
-        if ($state['finished_at'] !== null) {
+        if ($state['finished_at'] !== null && !($state['dry'] ?? false)) {
             $this->audit('import.finished', 'import:' . $state['site']);
         }
 
