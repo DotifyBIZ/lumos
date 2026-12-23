@@ -472,6 +472,17 @@ final class Entries
         });
     }
 
+    /**
+     * Checks input as create() or update() would, and stores nothing: an import's dry run.
+     *
+     * @param EntryInput $input
+     * @throws ValidationException
+     */
+    public function check(string $type, string $locale, array $input, ?Entry $current): void
+    {
+        $this->values($current->type ?? $type, $current->locale ?? $locale, $input, $current);
+    }
+
     /** Lets go of the change waiting for review, if it is still the one made at $at; false if it is not. */
     public function dismiss(Entry $entry, string $at): bool
     {

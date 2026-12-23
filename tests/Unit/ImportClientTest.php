@@ -64,6 +64,27 @@ final class ImportClientTest extends TestCase
         self::assertFalse(ImportController::local($from('127.0.0.1'), 'fpm-fcgi'), 'a real host is never this computer');
     }
 
+    public function testAFileIsCheckedWithoutDownloadingIt(): void
+    {
+        $client = new class ('https://example.com/', 't') extends Client {
+            public int $status = 200;
+
+            protected function request(string $url, array $headers, \Closure $sink): int
+            {
+                // The first bytes stop it.
+                return $sink('first bytes') ? 0 : $this->status;
+            }
+        };
+        $client->check('https://example.com/a.png');
+        $client->status = 404;
+        try {
+            $client->check('https://example.com/gone.png');
+            self::fail('A file the site does not give passed.');
+        } catch (ValidationException $exception) {
+            self::assertSame('The site did not give the file.', $exception->first());
+        }
+    }
+
     public function testTheSiteIsNamedWithoutItsScheme(): void
     {
         self::assertSame('example.com/blog', (new Client('https://example.com/blog/', 't'))->site());
