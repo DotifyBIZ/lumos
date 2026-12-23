@@ -1238,6 +1238,8 @@ return [
     'Keep the name to 190 characters.' => 'Nazwa może mieć najwyżej 190 znaków.',
     'Enter the SMTP server\'s name, such as smtp.example.com.' => 'Wpisz nazwę serwera SMTP, np. smtp.example.com.',
     'Enter a port from 1 to 65535.' => 'Wpisz port od 1 do 65535.',
+    'Choose STARTTLS or SSL/TLS: a password is never sent unencrypted.' => 'Wybierz STARTTLS lub SSL/TLS: hasło nigdy nie jest wysyłane bez szyfrowania.',
+    'Enter the password again for the changed server.' => 'Wpisz hasło ponownie dla zmienionego serwera.',
     'Keep the user name to 190 characters.' => 'Nazwa użytkownika może mieć najwyżej 190 znaków.',
     'Enter the tenant\'s ID or its domain.' => 'Wpisz identyfikator dzierżawy albo jej domenę.',
     'Enter the app\'s client ID, as Entra shows it.' => 'Wpisz identyfikator klienta aplikacji, tak jak pokazuje go Entra.',
