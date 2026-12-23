@@ -52,19 +52,90 @@ final class EntraSignInTest extends DatabaseTestCase
         self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM user_sessions WHERE method = 'entra'"));
     }
 
-    public function testAnOwnerKeepsTheirRoleAndOthersFollowTheirGroup(): void
+    public function testAnAccountWithTheSameEmailIsNeverTakenOver(): void
+    {
+        // Anyone may give their own account someone else's email: that must not hand it their Microsoft sign-in.
+        $roles = new Roles(self::$db);
+        $author = $this->app->users()->create('ada@example.com', 'Mallory', (int) $roles->idOf('author'), 'correct horse battery staple');
+
+        $refused = $this->signIn();
+        self::assertSame(403, $refused->status);
+        self::assertStringContainsString('An account with your email address already exists.', $refused->body);
+        self::assertSame('author', $this->app->users()->find($author)?->roleSlug);
+        self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM entra_accounts'));
+        self::assertSame(0, (int) self::$db->value("SELECT COUNT(*) FROM user_sessions WHERE method = 'entra'"));
+    }
+
+    public function testTheMicrosoftAccountFindsTheUserAndARoleChangeIsLogged(): void
+    {
+        $this->signIn();
+        $user = $this->app->users()->findByEmail('ada@example.com') ?? self::fail('The account is made.');
+        self::assertSame($user->id, (int) self::$db->value(
+            'SELECT user_id FROM entra_accounts WHERE tenant_id = ? AND object_id = ?',
+            [FakeEntra::TENANT, FakeEntra::ADA],
+        ));
+        $this->signOut();
+        $this->app->users()->updateProfile($user->id, 'Ada', 'ada@elsewhere.example', null);
+        $this->app->users()->setRoleAndStatus($user->id, (int) (new Roles(self::$db))->idOf('author'), true);
+
+        self::assertSame('/admin', $this->signIn(['preferred_username' => 'someone@example.com'])->header('Location'));
+        self::assertSame('editor', $this->app->users()->find($user->id)?->roleSlug, 'The group decides.');
+        self::assertNull($this->app->users()->findByEmail('someone@example.com'), 'The email does not decide.');
+        $logged = self::$db->one("SELECT user_id, details FROM audit_log WHERE action = 'entra.role_changed'") ?? self::fail('Logged.');
+        self::assertSame($user->id, (int) $logged['user_id']);
+        self::assertSame(['from' => 'author', 'to' => 'editor'], json_decode((string) $logged['details'], true));
+
+        $other = ['oid' => '0badbad0-0000-4000-8000-000000000000', 'preferred_username' => 'ada@elsewhere.example'];
+        self::assertSame(403, $this->signIn($other)->status, 'Another Microsoft account with her email is refused.');
+    }
+
+    public function testASignedInUserConnectsTheirMicrosoftAccount(): void
     {
         $roles = new Roles(self::$db);
-        $owner = $this->app->users()->create('ada@example.com', 'Ada', (int) $roles->idOf(Roles::OWNER), 'correct horse battery staple');
-        $admin = $this->app->users()->create('bob@example.com', 'Bob', (int) $roles->idOf('admin'), 'correct horse battery staple');
+        $bob = $this->app->users()->find($this->app->users()->create(
+            'bob@example.com',
+            'Bob',
+            (int) $roles->idOf('author'),
+            'correct horse battery staple',
+        )) ?? self::fail();
+        $this->get('/admin/login');
+        $this->app->auth()->login($bob, 'password');
+        self::assertStringContainsString('Microsoft account', $this->get('/admin/account')->body);
 
+        self::assertSame('/admin/account', $this->signIn([], '/admin/account/entra')->header('Location'));
+        self::assertSame($bob->id, (int) self::$db->value('SELECT user_id FROM entra_accounts WHERE object_id = ?', [FakeEntra::ADA]));
+        self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM audit_log WHERE action = 'entra.connected'"));
+        self::assertSame('author', $this->app->users()->find($bob->id)?->roleSlug, 'Connecting changes nothing else.');
+
+        $this->signOut();
         self::assertSame('/admin', $this->signIn()->header('Location'));
-        self::assertSame(Roles::OWNER, $this->app->users()->find($owner)?->roleSlug);
+        self::assertSame($bob->id, $this->app->auth()->user()?->id);
+        self::assertNull($this->app->users()->findByEmail('ada@example.com'));
+    }
 
-        $this->get('/admin');
-        $this->app->handle(new Request('POST', '/admin/logout', '', body: ['_csrf' => $this->app->csrf()->token()]));
-        self::assertSame('/admin', $this->signIn(['preferred_username' => 'bob@example.com'])->header('Location'));
-        self::assertSame('editor', $this->app->users()->find($admin)?->roleSlug, 'The group decides, here downwards.');
+    public function testAnOwnerNeitherConnectsNorSignsInWithMicrosoft(): void
+    {
+        $roles = new Roles(self::$db);
+        $owner = $this->app->users()->find($this->app->users()->create(
+            'owner@example.com',
+            'Olga',
+            (int) $roles->idOf(Roles::OWNER),
+            'correct horse battery staple',
+        )) ?? self::fail();
+        $this->get('/admin/login');
+        $this->app->auth()->login($owner, 'password');
+        self::assertStringNotContainsString('Microsoft account', $this->get('/admin/account')->body);
+        self::assertSame('/admin/account', $this->get('/admin/account/entra')->header('Location'));
+
+        // Connected before they were made owner: their second step still stands.
+        self::$db->insert('entra_accounts', [
+            'tenant_id' => FakeEntra::TENANT, 'object_id' => FakeEntra::ADA, 'user_id' => $owner->id, 'created_at' => '2026-12-01 00:00:00',
+        ]);
+        $this->signOut();
+        $refused = $this->signIn();
+        self::assertSame(403, $refused->status);
+        self::assertStringContainsString('An owner signs in with their password.', $refused->body);
+        self::assertSame(0, (int) self::$db->value("SELECT COUNT(*) FROM user_sessions WHERE method = 'entra'"));
     }
 
     public function testAForgedReturnIsRefused(): void
@@ -77,10 +148,16 @@ final class EntraSignInTest extends DatabaseTestCase
         self::assertNull($this->app->users()->findByEmail('ada@example.com'));
     }
 
-    /** @param array<string, mixed> $claims changed from an editor's */
-    private function signIn(array $claims = []): Response
+    private function signOut(): void
     {
-        $start = $this->get('/admin/login/entra');
+        $this->get('/admin');
+        $this->app->handle(new Request('POST', '/admin/logout', '', body: ['_csrf' => $this->app->csrf()->token()]));
+    }
+
+    /** @param array<string, mixed> $claims changed from an editor's */
+    private function signIn(array $claims = [], string $from = '/admin/login/entra'): Response
+    {
+        $start = $this->get($from);
         parse_str((string) parse_url((string) $start->header('Location'), PHP_URL_QUERY), $query);
         self::assertStringStartsWith('https://login.microsoftonline.com/' . FakeEntra::TENANT . '/', (string) $start->header('Location'));
         $nonce = is_string($query['nonce'] ?? null) ? $query['nonce'] : '';
