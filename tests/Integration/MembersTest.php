@@ -185,6 +185,24 @@ final class MembersTest extends DatabaseTestCase
         self::assertTrue($this->app->entries()->findByPath('pl', '/dla-czlonkow')?->membersOnly);
     }
 
+    public function testOnlyMembersCommentOnAnEntryForMembers(): void
+    {
+        $this->app->settings()->set('comments.enabled', true);
+        $post = $this->app->entries()->create('post', 'pl', [
+            'title' => 'Dla członków', 'status' => Entries::PUBLISHED, 'members_only' => true,
+        ], null);
+        $comment = fn (): Response => $this->post('/comments', [
+            'entry' => (string) $post->id, 'website' => '', 'name' => 'Anna', 'email' => 'anna@example.com', 'body' => 'Dzięki!',
+            'token' => $this->app->crypto()->sign('comment', ['entry' => $post->id, 'at' => time() - 10], 86400),
+        ]);
+        self::assertSame(404, $comment()->status, 'Not for someone who cannot read it.');
+
+        $id = $this->app->members()->register('anna@example.com', 'Anna', self::PASSWORD) ?? self::fail();
+        $this->app->members()->confirm($id);
+        $this->post('/account/sign-in', ['email' => 'anna@example.com', 'password' => self::PASSWORD]);
+        self::assertSame(303, $comment()->status);
+    }
+
     public function testSpacesAroundTheAddressDoNotEscapeTheSignInLimit(): void
     {
         $id = $this->app->members()->register('anna@example.com', 'Anna', self::PASSWORD) ?? self::fail();
