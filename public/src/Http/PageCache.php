@@ -7,7 +7,8 @@ namespace Dotify\Lumos\Http;
 /**
  * Finished pages of the site kept for visitors, and served before the database is opened (App::handle). A page is
  * kept only where everyone gets the same one: a GET or HEAD with no query string from someone with no session,
- * answered 200 with HTML and no cookie. Any change made in the admin clears them all.
+ * answered 200 with HTML and no cookie, at the site's own address (App::handle). Any change made in the admin clears
+ * them all.
  */
 final class PageCache
 {
@@ -42,6 +43,11 @@ final class PageCache
             !is_array($stored) || !is_int($stored['until'] ?? null) || $stored['until'] <= $now
             || !is_string($stored['body'] ?? null) || !is_array($stored['headers'] ?? null)
         ) {
+            // An old page goes, so the folder holds no more than the pages being asked for.
+            if (is_file($key)) {
+                @unlink($key);
+            }
+
             return null;
         }
         $headers = array_filter($stored['headers'], is_string(...));

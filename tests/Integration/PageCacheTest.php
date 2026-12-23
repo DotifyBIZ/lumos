@@ -74,6 +74,30 @@ final class PageCacheTest extends DatabaseTestCase
         self::assertCount(1, glob($this->directory . '/*.json') ?: [], 'an open editor changes nothing a visitor sees');
     }
 
+    public function testOnlyPagesAtTheSitesOwnAddressAreKept(): void
+    {
+        $this->page();
+        $this->app->settings()->set('site.url', 'https://example.com');
+        foreach (['example.com:8080', 'attacker.example', 'EXAMPLE.com:1'] as $host) {
+            $this->app->handle(new Request('GET', '/o-nas', '', host: $host, secure: true));
+        }
+        $this->app->handle(new Request('GET', '/o-nas', '', host: 'example.com'));
+        self::assertSame([], glob($this->directory . '/*.json'), 'another host, port or scheme is not kept');
+
+        $this->app->handle(new Request('GET', '/o-nas', '', host: 'example.com', secure: true));
+        self::assertCount(1, glob($this->directory . '/*.json') ?: []);
+    }
+
+    public function testAnOldPageIsDeletedWhenAskedFor(): void
+    {
+        $cache = new PageCache($this->directory);
+        $key = $cache->key(new Request('GET', '/o-nas', '')) ?? self::fail();
+        @mkdir($this->directory, 0775, true);
+        file_put_contents($key, (string) json_encode(['until' => time() - 1, 'headers' => [], 'body' => 'x']));
+        self::assertNull($cache->get($key, time()));
+        self::assertFileDoesNotExist($key);
+    }
+
     public function testOnlyWhatEveryoneGetsIsKept(): void
     {
         $this->page();
