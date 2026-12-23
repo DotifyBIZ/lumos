@@ -61,6 +61,19 @@ final class PageCacheTest extends DatabaseTestCase
         self::assertStringContainsString('Kim jesteśmy', $this->get('/o-nas')->body);
     }
 
+    public function testTheEditorsHeartbeatKeepsThePages(): void
+    {
+        $entry = $this->page();
+        $this->get('/o-nas');
+        $this->signIn();
+        $this->app->handle(new Request('POST', '/admin/pages/' . $entry->id . '/editing', '', body: [], headers: [
+            'accept' => 'application/json',
+            'content-type' => 'application/json',
+            'x-csrf-token' => $this->app->csrf()->token(),
+        ]));
+        self::assertCount(1, glob($this->directory . '/*.json') ?: [], 'an open editor changes nothing a visitor sees');
+    }
+
     public function testOnlyWhatEveryoneGetsIsKept(): void
     {
         $this->page();

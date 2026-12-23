@@ -234,7 +234,7 @@ final class App
             }
 
             $response = $this->finish($this->dispatch($request, $match->route, $match->params), $area);
-            // A beacon from a page (route option "clears" false) changes nothing a page shows.
+            // A beacon from a page or the editor (route option "clears" false) changes nothing a page shows.
             $clears = $match->route->option('clears', true) !== false;
             if ($this->pageCache !== null && $request->changesState() && $clears && ($area !== 'site' || $this->visitor() !== null)) {
                 // ponytail: any change in the admin clears every page; per-page clearing if sites grow large.
@@ -874,12 +874,12 @@ final class App
         // Who may change which page is checked per page, in the controller.
         $r->get('/admin/pages/{id:\d+}', [Admin\PagesController::class, 'edit'], $pages);
         $r->post('/admin/pages/{id:\d+}', [Admin\PagesController::class, 'update'], $pages);
-        $r->post('/admin/pages/{id:\d+}/render', [Admin\PagesController::class, 'render'], $pages);
+        $r->post('/admin/pages/{id:\d+}/render', [Admin\PagesController::class, 'render'], $pages + ['clears' => false]);
         $r->get('/admin/pages/{id:\d+}/revisions', [Admin\PagesController::class, 'revisions'], $pages);
         $r->get('/admin/pages/{id:\d+}/revisions/{revision:\d+}', [Admin\PagesController::class, 'revision'], $pages);
         $r->get('/admin/pages/{id:\d+}/revisions/{revision:\d+}/compare', [Admin\PagesController::class, 'compare'], $pages);
-        $r->post('/admin/pages/{id:\d+}/editing', [Admin\PagesController::class, 'editing'], $pages);
-        $r->post('/admin/pages/{id:\d+}/live', [Admin\PagesController::class, 'live'], $pages);
+        $r->post('/admin/pages/{id:\d+}/editing', [Admin\PagesController::class, 'editing'], $pages + ['clears' => false]);
+        $r->post('/admin/pages/{id:\d+}/live', [Admin\PagesController::class, 'live'], $pages + ['clears' => false]);
         $r->post('/admin/pages/{id:\d+}/translations', [Admin\PagesController::class, 'translate'], $pages);
         $r->post('/admin/pages/{id:\d+}/review', [Admin\PagesController::class, 'review'], $pages);
         $r->get('/admin/posts/template', [Admin\PostsController::class, 'template'], $admin + ['permission' => 'content.design']);
@@ -891,8 +891,8 @@ final class App
             $r->get($entries . '/{id:\d+}', [Admin\PostsController::class, 'edit'], $pages);
             $r->post($entries . '/{id:\d+}', [Admin\PostsController::class, 'update'], $pages);
             $r->post($entries . '/{id:\d+}/review', [Admin\PostsController::class, 'review'], $pages);
-            $r->post($entries . '/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages);
-            $r->post($entries . '/{id:\d+}/live', [Admin\PostsController::class, 'live'], $pages);
+            $r->post($entries . '/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages + ['clears' => false]);
+            $r->post($entries . '/{id:\d+}/live', [Admin\PostsController::class, 'live'], $pages + ['clears' => false]);
             $r->post(
                 $entries . '/{id:\d+}/delete',
                 [Admin\PostsController::class, 'delete'],
