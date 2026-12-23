@@ -118,6 +118,7 @@ final class SettingsTest extends DatabaseTestCase
         $named = '<a class="l-site-logo__link" href="/" rel="home">';
         $pattern = '#' . preg_quote($named, '#') . '\s*<span class="l-site-logo__name">Dotify</span>#';
         self::assertMatchesRegularExpression($pattern, $this->get('/start')->body, 'The name while there is no logo.');
+        self::assertStringNotContainsString('site-header__logo', $this->get('/start')->body);
 
         $this->signIn('admin');
         $refused = $this->post(['logo' => (string) $file] + $this->valid());
@@ -129,6 +130,11 @@ final class SettingsTest extends DatabaseTestCase
         self::assertStringContainsString(
             '<img class="l-site-logo__img" src="/uploads/2026/12/logo.png" alt="Dotify" width="240" height="80" decoding="async">',
             $this->get('/start')->body,
+        );
+        self::assertStringContainsString(
+            '<img class="site-header__logo" src="/uploads/2026/12/logo.png" alt="Dotify" width="240" height="80">',
+            $this->get('/start')->body,
+            'The default theme\'s header shows it too.',
         );
 
         self::assertSame(302, $this->post(['logo' => ''] + $this->valid())->status);
