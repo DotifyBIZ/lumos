@@ -74,6 +74,22 @@ final class ElementorTest extends TestCase
         self::assertSame([1200, ','], [$counter['content']['end'], $counter['content']['separator']]);
     }
 
+    public function testTextCentredParagraphByParagraphIsCentred(): void
+    {
+        $text = static fn (string $html): array
+            => ['id' => 't', 'elType' => 'widget', 'widgetType' => 'text-editor', 'settings' => ['editor' => $html]];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => ['_column_size' => 100], 'elements' => [
+                $text('<p style="text-align: center;">Raz</p><p style="text-align:center">Dwa</p>'),
+                $text('<p style="text-align: center;">Raz</p><p>Dwa</p>'),
+            ]],
+        ]]]);
+        [$centred, $mixed] = $layout['sections'][0]['children'][0]['children'];
+
+        self::assertSame('center', $centred['style']['desktop']['text-align'] ?? null);
+        self::assertArrayNotHasKey('text-align', $mixed['style']['desktop'] ?? [], 'Mixed alignments are left as written.');
+    }
+
     public function testASectionWithAMinimumHeightLeftAtItsDefaultIsFourHundredPixelsTall(): void
     {
         $section = static fn (array $settings): array => ['id' => 's', 'elType' => 'section', 'settings' => $settings, 'elements' => [

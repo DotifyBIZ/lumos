@@ -9,7 +9,7 @@ declare(strict_types=1);
  * @var \Dotify\Lumos\View $this
  * @var list<array{id: int, part: string, title: string, status: string, locale: string, conditions: list<string>}> $parts
  * @var \Dotify\Lumos\Content\Entry|null $entry the part being edited
- * @var array{part: string, conditions: list<string>, settings: array{trigger: string, delay: int, times: int, width: int}}|null $part
+ * @var array{part: string, conditions: list<string>, settings: array{trigger: string, delay: int, times: int, width: int, place: string, full: bool, backdrop: bool, close: bool}}|null $part
  * @var array<string, string> $targets where a part can show => its name
  * @var array<string, string> $errors already translated
  * @var array<string, mixed> $old
@@ -135,6 +135,26 @@ $where = static function (array $rules) use ($targets, $t): string {
                     <label class="field__label" for="popup-width"><?= $this->t('Width in pixels') ?></label>
                     <input class="input" id="popup-width" name="width" type="number" min="200" max="1600" value="<?= $settings['width'] ?>">
                 </div>
+                <div class="field">
+                    <label class="field__label" for="popup-place"><?= $this->t('Position') ?></label>
+                    <select class="select" id="popup-place" name="place">
+                        <?php foreach (['top' => $this->t('Top'), 'middle' => $this->t('Middle'), 'bottom' => $this->t('Bottom')] as $value => $name) : ?>
+                        <option value="<?= $value ?>"<?= $settings['place'] === $value ? ' selected' : '' ?>><?= $name ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <label class="check">
+                    <input class="switch" type="checkbox" name="full" value="1"<?= $settings['full'] ? ' checked' : '' ?>>
+                    <?= $this->t('Full width') ?>
+                </label>
+                <label class="check" title="<?= $this->t('Without it the page stays in use while the popup is open') ?>">
+                    <input class="switch" type="checkbox" name="backdrop" value="1"<?= $settings['backdrop'] ? ' checked' : '' ?>>
+                    <?= $this->t('Dim the page') ?>
+                </label>
+                <label class="check">
+                    <input class="switch" type="checkbox" name="close" value="1"<?= $settings['close'] ? ' checked' : '' ?>>
+                    <?= $this->t('Close button') ?>
+                </label>
                 <?php endif; ?>
                 <div class="form-actions">
                     <button class="button button--primary" type="submit"><?= $this->t('Save') ?></button>

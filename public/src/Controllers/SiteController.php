@@ -787,13 +787,17 @@ final class SiteController
             $this->drawing = $entry->id;
             $page = $marked ? Layout::render($entry->body, $view, true, $own) : Layout::render($entry->body, $view, false, $printed);
             $body = $marked ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
-            $html .= '<dialog class="l-popup' . ($marked ? ' l-popup--editing" open' : '"') . ' id="popup-' . $entry->id . '" aria-label="'
-                . $view->e($entry->title) . '" data-l-popup="' . $view->e(json_encode($popup['settings'], JSON_THROW_ON_ERROR)) . '">'
-                . '<button class="l-popup__close" type="button" data-l-popup-close aria-label="' . $view->e($view->t('Close')) . '">'
+            $settings = $popup['settings'];
+            $class = 'l-popup l-popup--' . $settings['place'] . ($settings['full'] ? ' l-popup--full' : '')
+                . ($marked ? ' l-popup--editing' : '');
+            $html .= '<dialog class="' . $class . '"' . ($marked ? ' open' : '') . ' id="popup-' . $entry->id . '" aria-label="'
+                . $view->e($entry->title) . '" data-l-popup="' . $view->e(json_encode($settings, JSON_THROW_ON_ERROR)) . '">'
+                . ($settings['close'] ? '<button class="l-popup__close" type="button" data-l-popup-close aria-label="'
+                . $view->e($view->t('Close')) . '">'
                 . '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
-                . '<path d="M6 18 18 6M6 6l12 12"/></svg></button>' . $body . '</dialog>';
-            $width = $popup['settings']['width'];
-            $css .= ($marked ? '' : $page['css']) . '#popup-' . $entry->id . '{width:min(' . $width . 'px,calc(100% - 32px))}';
+                . '<path d="M6 18 18 6M6 6l12 12"/></svg></button>' : '') . $body . '</dialog>';
+            $width = $popup['settings']['full'] ? '100%' : 'min(' . $popup['settings']['width'] . 'px,calc(100% - 32px))';
+            $css .= ($marked ? '' : $page['css']) . '#popup-' . $entry->id . '{width:' . $width . '}';
             if ($marked) {
                 $head .= '<style data-l-css>' . $page['css'] . '</style>';
                 $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $page['css'], true)) . "'";

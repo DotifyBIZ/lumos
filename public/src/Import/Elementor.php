@@ -390,6 +390,7 @@ final class Elementor
             'divider' => $this->divider($settings, $style),
             'counter' => $this->counter($settings, $style),
             'html' => ['html', ['html' => self::string($settings['html'] ?? '')]],
+            'shortcode' => $this->shortcode($settings),
             'posts' => $this->posts($settings, $style),
             'nav-menu' => $this->menu($settings, $style),
             'theme-site-logo' => $this->siteLogo($settings, $style),
@@ -648,8 +649,18 @@ final class Elementor
         $this->put($style, 'desktop', 'color', $this->color($settings, 'text_color', 'text'), 'text');
         $this->typography($settings, 'typography', '', $style, 'text', 'text');
         $this->align($settings, 'align', $style, 'text');
+        $html = self::string($settings['editor'] ?? '');
+        // The editor's alignment, written on each paragraph: the block's when they all share it.
+        if (!isset($style['desktop']['text-align']) && preg_match_all('/<(?:p|h[1-6]|li|div)\b[^>]*>/i', $html, $tags) > 0) {
+            $aligns = array_unique(array_map(
+                static fn (string $tag): string => preg_match('/text-align:\s*(center|right|justify)/i', $tag, $found) === 1
+                    ? strtolower($found[1]) : 'left',
+                $tags[0],
+            ));
+            $this->put($style, 'desktop', 'text-align', count($aligns) === 1 && $aligns[0] !== 'left' ? $aligns[0] : null, 'text');
+        }
 
-        return ['text', ['html' => self::string($settings['editor'] ?? '')]];
+        return ['text', ['html' => $html]];
     }
 
     /**
@@ -1495,6 +1506,23 @@ final class Elementor
             'url' => $this->link($settings, $key('btn_link')),
             'ribbon' => $featured ? self::string($settings[$key('featured_tag_text')] ?? 'Featured') : '',
         ]];
+    }
+
+    /**
+     * A shortcode: Stylemix's cost calculator as the calculator it becomes, its item the old id until the import's
+     * links step puts the new one in (Importer::linkMap). Any other shortcode is missing.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{string, array<string, mixed>}
+     */
+    private function shortcode(array $settings): array
+    {
+        $code = self::string($settings['shortcode'] ?? '');
+        if (preg_match('/^\s*\[stm-calc\s+id=["\']?(\d{1,10})["\']?\s*\]\s*$/', $code, $found) === 1) {
+            return ['module', ['module' => 'calculator', 'item' => 'stm-calc-' . $found[1]]];
+        }
+
+        return ['missing', ['widget' => 'shortcode']];
     }
 
     /**

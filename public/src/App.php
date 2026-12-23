@@ -590,6 +590,24 @@ final class App
         return preg_match('/^[a-z0-9][a-z0-9_-]*$/', $name) === 1 && is_dir($this->root . '/themes/' . $name) ? $name : 'default';
     }
 
+    /**
+     * The origins the active theme's pages load from, as its theme.json names them under "sources"
+     * (directive => list); SecurityHeaders drops any it does not allow.
+     *
+     * @return array<mixed>
+     */
+    private function themeSources(): array
+    {
+        try {
+            $file = $this->root . '/themes/' . $this->theme() . '/theme.json';
+            $manifest = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+        } catch (\Throwable) {
+            return [];
+        }
+
+        return is_array($manifest) && is_array($manifest['sources'] ?? null) ? $manifest['sources'] : [];
+    }
+
     /** Who is signed in to the admin. Starts the session. */
     public function auth(): Auth
     {
@@ -1110,6 +1128,9 @@ final class App
             }
         }
         $extra = is_array($extra) ? array_merge_recursive($extra, $response->csp) : $response->csp;
+        if ($area === 'site') {
+            $extra = array_merge_recursive($extra, $this->themeSources());
+        }
         SecurityHeaders::apply($response, $area, $this->request()->isSecure(), $extra, $this->hstsEnabled());
         $response->withHeader('X-Request-Id', $this->log->requestId());
 

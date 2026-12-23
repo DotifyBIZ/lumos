@@ -7,7 +7,12 @@
   const key = (dialog) => 'lumos-' + dialog.id;
   const count = (dialog) => { try { return Number(localStorage.getItem(key(dialog))) || 0; } catch { return 0; } };
   const remember = (dialog, value) => { try { localStorage.setItem(key(dialog), String(value)); } catch { /* not kept */ } };
-  const open = (dialog) => { if (!dialog.open) dialog.showModal(); };
+  // Without a backdrop it opens beside the page, which stays in use.
+  const open = (dialog) => {
+    if (!dialog.open) {
+      if (JSON.parse(dialog.dataset.lPopup || '{}').backdrop === false) dialog.show(); else dialog.showModal();
+    }
+  };
   document.addEventListener('click', (event) => {
     const link = event.target.closest('a[href^="#popup-"]');
     const dialog = event.target.closest('.l-popup');
@@ -27,6 +32,12 @@
     } else if (event.target === dialog && dialog.open && !dialog.classList.contains('l-popup--editing')) {
       // A click on the backdrop lands on the dialog itself.
       dialog.close();
+    }
+  });
+  // A popup without a backdrop closes on Escape too, as one with it does by itself.
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      document.querySelectorAll('.l-popup[open]:not(.l-popup--editing)').forEach((dialog) => dialog.close());
     }
   });
   document.querySelectorAll('.l-popup[data-l-popup]:not([open])').forEach((dialog) => {
