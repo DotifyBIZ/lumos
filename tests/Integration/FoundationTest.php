@@ -56,6 +56,15 @@ final class FoundationTest extends DatabaseTestCase
         rmdir($folder);
     }
 
+    public function testWorkAfterTheResponseRunsAtOnceWhenNoResponseIsBeingSent(): void
+    {
+        $ran = false;
+        (new App(LUMOS_ROOT, self::config()))->afterResponse(function () use (&$ran): void {
+            $ran = true;
+        });
+        self::assertTrue($ran, 'Tests and the command line have no response to wait for.');
+    }
+
     public function testSettingsKeepTypesAndEncryptSecrets(): void
     {
         (new Migrator(self::$db))->migrate(['' => LUMOS_ROOT . '/database/migrations']);

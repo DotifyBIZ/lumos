@@ -136,6 +136,9 @@ final class App
 
     private ?Request $request = null;
 
+    /** @var list<callable(): void>|null what runs after the response; null outside App::run */
+    private ?array $later = null;
+
     public function __construct(public readonly string $root, ?Config $config = null, private readonly ?string $uploadsDirectory = null)
     {
         $this->events = new Events();
@@ -148,7 +151,9 @@ final class App
     {
         try {
             $this->pageCache = new PageCache($this->root . '/storage/cache/pages');
+            $this->later = [];
             $this->handle(Request::fromGlobals())->send();
+            $this->runLater();
             $this->runTasksAfterResponse();
         } catch (\Throwable $exception) {
             // handle() answers every error itself; this only catches a failure while doing so.
@@ -702,6 +707,51 @@ final class App
     public function redirect(string $path, int $status = 302): Response
     {
         return Response::redirect($this->url($path), $status);
+    }
+
+    /**
+     * Runs $work once the response is sent (App::run), or at once when there is none to wait for, as in tests and
+     * the command line.
+     *
+     * @param callable(): void $work
+     */
+    public function afterResponse(callable $work): void
+    {
+        if ($this->later === null) {
+            $work();
+
+            return;
+        }
+        $this->later[] = $work;
+    }
+
+    /** Closes the connection where PHP can, so the visitor does not wait, then runs what afterResponse() kept. */
+    private function runLater(): void
+    {
+        $later = $this->later ?? [];
+        $this->later = null;
+        if ($later === []) {
+            return;
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        } elseif (function_exists('litespeed_finish_request')) {
+            litespeed_finish_request();
+        } else {
+            // ponytail: under mod_php the connection stays open; the page has its full length, so it shows at once.
+            flush();
+        }
+        ignore_user_abort(true);
+        foreach ($later as $work) {
+            try {
+                $work();
+            } catch (\Throwable $exception) {
+                $this->log->error('Work after the response failed', ['type' => $exception::class, 'message' => $exception->getMessage()]);
+            }
+        }
     }
 
     /**
