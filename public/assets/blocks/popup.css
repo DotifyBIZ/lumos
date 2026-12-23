@@ -1,4 +1,4 @@
-.l-popup{max-height:calc(100% - 32px);padding:0;border:0;border-radius:8px;background:#fff;color:#33373d;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.l-popup{position:fixed;inset:0;margin:auto;max-height:calc(100% - 32px);padding:0;border:0;border-radius:8px;background:#fff;color:#33373d;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .l-popup::backdrop{background:rgba(0,0,0,.6)}
 .l-popup[open]{animation:l-popup-in .3s ease-out}
 @keyframes l-popup-in{from{opacity:0;transform:translateY(24px)}}
@@ -6,4 +6,11 @@
 .l-popup__close{position:absolute;top:8px;right:8px;z-index:2;display:flex;width:36px;height:36px;align-items:center;justify-content:center;padding:0;
 border:0;border-radius:50%;background:rgba(255,255,255,.8);color:inherit;cursor:pointer}
 .l-popup__close:hover,.l-popup__close:focus-visible{background:#fff}
+.l-popup--top{margin-top:16px}
+.l-popup--bottom{margin-bottom:16px}
+.l-popup--full{max-width:none;border-radius:0}
+.l-popup--full.l-popup--top{margin-top:0}
+.l-popup--full.l-popup--bottom{margin-bottom:0}
+.l-popup--top[open]{animation-name:l-popup-down}
+@keyframes l-popup-down{from{opacity:0;transform:translateY(-24px)}}
 .l-popup--editing{position:relative;display:block;margin:40px auto;inset:auto;animation:none}

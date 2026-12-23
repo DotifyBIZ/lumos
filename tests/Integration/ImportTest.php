@@ -142,8 +142,14 @@ final class ImportTest extends DatabaseTestCase
         );
         $settings = fn (array $part): mixed => $this->app->themeParts()->of($part['id'])['settings'] ?? null;
         $expected = [
-            ['trigger' => 'link', 'delay' => 0, 'times' => 0, 'width' => 800],
-            ['trigger' => 'load', 'delay' => 3, 'times' => 100, 'width' => 800],
+            [
+                'trigger' => 'link', 'delay' => 0, 'times' => 0, 'width' => 800, 'place' => 'middle', 'full' => false, 'backdrop' => true,
+                'close' => true,
+            ],
+            [
+                'trigger' => 'load', 'delay' => 3, 'times' => 100, 'width' => 640, 'place' => 'bottom', 'full' => true, 'backdrop' => false,
+                'close' => false,
+            ],
         ];
         self::assertSame($expected, [$settings($parts[1]), $settings($parts[2])]);
         $login = $about->body['sections'][0]['children'][0]['children'][5];
@@ -609,7 +615,10 @@ final class ImportTest extends DatabaseTestCase
             'id' => $id, 'status' => 'publish', 'title' => 'Okno ' . $id,
             'elementor' => [
                 'mode' => 'builder', 'type' => 'popup', 'conditions' => $conditions, 'popup' => $display,
-                'settings' => ['width' => ['unit' => 'px', 'size' => 800]],
+                // 52 is a cookie bar: the full width at the bottom, without a backdrop or a close button.
+                'settings' => $id === 52
+                    ? ['width' => ['unit' => 'vw', 'size' => 100], 'vertical_position' => 'bottom', 'overlay' => '', 'close_button' => '']
+                    : ['width' => ['unit' => 'px', 'size' => 800]],
                 'data' => [['id' => 'p' . $id, 'elType' => 'section', 'settings' => [], 'elements' => [
                     ['id' => 'pc' . $id, 'elType' => 'column', 'settings' => [], 'elements' => [
                         ['id' => 'pb' . $id, 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [

@@ -117,21 +117,26 @@ final class ThemePartsTest extends DatabaseTestCase
         $this->app->entries()->update($popup, ['status' => Entries::PUBLISHED, 'body' => self::layout('Witaj podróżniku')]);
         self::assertSame(302, $this->post('/admin/theme-parts/' . $popup->id, [
             'mode' => ['include', 'exclude'], 'target' => ['general', 'singular/page/' . $contact->id],
-            'trigger' => 'load', 'delay' => '3', 'times' => '1', 'width' => '99999',
+            'trigger' => 'load', 'delay' => '3', 'times' => '1', 'width' => '99999', 'place' => 'bottom', 'full' => '1', 'backdrop' => '1',
         ])->status);
-        $settings = ['trigger' => 'load', 'delay' => 3, 'times' => 1, 'width' => 1600];
+        $settings = [
+            'trigger' => 'load', 'delay' => 3, 'times' => 1, 'width' => 1600, 'place' => 'bottom', 'full' => true, 'backdrop' => true,
+            'close' => false,
+        ];
         self::assertSame($settings, $this->app->themeParts()->of($popup->id)['settings'] ?? null, 'Within bounds.');
 
         $html = $this->get('/o-nas')->body;
-        self::assertStringContainsString('<dialog class="l-popup" id="popup-' . $popup->id . '" aria-label="Rejestracja" data-l-popup="'
-            . htmlspecialchars((string) json_encode($settings)) . '">', $html);
+        self::assertStringContainsString('<dialog class="l-popup l-popup--bottom l-popup--full" id="popup-' . $popup->id
+            . '" aria-label="Rejestracja" data-l-popup="' . htmlspecialchars((string) json_encode($settings)) . '">', $html);
+        self::assertStringNotContainsString('<button class="l-popup__close"', $html, 'Without a close button.');
         self::assertStringContainsString('Witaj podróżniku', $html);
-        self::assertStringContainsString('#popup-' . $popup->id . '{width:min(1600px,calc(100% - 32px))}', $html);
+        self::assertStringContainsString('#popup-' . $popup->id . '{width:100%}', $html);
         self::assertStringContainsString('assets/blocks/popup.js', $html);
         self::assertStringNotContainsString('l-popup', $this->get('/kontakt')->body, 'Excluded.');
 
         $frame = $this->get('/o-nas', ['editor' => '1', 'template' => (string) $popup->id])->body;
-        self::assertMatchesRegularExpression('#<dialog class="l-popup l-popup--editing" open[^>]*>.*<div data-l-body>.*Witaj#s', $frame);
+        $editing = '#<dialog class="l-popup l-popup--bottom l-popup--full l-popup--editing" open[^>]*>.*<div data-l-body>.*Witaj#s';
+        self::assertMatchesRegularExpression($editing, $frame);
     }
 
     public function testASyncedSectionChangedOnceChangesEverywhereItIsPlaced(): void
