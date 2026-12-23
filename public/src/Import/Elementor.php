@@ -706,6 +706,15 @@ final class Elementor
     private function button(array $settings, array &$style): array
     {
         $this->align($settings, 'align', $style, 'button');
+        // Justified, a button is as wide as its column on that device, and as wide as its label on the next that says otherwise.
+        $stretched = false;
+        foreach (self::DEVICES as $device => $suffix) {
+            if (isset($settings['align' . $suffix])) {
+                $now = $settings['align' . $suffix] === 'justify';
+                $this->put($style, $device, 'link.width', $now ? '100%' : ($stretched ? 'auto' : null), 'button');
+                $stretched = $now;
+            }
+        }
         $this->put($style, 'desktop', 'link.color', $this->color($settings, 'button_text_color') ?? '#ffffff', 'button');
         $background = $this->color($settings, 'background_color') ?? $this->color($settings, 'button_background_color');
         $background ??= $this->global('accent');
