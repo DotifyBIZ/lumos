@@ -145,7 +145,9 @@ final class Backups
         $file = $this->file($name) ?? throw new ValidationException(['backup' => 'This backup is not here.']);
         $zip = $this->open($file);
         $manifest = json_decode((string) $zip->getFromName(self::MANIFEST), true);
-        if (is_array($manifest) && is_string($manifest['schema'] ?? null) && strcmp($manifest['schema'], $this->latestMigration()) > 0) {
+        // Only a core version says which Lumos made it; a backup from before 0.2.1 may name a module's ("key:version").
+        $schema = is_array($manifest) && is_string($manifest['schema'] ?? null) ? $manifest['schema'] : '';
+        if (!str_contains($schema, ':') && strcmp($schema, $this->latestMigration()) > 0) {
             throw new ValidationException(['backup' => 'This backup was made by a newer Lumos. Update this site first.']);
         }
         if (function_exists('set_time_limit')) {
@@ -372,10 +374,10 @@ final class Backups
         return bin2hex($this->crypto->hmac('backup-key', 'lumos'));
     }
 
-    /** The newest migration applied to the database. */
+    /** The newest core migration applied to the database; modules record theirs as "key:version". */
     private function schema(): string
     {
-        return (string) $this->db->value('SELECT MAX(version) FROM schema_migrations');
+        return (string) $this->db->value("SELECT MAX(version) FROM schema_migrations WHERE version NOT LIKE '%:%'");
     }
 
     /** The newest migration this copy of Lumos knows. */

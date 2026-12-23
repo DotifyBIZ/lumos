@@ -81,6 +81,20 @@ final class BackupsTest extends DatabaseTestCase
         self::assertSame('https://example.com', $restored->settings()->string('site.url'), 'the address stays this host\'s');
     }
 
+    public function testASiteWithModuleMigrationsRestoresItsOwnBackup(): void
+    {
+        $app = $this->app('k');
+        // A module records its migrations as "key:version", which sorts after every core version.
+        self::$db->run('INSERT INTO schema_migrations (version, applied_at) VALUES (?, NOW())', ['calculator:20261218000000_calculators']);
+        $name = $app->backups()->create(time());
+
+        $app->backups()->restore($name);
+        self::assertSame(
+            'calculator:20261218000000_calculators',
+            self::$db->value("SELECT version FROM schema_migrations WHERE version LIKE 'calculator:%'"),
+        );
+    }
+
     public function testWithTheSameKeySecretsAreKept(): void
     {
         $app = $this->app('k');
