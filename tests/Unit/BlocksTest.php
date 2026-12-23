@@ -32,8 +32,8 @@ final class BlocksTest extends TestCase
             $this->content('counter', ['end' => 4.5, 'suffix' => '+', 'separator' => ' ', 'title' => ' lat ']),
         );
         $posts = [
-            'count' => 3, 'category' => null, 'look' => 'plain', 'image' => true, 'date' => true, 'excerpt' => true, 'more' => '',
-            'tag' => 'h3', 'type' => 'post',
+            'count' => 3, 'category' => null, 'look' => 'plain', 'image' => true, 'date' => true, 'excerpt' => true, 'badge' => false,
+            'author' => false, 'format' => 'short', 'more' => '', 'tag' => 'h3', 'type' => 'post',
         ];
         self::assertSame($posts, $this->content('posts', []));
         self::assertSame(['count' => 12, 'category' => 4] + $posts, $this->content('posts', ['count' => 50, 'category' => 4]));
