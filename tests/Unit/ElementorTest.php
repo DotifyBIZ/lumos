@@ -264,6 +264,27 @@ final class ElementorTest extends TestCase
         self::assertArrayNotHasKey('link.width', $plain['style']['desktop']);
     }
 
+    public function testAButtonTakesTheFontSizeOfItsSizeUnlessItsTypographySetsOne(): void
+    {
+        $size = static function (array $settings): ?string {
+            $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+                ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                    ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => ['text' => 'Go'] + $settings],
+                ]],
+            ]]]);
+
+            return $layout['sections'][0]['children'][0]['children'][0]['style']['desktop']['link.font-size'] ?? null;
+        };
+
+        self::assertSame('15px', $size([]), 'Small unless set.');
+        self::assertSame('13px', $size(['size' => 'xs']));
+        self::assertSame('18px', $size(['size' => 'lg']));
+        self::assertSame('20px', $size(['size' => 'xl']));
+        self::assertSame('22px', $size([
+            'size' => 'lg', 'typography_typography' => 'custom', 'typography_font_size' => ['unit' => 'px', 'size' => 22],
+        ]));
+    }
+
     public function testASectionCentresItsContentUnlessItsPositionSaysOtherwise(): void
     {
         $position = static function (array $settings): ?string {
