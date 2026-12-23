@@ -287,14 +287,17 @@ final class AccountController
         ));
     }
 
+    /** Sent once the page has gone, so how long the answer takes never tells whether an account has this address. */
     private function mail(string $to, string $subject, string $text): void
     {
-        try {
-            $this->app->mailer()->send($to, $subject, $text);
-        } catch (LumosException $exception) {
-            // The visitor is told the same either way; the admin finds it in the log.
-            $this->app->log->error('A visitor account message could not be sent', ['message' => $exception->getMessage()]);
-        }
+        $this->app->afterResponse(function () use ($to, $subject, $text): void {
+            try {
+                $this->app->mailer()->send($to, $subject, $text);
+            } catch (LumosException $exception) {
+                // The visitor is told the same either way; the admin finds it in the log.
+                $this->app->log->error('A visitor account message could not be sent', ['message' => $exception->getMessage()]);
+            }
+        });
     }
 
     private function link(string $path, string $token): string
