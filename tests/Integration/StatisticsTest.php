@@ -75,6 +75,39 @@ final class StatisticsTest extends DatabaseTestCase
         self::assertStringNotContainsString('stats.js', $this->app->handle(new Request('GET', '/kawa', ''))->body);
     }
 
+    public function testOnlyPublicPagesAreCountedUnderTheirOwnAddress(): void
+    {
+        $this->app->entries()->create('page', 'pl', ['title' => 'Kawa', 'status' => Entries::PUBLISHED], null);
+        $this->app->entries()->create('page', 'pl', ['title' => 'Szkic', 'status' => Entries::DRAFT], null);
+        foreach (['/kawa', '/szkic', '/nie-ma-takiej', '/x?id=1', '/', '/kawa'] as $path) {
+            $this->beacon($path);
+        }
+        self::assertSame(
+            ['/' => 1, '/kawa' => 2, Entries::NOT_FOUND => 3],
+            array_map(intval(...), array_column(self::$db->all('SELECT path, SUM(views) AS v FROM visits GROUP BY path'), 'v', 'path')),
+            'A path nobody can open is stored as nothing but a count.',
+        );
+    }
+
+    public function testAHostThatSendsTooManyIsNotCounted(): void
+    {
+        $this->app->entries()->create('page', 'pl', ['title' => 'Kawa', 'status' => Entries::PUBLISHED], null);
+        for ($i = 0; $i < 105; $i++) {
+            $this->beacon();
+        }
+        self::assertSame(100, (int) self::$db->value('SELECT SUM(views) FROM visits'));
+    }
+
+    public function testOldVisitsAreDeletedDaily(): void
+    {
+        $stats = $this->app->statistics();
+        $now = time();
+        $stats->count('/kawa', '', '203.0.113.7', self::BROWSER, 'example.com', $now - 800 * 86400);
+        $stats->count('/kawa', '', '203.0.113.7', self::BROWSER, 'example.com', $now);
+        $this->app->privacy()->prune($now);
+        self::assertSame([gmdate('Y-m-d', $now)], array_column(self::$db->all('SELECT day FROM visits'), 'day'));
+    }
+
     public function testEditorsReadTheStatistics(): void
     {
         $this->app->statistics()->count('/kawa', 'https://duckduckgo.com/', '203.0.113.7', self::BROWSER, 'example.com', time());
@@ -86,13 +119,13 @@ final class StatisticsTest extends DatabaseTestCase
         self::assertStringNotContainsString('name="enabled"', $page->body, 'Only people who change settings turn it off.');
     }
 
-    private function beacon(): Response
+    private function beacon(string $path = '/kawa'): Response
     {
         return $this->app->handle(new Request(
             'POST',
             '/stats',
             '',
-            body: ['p' => '/kawa', 'r' => ''],
+            body: ['p' => $path, 'r' => ''],
             headers: ['user-agent' => self::BROWSER],
         ));
     }

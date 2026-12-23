@@ -343,6 +343,8 @@ final class PostsTest extends DatabaseTestCase
 
         $this->loginAs($author);
         self::assertSame(200, $this->get('/admin/posts/' . $post->id)->status, 'With reviews on, an author may change their live post.');
+        self::assertSame(403, $this->post('/admin/posts/' . $post->id . '/delete', [])->status, 'Deletes are not held for review.');
+        self::assertNotNull($this->app->entries()->find($post->id));
         $changed = ['title' => 'Kawa po turecku', 'body' => '<p>Parzymy kawę w tygielku.</p>', 'categories' => [], 'tags' => 'tygielek'];
         $this->save($live, $changed);
         self::assertSame('Kawa', $this->reload($post)->title, 'Not public yet.');

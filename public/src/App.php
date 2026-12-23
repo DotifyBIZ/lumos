@@ -193,6 +193,7 @@ final class App
     /** Handles one request and always returns a response, errors included. */
     public function handle(Request $request): Response
     {
+        $started = microtime(true);
         $this->request = $request;
         $area = 'site';
         try {
@@ -242,7 +243,7 @@ final class App
             }
             // Only pages asked for at the site's own address: any other Host header would add files without end.
             if ($kept !== null && $area === 'site' && $this->atOwnAddress($request)) {
-                $this->pageCache?->put($kept, $response, $this->keptUntil());
+                $this->pageCache?->put($kept, $response, $this->keptUntil(), $started);
             }
 
             return $response;

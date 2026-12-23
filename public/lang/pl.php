@@ -62,6 +62,7 @@ return [
     'Enter the database user.' => 'Wpisz użytkownika bazy danych.',
     'Enter a port between 1 and 65535.' => 'Wpisz port od 1 do 65535.',
     'This database already holds a Lumos site. Use an empty database.' => 'W tej bazie danych jest już strona Lumos. Użyj pustej bazy.',
+    'This database holds the tables of another app. Use an empty database.' => 'W tej bazie danych są tabele innej aplikacji. Użyj pustej bazy.',
     'Lumos could not connect with these details. Check them with your host and try again.'
         => 'Lumos nie może połączyć się przy użyciu tych danych. Sprawdź je u dostawcy hostingu i spróbuj ponownie.',
     'Enter the name of the site.' => 'Wpisz nazwę strony.',
@@ -76,6 +77,7 @@ return [
     'Sign in with a passkey' => 'Zaloguj się kluczem dostępu',
     'or use your email' => 'lub użyj adresu e-mail',
     'Forgot your password? Ask an administrator for a new sign-in link.' => 'Nie pamiętasz hasła? Poproś administratora o nowy link logowania.',
+    'Ask an administrator for a link to set your password.' => 'Poproś administratora o link do ustawienia hasła.',
     'One more step' => 'Jeszcze jeden krok',
     'Your account has two-step sign-in. Confirm it is you.' => 'Twoje konto ma logowanie dwuetapowe. Potwierdź, że to ty.',
     'Use a recovery code' => 'Użyj kodu zapasowego',

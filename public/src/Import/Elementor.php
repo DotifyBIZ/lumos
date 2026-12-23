@@ -742,9 +742,16 @@ final class Elementor
             $this->put($style, 'desktop', 'link.font-size', $font, 'button');
         }
 
+        $icon = isset($settings['selected_icon']) ? $this->iconOf($settings, 'button') : '';
+        if ($icon !== '') {
+            $this->each($settings, 'icon_indent', $style, 'link.gap', 'button', fn (mixed $value): ?string => self::slider($value));
+        }
+
         $label = mb_substr(self::string($settings['text'] ?? ''), 0, 200);
 
-        return ['button', ['label' => $label, 'url' => $this->link($settings, 'link')]];
+        $position = ($settings['icon_align'] ?? 'left') === 'right' ? 'right' : 'left';
+
+        return ['button', ['label' => $label, 'url' => $this->link($settings, 'link'), 'icon' => $icon, 'position' => $position]];
     }
 
     /**
@@ -1486,7 +1493,7 @@ final class Elementor
         $slider = fn (mixed $value): ?string => self::slider($value);
         $sides = fn (mixed $value): ?string => self::dimensions($value);
         $parts = [
-            'bg_color' => 'box.background-color', 'title_color' => 'title.color', 'pricing_color' => 'price.color',
+            'bg_color' => 'box.background-color', 'title_color' => 'title.color',
             'pricing_curr_color' => 'currency.color', 'pricing_period_color' => 'period.color', 'list_item_color' => 'item.color',
             'btn_normal_text_color' => 'button.color', 'btn_normal_bg_color' => 'button.background-color',
             'btn_hover_text_color' => 'button:hover.color', 'btn_hover_bg_color' => 'button:hover.background-color',
@@ -1495,6 +1502,8 @@ final class Elementor
         foreach ($parts as $name => $property) {
             $this->put($style, 'desktop', $property, $this->color($settings, $key($name)), $type);
         }
+        // A price with no colour of its own takes the kit's primary one; without a kit, the block's own green.
+        $this->put($style, 'desktop', 'price.color', $this->color($settings, $key('pricing_color'), 'primary'), $type);
         $fonts = [
             'title_typography' => 'title.', 'price_tag_typography' => 'price.', 'price_cur_typography' => 'currency.',
             'price_preiod_typography' => 'period.', 'list_item_typography' => 'item.', 'btn_typography' => 'button.',

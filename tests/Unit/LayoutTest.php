@@ -33,7 +33,9 @@ final class LayoutTest extends TestCase
                     ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Hi', 'tag' => 'h3']],
                     ['id' => 's2', 'type' => 'section', 'children' => [
                         ['id' => 'c2', 'type' => 'column', 'children' => [
-                            ['id' => 'b1', 'type' => 'button', 'content' => ['label' => 'Go', 'url' => '']],
+                            ['id' => 'b1', 'type' => 'button', 'content' => [
+                                'label' => 'Go', 'url' => '', 'icon' => '', 'position' => 'left',
+                            ]],
                         ]],
                     ]],
                 ]],
@@ -238,6 +240,7 @@ final class LayoutTest extends TestCase
             ]],
             ['id' => 'mb1', 'type' => 'image-box', 'content' => ['media' => 7, 'title' => 'Zespół']],
             ['id' => 'ic1', 'type' => 'icon', 'content' => ['icon' => 'star']],
+            ['id' => 'bt1', 'type' => 'button', 'content' => ['label' => 'Go', 'icon' => 'star', 'position' => 'right']],
         ]), null, true, true, self::images()), self::view());
         $html = (string) preg_replace('/>\s+</', '><', $page['html']);
 
@@ -250,6 +253,8 @@ final class LayoutTest extends TestCase
             . '<img class="l-image-box__img" src="/uploads/2026/12/team.jpg" alt=""'
             . ' width="800" height="600" loading="lazy" decoding="async"></span>', $html);
         self::assertStringContainsString('<span class="l-icon__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"', $html);
+        self::assertStringContainsString('<a class="l-button__link l-button__link--right"><span class="l-button__icon"><svg ', $html);
+        self::assertStringContainsString('</span>Go</a>', $html);
         self::assertStringContainsString('.l-icon-box__box{', $page['css']);
         self::assertStringContainsString('.l-image-box__media{', $page['css']);
     }

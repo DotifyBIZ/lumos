@@ -73,18 +73,19 @@ $methods = [
 
     <section class="card" aria-labelledby="password-title">
         <div class="card__header"><h2 class="card__title" id="password-title"><?= $this->t('Password') ?></h2></div>
+        <?php if ($user->passwordHash === null) : ?>
+        <p class="card__body muted"><?= $this->t('Ask an administrator for a link to set your password.') ?></p>
+        <?php else : ?>
         <form class="card__body form" method="post" action="<?= $this->url('/admin/account/password') ?>">
             <?= $this->insert('partials/csrf') ?>
             <input type="email" name="username" autocomplete="username" value="<?= $this->e($user->email) ?>" hidden>
             <div class="grid grid--2">
-                <?php if ($user->passwordHash !== null) : ?>
                 <div class="field">
                     <label class="field__label" for="current_password"><?= $this->t('Current password') ?></label>
                     <input class="input" id="current_password" name="current_password" type="password" autocomplete="current-password" required
                         <?= isset($errors['current_password']) ? 'aria-invalid="true" aria-describedby="current-password-error"' : '' ?>>
                     <?= $this->insert('partials/error', ['message' => $errors['current_password'] ?? null, 'id' => 'current-password-error']) ?>
                 </div>
-                <?php endif; ?>
                 <div class="field">
                     <label class="field__label" for="new_password"><?= $this->t('New password') ?></label>
                     <input class="input" id="new_password" name="new_password" type="password" autocomplete="new-password" required minlength="12" maxlength="200"
@@ -100,6 +101,7 @@ $methods = [
                 <span class="text-sm muted"><?= $this->t('Other browsers will be signed out.') ?></span>
             </div>
         </form>
+        <?php endif; ?>
     </section>
 
     <section class="card" aria-labelledby="two-step-title">

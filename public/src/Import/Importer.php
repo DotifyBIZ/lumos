@@ -49,6 +49,9 @@ final class Importer
 
     public const TOKEN = 'import.token';
 
+    /** The slug of a page whose parent has not come in yet, until the parents step gives it its own. */
+    private const TEMPORARY = 'lumos-import-';
+
     /** The steps, in order: what entries point at comes in before them, and links are rewritten last. */
     public const STEPS = [
         'category', 'tag', 'media', 'calculators', 'templates', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'links',
@@ -411,6 +414,17 @@ final class Importer
             try {
                 $mapped = $this->mapped($state['site'], $type, $id);
                 $current = $mapped === null ? null : $entries->find($mapped);
+                // Below its parent from the start, so that /about/team and /services/team do not meet at the root. A
+                // parent that has not come in yet: a temporary address, until the parents step.
+                $parent = $type === 'page' ? (int) ($item['parent'] ?? 0) : 0;
+                if ($parent !== 0) {
+                    $parentId = $this->mapped($state['site'], 'page', $parent);
+                    if ($parentId !== null) {
+                        $input['parent_id'] = $parentId;
+                    } elseif ($current === null) {
+                        $input['slug'] = self::TEMPORARY . $id;
+                    }
+                }
                 if ($current !== null) {
                     $entry = $entries->update($current, $input, null, $this->userId);
                     $this->count($state, $type, 'updated');
@@ -661,11 +675,23 @@ final class Importer
             $parent = (int) ($row['item']['parent'] ?? 0);
             $entry = $entries->find($row['target']);
             $parentId = $parent === 0 ? null : $this->mapped($state['site'], 'page', $parent);
-            if ($entry === null || $entry->parentId === $parentId) {
+            $temporary = $entry !== null && str_starts_with($entry->slug, self::TEMPORARY);
+            if ($entry === null || ($entry->parentId === $parentId && !$temporary)) {
                 continue;
             }
             try {
-                $entries->update($entry, ['parent_id' => $parentId], null, $this->userId);
+                $input = ['parent_id' => $parentId];
+                if ($temporary) {
+                    $input['slug'] = rawurldecode((string) ($row['item']['slug'] ?? ''));
+                }
+                $entries->update($entry, $input, null, $this->userId);
+                if ($temporary) {
+                    // Nobody has seen the temporary address, so nothing leads from it.
+                    $this->app->db()->run(
+                        'DELETE FROM redirects WHERE locale = ? AND (path = ? OR path LIKE ?)',
+                        [$entry->locale, $entry->path, $entry->path . '/%'],
+                    );
+                }
             } catch (ValidationException $exception) {
                 $this->problem($state, 'page', $row['item'], $exception->first());
             }
@@ -1073,18 +1099,18 @@ final class Importer
 
             return $base !== '' && str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : $path;
         };
+        // On every page, so a redirect on a later one leads straight to where an entry is now too.
         $moved = [];
-        if ($state['page'] === 1) {
-            foreach ($this->maps($state['site'], null, ['page', 'post', 'entry']) as $row) {
-                $entry = $this->app->entries()->find($row['target']);
-                $old = $here((string) ($row['item']['address'] ?? ''));
-                if ($entry !== null && $entry->status === 'published' && str_starts_with($old, '/') && !str_contains($old, '?')) {
-                    $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
-                    $moved[rtrim($old, '/')] = ['from' => $old, 'to' => $home . $entry->path];
-                }
+        foreach ($this->maps($state['site'], null, ['page', 'post', 'entry']) as $row) {
+            $entry = $this->app->entries()->find($row['target']);
+            $old = $here((string) ($row['item']['address'] ?? ''));
+            if ($entry !== null && $entry->status === 'published' && str_starts_with($old, '/') && !str_contains($old, '?')) {
+                $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
+                $moved[rtrim($old, '/')] = ['from' => $old, 'to' => $home . $entry->path];
             }
         }
-        foreach ([...array_values($moved), ...self::items($list)] as $item) {
+        // The entries' own old addresses come in once, with the first page.
+        foreach ([...($state['page'] === 1 ? array_values($moved) : []), ...self::items($list)] as $item) {
             $from = rawurldecode($here((string) ($item['from'] ?? '')));
             $to = trim((string) ($item['to'] ?? ''));
             $to = $to === '' ? '' : $here($to);
