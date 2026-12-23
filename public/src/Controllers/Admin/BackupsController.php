@@ -25,7 +25,11 @@ final class BackupsController extends Controller
     public function create(): Response
     {
         $backups = $this->app->backups();
-        $name = $backups->create(time());
+        try {
+            $name = $backups->create(time());
+        } catch (ValidationException $exception) {
+            return $this->redirectWith('/admin/backups', 'danger', $this->t($exception->first()));
+        }
         $this->audit('backup.created', 'backup:' . $name);
         try {
             $this->app->remoteCopy()->copy((string) $backups->file($name), $name, time());
@@ -73,9 +77,9 @@ final class BackupsController extends Controller
         if ($backups->file($params['name']) === null) {
             throw HttpException::notFound();
         }
-        // The site as it is now is kept first, so a restore can be undone.
-        $before = $backups->create(time(), $params['name']);
         try {
+            // The site as it is now is kept first, so a restore can be undone.
+            $before = $backups->create(time(), $params['name']);
             $dropped = $backups->restore($params['name']);
         } catch (ValidationException $exception) {
             return $this->redirectWith('/admin/backups', 'danger', $this->t($exception->errors['backup'] ?? 'This is not a Lumos backup.'));

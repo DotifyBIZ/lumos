@@ -1345,6 +1345,7 @@ return [
     'This is not a Lumos backup.' => 'To nie jest kopia zapasowa Lumos.',
     'This backup is not here.' => 'Tej kopii zapasowej tu nie ma.',
     'This backup was made by a newer Lumos. Update this site first.' => 'Tę kopię zapasową zrobił nowszy Lumos. Najpierw zaktualizuj tę stronę.',
+    'A backup or a restore is already running. Try again in a few minutes.' => 'Kopia zapasowa lub przywracanie już trwa. Spróbuj ponownie za kilka minut.',
     'The backup is uploaded.' => 'Kopia zapasowa jest przesłana.',
     'The backup is restored. Made with another key, it dropped authenticator apps, passkeys and mail passwords.' => 'Kopia zapasowa jest przywrócona. Powstała z innym kluczem, więc usunięto aplikacje uwierzytelniające, klucze dostępu i hasła poczty.',
     'The backup is restored. Sign in again.' => 'Kopia zapasowa jest przywrócona. Zaloguj się ponownie.',
