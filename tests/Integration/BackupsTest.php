@@ -102,8 +102,69 @@ final class BackupsTest extends DatabaseTestCase
         $name = $app->backups()->create(time());
         $app->settings()->setSecret('mail.smtp_password', 'inne');
 
+        $keys = self::foreignKeys();
         self::assertFalse($app->backups()->restore($name));
         self::assertSame('tajne', $this->app('k')->settings()->secret('mail.smtp_password'));
+        self::assertSame($keys, self::foreignKeys(), 'the foreign keys come back with their names');
+        self::assertSame(array_keys(self::snapshot()), array_keys(self::snapshot(true)), 'no working table is left');
+    }
+
+    public function testARestoreThatFailsHalfwayLeavesTheDatabaseAsItWas(): void
+    {
+        $app = $this->app('k');
+        $name = $app->backups()->create(time());
+        $app->entries()->create('page', $app->contentLocales()[0], ['title' => 'Po kopii', 'status' => Entries::PUBLISHED], null);
+        $before = self::snapshot();
+        $keys = self::foreignKeys();
+        $zip = new \ZipArchive();
+        $zip->open($this->folder . '/backups/' . $name);
+        $lines = explode("\n", (string) $zip->getFromName('database.sql'));
+        $zip->close();
+
+        $cases = [
+            'a statement that fails' => ['INSERT INTO `api_tokens` VALUES (', \PDOException::class],
+            'a statement of its own' => ['DROP TABLE `users`;', ValidationException::class],
+        ];
+        foreach ($cases as $case => [$bad, $expected]) {
+            // The bad line comes after some tables are loaded already.
+            $broken = $lines;
+            array_splice($broken, intdiv(count($broken), 2), 0, [$bad]);
+            $file = $this->folder . '/backups/broken.zip';
+            copy($this->folder . '/backups/' . $name, $file);
+            $zip->open($file);
+            $zip->addFromString('database.sql', implode("\n", $broken));
+            $zip->close();
+            try {
+                $app->backups()->restore('broken.zip');
+                self::fail('Restored a backup with ' . $case);
+            } catch (\PDOException | ValidationException $exception) {
+                self::assertInstanceOf($expected, $exception, $case);
+            }
+            self::assertSame($before, self::snapshot(true), $case);
+            self::assertSame($keys, self::foreignKeys(), $case);
+        }
+    }
+
+    public function testABackupAndARestoreNeverRunTogether(): void
+    {
+        $app = $this->app('k');
+        $name = $app->backups()->create(time());
+        // Another request holds the lock, on its own connection.
+        self::assertTrue(self::$db->lock('lumos_backup'));
+        $runs = ['backup' => fn () => $app->backups()->create(time()), 'restore' => fn () => $app->backups()->restore($name)];
+        try {
+            foreach ($runs as $case => $run) {
+                try {
+                    $run();
+                    self::fail('A ' . $case . ' ran under the lock');
+                } catch (ValidationException $exception) {
+                    self::assertSame('A backup or a restore is already running. Try again in a few minutes.', $exception->first());
+                }
+            }
+        } finally {
+            self::$db->unlock('lumos_backup');
+        }
+        self::assertFalse($app->backups()->restore($name), 'the lock is let go');
     }
 
     public function testOnlyALumosBackupWithPlainNamesIsTaken(): void
@@ -203,6 +264,34 @@ final class BackupsTest extends DatabaseTestCase
         $app->backupsDirectory = $this->folder . '/backups';
 
         return $app;
+    }
+
+    /**
+     * Every table with its rows; a restore's working tables only when $all.
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private static function snapshot(bool $all = false): array
+    {
+        $tables = [];
+        foreach (self::$db->all("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'") as $row) {
+            $table = (string) array_values($row)[0];
+            if ($all || preg_match('/^_(restore|old)_/', $table) !== 1) {
+                $tables[$table] = self::$db->all('SELECT * FROM `' . $table . '`');
+            }
+        }
+        ksort($tables);
+
+        return $tables;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function foreignKeys(): array
+    {
+        return self::$db->all(
+            'SELECT CONSTRAINT_NAME, TABLE_NAME, REFERENCED_TABLE_NAME, DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS'
+            . ' WHERE CONSTRAINT_SCHEMA = DATABASE() ORDER BY CONSTRAINT_NAME',
+        );
     }
 
     /** @param array<string, string> $entries */

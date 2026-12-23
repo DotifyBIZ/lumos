@@ -14,7 +14,8 @@ use PDO;
  * kept in storage/backups, where a backup copied over FTP shows too. A restore puts the database and the files back
  * as they were; on an install with another app key, what was encrypted with the old one cannot be read and is
  * dropped: secret settings, authenticator apps, recovery codes and passkeys (whose handle is keyed). Passwords
- * keep working. The site's address stays this install's.
+ * keep working. The site's address stays this install's. A restore that fails leaves the database as it was, and a
+ * backup and a restore never run at the same time.
  */
 final class Backups
 {
@@ -32,6 +33,18 @@ final class Backups
     private const ROWS = 200;
 
     private const BYTES = 1_000_000;
+
+    /** A name as the dump quotes it. */
+    private const NAME_SQL = '`(?:[^`]|``)+`';
+
+    /** A foreign key as SHOW CREATE TABLE writes it. */
+    private const FOREIGN_KEY = 'CONSTRAINT ' . self::NAME_SQL . ' FOREIGN KEY \([^)]*\) REFERENCES (?:' . self::NAME_SQL . '\.)?'
+        . self::NAME_SQL . ' \([^)]*\)(?: ON (?:DELETE|UPDATE) (?:RESTRICT|CASCADE|SET NULL|NO ACTION|SET DEFAULT))*';
+
+    /** A restore loads the backup into tables named with this prefix, and moves the tables they replace to OLD. */
+    private const LOADING = '_restore_';
+
+    private const OLD = '_old_';
 
     public function __construct(
         private readonly Database $db,
@@ -69,6 +82,11 @@ final class Backups
      * and returns the new backup's name.
      */
     public function create(int $now, string $spare = ''): string
+    {
+        return $this->exclusively(fn (): string => $this->write($now, $spare));
+    }
+
+    private function write(int $now, string $spare): string
     {
         if (!is_dir($this->directory) && !@mkdir($this->directory, 0775, true) && !is_dir($this->directory)) {
             throw new Exceptions\LumosException('The backups folder cannot be created.');
@@ -153,25 +171,16 @@ final class Backups
         if (function_exists('set_time_limit')) {
             @set_time_limit(0);
         }
+
+        return $this->exclusively(fn (): bool => $this->put($zip, $manifest));
+    }
+
+    /** Puts back what restore() has checked. */
+    private function put(\ZipArchive $zip, mixed $manifest): bool
+    {
         // The address belongs to this install, not to the content: a backup from another host keeps this one's.
         $address = $this->db->value("SELECT value FROM settings WHERE name = 'site.url'");
-        $pdo = $this->db->pdo();
-        $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
-        foreach ($this->tables() as $table) {
-            $pdo->exec('DROP TABLE ' . $table);
-        }
-        $sql = $zip->getStream(self::SQL);
-        if ($sql === false) {
-            throw new ValidationException(['backup' => 'This is not a Lumos backup.']);
-        }
-        while (($line = fgets($sql)) !== false) {
-            $line = rtrim($line, "\r\n");
-            if ($line !== '') {
-                $pdo->exec($line);
-            }
-        }
-        fclose($sql);
-        $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+        $this->replaceDatabase($zip);
         if (is_string($address)) {
             $this->db->run(
                 "INSERT INTO settings (name, value, updated_at) VALUES ('site.url', ?, UTC_TIMESTAMP())"
@@ -206,6 +215,124 @@ final class Backups
         }
 
         return !$sameKey;
+    }
+
+    /**
+     * Loads the backup's tables under other names, swaps them in with one RENAME TABLE, which happens whole or not
+     * at all, and drops the tables they replace. Until the swap the site's own tables are not touched, so a statement
+     * that fails, a damaged backup or a process stopped halfway leaves them as they were.
+     */
+    private function replaceDatabase(\ZipArchive $zip): void
+    {
+        $pdo = $this->db->pdo();
+        $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
+        try {
+            // What a restore stopped halfway left behind.
+            $this->dropLeftovers();
+            try {
+                $keys = $this->load($zip);
+                $swap = [];
+                foreach ($this->tables() as $table) {
+                    $swap[] = $table . ' TO ' . self::prefixed(self::OLD, $table);
+                }
+                foreach (array_keys($keys) as $table) {
+                    $swap[] = self::prefixed(self::LOADING, $table) . ' TO ' . $table;
+                }
+                $pdo->exec('RENAME TABLE ' . implode(', ', $swap));
+            } catch (\Throwable $exception) {
+                $this->dropLeftovers();
+                throw $exception;
+            }
+            $this->dropLeftovers();
+            // A foreign key's name is unique in the whole database, so the keys come back once the old tables are gone.
+            foreach ($keys as $table => $foreign) {
+                if ($foreign !== []) {
+                    $pdo->exec('ALTER TABLE ' . $table . ' ADD ' . implode(', ADD ', $foreign));
+                }
+            }
+        } finally {
+            $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+        }
+    }
+
+    /**
+     * Runs the backup's SQL into tables named with the LOADING prefix, without their foreign keys. Only the
+     * statements a backup is written with are run, so none reaches the site's own tables.
+     *
+     * @return array<string, list<string>> each table loaded, quoted, with its foreign keys
+     */
+    private function load(\ZipArchive $zip): array
+    {
+        $refused = new ValidationException(['backup' => 'This is not a Lumos backup.']);
+        $sql = $zip->getStream(self::SQL);
+        if ($sql === false) {
+            throw $refused;
+        }
+        $pdo = $this->db->pdo();
+        $keys = [];
+        $read = 0;
+        try {
+            while (($line = fgets($sql)) !== false) {
+                $read += strlen($line);
+                $line = rtrim($line, "\r\n");
+                if ($line === '' || $line === 'SET NAMES utf8mb4;') {
+                    continue;
+                }
+                if (preg_match('/^(CREATE TABLE|INSERT INTO) (' . self::NAME_SQL . ') /', $line, $match) !== 1) {
+                    throw $refused;
+                }
+                [, $statement, $table] = $match;
+                if ($statement === 'CREATE TABLE') {
+                    preg_match_all('/' . self::FOREIGN_KEY . '/', $line, $foreign);
+                    $keys[$table] = $foreign[0];
+                    $line = (string) preg_replace('/,\s*' . self::FOREIGN_KEY . '/', '', $line);
+                } elseif (!isset($keys[$table])) {
+                    throw $refused;
+                }
+                $pdo->exec($statement . ' ' . self::prefixed(self::LOADING, $table) . substr($line, strlen($statement . ' ' . $table)));
+            }
+        } finally {
+            fclose($sql);
+        }
+        // A damaged zip stops short: what was read is not the whole database.
+        if ($keys === [] || $read !== ($zip->statName(self::SQL)['size'] ?? -1)) {
+            throw $refused;
+        }
+
+        return $keys;
+    }
+
+    /** Drops the tables a restore works with: those it loads into, and those it has replaced. */
+    private function dropLeftovers(): void
+    {
+        foreach ($this->tables(true) as $table) {
+            $this->db->pdo()->exec('DROP TABLE ' . $table);
+        }
+    }
+
+    /** A quoted name with a prefix: "`name`" becomes "`_old_name`". */
+    private static function prefixed(string $prefix, string $table): string
+    {
+        return '`' . $prefix . substr($table, 1);
+    }
+
+    /**
+     * Runs $work under the lock a backup and a restore share, so neither starts while the other runs.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    private function exclusively(callable $work): mixed
+    {
+        if (!$this->db->lock('lumos_backup')) {
+            throw new ValidationException(['backup' => 'A backup or a restore is already running. Try again in a few minutes.']);
+        }
+        try {
+            return $work();
+        } finally {
+            $this->db->unlock('lumos_backup');
+        }
     }
 
     /**
@@ -292,13 +419,18 @@ final class Backups
         fclose($out);
     }
 
-    /** @return list<string> the database's tables, quoted as names */
-    private function tables(): array
+    /** @return list<string> the database's tables, quoted as names; with $leftovers, only those a restore works with */
+    private function tables(bool $leftovers = false): array
     {
-        return array_map(
-            static fn (array $row): string => '`' . str_replace('`', '``', (string) array_values($row)[0]) . '`',
-            $this->db->all("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'"),
-        );
+        $tables = [];
+        foreach ($this->db->all("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'") as $row) {
+            $name = (string) array_values($row)[0];
+            if ((str_starts_with($name, self::LOADING) || str_starts_with($name, self::OLD)) === $leftovers) {
+                $tables[] = '`' . str_replace('`', '``', $name) . '`';
+            }
+        }
+
+        return $tables;
     }
 
     /** @return list<string> every uploaded file, relative to the uploads folder; its own rules are not part of it */
