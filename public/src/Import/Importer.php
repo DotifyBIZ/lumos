@@ -1004,6 +1004,7 @@ final class Importer
     /**
      * The redirects of Redirection, Rank Math and Yoast Premium as the site's own, all permanent. Patterns, and those
      * that answer with an error rather than lead on, stay behind; the report names them. One there already is kept.
+     * First, each published entry's old address leads to where it is now, as /news/post/ does to /post.
      *
      * @param State $state
      */
@@ -1022,13 +1023,29 @@ final class Importer
 
             return $base !== '' && str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : $path;
         };
-        foreach (self::items($list) as $item) {
+        $moved = [];
+        if ($state['page'] === 1) {
+            foreach ($this->maps($state['site'], null, ['page', 'post', 'entry']) as $row) {
+                $entry = $this->app->entries()->find($row['target']);
+                $old = $here((string) ($row['item']['address'] ?? ''));
+                if ($entry !== null && $entry->status === 'published' && str_starts_with($old, '/') && !str_contains($old, '?')) {
+                    $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
+                    $moved[rtrim($old, '/')] = ['from' => $old, 'to' => $home . $entry->path];
+                }
+            }
+        }
+        foreach ([...array_values($moved), ...self::items($list)] as $item) {
             $from = rawurldecode($here((string) ($item['from'] ?? '')));
             $to = trim((string) ($item['to'] ?? ''));
             $to = $to === '' ? '' : $here($to);
             // Straight to the page: Lumos's own addresses end without a slash.
             $to = str_starts_with($to, '/') && !str_contains($to, '?') ? (rtrim($to, '/') ?: '/') : $to;
+            // An entry's old address, as one of its redirects leads to it: where it is now, in one step.
+            $to = $moved[$to]['to'] ?? $to;
             $named = ['title' => $from . ' → ' . $to];
+            if (rtrim($from, '/') === rtrim($to, '/') || rtrim($from, '/') === '') {
+                continue;
+            }
             if (($item['match'] ?? 'exact') !== 'exact' || $to === '') {
                 $this->problem($state, 'redirect', $named, 'Only a redirect from one address to another comes in.');
                 continue;

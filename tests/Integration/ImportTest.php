@@ -208,7 +208,7 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 1], $state['counts']['media']);
         self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'post'"));
         self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
-        self::assertSame(['created' => 0, 'updated' => 0, 'skipped' => 4], $state['counts']['redirect'], 'Those there already are kept.');
+        self::assertSame(['created' => 0, 'updated' => 0, 'skipped' => 5], $state['counts']['redirect'], 'Those there already are kept.');
     }
 
     public function testAPageKeepsItsOldSearchSettingsAndRedirectsFromYoastOrRankMath(): void
@@ -228,8 +228,10 @@ final class ImportTest extends DatabaseTestCase
             'Rank Math\'s, with its first focus keyword.',
         );
 
-        self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 2], $state['counts']['redirect']);
+        self::assertSame(['created' => 3, 'updated' => 0, 'skipped' => 2], $state['counts']['redirect']);
         $redirects = $this->app->redirects();
+        $old = 'The post\'s old address, as WordPress\'s permalinks made it.';
+        self::assertSame('/witaj', $redirects->find('pl', '/blog/witaj')['target'] ?? null, $old);
         self::assertSame('/witaj', $redirects->find('pl', '/stary-blog/witaj')['target'] ?? null);
         self::assertSame('/en/about-us', $redirects->find('en', '/old-about')['target'] ?? null);
         $moved = $this->app->handle(new Request('GET', '/stary-blog/witaj', ''));
@@ -554,7 +556,7 @@ final class ImportTest extends DatabaseTestCase
             'entries:post' => ['items' => [[
                 'id' => 20, 'status' => 'publish', 'slug' => 'witaj', 'title' => $renamed['Witaj'] ?? 'Witaj',
                 'date' => '2025-03-01 10:00:00', 'author' => 'Anna Kowalska',
-                'address' => $old . '/witaj/', 'content' => "Pierwszy akapit.\n\nDrugi\nwiersz.",
+                'address' => $old . '/blog/witaj/', 'content' => "Pierwszy akapit.\n\nDrugi\nwiersz.",
                 'seo' => [
                     'rank_math_title' => '%title% %page% %sep% Blog', 'rank_math_description' => 'Pierwszy wpis.',
                     'rank_math_focus_keyword' => 'witaj,start', 'rank_math_robots' => ['noindex', 'nofollow'],
@@ -563,7 +565,10 @@ final class ImportTest extends DatabaseTestCase
             ]]],
             // Redirection's, Rank Math's and Yoast Premium's, as the exporter gives them.
             'redirects' => ['items' => [
-                ['source' => 'redirection', 'from' => '/stary-blog/witaj/', 'match' => 'exact', 'to' => $old . '/witaj/', 'code' => 301],
+                [
+                    'source' => 'redirection', 'from' => '/stary-blog/witaj/', 'match' => 'exact',
+                    'to' => $old . '/blog/witaj/', 'code' => 301,
+                ],
                 ['source' => 'rank-math', 'from' => 'en/old-about', 'match' => 'exact', 'to' => $old . '/en/about-us/', 'code' => 302],
                 ['source' => 'yoast', 'from' => 'kategoria/.*', 'match' => 'regex', 'to' => '/blog', 'code' => 301],
                 ['source' => 'rank-math', 'from' => 'usuniete', 'match' => 'exact', 'to' => '', 'code' => 410],
