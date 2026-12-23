@@ -177,7 +177,7 @@ final class Elementor
     {
         $settings = self::settings($element);
         // The section's vertical alignment of what its columns hold, unless a column sets its own.
-        $content = self::POSITIONS[$settings['content_position'] ?? ''] ?? null;
+        $content = self::POSITIONS[$settings['content_position'] ?? 'middle'] ?? null;
         $columns = [];
         foreach (self::children($element) as $child) {
             if (($child['elType'] ?? null) === 'column') {
