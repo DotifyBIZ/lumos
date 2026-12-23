@@ -57,7 +57,7 @@ final class ImportController extends Controller
         }
         $db = $this->app->db();
         // One step at a time, even with the import open in two tabs.
-        if ((int) $db->value("SELECT GET_LOCK('lumos_import', 0)") !== 1) {
+        if (!$db->lock('lumos_import')) {
             return Response::jsonError(409, 'busy', $this->t('Another step is running. It goes on in a moment.'));
         }
         try {
@@ -66,7 +66,7 @@ final class ImportController extends Controller
         } catch (ValidationException $exception) {
             return Response::jsonError(502, 'import', $this->t($exception->first()));
         } finally {
-            $db->value("SELECT RELEASE_LOCK('lumos_import')");
+            $db->unlock('lumos_import');
         }
         if ($state['finished_at'] !== null) {
             $this->audit('import.finished', 'import:' . $state['site']);

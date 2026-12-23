@@ -31,7 +31,7 @@ final class UpdateController extends Controller
     {
         $db = $this->app->db();
         // One update at a time: a second click, or a second administrator, is told to wait.
-        if ((int) $db->value("SELECT GET_LOCK('lumos_update', 0)") !== 1) {
+        if (!$db->lock('lumos_update')) {
             $message = $this->t('The update is already running. Wait a moment, then reload the page.');
 
             return $this->redirectWith('/admin/update', 'warning', $message);
@@ -47,7 +47,7 @@ final class UpdateController extends Controller
                 $this->t('The update stopped. Nothing after the failed change was applied; the details are in the log.'),
             );
         } finally {
-            $db->value("SELECT RELEASE_LOCK('lumos_update')");
+            $db->unlock('lumos_update');
         }
         if ($done !== []) {
             $this->audit('system.database_updated', 'database', ['changes' => implode(', ', $done)]);
