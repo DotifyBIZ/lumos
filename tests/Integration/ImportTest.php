@@ -203,6 +203,31 @@ final class ImportTest extends DatabaseTestCase
         self::assertStringContainsString('"widgetType":"heading"', (string) $raw, 'The Elementor layout is kept, to convert again.');
     }
 
+    public function testPagesComeInBelowTheirParentsEvenWhenTheyShareASlug(): void
+    {
+        $page = static fn (int $id, string $slug, int $parent): array => [
+            'id' => $id, 'status' => 'publish', 'slug' => $slug, 'parent' => $parent, 'title' => ucfirst($slug) . $id,
+            'address' => 'https://old.example.com/' . $slug . '/', 'content' => '<p>x</p>',
+        ];
+        $this->import([], [
+            // A child before its parent, and the parent's own child below it.
+            $page(101, 'team', 100),
+            $page(102, 'sub', 101),
+            $page(100, 'uslugi', 0),
+            $page(103, 'team', 104),
+            $page(104, 'firma', 0),
+        ]);
+
+        $entries = $this->app->entries();
+        $uslugi = $entries->findByPath('pl', '/uslugi') ?? self::fail('No parent.');
+        $team = $entries->findByPath('pl', '/uslugi/team') ?? self::fail('The first team page is not below its parent.');
+        self::assertSame($uslugi->id, $team->parentId);
+        self::assertNotNull($entries->findByPath('pl', '/uslugi/team/sub'));
+        self::assertNotNull($entries->findByPath('pl', '/firma/team'), 'The second team page is not dropped.');
+        self::assertSame(0, (int) self::$db->value("SELECT COUNT(*) FROM redirects WHERE path LIKE '%lumos-import-%'"));
+        self::assertSame(0, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE slug LIKE 'lumos-import-%'"));
+    }
+
     public function testASecondImportUpdatesWhatTheFirstMade(): void
     {
         $this->import();
@@ -377,11 +402,14 @@ final class ImportTest extends DatabaseTestCase
      * Runs an import from the site below to the end.
      *
      * @param array<string, string> $renamed titles changed on the old site since
+     * @param list<array<string, mixed>> $pages more pages on the old site
      * @return array<string, mixed> the finished state
      */
-    private function import(array $renamed = []): array
+    private function import(array $renamed = [], array $pages = []): array
     {
-        $client = new class (self::site($renamed), base64_decode(self::PNG)) extends Client {
+        $site = self::site($renamed);
+        $site['entries:page']['items'] = [...$site['entries:page']['items'], ...$pages];
+        $client = new class ($site, base64_decode(self::PNG)) extends Client {
             /** @param array<string, mixed> $site */
             public function __construct(private readonly array $site, private readonly string $png)
             {
