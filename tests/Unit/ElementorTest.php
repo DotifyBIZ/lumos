@@ -44,7 +44,10 @@ final class ElementorTest extends TestCase
             'mobile' => ['display' => 'none', 'padding' => '40px 0px 40px 0px'],
         ], $section['style']);
         [$left, $right] = $section['children'];
-        self::assertSame(['desktop' => ['width' => '58.333%'], 'tablet' => ['width' => '100%']], $left['style']);
+        self::assertSame(
+            ['desktop' => ['align-content' => 'center', 'width' => '58.333%'], 'tablet' => ['width' => '100%']],
+            $left['style'],
+        );
 
         [$heading, $text, $button, $missing] = $left['children'];
         $link = '<a href="https://old.example.com/o-nas/">Kim <em>jesteśmy</em></a>';
@@ -220,6 +223,23 @@ final class ElementorTest extends TestCase
         self::assertSame('#ffffff', $button['style']['desktop']['link.color'], 'Elementor\'s default button text.');
         $expected = ['img.box-shadow' => '0px 10px 30px 0px rgba(0,0,0,0.2)', 'img.object-fit' => 'cover'];
         self::assertSame($expected, $image['style']['desktop']);
+    }
+
+    public function testASectionCentresItsContentUnlessItsPositionSaysOtherwise(): void
+    {
+        $position = static function (array $settings): ?string {
+            $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => $settings, 'elements' => [
+                ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                    ['id' => 'h', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => 'Hosting']],
+                ]],
+            ]]]);
+
+            return $layout['sections'][0]['children'][0]['style']['desktop']['align-content'] ?? null;
+        };
+
+        self::assertSame('center', $position([]), 'Elementor\'s default is the middle.');
+        self::assertSame('flex-start', $position(['content_position' => 'top']));
+        self::assertSame('flex-end', $position(['content_position' => 'bottom']));
     }
 
     public function testThePostsWidgetCountsByItsSkin(): void
@@ -671,7 +691,7 @@ final class ElementorTest extends TestCase
         $section = $layout['sections'][0];
         $desktop = $section['style']['desktop'];
         self::assertSame(['l-zoom-in', '2s'], [$desktop['animation-name'], $desktop['animation-duration']]);
-        self::assertArrayNotHasKey('style', $section['children'][0], 'Attention seekers are left out.');
+        self::assertArrayNotHasKey('animation-name', $section['children'][0]['style']['desktop'], 'Attention seekers are left out.');
         $heading = $section['children'][0]['children'][0]['style'];
         self::assertSame(['l-fade-in-up', '300ms'], [$heading['desktop']['animation-name'], $heading['desktop']['animation-delay']]);
         self::assertSame('none', $heading['mobile']['animation-name']);
