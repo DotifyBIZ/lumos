@@ -648,8 +648,18 @@ final class Elementor
         $this->put($style, 'desktop', 'color', $this->color($settings, 'text_color', 'text'), 'text');
         $this->typography($settings, 'typography', '', $style, 'text', 'text');
         $this->align($settings, 'align', $style, 'text');
+        $html = self::string($settings['editor'] ?? '');
+        // The editor's alignment, written on each paragraph: the block's when they all share it.
+        if (!isset($style['desktop']['text-align']) && preg_match_all('/<(?:p|h[1-6]|li|div)\b[^>]*>/i', $html, $tags) > 0) {
+            $aligns = array_unique(array_map(
+                static fn (string $tag): string => preg_match('/text-align:\s*(center|right|justify)/i', $tag, $found) === 1
+                    ? strtolower($found[1]) : 'left',
+                $tags[0],
+            ));
+            $this->put($style, 'desktop', 'text-align', count($aligns) === 1 && $aligns[0] !== 'left' ? $aligns[0] : null, 'text');
+        }
 
-        return ['text', ['html' => self::string($settings['editor'] ?? '')]];
+        return ['text', ['html' => $html]];
     }
 
     /**
