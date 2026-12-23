@@ -35,6 +35,7 @@ use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Http\Route;
 use Dotify\Lumos\Http\Router;
 use Dotify\Lumos\Http\Session;
+use Dotify\Lumos\Import\LinkCheck;
 use Dotify\Lumos\Media\Fonts;
 use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Crypto;
@@ -430,6 +431,10 @@ final class App
                 }],
                 'privacy' => ['label' => 'Privacy clean-up', 'every' => 86400, 'run' => function (): void {
                     $this->privacy()->prune(time());
+                }],
+                // A batch of entries each time, from where the last stopped.
+                'links' => ['label' => 'Link check', 'every' => 900, 'run' => function (): void {
+                    (new LinkCheck($this))->scan(100);
                 }],
                 'backup' => ['label' => 'Daily backup', 'every' => 86400, 'run' => function (): void {
                     if ($this->settings()->bool('backups.daily', true)) {
@@ -993,6 +998,10 @@ final class App
             'import.run', 'content.publish', 'content.html', 'content.design', 'menus.manage', 'settings.manage',
         ]];
         $r->get('/admin/import', [Admin\ImportController::class, 'show'], $import);
+        $r->get('/admin/import/links', [Admin\LinkCheckController::class, 'index'], $moderate);
+        $r->post('/admin/import/links/check', [Admin\LinkCheckController::class, 'run'], $moderate);
+        $r->post('/admin/import/links/{id:\d+}/redirect', [Admin\LinkCheckController::class, 'makeRedirect'], $moderate);
+        $r->post('/admin/import/links/{id:\d+}/dismiss', [Admin\LinkCheckController::class, 'dismiss'], $moderate);
         // A backup holds every account and its sign-in, and a restore replaces them: only owners.
         $backups = $admin + ['owner' => true];
         $r->get('/admin/backups', [Admin\BackupsController::class, 'index'], $backups);
