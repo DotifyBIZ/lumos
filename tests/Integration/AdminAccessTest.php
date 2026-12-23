@@ -314,6 +314,18 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertSame(302, $this->get('/admin')->status, 'Signed out.');
     }
 
+    public function testAnAccountWithoutAPasswordGetsItsFirstOnlyFromALink(): void
+    {
+        // As Microsoft sign-in or Nox support make it.
+        $id = $this->app->users()->create('editor@example.com', 'Editor', (int) (new Roles(self::$db))->idOf('editor'));
+        $this->get('/admin/login');
+        $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'entra');
+        self::assertStringContainsString('Ask an administrator for a link to set your password.', $this->get('/admin/account')->body);
+        $set = $this->post('/admin/account/password', ['new_password' => 'a brand new passphrase']);
+        self::assertSame(403, $set->status);
+        self::assertNull(self::$db->value('SELECT password_hash FROM users WHERE id = ?', [$id]), 'A taken-over session gets no password.');
+    }
+
     public function testTheAdminSearchShowsOnlyWhatTheRoleMaySee(): void
     {
         $this->findable();

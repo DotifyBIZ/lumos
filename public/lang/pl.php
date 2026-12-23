@@ -77,6 +77,7 @@ return [
     'Sign in with a passkey' => 'Zaloguj się kluczem dostępu',
     'or use your email' => 'lub użyj adresu e-mail',
     'Forgot your password? Ask an administrator for a new sign-in link.' => 'Nie pamiętasz hasła? Poproś administratora o nowy link logowania.',
+    'Ask an administrator for a link to set your password.' => 'Poproś administratora o link do ustawienia hasła.',
     'One more step' => 'Jeszcze jeden krok',
     'Your account has two-step sign-in. Confirm it is you.' => 'Twoje konto ma logowanie dwuetapowe. Potwierdź, że to ty.',
     'Use a recovery code' => 'Użyj kodu zapasowego',

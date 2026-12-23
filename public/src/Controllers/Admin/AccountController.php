@@ -43,7 +43,12 @@ final class AccountController extends Controller
     public function changePassword(Request $request): Response
     {
         $user = $this->user();
-        if ($user->passwordHash !== null && !password_verify($request->input('current_password'), $user->passwordHash)) {
+        // An account without a password (Microsoft, Nox support) gets its first one only from a link an administrator
+        // gives: a session someone took over must not become a password of its own.
+        if ($user->passwordHash === null) {
+            return $this->accountPage(['new_password' => $this->t('Ask an administrator for a link to set your password.')], 403);
+        }
+        if (!password_verify($request->input('current_password'), $user->passwordHash)) {
             return $this->failedAttempt($user, $request)
                 ?? $this->accountPage(['current_password' => $this->t('Your current password is not right.')], 422);
         }
