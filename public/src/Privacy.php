@@ -8,7 +8,7 @@ use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Database\Database;
 
 /**
- * What the site keeps about people, and for how long. A daily task (App::tasks) deletes form submissions after
+ * What the site keeps about people, and for how long. A daily task (App::tasks) deletes form submissions and statistics after
  * privacy.submissions_months, and IP addresses after privacy.addresses_days: in the activity log, signed-in
  * browsers, sign-in attempts and the log files. Accounts never confirmed go after a week. One person's data is found,
  * exported and erased by their email address: their visitor account, comments and form submissions.
@@ -43,6 +43,7 @@ final class Privacy
         $days = gmdate('Y-m-d H:i:s', $now - $this->addressesDays() * 86400);
         $this->db->run('DELETE FROM form_submissions WHERE created_at < ?', [$months]);
         // A record of consent is kept as long as what was sent with it.
+        $this->db->run('DELETE FROM visits WHERE day < ?', [substr($months, 0, 10)]);
         $this->db->run('DELETE FROM consents WHERE created_at < ?', [$months]);
         $this->db->run("UPDATE audit_log SET ip = '' WHERE ip <> '' AND created_at < ?", [$days]);
         $this->db->run('DELETE FROM user_sessions WHERE last_seen_at < ?', [$days]);
