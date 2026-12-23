@@ -57,6 +57,19 @@ final class StatisticsTest extends DatabaseTestCase
         self::assertSame(3, $week['visitors'], 'A new day, a new salt: the same person counts again.');
     }
 
+    public function testAVisitIsCountedOnTheSitesDay(): void
+    {
+        $this->app->settings()->set('site.timezone', 'Europe/Warsaw');
+        $stats = $this->app->statistics();
+        // 23:30 UTC on 18 December is already the 19th in Warsaw.
+        $now = (int) strtotime('2026-12-18 23:30:00 UTC');
+        $stats->count('/kawa', '', '203.0.113.7', self::BROWSER, 'example.com', $now);
+        self::assertSame('2026-12-19', self::$db->value('SELECT day FROM visits'));
+        $days = $stats->summary(2, $now)['days'];
+        self::assertSame(['2026-12-18', '2026-12-19'], array_column($days, 'day'));
+        self::assertSame(1, $days[1]['views']);
+    }
+
     public function testPagesSendTheirViewAndSetNoCookie(): void
     {
         $this->app->entries()->create('page', 'pl', ['title' => 'Kawa', 'status' => Entries::PUBLISHED], null);
