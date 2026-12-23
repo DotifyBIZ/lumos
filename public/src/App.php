@@ -1034,6 +1034,7 @@ final class App
         $r->post('/admin/media', [Admin\MediaController::class, 'upload'], $media + ['csrf' => false]);
         $r->get('/admin/media/library', [Admin\MediaController::class, 'library'], $admin);
         $r->post('/admin/media/{id:\d+}/alt', [Admin\MediaController::class, 'alt'], $admin);
+        $r->get('/admin/media/{id:\d+}/delete', [Admin\MediaController::class, 'confirmDelete'], $admin + ['permission' => 'media.manage']);
         $r->post(
             '/admin/media/{id:\d+}/delete',
             [Admin\MediaController::class, 'delete'],

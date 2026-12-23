@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Controllers\Admin;
 
+use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
@@ -135,6 +137,43 @@ final class MediaController extends Controller
         }
 
         return $this->redirectWith('/admin/media', 'success', $this->t('The description is saved.'));
+    }
+
+    /** @param array<string, string> $params */
+    public function confirmDelete(Request $request, array $params): Response
+    {
+        $item = $this->item($params);
+        $uses = $this->app->media()->uses($item);
+        $types = Types::all($this->app->settings());
+        $found = [];
+        foreach ($uses['entries'] as $entry) {
+            if ($entry['type'] === 'template') {
+                $found[] = [$this->t('Theme parts'), $entry['title'], match ($entry['path']) {
+                    Entries::NOT_FOUND => '/admin/pages/not-found',
+                    Entries::POST_TEMPLATE => '/admin/posts/template',
+                    default => '/admin/theme-parts/' . $entry['id'],
+                }];
+                continue;
+            }
+            $base = match ($entry['type']) {
+                'page' => '/admin/pages',
+                'post' => '/admin/posts',
+                default => '/admin/content/' . $entry['type'],
+            };
+            $kind = match ($entry['type']) {
+                'page' => $this->t('Page'),
+                'post' => $this->t('Post'),
+                default => $types[$entry['type']]['name'] ?? $entry['type'],
+            };
+            $found[] = [$kind, $entry['title'], $base . '/' . $entry['id']];
+        }
+        foreach ($uses['settings'] as $name) {
+            $found[] = $name === 'site.logo'
+                ? [$this->t('Settings'), $this->t('Logo'), '/admin/settings']
+                : [$this->t('Brand'), $this->t('Site icon'), '/admin/brand'];
+        }
+
+        return $this->page('admin/media/delete', ['item' => $item, 'uses' => $found]);
     }
 
     /** @param array<string, string> $params */

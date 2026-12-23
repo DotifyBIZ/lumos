@@ -77,11 +77,7 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
         </form>
         <?php endif; ?>
         <?php if ($canManage) : ?>
-        <form method="post" action="<?= $this->url('/admin/media/' . $item['id'] . '/delete') ?>"
-            data-confirm="<?= $this->t('Delete %s? This cannot be undone.', $item['filename']) ?>">
-            <?= $this->insert('partials/csrf') ?>
-            <button class="button button--ghost button--small" type="submit"><?= $this->icon('trash', 'icon icon--sm') ?> <?= $this->t('Delete') ?></button>
-        </form>
+        <a class="button button--ghost button--small" href="<?= $this->url('/admin/media/' . $item['id'] . '/delete') ?>"><?= $this->icon('trash', 'icon icon--sm') ?> <?= $this->t('Delete') ?></a>
         <?php endif; ?>
     </div>
     <?php endforeach; ?>
