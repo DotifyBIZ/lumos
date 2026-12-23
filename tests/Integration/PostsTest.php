@@ -257,6 +257,26 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('<span class="l-posts__more" aria-hidden="true">Sprawdź »</span>', $page);
     }
 
+    public function testPostCardsCanShowTheirCategoryOnTheImageAndTheirAuthorBeforeALongDate(): void
+    {
+        $entries = $this->app->entries();
+        $live = ['status' => Entries::PUBLISHED, 'published_at' => '2025-10-06 10:00:00', 'author_name' => 'Anna Kowalska'];
+        $post = $entries->create('post', 'pl', ['title' => '5 lat później'] + $live, null);
+        $this->app->terms()->file($post->id, 'pl', 'category', ['ids' => [], 'names' => ['News', 'Aktualności']]);
+        $block = ['id' => 'p', 'type' => 'posts', 'content' => [
+            'count' => 3, 'look' => 'card', 'badge' => true, 'author' => true, 'format' => 'long',
+        ]];
+        $body = ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [$block]],
+        ]]]];
+        $entries->create('page', 'pl', ['title' => 'Start', 'body' => $body, 'status' => Entries::PUBLISHED], null);
+
+        $page = $this->get('/start')->body;
+        self::assertStringContainsString('<span class="l-posts__badge">Aktualności</span>', $page, 'The first category by name.');
+        $meta = '#<p class="l-posts__date">Anna Kowalska • <time [^>]+>6 października 2025</time></p>#';
+        self::assertMatchesRegularExpression($meta, $page);
+    }
+
     public function testEachLanguageHasAFeedOfItsNewestPosts(): void
     {
         $this->app->settings()->set('content.locales', ['pl', 'en']);
