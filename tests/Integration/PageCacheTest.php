@@ -88,6 +88,17 @@ final class PageCacheTest extends DatabaseTestCase
         self::assertCount(1, glob($this->directory . '/*.json') ?: []);
     }
 
+    public function testBehindAProxyHttpAndHttpsKeepTheirOwnPages(): void
+    {
+        $cache = new PageCache($this->directory);
+        $key = static fn (?string $proto): ?string => $cache->key(
+            new Request('GET', '/o-nas', '', headers: $proto === null ? [] : ['x-forwarded-proto' => $proto]),
+        );
+        self::assertNotSame($key('https'), $key('http'));
+        self::assertNotSame($key('https'), $key(null));
+        self::assertSame($key(null), $key('gopher'), 'only what a proxy can say counts');
+    }
+
     public function testAnOldPageIsDeletedWhenAskedFor(): void
     {
         $cache = new PageCache($this->directory);
