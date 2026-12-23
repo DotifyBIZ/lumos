@@ -315,8 +315,9 @@ final class ContentTest extends DatabaseTestCase
 
         $empty = $this->get('/pusta');
         self::assertStringNotContainsString('<style>', $empty->body);
-        // Data, and the site's own visit counter: no block's script.
-        self::assertSame(0, preg_match('#<script(?! type="application/ld\+json"| src="/assets/stats\.js)#', $empty->body));
+        // Data, the site's own visit counter and the theme's menu button: no block's script.
+        $allowed = ' type="application/ld\+json"| src="/assets/stats\.js| src="/themes/default/assets/menu\.js';
+        self::assertSame(0, preg_match('#<script(?!' . $allowed . ')#', $empty->body));
         self::assertStringContainsString("style-src 'self';", (string) $empty->header('Content-Security-Policy'));
     }
 
