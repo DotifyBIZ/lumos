@@ -101,7 +101,7 @@ final class TasksTest extends DatabaseTestCase
 
         // Not every day here: the test would back up the uploads folder of this checkout.
         $this->app->settings()->set('backups.daily', false);
-        self::assertSame(['search', 'integrity', 'privacy', 'backup', 'module.report'], array_keys($this->app->tasks()->all()));
+        self::assertSame(['search', 'integrity', 'privacy', 'links', 'backup', 'module.report'], array_keys($this->app->tasks()->all()));
         self::assertSame(0, $this->app->console(['index.php', 'tasks']));
         self::assertSame(1, $runs);
         self::assertSame('cron', $this->app->tasks()->report()['search']['started_by']);
