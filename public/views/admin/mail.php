@@ -69,11 +69,12 @@ $secret = fn (string $key): string => $secrets[$key]
                         </div>
                         <div class="field">
                             <label class="field__label" for="smtp_security"><?= $this->t('Encryption') ?></label>
-                            <select class="select" id="smtp_security" name="smtp_security">
+                            <select class="select" id="smtp_security" name="smtp_security"<?= $invalid('smtp_security') ?>>
                                 <?php foreach (['tls' => 'STARTTLS', 'ssl' => 'SSL/TLS', 'none' => $t->t('None')] as $key => $label) : ?>
                                 <option value="<?= $key ?>"<?= $value('smtp_security') === $key ? ' selected' : '' ?>><?= $this->e($label) ?></option>
                                 <?php endforeach; ?>
                             </select>
+                            <?= $error('smtp_security') ?>
                         </div>
                     </div>
                     <div class="field">
@@ -84,7 +85,8 @@ $secret = fn (string $key): string => $secrets[$key]
                     </div>
                     <div class="field">
                         <label class="field__label" for="smtp_password"><?= $this->t('Password') ?></label>
-                        <input class="input" id="smtp_password" name="smtp_password" type="password" maxlength="500" autocomplete="new-password"<?= $secret('smtp_password') ?>>
+                        <input class="input" id="smtp_password" name="smtp_password" type="password" maxlength="500" autocomplete="new-password"<?= $secret('smtp_password') ?><?= $invalid('smtp_password') ?>>
+                        <?= $error('smtp_password') ?>
                     </div>
                 </div>
             </fieldset>

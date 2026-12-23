@@ -36,7 +36,7 @@ final class MailTest extends DatabaseTestCase
         self::assertSame(200, $this->get('/admin/mail')->status);
         $saved = $this->post('/admin/mail', [
             'transport' => 'smtp', 'from' => 'strona@example.com', 'from_name' => 'Kawiarnia, Kraków', 'smtp_host' => 'mail.example.com',
-            'smtp_port' => '25', 'smtp_security' => 'none', 'smtp_user' => 'strona', 'smtp_password' => 'tajne-haslo',
+            'smtp_port' => '465', 'smtp_security' => 'ssl', 'smtp_user' => 'strona', 'smtp_password' => 'tajne-haslo',
         ]);
         self::assertSame(302, $saved->status);
         $settings = $this->app->settings();
@@ -47,7 +47,7 @@ final class MailTest extends DatabaseTestCase
         self::assertStringContainsString('placeholder="••••••••"', $page, 'Stored, and kept when the field is left empty.');
         $this->post('/admin/mail', [
             'transport' => 'smtp', 'from' => 'strona@example.com', 'from_name' => 'Kawiarnia, Kraków', 'smtp_host' => 'mail.example.com',
-            'smtp_port' => '25', 'smtp_security' => 'none', 'smtp_user' => 'strona', 'smtp_password' => '',
+            'smtp_port' => '465', 'smtp_security' => 'ssl', 'smtp_user' => 'strona', 'smtp_password' => '',
         ]);
         self::assertSame('tajne-haslo', $settings->secret('mail.smtp_password'));
 
@@ -70,6 +70,33 @@ final class MailTest extends DatabaseTestCase
         $page = $this->get('/admin/mail')->body;
         self::assertStringContainsString('The SMTP server answered the message with: 550 5.7.1 Relay denied', $page);
         fclose($refusing);
+    }
+
+    public function testTheStoredPasswordGoesOnlyToItsServer(): void
+    {
+        $this->signIn('admin');
+        $form = [
+            'transport' => 'smtp', 'from' => 'strona@example.com', 'from_name' => 'Kawiarnia', 'smtp_host' => 'mail.example.com',
+            'smtp_port' => '587', 'smtp_security' => 'tls', 'smtp_user' => 'strona', 'smtp_password' => 'tajne-haslo',
+        ];
+        self::assertSame(302, $this->post('/admin/mail', $form)->status);
+        $form['smtp_password'] = '';
+        $renamed = $this->post('/admin/mail', ['from_name' => 'Kawiarnia na rogu'] + $form);
+        self::assertSame(302, $renamed->status, 'The same server keeps it.');
+        $moves = ['smtp_host' => 'mail.attacker.example', 'smtp_port' => '2525', 'smtp_security' => 'ssl', 'smtp_user' => 'ktos'];
+        foreach ($moves as $field => $value) {
+            $refused = $this->post('/admin/mail', [$field => $value] + $form);
+            self::assertSame(422, $refused->status, $field);
+            self::assertStringContainsString('Wpisz hasło ponownie dla zmienionego serwera.', $refused->body, $field);
+        }
+        self::assertSame('mail.example.com', $this->app->settings()->string('mail.smtp_host'));
+        $moved = $this->post('/admin/mail', ['smtp_host' => 'smtp.example.org', 'smtp_password' => 'nowe-haslo'] + $form);
+        self::assertSame(302, $moved->status);
+        self::assertSame('nowe-haslo', $this->app->settings()->secret('mail.smtp_password'));
+
+        $plain = $this->post('/admin/mail', ['smtp_security' => 'none', 'smtp_password' => 'nowe-haslo'] + $form);
+        self::assertSame(422, $plain->status);
+        self::assertStringContainsString('Wybierz STARTTLS lub SSL/TLS: hasło nigdy nie jest wysyłane bez szyfrowania.', $plain->body);
     }
 
     public function testNothingAMessageCarriesCanAddAHeader(): void
