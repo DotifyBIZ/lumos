@@ -390,6 +390,7 @@ final class Elementor
             'divider' => $this->divider($settings, $style),
             'counter' => $this->counter($settings, $style),
             'html' => ['html', ['html' => self::string($settings['html'] ?? '')]],
+            'shortcode' => $this->shortcode($settings),
             'posts' => $this->posts($settings, $style),
             'nav-menu' => $this->menu($settings, $style),
             'theme-site-logo' => $this->siteLogo($settings, $style),
@@ -1505,6 +1506,23 @@ final class Elementor
             'url' => $this->link($settings, $key('btn_link')),
             'ribbon' => $featured ? self::string($settings[$key('featured_tag_text')] ?? 'Featured') : '',
         ]];
+    }
+
+    /**
+     * A shortcode: Stylemix's cost calculator as the calculator it becomes, its item the old id until the import's
+     * links step puts the new one in (Importer::linkMap). Any other shortcode is missing.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{string, array<string, mixed>}
+     */
+    private function shortcode(array $settings): array
+    {
+        $code = self::string($settings['shortcode'] ?? '');
+        if (preg_match('/^\s*\[stm-calc\s+id=["\']?(\d{1,10})["\']?\s*\]\s*$/', $code, $found) === 1) {
+            return ['module', ['module' => 'calculator', 'item' => 'stm-calc-' . $found[1]]];
+        }
+
+        return ['missing', ['widget' => 'shortcode']];
     }
 
     /**

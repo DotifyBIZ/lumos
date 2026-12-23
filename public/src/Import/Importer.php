@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Import;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Calculator\Calculators;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Fields;
@@ -50,8 +51,8 @@ final class Importer
 
     /** The steps, in order: what entries point at comes in before them, and links are rewritten last. */
     public const STEPS = [
-        'category', 'tag', 'media', 'templates', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'links', 'redirects', 'fonts',
-        'done',
+        'category', 'tag', 'media', 'calculators', 'templates', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'links',
+        'redirects', 'fonts', 'done',
     ];
 
     /**
@@ -59,7 +60,7 @@ final class Importer
      * ponytail: a list of the ones seen; a site with another plugin's type gets it as a content type to delete.
      */
     private const NOT_CONTENT = '/^(attachment|revision|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|'
-        . 'wp_|acf-|elementor_|e-|ea_|jetpack|ppma|wpcf7|wpforms|jet-|elementskit)/';
+        . 'wp_|acf-|elementor_|e-|ea_|jetpack|ppma|wpcf7|wpforms|jet-|elementskit|cost-calc)/';
 
     /** Media files downloaded in one step. */
     private const FILES_PER_STEP = 5;
@@ -157,6 +158,7 @@ final class Importer
         $more = match ($state['step']) {
             'category', 'tag' => $this->terms($state),
             'media' => $this->media($state),
+            'calculators' => $this->calculators($state),
             'templates' => $this->templates($state),
             'page', 'post' => $this->entries($state),
             'custom' => $this->custom($state),
@@ -306,6 +308,48 @@ final class Importer
         $state['page'] = 1;
 
         return isset($custom[$state['offset']]);
+    }
+
+    /**
+     * Stylemix's cost calculators as calculators of the Calculator module, before the pages that place them; its
+     * templates stay behind. Without the module they are left out, and the report says how to bring them.
+     *
+     * @param State $state
+     */
+    private function calculators(array &$state): bool
+    {
+        if (!in_array('cost-calc', $state['types'] ?? [], true)) {
+            return false;
+        }
+        if (!in_array('calculator', $this->app->modules()->enabled(), true)) {
+            $reason = 'Cost calculators need the Calculator module. Turn it on under Modules and import again.';
+            $this->problem($state, 'calculator', ['title' => 'Cost Calculator'], $reason);
+
+            return false;
+        }
+        $list = $this->client->get('entries', ['type' => 'cost-calc', 'page' => $state['page']]);
+        $calculators = new Calculators($this->app->db());
+        foreach (self::items($list) as $item) {
+            if (($item['status'] ?? '') !== 'publish') {
+                $this->count($state, 'calculator', 'skipped');
+                continue;
+            }
+            [$definition, $left] = Calculators::fromStylemix(is_array($item['fields'] ?? null) ? $item['fields'] : []);
+            $name = trim((string) ($item['title'] ?? '')) ?: 'Calculator';
+            $id = $this->mapped($state['site'], 'calculator', (int) ($item['id'] ?? 0));
+            $id = $id !== null && $calculators->find($id) !== null ? $id : null;
+            $this->count($state, 'calculator', $id === null ? 'created' : 'updated');
+            $id ??= $calculators->create($name);
+            $calculators->save($id, $name, $definition);
+            $this->map($state['site'], 'calculator', $item, $id);
+            $this->note($state, 'calculator', $item, 'Set its currency: the plugin kept it in its own settings.');
+            foreach ($left as $field) {
+                $named = ['id' => $item['id'] ?? 0, 'title' => $name . ' – ' . $field];
+                $this->note($state, 'calculator', $named, 'This field could not come in.');
+            }
+        }
+
+        return $this->next($state, $list);
     }
 
     /**
@@ -1175,6 +1219,10 @@ final class Importer
                 $map[$state['address'] . '?p=' . $id] = $home . $entry->path;
                 $map[$state['address'] . '?page_id=' . $id] = $home . $entry->path;
             }
+        }
+        // Stylemix's calculators placed by their shortcode, whole JSON strings for the same reason.
+        foreach ($this->maps($state['site'], 'calculator') as $row) {
+            $map['"stm-calc-' . (int) ($row['item']['id'] ?? 0) . '"'] = '"' . $row['target'] . '"';
         }
         // The converter's popup links, whole JSON strings so #elementor-popup-24 never cuts into one to 2408.
         foreach ($this->maps($state['site'], 'part') as $row) {
