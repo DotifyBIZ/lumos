@@ -8,7 +8,9 @@ use Dotify\Lumos\Content\Contact;
  * The frame of every page of the default theme. A theme is a folder in
  * themes/ with this file, page.php, welcome.php and 404.php; it may also
  * override any core template, such as blocks/heading.php. Its theme.json
- * names the places it shows a menu in, printed with $this->menu(). Only its assets/
+ * names the places it shows a menu in, printed with $this->menu(), and under
+ * "sources" any other origins its pages load from, by directive
+ * ({"style-src": ["https://cdn.example.com"]}). Only its assets/
  * folder is served to browsers. A theme prints "head" after its own
  * stylesheet: the page's own styles and scripts, which must come last.
  * "frame" is how the entry asks to be framed: theme (in the theme's column),

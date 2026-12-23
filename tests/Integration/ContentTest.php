@@ -220,6 +220,32 @@ final class ContentTest extends DatabaseTestCase
         }
     }
 
+    public function testTheActiveThemeNamesTheOriginsItsPagesLoadFrom(): void
+    {
+        $theme = LUMOS_ROOT . '/themes/zrodla-test';
+        mkdir($theme);
+        try {
+            foreach (['layout.php', 'page.php', 'post.php', 'welcome.php', '404.php'] as $file) {
+                copy(LUMOS_ROOT . '/themes/default/' . $file, $theme . '/' . $file);
+            }
+            file_put_contents($theme . '/theme.json', (string) json_encode(['sources' => [
+                'style-src' => ['https://repo.dotify.biz'], 'script-src' => ['https://repo.dotify.biz', "'unsafe-inline'"],
+                'base-uri' => ['https://repo.dotify.biz'],
+            ]]));
+            $this->app->settings()->set('site.theme', 'zrodla-test');
+            $this->page('Źródła', ['status' => Entries::PUBLISHED]);
+
+            $csp = (string) $this->get('/zrodla')->header('Content-Security-Policy');
+            self::assertStringContainsString("style-src 'self' https://repo.dotify.biz;", $csp);
+            self::assertStringContainsString("script-src 'self' https://repo.dotify.biz;", $csp, 'A keyword that weakens it is dropped.');
+            self::assertStringContainsString("base-uri 'self';", $csp);
+            self::assertStringNotContainsString('repo.dotify.biz', (string) $this->get('/admin/login')->header('Content-Security-Policy'));
+        } finally {
+            array_map('unlink', glob($theme . '/*') ?: []);
+            rmdir($theme);
+        }
+    }
+
     public function testTheAdminKeepsItsOwnNotFoundPage(): void
     {
         $page = $this->get('/admin/nothing-here');
