@@ -170,7 +170,7 @@ class Client
         return $status;
     }
 
-    /** The public IPv4 address a name has; a private or reserved one is refused. */
+    /** The public IPv4 address a name has; a private, reserved or other non-global one is refused. */
     private function publicAddress(string $host): string
     {
         $ips = filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : gethostbynamel($host);
@@ -178,7 +178,7 @@ class Client
         if ($ip === null) {
             throw new ValidationException(['address' => 'No site answers at this address. Check it and try again.']);
         }
-        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) === false) {
             throw new ValidationException(['address' => 'This address points into a private network, which is not read.']);
         }
 
