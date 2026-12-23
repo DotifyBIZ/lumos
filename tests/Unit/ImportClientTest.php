@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Tests\Unit;
 
+use Dotify\Lumos\Controllers\Admin\ImportController;
 use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Import\Client;
 use PHPUnit\Framework\TestCase;
 
@@ -50,6 +52,16 @@ final class ImportClientTest extends TestCase
                 self::assertSame('This address points into a private network, which is not read.', $exception->first(), $address);
             }
         }
+    }
+
+    public function testOnlyPhpsOwnServerAskedFromThisComputerReadsLocalSites(): void
+    {
+        $from = static fn (string $peer, string $host = 'localhost'): Request
+            => new Request('GET', '/', '', host: $host, remoteAddr: $peer);
+        self::assertTrue(ImportController::local($from('127.0.0.1'), 'cli-server'));
+        self::assertTrue(ImportController::local($from('::1', 'example.com'), 'cli-server'));
+        self::assertFalse(ImportController::local($from('203.0.113.5'), 'cli-server'), 'a Host header of localhost is not enough');
+        self::assertFalse(ImportController::local($from('127.0.0.1'), 'fpm-fcgi'), 'a real host is never this computer');
     }
 
     public function testTheSiteIsNamedWithoutItsScheme(): void
