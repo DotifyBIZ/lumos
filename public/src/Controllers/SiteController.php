@@ -56,7 +56,7 @@ final class SiteController
     public function comment(Request $request): Response
     {
         $entry = $this->app->entries()->find((int) $request->input('entry'));
-        if ($entry === null || !$this->commentsOpen($entry) || !$entry->isLive(Database::now())) {
+        if ($entry === null || !$this->commentsOpen($entry) || !$entry->isLive(Database::now()) || $this->shut($entry)) {
             throw HttpException::notFound();
         }
         $locales = $this->app->contentLocales();
@@ -140,7 +140,7 @@ final class SiteController
             throw HttpException::notFound();
         }
         $entry = $this->app->entries()->find($owner);
-        $form = $entry !== null && $entry->status === Entries::PUBLISHED ? Forms::in($entry->body, $block) : null;
+        $form = $entry !== null && $entry->isLive(Database::now()) && !$this->shut($entry) ? Forms::in($entry->body, $block) : null;
         if ($entry === null || $form === null) {
             throw HttpException::notFound();
         }
@@ -679,6 +679,12 @@ final class SiteController
     private function spam(): Spam
     {
         return new Spam($this->app->db(), $this->app->crypto(), $this->app->log);
+    }
+
+    /** A members-only entry, for someone who is neither a member signed in nor one of the site's own people. */
+    private function shut(Entry $entry): bool
+    {
+        return $entry->membersOnly && $this->visitor() === null && $this->app->member() === null;
     }
 
     private function commentsOpen(Entry $entry): bool
