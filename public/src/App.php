@@ -240,7 +240,8 @@ final class App
                 // ponytail: any change in the admin clears every page; per-page clearing if sites grow large.
                 $this->pageCache->clear();
             }
-            if ($kept !== null && $area === 'site') {
+            // Only pages asked for at the site's own address: any other Host header would add files without end.
+            if ($kept !== null && $area === 'site' && $this->atOwnAddress($request)) {
                 $this->pageCache?->put($kept, $response, $this->keptUntil());
             }
 
@@ -736,6 +737,13 @@ final class App
     private function visitor(): ?User
     {
         return isset($this->request()->cookies[$this->session()->cookieName()]) ? $this->auth()->user() : null;
+    }
+
+    private function atOwnAddress(Request $request): bool
+    {
+        $here = $request->origin() . $request->basePath;
+
+        return strcasecmp(rtrim($this->settings()->string('site.url', $here), '/'), $here) === 0;
     }
 
     /** Until when a page made now may be kept: an hour, or less if an entry goes live before then. */
