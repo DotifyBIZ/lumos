@@ -15,7 +15,7 @@ use Dotify\Lumos\Database\Database;
  */
 final class Tasks
 {
-    /** How long a run holds its task: one that crashed is free again after this. */
+    /** How long a run holds its task in the table; the named lock in run() holds it for as long as it runs. */
     public const HOLD_SECONDS = 900;
 
     /** The shortest time between two runs of a task, as cron starts it once a minute. */
@@ -62,22 +62,32 @@ final class Tasks
     {
         $ran = [];
         foreach ($this->due($now) as $name) {
-            if (!$this->hold($name, $this->tasks[$name]['every'], $now)) {
+            // A named lock lasts as long as the run, however long, and goes with the connection if PHP dies; the hold
+            // in the table is what the admin sees, and frees a task whose lock the server lost.
+            $lock = 'lumos_task_' . substr(md5($name), 0, 12);
+            if (!$this->db->lock($lock)) {
                 continue;
             }
-            $error = null;
             try {
-                ($this->tasks[$name]['run'])();
-            } catch (\Throwable $exception) {
-                $error = mb_substr($exception->getMessage(), 0, 500);
-                $this->log->error('A scheduled task failed', ['task' => $name, 'type' => $exception::class, 'message' => $error]);
+                if (!$this->hold($name, $this->tasks[$name]['every'], $now)) {
+                    continue;
+                }
+                $error = null;
+                try {
+                    ($this->tasks[$name]['run'])();
+                } catch (\Throwable $exception) {
+                    $error = mb_substr($exception->getMessage(), 0, 500);
+                    $this->log->error('A scheduled task failed', ['task' => $name, 'type' => $exception::class, 'message' => $error]);
+                }
+                $this->db->update(
+                    'tasks',
+                    ['ran_at' => gmdate('Y-m-d H:i:s', $now), 'started_by' => $by, 'error' => $error, 'running_until' => null],
+                    ['name' => $name],
+                );
+                $ran[$name] = $error;
+            } finally {
+                $this->db->unlock($lock);
             }
-            $this->db->update(
-                'tasks',
-                ['ran_at' => gmdate('Y-m-d H:i:s', $now), 'started_by' => $by, 'error' => $error, 'running_until' => null],
-                ['name' => $name],
-            );
-            $ran[$name] = $error;
         }
 
         return $ran;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Integration;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Tasks;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -61,6 +62,27 @@ final class TasksTest extends DatabaseTestCase
         self::assertSame([], $tasks->run('cron', $now));
         self::assertSame(0, $runs);
         self::assertSame(['daily' => null], $tasks->run('cron', $now + Tasks::HOLD_SECONDS), 'a run that crashed holds it no longer');
+        self::assertSame(1, $runs);
+    }
+
+    public function testATaskStillRunningPastItsHoldIsNotStartedAgain(): void
+    {
+        $runs = 0;
+        $tasks = new Tasks(self::$db, $this->app->log, [
+            'daily' => ['label' => 'Daily', 'every' => 86400, 'run' => function () use (&$runs): void {
+                $runs++;
+            }],
+        ]);
+        // A long backup on another connection: its table hold has ended, its lock has not.
+        $other = Database::connect(self::databaseConfig());
+        self::assertTrue($other->lock('lumos_task_' . substr(md5('daily'), 0, 12)));
+        $now = 1_800_000_000;
+        self::$db->insert('tasks', ['name' => 'daily', 'running_until' => gmdate('Y-m-d H:i:s', $now - 1)]);
+
+        self::assertSame([], $tasks->run('cron', $now));
+        self::assertSame(0, $runs);
+        $other->unlock('lumos_task_' . substr(md5('daily'), 0, 12));
+        self::assertSame(['daily' => null], $tasks->run('cron', $now));
         self::assertSame(1, $runs);
     }
 
