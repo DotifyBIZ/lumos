@@ -185,6 +185,17 @@ final class MembersTest extends DatabaseTestCase
         self::assertTrue($this->app->entries()->findByPath('pl', '/dla-czlonkow')?->membersOnly);
     }
 
+    public function testSpacesAroundTheAddressDoNotEscapeTheSignInLimit(): void
+    {
+        $id = $this->app->members()->register('anna@example.com', 'Anna', self::PASSWORD) ?? self::fail();
+        $this->app->members()->confirm($id);
+        foreach (['anna@example.com', ' anna@example.com', "\tanna@example.com", 'ANNA@example.com ', '  anna@example.com'] as $email) {
+            $this->post('/account/sign-in', ['email' => $email, 'password' => 'niepoprawne hasło']);
+        }
+        $blocked = $this->post('/account/sign-in', ['email' => '   anna@example.com', 'password' => self::PASSWORD]);
+        self::assertSame(429, $blocked->status);
+    }
+
     public function testAccountFormsCarryTheCsrfToken(): void
     {
         $forged = $this->app->handle(new Request('POST', '/account/sign-in', '', body: ['email' => 'anna@example.com', 'password' => 'x']));
