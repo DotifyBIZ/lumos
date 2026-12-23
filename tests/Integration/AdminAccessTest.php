@@ -13,6 +13,7 @@ use Dotify\Lumos\Config;
 use Dotify\Lumos\Controllers\Admin\LoginController;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
+use Dotify\Lumos\Import\Importer;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
 use Dotify\Lumos\Security\Totp;
@@ -103,6 +104,17 @@ final class AdminAccessTest extends DatabaseTestCase
         $full = $this->app->users()->create('full@example.com', 'Full', $fullRole, 'correct horse battery staple');
         $this->app->auth()->login($this->app->users()->find($full) ?? self::fail(), 'password');
         self::assertSame(200, $this->get('/admin/import')->status);
+        self::assertStringContainsString('name="dry"', $this->get('/admin/import')->body, 'A dry run beside the import.');
+
+        // A dry run's report names what would come in.
+        $this->app->settings()->set(Importer::STATE, [
+            'site' => 'old.example.com', 'name' => 'Old', 'step' => 'done', 'totals' => [], 'problems' => [], 'dry' => true,
+            'counts' => ['redirect' => ['created' => 1, 'updated' => 0, 'skipped' => 0]], 'finished_at' => '2026-12-24 00:00:00',
+            'items' => [['kind' => 'redirect', 'id' => 0, 'title' => '/stara → /nowa', 'what' => 'created']],
+        ]);
+        $body = $this->get('/admin/import')->body;
+        self::assertStringContainsString('Would come in', $body);
+        self::assertStringContainsString('/stara → /nowa', $body);
     }
 
     public function testAnUpdateThatCannotBeDownloadedLeavesTheSiteAsItWas(): void

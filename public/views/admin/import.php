@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Importing a WordPress site: the exporter's address and token, then the steps as they run
- * (assets/import.js), then the report of what came in and what did not.
+ * (assets/import.js), then the report of what came in and what did not; after a dry run, what would.
  *
  * @var \Dotify\Lumos\View $this
  * @var array<string, mixed>|null $state the import that is open, as Importer keeps it
@@ -37,9 +37,12 @@ $labels = [
     'menu' => $t->t('Menus'),
     'part' => $t->t('Headers and footers'),
     'parts' => $t->t('Headers and footers'),
+    'setting' => $t->t('Settings'),
 ];
 $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-invalid="true" aria-describedby="' . $key . '-error"' : '';
 $finished = $state !== null && $state['finished_at'] !== null;
+$dry = $state !== null && ($state['dry'] ?? false);
+$what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => $t->t('Skipped')];
 ?>
 <header class="page__header">
     <div>
@@ -69,6 +72,7 @@ $finished = $state !== null && $state['finished_at'] !== null;
             </div>
             <div class="form-actions">
                 <button class="button button--primary" type="submit"><?= $this->icon('arrow-down-tray') ?> <?= $this->t('Import the site') ?></button>
+                <button class="button button--secondary" type="submit" name="dry" value="1"><?= $this->t('Dry run') ?></button>
             </div>
         </form>
     </section>
@@ -79,6 +83,9 @@ $finished = $state !== null && $state['finished_at'] !== null;
             <div class="cluster">
                 <h2 class="card__title"><?= $this->e($state['name']) ?></h2>
                 <span class="badge badge--neutral"><?= $this->e($state['site']) ?></span>
+                <?php if ($dry) : ?>
+                <span class="badge badge--warning"><?= $this->t('Dry run') ?></span>
+                <?php endif; ?>
                 <?php if ($finished) : ?>
                 <span class="badge badge--success"><?= $this->t('Done') ?></span>
                 <?php endif; ?>
@@ -99,10 +106,10 @@ $finished = $state !== null && $state['finished_at'] !== null;
                         </tr>
                     </thead>
                     <tbody data-import-counts>
-                        <?php foreach (['category', 'tag', 'media', 'page', 'post', 'part', 'menu'] as $kind) : ?>
+                        <?php foreach (array_unique(['category', 'tag', 'media', 'page', 'post', 'part', 'menu', ...array_keys($state['counts'])]) as $kind) : ?>
                         <?php $count = $state['counts'][$kind] ?? ['created' => 0, 'updated' => 0, 'skipped' => 0]; ?>
                         <tr data-kind="<?= $kind ?>">
-                            <th scope="row"><?= $this->e($labels[$kind]) ?><?= isset($state['totals'][$kind]) ? ' <span class="text-sm">/ ' . (int) $state['totals'][$kind] . '</span>' : '' ?></th>
+                            <th scope="row"><?= $this->e($labels[$kind] ?? $kind) ?><?= isset($state['totals'][$kind]) ? ' <span class="text-sm">/ ' . (int) $state['totals'][$kind] . '</span>' : '' ?></th>
                             <td data-count="created"><?= (int) $count['created'] ?></td>
                             <td data-count="updated"><?= (int) $count['updated'] ?></td>
                             <td data-count="skipped"><?= (int) $count['skipped'] ?></td>
@@ -119,6 +126,22 @@ $finished = $state !== null && $state['finished_at'] !== null;
                     <tbody>
                         <?php foreach ($widgets as $widget => $count) : ?>
                         <tr><td><code><?= $this->e((string) $widget) ?></code></td><td><?= (int) $count ?></td></tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php endif; ?>
+            <?php if ($finished && ($state['items'] ?? []) !== []) : ?>
+            <h3 class="card__title"><?= $this->t('Would come in') ?></h3>
+            <div class="table-wrap">
+                <table class="table">
+                    <tbody>
+                        <?php foreach ($state['items'] as $item) : ?>
+                        <tr>
+                            <td><?= $this->e($labels[$item['kind']] ?? $item['kind']) ?></td>
+                            <td><?= $this->e($item['title'] !== '' ? $item['title'] : '#' . $item['id']) ?></td>
+                            <td><?= $this->e($what[$item['what']] ?? '') ?></td>
+                        </tr>
                         <?php endforeach; ?>
                     </tbody>
                 </table>
@@ -141,10 +164,10 @@ $finished = $state !== null && $state['finished_at'] !== null;
             </div>
             <?php endif; ?>
             <form method="post" action="<?= $this->url('/admin/import/clear') ?>"
-                <?= $finished ? '' : 'data-confirm="' . $this->t('Stop the import? What came in so far stays.') . '"' ?>>
+                <?= $finished || $dry ? '' : 'data-confirm="' . $this->t('Stop the import? What came in so far stays.') . '"' ?>>
                 <?= $this->insert('partials/csrf') ?>
                 <button class="button <?= $finished ? 'button--secondary' : 'button--ghost' ?>" type="submit">
-                    <?= $finished ? $this->t('Import again') : $this->t('Stop') ?>
+                    <?= $finished ? ($dry ? $this->t('Close') : $this->t('Import again')) : $this->t('Stop') ?>
                 </button>
             </form>
         </div>

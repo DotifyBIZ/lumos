@@ -940,6 +940,8 @@ return [
     'Token' => 'Token',
     'From Tools → Lumos export on the WordPress site' => 'Z Narzędzia → Lumos export w witrynie WordPress',
     'Import the site' => 'Importuj witrynę',
+    'Dry run' => 'Próba',
+    'Would come in' => 'Zostałoby zaimportowane',
     'New' => 'Nowe',
     'Updated' => 'Zaktualizowane',
     'Skipped' => 'Pominięte',
