@@ -33,6 +33,21 @@ final class MenusTest extends DatabaseTestCase
         $this->app->settings()->set('content.locales', ['pl', 'en']);
     }
 
+    public function testTheDefaultThemeFoldsItsMenuBehindATranslatedButton(): void
+    {
+        $offer = $this->page('Oferta', Entries::PUBLISHED);
+        self::assertStringNotContainsString('site-header__toggle', $this->get('/oferta')->body, 'No menu, no button.');
+        $this->menu([['label' => '', 'entry' => $offer->id, 'url' => null, 'depth' => 0]]);
+
+        $html = $this->get('/oferta')->body;
+        self::assertStringContainsString(
+            '<button class="site-header__toggle" type="button" aria-expanded="false" aria-controls="site-menu" hidden>Pokaż menu</button>',
+            $html,
+        );
+        self::assertMatchesRegularExpression('#<div class="site-header__menu" id="site-menu"><nav class="menu menu--primary"#', $html);
+        self::assertStringContainsString('/themes/default/assets/menu.js', $html);
+    }
+
     public function testTheSiteShowsLivePagesWhereTheThemePutsTheMenu(): void
     {
         $offer = $this->page('Oferta', Entries::PUBLISHED);

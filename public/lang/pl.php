@@ -14,6 +14,7 @@ return [
         : (($n % 10 >= 2 && $n % 10 <= 4 && ($n % 100 < 10 || $n % 100 >= 20)) ? 1 : 2),
 
     'Powered by Lumos' => 'Działa na Lumos',
+    'Show menu' => 'Pokaż menu',
     'Hello.' => 'Dzień dobry.',
     'Time to let some light in.' => 'Wpuśćmy trochę światła.',
     'Save' => 'Zapisz',

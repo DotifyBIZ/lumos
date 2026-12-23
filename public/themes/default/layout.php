@@ -36,6 +36,7 @@ $parts = (array) $this->get('parts', []);
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= $this->e($this->get('documentTitle') ?? ($title === $siteName ? $title : $title . ' · ' . $siteName)) ?></title>
     <link rel="stylesheet" href="<?= $this->asset('themes/' . $this->get('theme') . '/assets/theme.css') ?>">
+    <script src="<?= $this->asset('themes/' . $this->get('theme') . '/assets/menu.js') ?>" defer></script>
     <?= (string) $this->get('head', '') ?>
 </head>
 <body>
@@ -58,7 +59,11 @@ $parts = (array) $this->get('parts', []);
                 ? ' width="' . $logo['width'] . '" height="' . $logo['height'] . '"' : '' ?>>
             <?php endif; ?>
         </a>
-        <?= $this->menu('primary') ?>
+        <?php $menu = $this->menu('primary'); ?>
+        <?php if ($menu !== '') : ?>
+        <button class="site-header__toggle" type="button" aria-expanded="false" aria-controls="site-menu" hidden><?= $this->t('Show menu') ?></button>
+        <div class="site-header__menu" id="site-menu"><?= $menu ?></div>
+        <?php endif; ?>
     </header>
     <?php endif; ?>
     <main class="site-main<?= $frame === 'theme' ? '' : ' site-main--full' ?>" id="content">
