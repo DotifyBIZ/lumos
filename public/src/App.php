@@ -862,6 +862,7 @@ final class App
 
         $r->get('/admin/statistics', [Admin\StatisticsController::class, 'index'], $admin + ['permission' => 'content.view']);
         $r->post('/admin/statistics', [Admin\StatisticsController::class, 'update'], $admin + ['permission' => 'settings.manage']);
+        $r->get('/admin/health', [Admin\HealthController::class, 'index'], $admin + ['permission' => 'settings.manage']);
         $r->get('/admin/cookies', [Admin\CookiesController::class, 'index'], $admin + ['permission' => 'settings.manage']);
         $r->post('/admin/cookies', [Admin\CookiesController::class, 'update'], $admin + ['permission' => 'settings.manage']);
         $r->post('/admin/cookies/again', [Admin\CookiesController::class, 'again'], $admin + ['permission' => 'settings.manage']);
