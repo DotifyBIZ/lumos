@@ -161,7 +161,7 @@
     heading: () => ({ html: escapeHtml(S.newHeading), tag: 'h2' }),
     text: () => ({ html: `<p>${escapeHtml(S.newText)}</p>` }),
     image: () => ({ media: null, alt: '', url: '' }),
-    button: () => ({ label: S.newButton, url: '' }),
+    button: () => ({ label: S.newButton, url: '', icon: '', position: 'left' }),
     spacer: () => ({}),
     divider: () => ({}),
     counter: () => ({ start: 0, end: 100, prefix: '', suffix: '', duration: 2000, separator: '', title: S.newCounter }),
@@ -1359,8 +1359,15 @@
           textInput(S.alt, content.alt, set('alt')),
           textInput(S.link, content.url, set('url'), S.linkHint),
         ];
-      case 'button':
-        return [textInput(S.label, content.label, set('label')), textInput(S.link, content.url, set('url'), S.linkHint)];
+      case 'button': {
+        const side = h('select', { class: 'select', onchange: () => set('position')(side.value) },
+          ['left', 'right'].map((value) => h('option', { value, selected: value === (content.position || 'left') }, S.values[value])));
+        content.icon ??= '';
+        return [
+          textInput(S.label, content.label, set('label')), textInput(S.link, content.url, set('url'), S.linkHint),
+          iconField(), content.icon === '' ? null : field(S.iconPosition, side, side),
+        ];
+      }
       case 'counter':
         return [
           numberInput(S.start, content.start, set('start')),

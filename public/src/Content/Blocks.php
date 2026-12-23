@@ -14,7 +14,7 @@ use Dotify\Lumos\Modules;
  *   heading  html: inline formatting, see Html::clean(); tag: h1-h6, p, div or span
  *   text     html: paragraphs, lists, quotes and headings, see Html::rich()
  *   image    media: an uploaded image, with its src, width and height; alt; url: a link
- *   button   label, url
+ *   button   label, url; icon: as an icon block's, or none; position: of the icon beside the label, left or right
  *   spacer   nothing: its height is a style
  *   divider  nothing: its line is a part to style
  *   counter  start, end, prefix, suffix, duration in ms, separator, title
@@ -153,7 +153,8 @@ final class Blocks
             'media' => ['int', 'null'], 'src' => ['string', 'null'], 'width' => ['int', 'null'], 'height' => ['int', 'null'],
             'alt' => ['string'], 'url' => ['string'],
         ],
-        'button' => ['label' => ['string'], 'url' => ['string']],
+        // An icon and its side came later than a button: one saved without them is still drawn.
+        'button' => ['label' => ['string'], 'url' => ['string'], 'icon' => ['string', 'null'], 'position' => ['string', 'null']],
         'spacer' => [],
         'divider' => [],
         'counter' => [
@@ -286,7 +287,11 @@ final class Blocks
             ],
             'text' => ['html' => Html::rich(self::raw($content['html'] ?? ''), $image)],
             'image' => self::image($content, $image),
-            'button' => ['label' => self::text($content['label'] ?? ''), 'url' => self::link($content['url'] ?? '')],
+            'button' => [
+                'label' => self::text($content['label'] ?? ''), 'url' => self::link($content['url'] ?? ''),
+                'icon' => self::icon($content['icon'] ?? '', $image),
+                'position' => in_array($content['position'] ?? null, ['left', 'right'], true) ? $content['position'] : 'left',
+            ],
             'counter' => self::counter($content),
             'html' => self::html($content, $keptHtml),
             'posts' => self::posts($content),

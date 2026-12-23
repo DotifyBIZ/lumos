@@ -31,7 +31,11 @@ final class PageCache
                 return null;
             }
         }
-        $address = ($request->isSecure() ? 'https://' : 'http://') . $request->host . $request->basePath . $request->path;
+        // The key is made before the trusted proxies are known (they are settings), so the scheme a proxy says is part
+        // of it: a page sent over HTTPS, with its HSTS header, is never served for plain HTTP.
+        $proto = strtolower((string) $request->header('x-forwarded-proto'));
+        $said = in_array($proto, ['http', 'https'], true) ? $proto . '|' : '';
+        $address = $said . ($request->isSecure() ? 'https://' : 'http://') . $request->host . $request->basePath . $request->path;
 
         return $this->directory . '/' . hash('sha256', $address) . '.json';
     }

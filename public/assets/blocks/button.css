@@ -1,2 +1,5 @@
-.l-button__link{display:inline-block;padding:12px 24px;border-radius:3px;background-color:#69727d;color:#fff;font-size:15px;line-height:1;text-align:center;text-decoration:none;transition:all .3s}
+.l-button__link{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:12px 24px;border-radius:3px;background-color:#69727d;color:#fff;font-size:15px;line-height:1;text-align:center;text-decoration:none;transition:all .3s}
+.l-button__link--right{flex-direction:row-reverse}
+.l-button__icon{display:flex;flex:none;line-height:1}
+.l-button__icon svg,.l-button__icon img{display:block;width:1em;height:1em}
 .l-button__link:hover,.l-button__link:focus,.l-button__link:visited{color:#fff}

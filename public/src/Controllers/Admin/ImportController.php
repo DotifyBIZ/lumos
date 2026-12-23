@@ -83,10 +83,13 @@ final class ImportController extends Controller
         return $this->redirectWith('/admin/import', 'success', $this->t('The import is cleared. What it brought in stays.'));
     }
 
-    /** Whether Lumos runs on this computer, so it may read a WordPress site on it too. */
-    private static function local(Request $request): bool
+    /**
+     * Whether the import may read a site on this computer (http, localhost): only under PHP's own development server,
+     * asked from this computer. The Host header is the visitor's to choose, so it decides nothing.
+     */
+    public static function local(Request $request, string $sapi = PHP_SAPI): bool
     {
-        return in_array(strtolower(explode(':', $request->host)[0]), ['localhost', '127.0.0.1'], true);
+        return $sapi === 'cli-server' && in_array($request->ip(), ['127.0.0.1', '::1'], true);
     }
 
     /**

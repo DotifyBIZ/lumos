@@ -742,9 +742,16 @@ final class Elementor
             $this->put($style, 'desktop', 'link.font-size', $font, 'button');
         }
 
+        $icon = isset($settings['selected_icon']) ? $this->iconOf($settings, 'button') : '';
+        if ($icon !== '') {
+            $this->each($settings, 'icon_indent', $style, 'link.gap', 'button', fn (mixed $value): ?string => self::slider($value));
+        }
+
         $label = mb_substr(self::string($settings['text'] ?? ''), 0, 200);
 
-        return ['button', ['label' => $label, 'url' => $this->link($settings, 'link')]];
+        $position = ($settings['icon_align'] ?? 'left') === 'right' ? 'right' : 'left';
+
+        return ['button', ['label' => $label, 'url' => $this->link($settings, 'link'), 'icon' => $icon, 'position' => $position]];
     }
 
     /**
