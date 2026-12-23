@@ -150,7 +150,7 @@ final class BackupsTest extends DatabaseTestCase
         $app = $this->app('k');
         $name = $app->backups()->create(time());
         // Another request holds the lock, on its own connection.
-        self::assertSame(1, (int) self::$db->value("SELECT GET_LOCK(LEFT(CONCAT('lumos_backup:', DATABASE()), 64), 0)"));
+        self::assertTrue(self::$db->lock('lumos_backup'));
         $runs = ['backup' => fn () => $app->backups()->create(time()), 'restore' => fn () => $app->backups()->restore($name)];
         try {
             foreach ($runs as $case => $run) {
@@ -162,7 +162,7 @@ final class BackupsTest extends DatabaseTestCase
                 }
             }
         } finally {
-            self::$db->value("SELECT RELEASE_LOCK(LEFT(CONCAT('lumos_backup:', DATABASE()), 64))");
+            self::$db->unlock('lumos_backup');
         }
         self::assertFalse($app->backups()->restore($name), 'the lock is let go');
     }

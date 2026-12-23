@@ -317,8 +317,7 @@ final class Backups
     }
 
     /**
-     * Runs $work under the lock a backup and a restore share, so neither starts while the other runs. Locks belong
-     * to the database server, so the name says which database.
+     * Runs $work under the lock a backup and a restore share, so neither starts while the other runs.
      *
      * @template T
      * @param callable(): T $work
@@ -326,14 +325,13 @@ final class Backups
      */
     private function exclusively(callable $work): mixed
     {
-        $lock = "LEFT(CONCAT('lumos_backup:', DATABASE()), 64)";
-        if ((int) $this->db->value('SELECT GET_LOCK(' . $lock . ', 0)') !== 1) {
+        if (!$this->db->lock('lumos_backup')) {
             throw new ValidationException(['backup' => 'A backup or a restore is already running. Try again in a few minutes.']);
         }
         try {
             return $work();
         } finally {
-            $this->db->value('SELECT RELEASE_LOCK(' . $lock . ')');
+            $this->db->unlock('lumos_backup');
         }
     }
 
