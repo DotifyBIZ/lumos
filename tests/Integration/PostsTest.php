@@ -257,6 +257,30 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('<span class="l-posts__more" aria-hidden="true">Sprawdź »</span>', $page);
     }
 
+    public function testPostCardsCanShowTheNewestLargeBesideTheOthers(): void
+    {
+        $entries = $this->app->entries();
+        foreach (['Pierwszy' => '03', 'Drugi' => '02', 'Trzeci' => '01'] as $title => $day) {
+            $entries->create('post', 'pl', ['title' => $title, 'status' => Entries::PUBLISHED, 'published_at' => "2026-02-$day 10:00:00"], null);
+        }
+        $page = static fn (string $layout): array => ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [
+                ['id' => 'p', 'type' => 'posts', 'content' => ['count' => 3, 'layout' => $layout]],
+            ]],
+        ]]]];
+        $entries->create('page', 'pl', ['title' => 'Blog', 'body' => $page('featured'), 'status' => Entries::PUBLISHED], null);
+        $entries->create('page', 'pl', ['title' => 'Siatka', 'body' => $page('grid'), 'status' => Entries::PUBLISHED], null);
+
+        $featured = $this->get('/blog')->body;
+        self::assertStringContainsString('<div class="l-posts__grid l-posts__grid--featured">', $featured);
+        self::assertMatchesRegularExpression('#Pierwszy.*<div class="l-posts__side">.*Drugi.*Trzeci.*</div>\s*</div>#s', $featured);
+        self::assertStringContainsString('.l-posts__grid--featured{', $featured, 'Its CSS comes with it.');
+
+        $grid = $this->get('/siatka')->body;
+        self::assertStringContainsString('<div class="l-posts__grid">', $grid);
+        self::assertStringNotContainsString('l-posts__side"', $grid);
+    }
+
     public function testPostCardsCanShowTheirCategoryOnTheImageAndTheirAuthorBeforeALongDate(): void
     {
         $entries = $this->app->entries();

@@ -8,12 +8,12 @@ declare(strict_types=1);
  *
  * @var \Dotify\Lumos\View $this
  * @var array{count: int, category?: int|null, look?: string, image?: bool, date?: bool, excerpt?: bool, more?: string, tag?: string, type?: string,
- *   badge?: bool, author?: bool, format?: string} $block
+ *   badge?: bool, author?: bool, format?: string, layout?: string} $block
  * the fields after count missing when saved before they existed
  * @var bool $lazy
  */
 $block += ['category' => null, 'look' => 'plain', 'image' => true, 'date' => true, 'excerpt' => true, 'more' => '', 'tag' => 'h3', 'type' => 'post',
-    'badge' => false, 'author' => false, 'format' => 'short'];
+    'badge' => false, 'author' => false, 'format' => 'short', 'layout' => 'grid'];
 /** @var \Dotify\Lumos\App $app */
 $app = $this->get('app');
 $posts = $app->entries()->latest($block['type'], (string) $this->get('locale', ''), $block['count'], $block['type'] === 'post' ? $block['category'] : null);

@@ -1646,6 +1646,8 @@ return [
     'Wrapping' => 'Zawijanie',
     'Spread along' => 'Rozłożenie wzdłuż',
     'Align across' => 'Wyrównanie w poprzek',
+    'Grid' => 'Siatka',
+    'Featured' => 'Wyróżniony',
     'Grid columns' => 'Kolumny siatki',
     'Size in a row' => 'Rozmiar w rzędzie',
     'Stacked' => 'Jeden pod drugim',

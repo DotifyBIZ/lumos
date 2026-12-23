@@ -1406,6 +1406,7 @@
           numberInput(S.postCount, content.count, (count) => set('count')(Math.min(12, Math.max(1, count))), true),
           type === 'post' ? field(S.postCategory, category, category) : null,
           choose('look', Object.entries(S.looks), S.look),
+          choose('layout', Object.entries(S.postLayouts), S.layout),
           check('image', S.showImage),
           check('date', S.showDate),
           content.date !== false ? choose('format', Object.entries(S.dateFormats), S.dateFormat) : null,
