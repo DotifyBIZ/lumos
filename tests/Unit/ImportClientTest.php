@@ -33,7 +33,16 @@ final class ImportClientTest extends TestCase
 
     public function testAPrivateAddressIsNeverRead(): void
     {
-        foreach (['https://10.0.0.5/', 'https://192.168.1.1/', 'https://169.254.169.254/', 'https://127.0.0.1/', 'https://100.64.0.1/', 'https://198.18.0.1/', 'https://192.0.0.8/'] as $address) {
+        $addresses = [
+            'https://10.0.0.5/',
+            'https://192.168.1.1/',
+            'https://169.254.169.254/',
+            'https://127.0.0.1/',
+            'https://100.64.0.1/',
+            'https://198.18.0.1/',
+            'https://192.0.0.8/',
+        ];
+        foreach ($addresses as $address) {
             try {
                 (new Client($address, 'token'))->get('manifest');
                 self::fail('Read: ' . $address);
