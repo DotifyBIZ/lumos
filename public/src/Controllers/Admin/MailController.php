@@ -8,6 +8,7 @@ use Dotify\Lumos\Exceptions\LumosException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Mailer;
+use Dotify\Lumos\SiteHealth;
 
 /**
  * How the site sends mail (Mailer), and a test message to see that it arrives. Secrets typed here are stored
@@ -111,8 +112,11 @@ final class MailController extends Controller
                 $this->t('This message shows that %s can send mail.', $site),
             );
         } catch (LumosException $exception) {
+            $this->app->settings()->set(SiteHealth::MAIL_TESTED, ['at' => time(), 'ok' => false]);
+
             return $this->redirectWith('/admin/mail', 'danger', $this->t('The test message was not sent: %s', $exception->getMessage()));
         }
+        $this->app->settings()->set(SiteHealth::MAIL_TESTED, ['at' => time(), 'ok' => true]);
         $this->audit('mail.tested', 'settings', ['to' => $to]);
 
         return $this->redirectWith('/admin/mail', 'success', $this->t('The test message is sent to %s.', $to));

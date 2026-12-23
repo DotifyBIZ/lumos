@@ -196,6 +196,7 @@
       title: S.newHeading, tag: 'h2', price: '99', sale: '', currency: '$', after: false, period: '/mo', features: [{ text: S.newItem, off: false }],
       button: S.newButton, url: '', ribbon: '',
     }),
+    calendar: () => ({ events: [] }),
     headline: () => ({ before: S.newHeading, words: [S.newItem], after: '', tag: 'h2', effect: 'typing', delay: 2500 }),
     accordion: () => ({
       items: [{ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` }], single: true, open: true, icon: 'plus', active: 'minus',
@@ -250,6 +251,7 @@
     if (node.type === 'headline') return [content.before, ...(content.words || []), content.after].join(' ').trim();
     if (node.type === 'pricing' || node.type === 'form') return node.type === 'form' ? content.name : content.title;
     if (node.type === 'search') return content.placeholder;
+    if (node.type === 'calendar') return (content.events || []).map((event) => event.title).join(', ');
     if (node.type === 'accordion' || node.type === 'tabs') return (content.items || []).map((item) => item.title).join(', ');
     if (node.type === 'synced') return config.sections.find((item) => item.id === content.entry)?.title ?? '';
     return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
@@ -1070,7 +1072,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'], ['account', 'user-circle'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'],
+    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['calendar', 'calendar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'], ['container', 'rectangle-group'],
     ['html', 'puzzle-piece']];
@@ -1335,6 +1337,54 @@
           choose('tag', ['h2', 'h3', 'h4', 'h5', 'h6', 'p'].map((tag) => [tag, tag.toUpperCase()]), S.tag),
         ];
       }
+      case 'calendar': {
+        const events = content.events;
+        const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
+        const today = new Date().toISOString().slice(0, 10);
+        // A day, or a day and time: a date input shows no time, so an all-day event keeps only the day.
+        const when = (event, key, text) => {
+          const input = h('input', {
+            class: 'input', type: event.all ? 'date' : 'datetime-local', value: event[key], 'aria-label': text,
+            oninput: () => edit(() => { event[key] = input.value; }, `${node.id}:${key}:${events.indexOf(event)}`),
+          });
+          return field(text, input, input);
+        };
+        return [
+          ...events.map((event, index) => {
+            const title = h('input', {
+              class: 'input', value: event.title, 'aria-label': S.title,
+              oninput: () => edit(() => { event.title = title.value; }, `${node.id}:title:${index}`),
+            });
+            const text = h('textarea', {
+              class: 'textarea', rows: '3', 'aria-label': S.eventText,
+              oninput: () => edit(() => { event.text = text.value; }, `${node.id}:text:${index}`),
+            });
+            text.value = event.text;
+            const url = h('input', {
+              class: 'input', value: event.url, 'aria-label': S.link,
+              oninput: () => edit(() => { event.url = url.value; }, `${node.id}:url:${index}`),
+            });
+            return h('div', { class: 'ed__social' },
+              h('div', { class: 'ed__row' }, title, tool('trash', S.remove, () => edit(() => events.splice(index, 1)))),
+              when(event, 'start', S.starts),
+              when(event, 'end', S.ends),
+              h('label', { class: 'check' }, h('input', {
+                class: 'checkbox', type: 'checkbox', checked: event.all,
+                onchange: (change) => edit(() => {
+                  event.all = change.target.checked;
+                  event.start = event.start.slice(0, event.all ? 10 : 16);
+                  event.end = event.end.slice(0, event.all ? 10 : 16);
+                }),
+              }), S.allDay),
+              url,
+              text);
+          }),
+          events.length < 200 ? h('button', {
+            type: 'button', class: 'button button--secondary button--small',
+            onclick: () => edit(() => events.push({ title: S.newEvent, start: today, end: '', all: true, url: '', text: '' })),
+          }, icon('plus'), S.addEvent) : null,
+        ];
+      }
       case 'search':
         return [
           textInput(S.placeholder, content.placeholder, set('placeholder')),
@@ -1406,6 +1456,7 @@
           numberInput(S.postCount, content.count, (count) => set('count')(Math.min(12, Math.max(1, count))), true),
           type === 'post' ? field(S.postCategory, category, category) : null,
           choose('look', Object.entries(S.looks), S.look),
+          choose('layout', Object.entries(S.postLayouts), S.layout),
           check('image', S.showImage),
           check('date', S.showDate),
           content.date !== false ? choose('format', Object.entries(S.dateFormats), S.dateFormat) : null,

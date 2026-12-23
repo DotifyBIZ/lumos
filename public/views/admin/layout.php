@@ -43,6 +43,7 @@ $items = [
     ['group' => $t->t('System'), 'label' => $t->t('Content types'), 'path' => '/admin/types', 'icon' => 'rectangle-group', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Settings'), 'path' => '/admin/settings', 'icon' => 'cog-6-tooth', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Cookies'), 'path' => '/admin/cookies', 'icon' => 'clipboard-document-check', 'permission' => 'settings.manage'],
+    ['group' => $t->t('System'), 'label' => $t->t('Health'), 'path' => '/admin/health', 'icon' => 'check-circle', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Mail'), 'path' => '/admin/mail', 'icon' => 'envelope', 'permission' => 'settings.manage'],
     ['group' => $t->t('System'), 'label' => $t->t('Activity'), 'path' => '/admin/activity', 'icon' => 'clock', 'permission' => 'audit.view'],
     ['group' => $t->t('System'), 'label' => $t->t('Modules'), 'path' => '/admin/modules', 'icon' => 'puzzle-piece', 'permission' => 'modules.manage'],

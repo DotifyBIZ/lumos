@@ -42,7 +42,7 @@ final class BlocksTest extends TestCase
         );
         $posts = [
             'count' => 3, 'category' => null, 'look' => 'plain', 'image' => true, 'date' => true, 'excerpt' => true, 'badge' => false,
-            'author' => false, 'format' => 'short', 'more' => '', 'tag' => 'h3', 'type' => 'post',
+            'author' => false, 'format' => 'short', 'layout' => 'grid', 'more' => '', 'tag' => 'h3', 'type' => 'post',
         ];
         self::assertSame($posts, $this->content('posts', []));
         self::assertSame(['count' => 12, 'category' => 4] + $posts, $this->content('posts', ['count' => 50, 'category' => 4]));
@@ -54,6 +54,8 @@ final class BlocksTest extends TestCase
             array_replace($posts, ['look' => 'card', 'date' => false, 'more' => 'Sprawdź »', 'tag' => 'h2']),
             $this->content('posts', ['look' => 'card', 'date' => false, 'more' => ' Sprawdź » ', 'tag' => 'h2']),
         );
+        self::assertSame(array_replace($posts, ['layout' => 'featured']), $this->content('posts', ['layout' => 'featured']));
+        self::assertSame($posts, $this->content('posts', ['layout' => 'wide']), 'An unknown layout is a grid.');
         self::assertSame([], $this->content('site-logo', ['src' => '/evil.png']), 'Its image is the one in the settings.');
         self::assertSame(['menu' => 'main', 'layout' => 'vertical', 'toggle' => 'none'], $this->content('menu', [
             'menu' => 'main', 'layout' => 'vertical', 'toggle' => 'none',

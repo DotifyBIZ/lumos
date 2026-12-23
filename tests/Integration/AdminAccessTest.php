@@ -76,6 +76,19 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertStringNotContainsString('/admin/packages', $this->get('/admin')->body);
     }
 
+    public function testHealthNeedsTheSettingsRight(): void
+    {
+        self::assertSame(302, $this->get('/admin/health')->status, 'Signed out.');
+
+        $this->signIn('editor');
+        self::assertSame(403, $this->get('/admin/health')->status);
+
+        $this->signIn('admin');
+        $page = $this->get('/admin/health');
+        self::assertSame(200, $page->status);
+        self::assertStringContainsString('badge--', $page->body);
+    }
+
     public function testTheImportNeedsEveryRightItUses(): void
     {
         $roles = new Roles(self::$db);
