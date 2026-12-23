@@ -59,9 +59,15 @@ final class PageCache
         return new Response($stored['body'], 200, $headers);
     }
 
-    /** Keeps the page until $until (a Unix time), if it is the same for everyone. */
-    public function put(string $key, Response $response, int $until): void
+    /**
+     * Keeps the page until $until (a Unix time), if it is the same for everyone and was made after the last clear:
+     * a page a visitor's request began before an admin saved would bring back what the save changed.
+     */
+    public function put(string $key, Response $response, int $until, float $started): void
     {
+        if ($started <= $this->cleared()) {
+            return;
+        }
         $cookie = array_filter(headers_list(), static fn (string $line): bool => stripos($line, 'Set-Cookie:') === 0);
         if (
             $response->status !== 200 || $response->file !== null || $cookie !== [] || $response->header('Set-Cookie') !== null
@@ -86,8 +92,19 @@ final class PageCache
 
     public function clear(): void
     {
+        if (is_dir($this->directory)) {
+            @file_put_contents($this->directory . '/cleared', sprintf('%.6F', microtime(true)));
+        }
         foreach (glob($this->directory . '/*.json') ?: [] as $file) {
             @unlink($file);
         }
+    }
+
+    /** When the pages were last cleared, as a Unix time with microseconds; 0 if never. */
+    private function cleared(): float
+    {
+        $at = @file_get_contents($this->directory . '/cleared');
+
+        return is_string($at) ? (float) $at : 0.0;
     }
 }
