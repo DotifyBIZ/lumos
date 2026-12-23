@@ -304,6 +304,20 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame(404, $this->get('/de/feed')->status);
     }
 
+    public function testWithReviewsOnANewPostByAnAuthorWaitsForReviewAndWithReviewsOffItIsForbidden(): void
+    {
+        $this->app->settings()->set('content.review', true);
+        $author = $this->signIn('author');
+        $this->post('/admin/posts', ['title' => 'Kawa', 'body' => '<p>Parzymy.</p>', 'status' => 'published']);
+        $post = $this->app->entries()->findByPath('pl', '/kawa') ?? self::fail('Not created');
+        self::assertSame(Entries::DRAFT, $post->status);
+        self::assertSame($author, $post->pendingBy);
+        self::assertSame(404, $this->get('/kawa')->status);
+
+        $this->app->settings()->set('content.review', false);
+        self::assertSame(403, $this->post('/admin/posts', ['title' => 'Herbata', 'status' => 'published'])->status);
+    }
+
     public function testWithReviewsOnAChangeToALivePostGoesPublicOnlyOnceApproved(): void
     {
         $this->app->settings()->set('content.review', true);

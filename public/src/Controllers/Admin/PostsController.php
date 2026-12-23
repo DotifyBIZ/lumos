@@ -90,11 +90,25 @@ final class PostsController extends Controller
             $input = $this->input($request->body, Entries::DRAFT);
             $locale = $request->input('locale', $this->app->contentLocales()[0]);
             $terms = $this->terms($request->body, $locale);
-            $entry = $this->app->entries()->create($this->type, $locale, $input, $user->id);
+            // With reviews on, a wish to publish by someone who may not waits for a reviewer, as in update().
+            $sent = $input['status'] === Entries::PUBLISHED && !$user->can('content.publish');
+            $entry = $this->app->entries()->create($this->type, $locale, $sent ? ['status' => Entries::DRAFT] + $input : $input, $user->id);
+            if ($sent) {
+                $form = $request->body;
+                $entry = $this->app->entries()->update($entry, [], null, $user->id, static fn (): array => array_intersect_key(
+                    $form,
+                    array_flip(self::PENDING),
+                ) + ['categories' => [], 'tags' => '']);
+            }
         } catch (ValidationException $exception) {
             return $this->form(null, $request->body, $this->translateErrors($exception->errors), 422);
         }
         $this->file($entry, $terms);
+        if ($sent) {
+            $this->audit($this->action('submitted'), 'content:' . $entry->id, ['path' => $entry->path]);
+
+            return $this->redirectWith($this->base . '/' . $entry->id, 'success', $this->t('Sent for review.'));
+        }
         $action = $this->action($entry->status === Entries::PUBLISHED ? 'published' : 'created');
         $this->audit($action, 'content:' . $entry->id, ['path' => $entry->path]);
 
