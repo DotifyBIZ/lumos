@@ -50,6 +50,7 @@ final class BackupsTest extends DatabaseTestCase
         $role = (int) (new Roles(self::$db))->idOf('owner');
         $owner = $app->users()->create('owner@example.com', 'Właścicielka', $role, 'correct horse battery staple');
         $app->users()->setTotp($owner, 'JBSWY3DPEHPK3PXP');
+        $app->settings()->set('site.url', 'https://st.example.com');
         file_put_contents($this->folder . '/uploads/2026/12/kawa.txt', 'kawa');
         file_put_contents($this->folder . '/uploads/.htaccess', 'rules');
 
@@ -66,6 +67,7 @@ final class BackupsTest extends DatabaseTestCase
         unlink($this->folder . '/uploads/2026/12/kawa.txt');
         file_put_contents($this->folder . '/uploads/2026/12/obce.txt', 'obce');
         $empty = $this->app('x');
+        $empty->settings()->set('site.url', 'https://example.com');
 
         self::assertTrue($empty->backups()->restore($name), 'what the old key encrypted is dropped');
         $restored = $this->app('x');
@@ -76,6 +78,7 @@ final class BackupsTest extends DatabaseTestCase
         self::assertFalse($restored->settings()->hasSecret('mail.smtp_password'));
         self::assertNull(self::$db->value('SELECT totp_secret FROM users WHERE id = ?', [$owner]));
         self::assertNotNull($restored->users()->find($owner)?->passwordHash, 'the password still signs in');
+        self::assertSame('https://example.com', $restored->settings()->string('site.url'), 'the address stays this host\'s');
     }
 
     public function testWithTheSameKeySecretsAreKept(): void
