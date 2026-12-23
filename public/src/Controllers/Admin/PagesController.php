@@ -527,7 +527,7 @@ final class PagesController extends Controller
      */
     public function translate(Request $request, array $params): Response
     {
-        $entry = $this->entry($params);
+        $entry = $this->entry($params, false);
         $locale = $request->body['locale'] ?? null;
         $id = $request->body['id'] ?? null;
         if (!is_string($locale) || !is_int($id) || $entry->type !== self::TYPE) {
@@ -545,7 +545,7 @@ final class PagesController extends Controller
     /** @param array<string, string> $params */
     public function delete(Request $request, array $params): Response
     {
-        $entry = $this->entry($params);
+        $entry = $this->entry($params, false);
         if ($entry->id === $this->app->settings()->int('site.front_page')) {
             $message = $this->t('This is the front page. Choose another front page before you delete it.');
 
@@ -578,14 +578,14 @@ final class PagesController extends Controller
     }
 
     /** @param array<string, string> $params */
-    private function entry(array $params): Entry
+    private function entry(array $params, bool $held = true): Entry
     {
         $entry = $this->app->entries()->find((int) ($params['id'] ?? 0));
         // The post template is edited here too.
         if ($entry === null || !in_array($entry->type, [self::TYPE, 'template'], true)) {
             throw HttpException::notFound();
         }
-        if (!$this->mayEdit($entry->authorId, $entry->status, $this->reviewing())) {
+        if (!$this->mayEdit($entry->authorId, $entry->status, $held && $this->reviewing())) {
             throw HttpException::forbidden('You do not have permission to change this page.');
         }
 
