@@ -988,7 +988,10 @@ final class App
             [Admin\ModulesController::class, 'disable'],
             $modules + ['confirm' => true],
         );
-        $import = $admin + ['permission' => 'import.run'];
+        // The import publishes and writes HTML, styles, menus and settings, so it needs the rights to do each.
+        $import = $admin + ['permission' => [
+            'import.run', 'content.publish', 'content.html', 'content.design', 'menus.manage', 'settings.manage',
+        ]];
         $r->get('/admin/import', [Admin\ImportController::class, 'show'], $import);
         // A backup holds every account and its sign-in, and a restore replaces them: only owners.
         $backups = $admin + ['owner' => true];
@@ -1100,8 +1103,11 @@ final class App
 
             return $this->redirect('/admin/update');
         }
-        $permission = $route->option('permission');
-        if ((is_string($permission) && !$user->can($permission)) || ($route->option('owner') === true && !$user->isOwner())) {
+        // One permission, or a list that all must be held.
+        $permissions = $route->option('permission');
+        $missing = array_filter(is_array($permissions) ? $permissions : [$permissions], static fn (mixed $permission): bool
+            => is_string($permission) && !$user->can($permission));
+        if ($missing !== [] || ($route->option('owner') === true && !$user->isOwner())) {
             throw HttpException::forbidden('You do not have permission to do this.');
         }
         if ($route->option('confirm') === true && $request->changesState() && !$this->auth()->confirmedRecently()) {

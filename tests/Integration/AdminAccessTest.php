@@ -76,6 +76,22 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertStringNotContainsString('/admin/packages', $this->get('/admin')->body);
     }
 
+    public function testTheImportNeedsEveryRightItUses(): void
+    {
+        $roles = new Roles(self::$db);
+        $importer = $roles->create('Importer', '', ['content.view', 'import.run']);
+        $id = $this->app->users()->create('importer@example.com', 'Importer', $importer, 'correct horse battery staple');
+        $this->get('/admin/login');
+        $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');
+        self::assertSame(403, $this->get('/admin/import')->status, 'It would publish, and write HTML, styles, menus and settings.');
+
+        $all = ['content.view', 'import.run', 'content.publish', 'content.html', 'content.design', 'menus.manage', 'settings.manage'];
+        $fullRole = $roles->create('Full importer', '', $all);
+        $full = $this->app->users()->create('full@example.com', 'Full', $fullRole, 'correct horse battery staple');
+        $this->app->auth()->login($this->app->users()->find($full) ?? self::fail(), 'password');
+        self::assertSame(200, $this->get('/admin/import')->status);
+    }
+
     public function testAnUpdateThatCannotBeDownloadedLeavesTheSiteAsItWas(): void
     {
         $this->signIn('owner');
