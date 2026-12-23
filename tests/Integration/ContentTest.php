@@ -10,6 +10,7 @@ use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
@@ -46,6 +47,27 @@ final class ContentTest extends DatabaseTestCase
         self::assertSame('/zespol', $team->path);
         self::assertSame('/zespol/anna', $this->entries()->find($anna->id)?->path);
         self::assertSame('/kim-jestesmy', $this->entries()->find($about->id)?->path, 'Only the moved branch changes.');
+    }
+
+    public function testRenamingAPageMovesOnlyItsOwnChildrenNotATypeSharingItsAddress(): void
+    {
+        $events = $this->page('Wydarzenia', ['status' => Entries::PUBLISHED]);
+        $child = $this->page('Archiwum', ['parent_id' => $events->id, 'status' => Entries::PUBLISHED]);
+        $grandchild = $this->page('Rok', ['parent_id' => $child->id, 'status' => Entries::PUBLISHED]);
+        $type = ['name' => 'Wydarzenie', 'plural' => 'Wydarzenia', 'base' => 'wydarzenia', 'public' => true];
+        Types::save($this->app->settings(), null, $type, false, ['pl', 'en']);
+        $zlot = $this->entries()->create('wydarzenie', 'pl', ['title' => 'Zlot', 'status' => Entries::PUBLISHED], null);
+        self::assertSame('/wydarzenia/zlot', $zlot->path);
+
+        $this->entries()->update($events, ['slug' => 'imprezy']);
+
+        self::assertSame('/imprezy/archiwum', $this->reload($child)->path);
+        self::assertSame('/imprezy/archiwum/rok', $this->reload($grandchild)->path);
+        self::assertSame('/wydarzenia/zlot', $this->reload($zlot)->path, 'Another type keeps its address.');
+        $redirects = $this->app->redirects();
+        self::assertSame($child->id, $redirects->find('pl', '/wydarzenia/archiwum')['content_id'] ?? null);
+        self::assertSame($grandchild->id, $redirects->find('pl', '/wydarzenia/archiwum/rok')['content_id'] ?? null);
+        self::assertNull($redirects->find('pl', '/wydarzenia/zlot'), 'Nothing moved, so nothing redirects.');
     }
 
     public function testAnEntryCannotGoUnderItself(): void
