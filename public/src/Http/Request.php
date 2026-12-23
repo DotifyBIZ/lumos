@@ -183,6 +183,12 @@ final class Request
         return is_scalar($value) ? (string) $value : $default;
     }
 
+    /** The ?page= number, from 1; a huge one stops at a page no list reaches, so an offset stays an integer. */
+    public function page(): int
+    {
+        return min(max(1, (int) $this->queryString('page', '1')), 1_000_000);
+    }
+
     public function isMethod(string $method): bool
     {
         return $this->method === strtoupper($method);

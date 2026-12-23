@@ -14,7 +14,7 @@ final class CommentsController extends Controller
     public function index(Request $request): Response
     {
         $status = $request->queryString('status') === Comments::APPROVED ? Comments::APPROVED : Comments::PENDING;
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
 
         return $this->page('admin/comments', [
             'status' => $status,

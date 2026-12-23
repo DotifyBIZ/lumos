@@ -79,6 +79,17 @@ final class RequestTest extends TestCase
         self::assertSame('/a:1', Request::fromGlobals()->path);
     }
 
+    public function testThePageNumberIsAPositiveIntegerOfSensibleSize(): void
+    {
+        $page = static fn (string $value): int => (new Request('GET', '/', '', query: ['page' => $value]))->page();
+        self::assertSame(1, (new Request('GET', '/', ''))->page());
+        self::assertSame(3, $page('3'));
+        self::assertSame(1, $page('-4'));
+        self::assertSame(1, $page('abc'));
+        self::assertSame(1_000_000, $page((string) PHP_INT_MAX));
+        self::assertSame(1_000_000, $page('99999999999999999999999'));
+    }
+
     /** @param array<string, string> $headers */
     private function request(string $peer, array $headers): Request
     {

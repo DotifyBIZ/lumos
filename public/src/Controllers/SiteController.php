@@ -353,7 +353,7 @@ final class SiteController
         if ($moved !== null) {
             return Response::redirect($this->app->url(rtrim($home, '/') . '/' . $taxonomy . '/' . $moved['slug']), 301);
         }
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
         $offset = ($page - 1) * self::PER_PAGE;
         $posts = $term === null ? [] : $this->app->entries()->latest('post', $locale, self::PER_PAGE + 1, $term['id'], $offset);
         if ($term === null || ($posts === [] && $page > 1)) {
@@ -377,7 +377,7 @@ final class SiteController
      */
     private function entries(Request $request, array $type, string $locale, string $home): Response
     {
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
         $entries = $this->app->entries()->latest($type['key'], $locale, self::PER_PAGE + 1, null, ($page - 1) * self::PER_PAGE);
         if ($entries === [] && $page > 1) {
             return $this->notFound($request, $locale, $home);
@@ -509,7 +509,7 @@ final class SiteController
 
             return Response::json($suggested)->withHeader('X-Robots-Tag', 'noindex');
         }
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
         if ($query !== '' && $page === 1) {
             $this->app->search()->searched($locale, $query, count($found));
         }

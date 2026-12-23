@@ -19,7 +19,7 @@ final class RedirectsController extends Controller
         // From the 404 log: the old address is filled in.
         $from = $request->queryString('from', '');
 
-        return $this->list(max(1, (int) $request->queryString('page', '1')), [], $from === '' ? [] : ['from' => $from]);
+        return $this->list($request->page(), [], $from === '' ? [] : ['from' => $from]);
     }
 
     public function add(Request $request): Response

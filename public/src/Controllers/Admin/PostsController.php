@@ -57,7 +57,7 @@ final class PostsController extends Controller
     public function index(Request $request, array $params = []): Response
     {
         $this->kind($params);
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
         $posts = $this->app->entries()->newest($this->type, $page, self::PER_PAGE);
 
         return $this->page('admin/posts/index', [

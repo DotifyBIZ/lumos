@@ -594,6 +594,7 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('href="/category/porady" rel="prev"', $second);
         self::assertStringNotContainsString('rel="next"', $second);
         self::assertSame(404, $this->get('/category/porady', ['page' => '3'])->status);
+        self::assertSame(404, $this->get('/category/porady', ['page' => (string) PHP_INT_MAX])->status, 'Not an error.');
         self::assertSame(404, $this->get('/tag/porady')->status);
         self::assertSame(404, $this->get('/category/inne')->status);
         $english = $this->get('/en/category/porady')->body;
