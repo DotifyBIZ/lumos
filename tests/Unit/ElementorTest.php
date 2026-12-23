@@ -90,6 +90,19 @@ final class ElementorTest extends TestCase
         self::assertArrayNotHasKey('text-align', $mixed['style']['desktop'] ?? [], 'Mixed alignments are left as written.');
     }
 
+    public function testASectionWithAMinimumHeightLeftAtItsDefaultIsFourHundredPixelsTall(): void
+    {
+        $section = static fn (array $settings): array => ['id' => 's', 'elType' => 'section', 'settings' => $settings, 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => ['_column_size' => 100], 'elements' => []],
+        ]];
+        $default = self::converter()->layout([$section(['height' => 'min-height'])])['sections'][0];
+        $tablet = ['custom_height_tablet' => ['unit' => 'px', 'size' => 300]];
+        $set = self::converter()->layout([$section(['height' => 'min-height'] + $tablet)])['sections'][0];
+
+        self::assertSame('400px', $default['style']['desktop']['min-height']);
+        self::assertSame(['400px', '300px'], [$set['style']['desktop']['min-height'], $set['style']['tablet']['min-height']]);
+    }
+
     public function testContainersComeAcrossAsContainersNestedAsDeep(): void
     {
         $widget = static fn (string $id, string $type, array $settings = []): array
