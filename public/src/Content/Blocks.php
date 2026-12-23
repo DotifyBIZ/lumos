@@ -41,6 +41,8 @@ use Dotify\Lumos\Modules;
  *            lightbox: whether a click shows the image large, with the others a key or a swipe away
  *   carousel images as a gallery's, in a row that slides; arrows, dots: whether they show; autoplay: whether it
  *            slides on its own, every delay milliseconds, 1000-20000; loop: whether it starts again after the last
+ *   calendar events: at most 200, each a title, start and end (a day, or a day and time, see moment(); the end
+ *            may be empty), all: whether it lasts the day, url: a link, and text: a description in plain text
  *   accordion items: at most 50, each a title and its text, rich as a text block's; single: one open at a time;
  *            open: the first open at first; icon and active: the icons closed and open, or none; position: the
  *            icon's, start or end; tag: the titles', h1-h6, or span
@@ -99,6 +101,7 @@ final class Blocks
         'share' => ['list', 'item'],
         'map' => ['frame'],
         'pricing' => ['box', 'title', 'price', 'currency', 'period', 'list', 'item', 'button', 'ribbon'],
+        'calendar' => ['grid', 'month', 'day', 'event', 'list', 'item', 'title', 'time', 'text'],
         'accordion' => ['list', 'item', 'title', 'icon', 'label', 'text'],
         // The titles are title, the chosen one current instead, so either's colour holds whatever order styles come in.
         'tabs' => ['box', 'bar', 'title', 'current', 'panel'],
@@ -202,6 +205,7 @@ final class Blocks
             'youtube' => ['string'], 'start' => ['int'], 'media' => ['int', 'null'], 'src' => ['string', 'null'],
             'width' => ['int', 'null'], 'height' => ['int', 'null'], 'alt' => ['string'], 'url' => ['string'],
         ],
+        'calendar' => ['events' => ['array']],
         'accordion' => [
             'items' => ['array'], 'single' => ['bool'], 'open' => ['bool'], 'icon' => ['string'], 'active' => ['string'],
             'position' => ['string'], 'tag' => ['string'],
@@ -360,6 +364,7 @@ final class Blocks
                 'delay' => is_int($content['delay'] ?? null) ? max(1000, min(20000, $content['delay'])) : 5000,
                 'loop' => ($content['loop'] ?? true) === true,
             ],
+            'calendar' => ['events' => self::events($content['events'] ?? [])],
             'accordion' => [
                 'items' => self::panes($content['items'] ?? []),
                 'single' => ($content['single'] ?? true) === true,
@@ -665,6 +670,54 @@ final class Blocks
         }
 
         return $kept;
+    }
+
+    /**
+     * A calendar's events, by start: the ones with no title or no readable start are left out.
+     *
+     * @return list<array{title: string, start: string, end: string, all: bool, url: string, text: string}>
+     */
+    private static function events(mixed $value): array
+    {
+        $kept = [];
+        foreach (array_slice(array_filter(is_array($value) ? $value : [], 'is_array'), 0, 200) as $event) {
+            $all = ($event['all'] ?? false) === true;
+            $start = self::moment($event['start'] ?? '', $all);
+            $end = self::moment($event['end'] ?? '', $all);
+            $title = mb_substr(self::text($event['title'] ?? ''), 0, 200);
+            if ($title === '' || $start === '') {
+                continue;
+            }
+            $kept[] = [
+                'title' => $title,
+                'start' => $start,
+                'end' => $end >= $start ? $end : '',
+                'all' => $all,
+                'url' => self::link($event['url'] ?? ''),
+                'text' => mb_substr(trim((string) preg_replace('/[ \t]+/u', ' ', self::raw($event['text'] ?? ''))), 0, 2000),
+            ];
+        }
+        usort($kept, static fn (array $a, array $b): int => $a['start'] <=> $b['start']);
+
+        return $kept;
+    }
+
+    /** A day, 2026-12-31, or a day and time, 2026-12-31T18:30, as a calendar keeps them; empty when it is neither. */
+    public static function moment(mixed $value, bool $day = false): string
+    {
+        $found = is_string($value)
+            && preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::\d{2})?)?$/', trim($value), $match) === 1;
+        if (!$found || !checkdate((int) $match[2], (int) $match[3], (int) $match[1])) {
+            return '';
+        }
+        $date = $match[1] . '-' . $match[2] . '-' . $match[3];
+        if ($day || !isset($match[4])) {
+            return $date;
+        }
+
+        $time = $match[4] . ':' . ($match[5] ?? '00');
+
+        return $match[4] > '23' || ($match[5] ?? '00') > '59' ? $date : $date . 'T' . $time;
     }
 
     private static function link(mixed $value): string

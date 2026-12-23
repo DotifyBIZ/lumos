@@ -377,6 +377,43 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString('.l-n-p1 .l-pricing__button{background-color:#B41618}', $page['css']);
     }
 
+    public function testACalendarDrawsTheMonthOfItsNextEventAndListsThemAll(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'k1', 'type' => 'calendar', 'content' => ['events' => [
+                ['title' => 'Late <b>', 'start' => '2099-06-01', 'all' => true, 'url' => '/late'],
+                ['title' => 'Zlot', 'start' => '2099-05-30T18:30', 'end' => '2099-06-01T20:00', 'text' => 'Na <rynku>'],
+                ['title' => 'No start', 'start' => 'soon'],
+                ['title' => 'Old', 'start' => '2001-01-01'],
+            ]]],
+            ['id' => 'k2', 'type' => 'calendar', 'content' => ['events' => [['title' => 'Old', 'start' => '2001-01-15']]]],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', $page['html']);
+
+        self::assertStringContainsString('<caption class="l-calendar__month">May 2099</caption>', $html);
+        self::assertStringContainsString(
+            '<span class="l-calendar__number">30</span><span class="l-calendar__event">Zlot</span>',
+            $html,
+        );
+        self::assertSame(
+            2,
+            substr_count($html, '<span class="l-calendar__event">Zlot</span>'),
+            'On each day it lasts, in the month shown.',
+        );
+        self::assertStringContainsString('<a class="l-calendar__title" href="/late">Late &lt;b&gt;</a>', $html);
+        self::assertStringContainsString(
+            '<time datetime="2099-05-30T18:30">30 May 2099, 18:30</time> &ndash; <time datetime="2099-06-01T20:00">',
+            $html,
+        );
+        self::assertStringContainsString('<span class="l-calendar__text">Na &lt;rynku&gt;</span>', $html);
+        self::assertStringNotContainsString('No start', $html);
+        self::assertStringContainsString(
+            '<caption class="l-calendar__month">January 2001</caption>',
+            $html,
+            'Past events only: the last one.',
+        );
+    }
+
     public function testAMapAsksGoogleForNothingUntilItIsOpened(): void
     {
         $page = Layout::render(Layout::clean(self::page([
