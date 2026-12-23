@@ -970,6 +970,39 @@ final class ElementorTest extends TestCase
         self::assertArrayNotHasKey('price.color', $price['style']['desktop'] ?? [], 'No kit, the block\'s own.');
     }
 
+    public function testEventCalendarsKeepTheirManualEventsWithReadableDates(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'a', 'elType' => 'widget', 'widgetType' => 'eael-event-calendar', 'settings' => ['eael_event_items' => [
+                    [
+                        'eael_event_title' => 'Zlot', 'eael_event_start_date' => '2099-05-04 18:30',
+                        'eael_event_end_date' => '2099-05-04 20:00',
+                        'eael_event_description' => '<p>Na <b>rynku</b></p>',
+                        'eael_event_link' => ['url' => 'https://example.com/zlot'],
+                    ],
+                    ['eael_event_title' => 'Święto', 'eael_event_all_day' => 'yes', 'eael_event_start_date' => '2099-06-01 00:00'],
+                    ['eael_event_title' => 'Bad day', 'eael_event_start_date' => '2099-02-31 10:00'],
+                    ['eael_event_title' => '', 'eael_event_start_date' => '2099-03-01'],
+                    'not an event',
+                ]]],
+                ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'eael-event-calendar',
+                    'settings' => ['eael_event_calendar_type' => 'google']],
+            ]],
+        ]]]);
+
+        [$manual, $google] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame('calendar', $manual['type']);
+        self::assertSame([
+            [
+                'title' => 'Zlot', 'start' => '2099-05-04T18:30', 'end' => '2099-05-04T20:00', 'all' => false,
+                'url' => 'https://example.com/zlot', 'text' => 'Na rynku',
+            ],
+            ['title' => 'Święto', 'start' => '2099-06-01', 'end' => '', 'all' => true, 'url' => '', 'text' => ''],
+        ], $manual['content']['events']);
+        self::assertSame([], $google['content']['events'], 'A feed has no events to carry.');
+    }
+
     public function testShareButtonsAndMapsKeepTheirNetworksLookAndPlace(): void
     {
         $converter = self::converter();

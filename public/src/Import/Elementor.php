@@ -416,6 +416,7 @@ final class Elementor
             'share-buttons' => $this->share($settings, $style),
             'google_maps' => $this->map($settings, $style),
             'eael-pricing-table' => $this->pricing($settings, $style),
+            'eael-event-calendar' => $this->calendar($settings),
             'form' => $this->form($settings, $style),
             'search-form', 'eael-advanced-search' => $this->search($settings, $style, $widget === 'eael-advanced-search'),
             'post-info' => $this->postInfo($settings, $style),
@@ -1531,6 +1532,37 @@ final class Elementor
             'url' => $this->link($settings, $key('btn_link')),
             'ribbon' => $featured ? self::string($settings[$key('featured_tag_text')] ?? 'Featured') : '',
         ]];
+    }
+
+    /**
+     * Essential Addons' event calendar, its manual events. A Google or The Events Calendar source has no events to
+     * carry, so the block comes empty. An event with no title or no readable start is left out.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{string, array<string, mixed>}
+     */
+    private function calendar(array $settings): array
+    {
+        $events = [];
+        $items = is_array($settings['eael_event_items'] ?? null) ? $settings['eael_event_items'] : [];
+        foreach (array_filter($items, 'is_array') as $item) {
+            $all = ($item['eael_event_all_day'] ?? '') === 'yes';
+            $start = Blocks::moment($item['eael_event_start_date'] ?? '', $all);
+            $title = trim(self::string($item['eael_event_title'] ?? ''));
+            if ($start === '' || $title === '') {
+                continue;
+            }
+            $events[] = [
+                'title' => $title,
+                'start' => $start,
+                'end' => Blocks::moment($item['eael_event_end_date'] ?? '', $all),
+                'all' => $all,
+                'url' => $this->link($item, 'eael_event_link'),
+                'text' => trim(strip_tags(self::string($item['eael_event_description'] ?? ''))),
+            ];
+        }
+
+        return ['calendar', ['events' => $events]];
     }
 
     /**
