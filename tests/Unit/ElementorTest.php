@@ -246,6 +246,24 @@ final class ElementorTest extends TestCase
         self::assertSame('linear-gradient(180deg, #8A49A1 0%, #8A49A1 100%)', $button);
     }
 
+    public function testAJustifiedButtonFillsItsColumnOnThatDevice(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                    'text' => 'Odezwij się!', 'align' => 'justify', 'align_tablet' => 'center', 'align_mobile' => 'justify',
+                ]],
+                ['id' => 'p', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => ['text' => 'Plain', 'align' => 'right']],
+            ]],
+        ]]]);
+
+        [$justified, $plain] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame('100%', $justified['style']['desktop']['link.width']);
+        self::assertSame('auto', $justified['style']['tablet']['link.width']);
+        self::assertSame('100%', $justified['style']['mobile']['link.width']);
+        self::assertArrayNotHasKey('link.width', $plain['style']['desktop']);
+    }
+
     public function testASectionCentresItsContentUnlessItsPositionSaysOtherwise(): void
     {
         $position = static function (array $settings): ?string {
