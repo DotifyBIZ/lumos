@@ -241,7 +241,7 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 1], $state['counts']['media']);
         self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'post'"));
         self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
-        self::assertSame(['created' => 0, 'updated' => 0, 'skipped' => 5], $state['counts']['redirect'], 'Those there already are kept.');
+        self::assertSame(['created' => 0, 'updated' => 0, 'skipped' => 6], $state['counts']['redirect'], 'Those there already are kept.');
     }
 
     public function testAPageKeepsItsOldSearchSettingsAndRedirectsFromYoastOrRankMath(): void
@@ -261,11 +261,12 @@ final class ImportTest extends DatabaseTestCase
             'Rank Math\'s, with its first focus keyword.',
         );
 
-        self::assertSame(['created' => 3, 'updated' => 0, 'skipped' => 2], $state['counts']['redirect']);
+        self::assertSame(['created' => 4, 'updated' => 0, 'skipped' => 2], $state['counts']['redirect']);
         $redirects = $this->app->redirects();
         $old = 'The post\'s old address, as WordPress\'s permalinks made it.';
         self::assertSame('/witaj', $redirects->find('pl', '/blog/witaj')['target'] ?? null, $old);
         self::assertSame('/witaj', $redirects->find('pl', '/stary-blog/witaj')['target'] ?? null);
+        self::assertSame('/witaj', $redirects->find('pl', '/bardzo-stary/witaj')['target'] ?? null, 'From a later page, in one step too.');
         self::assertSame('/en/about-us', $redirects->find('en', '/old-about')['target'] ?? null);
         $moved = $this->app->handle(new Request('GET', '/stary-blog/witaj', ''));
         self::assertSame([301, '/witaj'], [$moved->status, $moved->header('Location')]);
@@ -420,6 +421,11 @@ final class ImportTest extends DatabaseTestCase
             {
                 $key = implode(':', [$route, ...array_values(array_intersect_key($query, ['type' => 1, 'taxonomy' => 1]))]);
                 $answer = $this->site[$key] ?? throw new \LogicException('Not on the site: ' . $key);
+                if (isset($answer['pages'])) {
+                    // A list that comes in pages, as a long one does.
+                    $page = (int) ($query['page'] ?? 1);
+                    $answer = ['items' => $answer['pages'][$page - 1] ?? [], 'more' => $page < count($answer['pages'])];
+                }
 
                 return ['v' => 1] + (isset($answer['items']) ? $answer + ['more' => false] : $answer);
             }
@@ -669,7 +675,7 @@ final class ImportTest extends DatabaseTestCase
                 'terms' => ['category' => [5], 'post_tag' => [6]],
             ]]],
             // Redirection's, Rank Math's and Yoast Premium's, as the exporter gives them.
-            'redirects' => ['items' => [
+            'redirects' => ['pages' => [[
                 [
                     'source' => 'redirection', 'from' => '/stary-blog/witaj/', 'match' => 'exact',
                     'to' => $old . '/blog/witaj/', 'code' => 301,
@@ -677,7 +683,12 @@ final class ImportTest extends DatabaseTestCase
                 ['source' => 'rank-math', 'from' => 'en/old-about', 'match' => 'exact', 'to' => $old . '/en/about-us/', 'code' => 302],
                 ['source' => 'yoast', 'from' => 'kategoria/.*', 'match' => 'regex', 'to' => '/blog', 'code' => 301],
                 ['source' => 'rank-math', 'from' => 'usuniete', 'match' => 'exact', 'to' => '', 'code' => 410],
-            ]],
+            ], [
+                [
+                    'source' => 'redirection', 'from' => '/bardzo-stary/witaj', 'match' => 'exact',
+                    'to' => $old . '/blog/witaj/', 'code' => 301,
+                ],
+            ]]],
             'menus' => [
                 'locations' => [['location' => 'primary', 'name' => 'Main', 'menu' => 2]],
                 'menus' => [['id' => 2, 'name' => 'Główne', 'slug' => 'glowne', 'items' => [
