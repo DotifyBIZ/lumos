@@ -61,6 +61,13 @@ final class NoxTest extends DatabaseTestCase
         self::assertSame('default', $data['theme']['key']);
         self::assertIsArray($data['modules']);
         self::assertArrayHasKey('database_updates_pending', $data['health']);
+        self::assertSame(
+            ['php', 'database', 'disk', 'backup', 'task', 'mail', 'cache', 'sign_ins', 'migrations'],
+            array_keys($data['health']['checks']),
+        );
+        self::assertSame(['good', PHP_VERSION], [$data['health']['checks']['php']['state'], $data['health']['checks']['php']['value']]);
+        self::assertSame('problem', $data['health']['checks']['backup']['state'], 'No backup was made.');
+        self::assertSame(0, $data['health']['checks']['migrations']['value']);
     }
 
     public function testOnlyAFreshSignedRequestIsAnswered(): void

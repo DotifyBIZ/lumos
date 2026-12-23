@@ -9,6 +9,7 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\SiteHealth;
 
 /**
  * The API Nox reads, each request signed (Nox::verify, route option "nox").
@@ -63,7 +64,7 @@ final class NoxController
                 'on' => $module['on'],
                 'error' => $module['error'],
             ], $this->app->modules()->all()),
-            'health' => (new HealthController($this->app))->figures(),
+            'health' => (new HealthController($this->app))->figures() + ['checks' => (new SiteHealth($this->app))->checks(time())],
         ])->withHeader('Cache-Control', 'no-store');
     }
 
