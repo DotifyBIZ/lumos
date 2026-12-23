@@ -41,8 +41,21 @@ $parts = (array) $this->get('parts', []);
     <?php elseif (isset($parts['header'])) : ?>
     <?= $parts['header'] ?>
     <?php else : ?>
+    <?php
+    /** @var \Dotify\Lumos\App $app */
+    $app = $this->get('app');
+    $logo = $app->settings()->int('site.logo');
+    $logo = $logo > 0 ? $app->media()->image($logo) : null;
+    ?>
     <header class="site-header">
-        <a class="site-header__name" href="<?= $this->url((string) $this->get('home')) ?>"><?= $this->e($siteName) ?></a>
+        <a class="site-header__name" href="<?= $this->url((string) $this->get('home')) ?>" rel="home">
+            <?php if ($logo === null) : ?>
+            <?= $this->e($siteName) ?>
+            <?php else : ?>
+            <img class="site-header__logo" src="<?= $this->url($logo['src']) ?>" alt="<?= $this->e($siteName) ?>"<?= isset($logo['width'], $logo['height'])
+                ? ' width="' . $logo['width'] . '" height="' . $logo['height'] . '"' : '' ?>>
+            <?php endif; ?>
+        </a>
         <?= $this->menu('primary') ?>
     </header>
     <?php endif; ?>
