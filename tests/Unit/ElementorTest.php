@@ -60,7 +60,7 @@ final class ElementorTest extends TestCase
         ], $heading['style']);
         $kitText = ['color' => '#333333', 'font-family' => '"Roboto"', 'font-weight' => '400'];
         self::assertSame($kitText, $text['style']['desktop'], 'The kit\'s text font.');
-        self::assertSame(['label' => 'Napisz', 'url' => '/kontakt/'], $button['content']);
+        self::assertSame(['label' => 'Napisz', 'url' => '/kontakt/', 'icon' => '', 'position' => 'left'], $button['content']);
         self::assertSame('15px 30px', $button['style']['desktop']['link.padding'], 'Elementor\'s medium size.');
         // The kit's accent, as Elementor colours a button.
         self::assertSame('var(--l-c-accent)', $button['style']['desktop']['link.background-color']);
@@ -283,6 +283,31 @@ final class ElementorTest extends TestCase
         self::assertSame('22px', $size([
             'size' => 'lg', 'typography_typography' => 'custom', 'typography_font_size' => ['unit' => 'px', 'size' => 22],
         ]));
+    }
+
+    public function testAButtonKeepsItsIconWhereverItComesFrom(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'a', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                    'text' => 'Odezwij się!',
+                    'selected_icon' => ['value' => ['url' => 'https://bvlab.pl/road.svg', 'id' => 9], 'library' => 'svg'],
+                ]],
+                ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                    'text' => 'Zadzwoń', 'selected_icon' => ['value' => 'fas fa-phone-alt', 'library' => 'fa-solid'],
+                    'icon_align' => 'right', 'icon_indent' => ['unit' => 'px', 'size' => 12],
+                ]],
+                ['id' => 'n', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => ['text' => 'Bez ikony']],
+            ]],
+        ]]]);
+
+        [$uploaded, $named, $none] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['media:4', 'left'], [$uploaded['content']['icon'], $uploaded['content']['position']], 'The imported media file.');
+        self::assertArrayNotHasKey('link.gap', $uploaded['style']['desktop']);
+        self::assertSame(Icons::fromFontAwesome('fas fa-phone-alt'), $named['content']['icon']);
+        self::assertSame('right', $named['content']['position']);
+        self::assertSame('12px', $named['style']['desktop']['link.gap']);
+        self::assertSame('', $none['content']['icon'], 'No icon is not the default star.');
     }
 
     public function testASectionCentresItsContentUnlessItsPositionSaysOtherwise(): void
