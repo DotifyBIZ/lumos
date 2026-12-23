@@ -261,7 +261,9 @@ final class PostsTest extends DatabaseTestCase
     {
         $entries = $this->app->entries();
         foreach (['Pierwszy' => '03', 'Drugi' => '02', 'Trzeci' => '01'] as $title => $day) {
-            $entries->create('post', 'pl', ['title' => $title, 'status' => Entries::PUBLISHED, 'published_at' => "2026-02-$day 10:00:00"], null);
+            $entries->create('post', 'pl', [
+                'title' => $title, 'status' => Entries::PUBLISHED, 'published_at' => "2026-02-$day 10:00:00",
+            ], null);
         }
         $page = static fn (string $layout): array => ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
             ['id' => 'c', 'type' => 'column', 'children' => [
