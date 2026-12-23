@@ -75,7 +75,7 @@ final class NoxController
         }
         $db = $this->app->db();
         // One update at a time, as in the admin (UpdateController).
-        if ((int) $db->value("SELECT GET_LOCK('lumos_update', 0)") !== 1) {
+        if (!$db->lock('lumos_update')) {
             return $this->error(409, 'busy', 'An update is already running.');
         }
         $packages = $this->app->packages();
@@ -116,7 +116,7 @@ final class NoxController
             }
         } finally {
             @unlink($file);
-            $db->value("SELECT RELEASE_LOCK('lumos_update')");
+            $db->unlock('lumos_update');
         }
         $this->app->settings()->set(self::LAST, $pushed);
         $this->audit('package.installed', $package, ['version' => $package['version'], 'change' => $change, 'by' => 'Nox']);
@@ -136,7 +136,7 @@ final class NoxController
             return $this->error(409, 'too_late', 'It is too late to take this update back here. Restore its backup in the admin.');
         }
         $db = $this->app->db();
-        if ((int) $db->value("SELECT GET_LOCK('lumos_update', 0)") !== 1) {
+        if (!$db->lock('lumos_update')) {
             return $this->error(409, 'busy', 'An update is already running.');
         }
         try {
@@ -147,7 +147,7 @@ final class NoxController
 
             return $this->error(500, 'rollback_failed', 'The update could not be taken back. Restore its backup in the admin.');
         } finally {
-            $db->value("SELECT RELEASE_LOCK('lumos_update')");
+            $db->unlock('lumos_update');
         }
         $this->app->settings()->set(self::LAST, null);
         $package = ['kind' => $pushed['kind'], 'key' => $pushed['key']];
