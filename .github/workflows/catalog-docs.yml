@@ -24,5 +24,7 @@ jobs:
           mkdir "$RUNNER_TEMP/catalog-docs"
           cd "$RUNNER_TEMP/catalog-docs"
           curl -fsSL -o check.mjs https://repo.dotify.biz/one/engineering-system/tools/check-catalog-docs.mjs
+          # Pinned: a changed script fails here until its new hash is reviewed and set.
+          echo "766fb62bed0be29d28c514fa170a22e6e067c9d321d9ad5c8c889c716ee8637a  check.mjs" | sha256sum -c -
           npm install --no-save --silent yaml@2.6.1
           node check.mjs "$GITHUB_WORKSPACE"
