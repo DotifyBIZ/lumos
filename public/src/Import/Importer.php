@@ -1073,18 +1073,18 @@ final class Importer
 
             return $base !== '' && str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : $path;
         };
+        // On every page, so a redirect on a later one leads straight to where an entry is now too.
         $moved = [];
-        if ($state['page'] === 1) {
-            foreach ($this->maps($state['site'], null, ['page', 'post', 'entry']) as $row) {
-                $entry = $this->app->entries()->find($row['target']);
-                $old = $here((string) ($row['item']['address'] ?? ''));
-                if ($entry !== null && $entry->status === 'published' && str_starts_with($old, '/') && !str_contains($old, '?')) {
-                    $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
-                    $moved[rtrim($old, '/')] = ['from' => $old, 'to' => $home . $entry->path];
-                }
+        foreach ($this->maps($state['site'], null, ['page', 'post', 'entry']) as $row) {
+            $entry = $this->app->entries()->find($row['target']);
+            $old = $here((string) ($row['item']['address'] ?? ''));
+            if ($entry !== null && $entry->status === 'published' && str_starts_with($old, '/') && !str_contains($old, '?')) {
+                $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
+                $moved[rtrim($old, '/')] = ['from' => $old, 'to' => $home . $entry->path];
             }
         }
-        foreach ([...array_values($moved), ...self::items($list)] as $item) {
+        // The entries' own old addresses come in once, with the first page.
+        foreach ([...($state['page'] === 1 ? array_values($moved) : []), ...self::items($list)] as $item) {
             $from = rawurldecode($here((string) ($item['from'] ?? '')));
             $to = trim((string) ($item['to'] ?? ''));
             $to = $to === '' ? '' : $here($to);
