@@ -124,8 +124,11 @@ final class App
     /** Where backups are kept: storage/backups; tests set their own. */
     public ?string $backupsDirectory = null;
 
-    /** @var (\Closure(string, list<string>, string): int)|null what sends a backup off the host; tests set their own */
+    /** @var (\Closure(non-empty-string, string, list<string>, ?string): array{0: int, 1: string})|null sends a copy's requests; tests set their own */
     public ?\Closure $sendBackup = null;
+
+    /** @var (\Closure(string): ?RemoteStore)|null the store a copy goes to, by target; tests set their own */
+    public ?\Closure $backupStore = null;
 
     /** @var (\Closure(string, string|null): ?string)|null what reads the releases of Lumos; tests set their own */
     public ?\Closure $fetchUpdate = null;
@@ -412,7 +415,7 @@ final class App
 
     public function remoteCopy(): RemoteCopy
     {
-        return new RemoteCopy($this->settings(), $this->sendBackup);
+        return new RemoteCopy($this->settings(), $this->sendBackup, $this->backupStore);
     }
 
     /**

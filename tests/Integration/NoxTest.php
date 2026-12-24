@@ -64,7 +64,7 @@ final class NoxTest extends DatabaseTestCase
         self::assertIsArray($data['modules']);
         self::assertArrayHasKey('database_updates_pending', $data['health']);
         self::assertSame(
-            ['php', 'database', 'disk', 'backup', 'task', 'mail', 'cache', 'sign_ins', 'migrations'],
+            ['php', 'database', 'disk', 'backup', 'offsite', 'task', 'mail', 'cache', 'sign_ins', 'migrations'],
             array_keys($data['health']['checks']),
         );
         self::assertSame(['good', PHP_VERSION], [$data['health']['checks']['php']['state'], $data['health']['checks']['php']['value']]);

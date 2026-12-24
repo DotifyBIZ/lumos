@@ -74,8 +74,9 @@ final class SiteHealth
 
     /**
      * Each check: its state and its value. A time is a Unix time, null when it never happened; the disk is bytes,
-     * null when the host does not say; the page cache is the pages kept, null when it is off; the migrations are those
-     * pending, or the error of a database change that failed (App::migrate).
+     * null when the host does not say; the off-site copy is the time of the last copy, null before one or with none set;
+     * the page cache is the pages kept, null when it is off; the migrations are those pending, or the error of a database
+     * change that failed (App::migrate).
      *
      * @return array<string, array{state: string, value: int|string|null}>
      */
@@ -91,6 +92,8 @@ final class SiteHealth
             static fn (array $task): int => $task['ran_at'] === null ? 0 : (int) strtotime($task['ran_at'] . ' UTC'),
             $app->tasks()->report(),
         ));
+        $copy = $app->remoteCopy();
+        $sent = $copy->result();
         $task = $ran === [] ? null : max($ran);
         $failing = (int) $db->value('SELECT COUNT(*) FROM tasks WHERE error IS NOT NULL') > 0;
         $mail = $app->settings()->get(self::MAIL_TESTED);
@@ -112,6 +115,14 @@ final class SiteHealth
             'backup' => [
                 'state' => self::ageState($backup === null ? null : $now - $backup, self::BACKUP_WARNING, self::BACKUP_PROBLEM),
                 'value' => $backup,
+            ],
+            'offsite' => [
+                'state' => match (true) {
+                    $copy->target() === '' => self::GOOD,
+                    $sent === null => self::WARNING,
+                    default => $sent['ok'] ? self::GOOD : self::PROBLEM,
+                },
+                'value' => $sent['at'] ?? null,
             ],
             'task' => [
                 'state' => $failing

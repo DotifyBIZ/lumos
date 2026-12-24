@@ -67,8 +67,15 @@ task last ran and what started it.
 Only owners see Backups in the admin. Lumos makes a backup every day (it can
 be turned off) and on request. Each one is a zip of the database and the
 uploaded files, kept in `storage/backups`; the newest seven stay. Each backup
-can be copied off the host to an S3-compatible bucket or a WebDAV folder over
-HTTPS. Removing old copies there is left to the bucket's or folder's own rules.
+can be copied off the host, to an S3-compatible bucket (path-style addresses,
+over HTTPS), to an SFTP server or to a WebDAV folder (over HTTPS). SFTP needs
+the PHP `ssh2` extension; without it the option is greyed out. In a bucket or
+an SFTP folder Lumos keeps the newest 1 to 90 copies it made (7 by default) and
+removes older ones; other files there are never touched. A WebDAV folder's old
+copies are left to its own rules. Secret keys and passwords are stored
+encrypted, and asked for again when the address, server or user changes. A copy
+that fails never fails the backup: the Backups screen and the Health screen
+("Last off-site copy") show it. SFTP does not check the server's host key.
 
 To move a site, or to start again after losing one:
 

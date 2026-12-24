@@ -12,6 +12,8 @@ declare(strict_types=1);
  * @var array<string, mixed> $old
  * @var array<string, bool> $secrets whether each secret is stored
  * @var array{ran_at: string|null, started_by: string|null, error: string|null}|null $run the last daily backup
+ * @var array{at: int, ok: bool, error: string|null, code: int}|null $copy the last copy off the host
+ * @var bool $sftp whether the host can copy over SFTP
  */
 $t = $this->translator();
 $this->layout('admin/layout', ['title' => $t->t('Backups')]);
@@ -40,6 +42,9 @@ $field = function (string $key, string $label, string $type = 'text', string $pl
 <div class="page__body">
     <?php if ($run !== null && $run['error'] !== null) : ?>
     <div class="alert alert--danger" role="alert"><?= $this->icon('x-circle') ?><div><p class="alert__text"><?= $this->t('The last daily backup failed: %s', $run['error']) ?></p></div></div>
+    <?php endif; ?>
+    <?php if ($copy !== null && !$copy['ok']) : ?>
+    <div class="alert alert--danger" role="alert"><?= $this->icon('x-circle') ?><div><p class="alert__text"><?= $this->t('The last copy failed: %s', $t->t((string) $copy['error']) . ($copy['code'] > 0 ? ' (HTTP ' . $copy['code'] . ')' : '')) ?></p></div></div>
     <?php endif; ?>
     <?php if ($backups === []) : ?>
     <div class="empty">
@@ -104,8 +109,9 @@ $field = function (string $key, string $label, string $type = 'text', string $pl
             <div class="field">
                 <label class="field__label" for="target"><?= $this->t('Copy each backup to') ?></label>
                 <select class="select" id="target" name="target"<?= $invalid('target') ?>>
-                    <?php foreach (['' => $t->t('Nowhere: keep it on this host only'), 's3' => 'S3', 'webdav' => 'WebDAV'] as $target => $label) : ?>
-                    <option value="<?= $target ?>"<?= $value('target') === $target ? ' selected' : '' ?>><?= $this->e($label) ?></option>
+                    <?php foreach (['' => $t->t('Nowhere: keep it on this host only'), 's3' => 'S3', 'sftp' => 'SFTP', 'webdav' => 'WebDAV'] as $target => $label) : ?>
+                    <?php $off = $target === 'sftp' && !$sftp; ?>
+                    <option value="<?= $target ?>"<?= $value('target') === $target ? ' selected' : '' ?><?= $off ? ' disabled title="' . $this->e($t->t('Needs the PHP ssh2 extension')) . '"' : '' ?>><?= $this->e($label) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -118,12 +124,24 @@ $field = function (string $key, string $label, string $type = 'text', string $pl
                 <?= $field('s3_key', $t->t('Access key')) ?>
                 <?= $field('s3_secret', $t->t('Secret key'), 'password', $secrets['s3_secret'] ?? false ? '••••••••' : '') ?>
             </div>
+            <h2 class="card__title">SFTP</h2>
+            <div class="grid grid--2">
+                <?= $field('sftp_host', $t->t('Server'), 'text', 'sftp.example.com') ?>
+                <?= $field('sftp_port', $t->t('Port'), 'number', '22') ?>
+                <?= $field('sftp_user', $t->t('User')) ?>
+                <?= $field('sftp_password', $t->t('Password'), 'password', $secrets['sftp_password'] ?? false ? '••••••••' : '') ?>
+                <?= $field('sftp_folder', $t->t('Folder')) ?>
+            </div>
             <h2 class="card__title">WebDAV</h2>
             <div class="grid grid--2">
                 <?= $field('webdav_url', $t->t('Folder address'), 'url', 'https://') ?>
                 <?= $field('webdav_user', $t->t('User')) ?>
                 <?= $field('webdav_password', $t->t('Password'), 'password', $secrets['webdav_password'] ?? false ? '••••••••' : '') ?>
             </div>
+            <?= $field('keep', $t->t('Copies to keep'), 'number', '7') ?>
+            <?php if ($copy !== null && $copy['ok']) : ?>
+            <p class="muted"><?= $this->t('Last copy: %s', $this->date(gmdate('Y-m-d H:i:s', $copy['at']))) ?></p>
+            <?php endif; ?>
             <div class="form-actions">
                 <button class="button button--primary" type="submit"><?= $this->t('Save') ?></button>
             </div>
