@@ -723,6 +723,7 @@ return [
     'An inner section cannot go inside another inner section.' => 'Sekcji wewnętrznej nie można umieścić w innej sekcji wewnętrznej.',
     'None: a top-level page' => 'Brak: strona najwyższego poziomu',
     'Numbered list' => 'Lista numerowana',
+    'Post content only' => 'Tylko treść wpisu',
     'The server could not be reached. Check the connection and try again.' => 'Nie można połączyć się z serwerem. Sprawdź połączenie i spróbuj ponownie.',
     'Parent page' => 'Strona nadrzędna',
     'Where the selected part is' => 'Położenie zaznaczonego elementu',

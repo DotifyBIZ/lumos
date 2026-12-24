@@ -9,12 +9,14 @@ use Dotify\Lumos\Utils\Slug;
 /**
  * Fills the table of contents blocks of a rendered page (see views/blocks/toc.php): each lists the page's headings of
  * the levels it was given and links to them, and the headings that have no id get one made from their text, so the
- * links keep working. No script.
+ * links keep working. A block with the scope content lists only the headings inside the post content (the markers
+ * views/blocks/post-content.php leaves around it). No script.
  */
 final class Toc
 {
     /** A block leaves this where its list goes; the nav around it is the block's. */
-    private const MARK = '~(<nav class="l-toc__nav"[^>]*>(?:(?!</nav>).)*?)<!--l-toc:([1-6](?:,[1-6]){0,5})\|(ol|ul)-->(\s*</nav>)~s';
+    private const MARK = '~(<nav class="l-toc__nav"[^>]*>(?:(?!</nav>).)*?)<!--l-toc:([1-6](?:,[1-6]){0,5})\|(ol|ul)'
+        . '(\|content)?-->(\s*</nav>)~s';
 
     /** @param bool $editor keep an empty block, so it can be found and chosen */
     public static function apply(string $html, bool $editor = false): string
@@ -24,8 +26,15 @@ final class Toc
             $taken = array_fill_keys($ids[2], true);
         }
         $headings = [];
-        $pattern = '~<h([1-6])\b([^>]*)>(.*?)</h\1>~is';
-        $html = (string) preg_replace_callback($pattern, static function (array $found) use (&$headings, &$taken): string {
+        $inside = 0;
+        $pattern = '~<!--(/?)l-content-->|<h([1-6])\b([^>]*)>(.*?)</h\2>~is';
+        $html = (string) preg_replace_callback($pattern, static function (array $found) use (&$headings, &$taken, &$inside): string {
+            if (!isset($found[2])) {
+                $inside = max(0, $inside + ($found[1] === '' ? 1 : -1));
+
+                return $found[0];
+            }
+            $found = [$found[0], ...array_slice($found, 2)];
             $text = trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($found[3]), ENT_QUOTES | ENT_HTML5)));
             if ($text === '') {
                 return $found[0];
@@ -43,16 +52,20 @@ final class Toc
                 $taken[$id] = true;
                 $attributes .= ' id="' . $id . '"';
             }
-            $headings[] = [(int) $found[1], $id, $text];
+            $headings[] = [(int) $found[1], $id, $text, $inside > 0];
 
             return '<h' . $found[1] . $attributes . '>' . $found[3] . '</h' . $found[1] . '>';
         }, $html);
 
         return (string) preg_replace_callback(self::MARK, static function (array $found) use ($headings, $editor): string {
             $levels = array_map('intval', explode(',', $found[2]));
-            $shown = array_values(array_filter($headings, static fn (array $heading): bool => in_array($heading[0], $levels, true)));
+            $scoped = $found[4] !== '';
+            $shown = array_values(array_filter(
+                $headings,
+                static fn (array $heading): bool => in_array($heading[0], $levels, true) && (!$scoped || $heading[3]),
+            ));
             if ($shown === []) {
-                return $editor ? $found[1] . $found[4] : '';
+                return $editor ? $found[1] . $found[5] : '';
             }
             // Each level sits one step in from the one above it, from the highest the page has among those chosen.
             $top = min(array_column($shown, 0));
@@ -62,7 +75,7 @@ final class Toc
                     . htmlspecialchars($id, ENT_QUOTES) . '">' . htmlspecialchars($text, ENT_QUOTES) . '</a></li>';
             }
 
-            return $found[1] . '<' . $found[3] . ' class="l-toc__list">' . $list . '</' . $found[3] . '>' . $found[4];
+            return $found[1] . '<' . $found[3] . ' class="l-toc__list">' . $list . '</' . $found[3] . '>' . $found[5];
         }, $html);
     }
 }

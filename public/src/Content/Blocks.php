@@ -52,7 +52,8 @@ use Dotify\Lumos\Modules;
  *   tabs     items: at most 50, each a title and its text, as an accordion's; layout: the titles in a row,
  *            horizontal, or a column beside the text, vertical
  *   toc      a table of contents: the page's headings of the levels in levels (1-6, at most six, each once), as links
- *            to them (Toc), numbered or bulleted; title: its title, or the default when empty
+ *            to them (Toc), numbered or bulleted; title: its title, or the default when empty;
+ *            scope: content to list only the headings in the post content, empty for the whole page
  *   form     a form, its fields and what happens once it is sent: see Forms
  *   search   a box that searches the site; placeholder and button: their texts; live: whether the first
  *            results show as the visitor types
@@ -227,7 +228,7 @@ final class Blocks
             'subject' => ['string'], 'labels' => ['bool'], 'redirect' => ['string'],
         ],
         'search' => ['placeholder' => ['string'], 'button' => ['string'], 'live' => ['bool']],
-        'toc' => ['title' => ['string'], 'levels' => ['array'], 'numbers' => ['bool']],
+        'toc' => ['title' => ['string'], 'levels' => ['array'], 'numbers' => ['bool'], 'scope' => ['string']],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -402,6 +403,7 @@ final class Blocks
                 'title' => mb_substr(self::text($content['title'] ?? ''), 0, 200),
                 'levels' => self::levels($content['levels'] ?? [2, 3, 4]),
                 'numbers' => ($content['numbers'] ?? true) === true,
+                'scope' => ($content['scope'] ?? '') === 'content' ? 'content' : '',
             ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'post-info' => [
