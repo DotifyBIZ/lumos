@@ -5,6 +5,7 @@ declare(strict_types=1);
 /**
  * @var \Dotify\Lumos\View $this
  * @var bool $secured whether the user has a second step at sign-in
+ * @var bool $databaseFailed whether a database change failed, shown to owners
  */
 /** @var \Dotify\Lumos\App $app */
 $app = $this->get('app');
@@ -27,6 +28,16 @@ $links = [
     </div>
 </header>
 <div class="page__body">
+    <?php if ($databaseFailed) : ?>
+    <div class="alert alert--danger" role="alert">
+        <?= $this->icon('exclamation-triangle') ?>
+        <div>
+            <p class="alert__title"><?= $this->t('A database change failed.') ?></p>
+            <p class="alert__text"><?= $this->t('Lumos tries it again on its own.') ?></p>
+        </div>
+        <a class="button button--secondary button--small" href="<?= $this->url('/admin/update') ?>"><?= $this->t('Details') ?></a>
+    </div>
+    <?php endif; ?>
     <?php if (!$secured) : ?>
     <div class="alert alert--warning" role="status">
         <?= $this->icon('shield-check') ?>

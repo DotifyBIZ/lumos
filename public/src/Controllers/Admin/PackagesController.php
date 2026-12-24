@@ -10,14 +10,14 @@ use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 
 /**
- * Owners upload a module, a theme or a Lumos release as a zip, or update Lumos to its newest release, and can go
- * back to the release before while the database is as it was (Packages, Updates). A release is put in place only
- * after a backup of the site.
+ * Owners upload a module, a theme or a Lumos release as a zip, or check for a newer release to update to
+ * (UpdateController), and can go back to the release before while the database is as it was (Packages, Updates). A
+ * release is put in place only after a backup of the site.
  */
 final class PackagesController extends Controller
 {
     /** The newest release found by the last check: version and zip. */
-    private const LATEST = 'updates.latest';
+    public const LATEST = 'updates.latest';
 
     public function index(): Response
     {
@@ -92,35 +92,6 @@ final class PackagesController extends Controller
         return $latest === null
             ? $this->redirectWith('/admin/packages', 'success', $this->t('Lumos is up to date.'))
             : $this->redirectWith('/admin/packages', 'success', $this->t('Lumos %s is out.', $latest['version']));
-    }
-
-    public function update(): Response
-    {
-        $latest = $this->app->settings()->get(self::LATEST);
-        if (!is_array($latest) || !is_string($latest['zip'] ?? null)) {
-            return $this->app->redirect('/admin/packages');
-        }
-        $file = $this->app->root . '/storage/packages/download-' . bin2hex(random_bytes(6)) . '.zip';
-        @set_time_limit(0);
-        try {
-            is_dir(dirname($file)) || @mkdir(dirname($file), 0775, true);
-            $this->app->updates()->download($latest['zip'], $file);
-            if (!$this->backup()) {
-                return $this->redirectWith('/admin/packages', 'danger', $this->t('The backup failed, so nothing was changed.'));
-            }
-            $package = $this->app->packages()->install($file, $this->migrations());
-        } catch (ValidationException $exception) {
-            $reason = $exception->errors['update'] ?? $exception->errors['package'] ?? 'This zip cannot be used.';
-
-            return $this->redirectWith('/admin/packages', 'danger', $this->t($reason));
-        } finally {
-            @unlink($file);
-        }
-        $this->app->settings()->set(self::LATEST, null);
-        $this->audit('package.installed', 'release:lumos', ['version' => $package['version']]);
-        $this->app->checkFiles();
-
-        return $this->redirectWith('/admin', 'success', $this->t('Lumos %s is in place.', $package['version']));
     }
 
     public function back(): Response

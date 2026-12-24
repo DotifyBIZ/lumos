@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Controllers\Admin;
 
+use Dotify\Lumos\App;
 use Dotify\Lumos\Http\Response;
 
 final class DashboardController extends Controller
@@ -14,6 +15,7 @@ final class DashboardController extends Controller
 
         return $this->page('admin/dashboard', [
             'secured' => $this->twoFactor()->isEnabled($user),
+            'databaseFailed' => $user->isOwner() && is_array($this->app->settings()->get(App::MIGRATION_FAILED)),
         ]);
     }
 }
