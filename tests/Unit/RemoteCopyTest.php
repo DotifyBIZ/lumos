@@ -79,4 +79,14 @@ final class RemoteCopyTest extends TestCase
 
         self::assertStringEndsWith('Signature=34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7', $authorization);
     }
+
+    public function testReadsAKeyFingerprintAsHexOrAsSshKeygenShowsIt(): void
+    {
+        $hex = 'abcdef0123456789abcdef0123456789abcdef01';
+
+        self::assertSame($hex, RemoteCopy::fingerprint('AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01'));
+        self::assertSame($hex, RemoteCopy::fingerprint('SHA1:' . rtrim(base64_encode((string) hex2bin($hex)), '=')));
+        self::assertSame($hex, RemoteCopy::fingerprint(base64_encode((string) hex2bin($hex))));
+        self::assertSame('abc', RemoteCopy::fingerprint('abc'));
+    }
 }

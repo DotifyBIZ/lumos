@@ -131,6 +131,7 @@ $field = function (string $key, string $label, string $type = 'text', string $pl
                 <?= $field('sftp_user', $t->t('User')) ?>
                 <?= $field('sftp_password', $t->t('Password'), 'password', $secrets['sftp_password'] ?? false ? '••••••••' : '') ?>
                 <?= $field('sftp_folder', $t->t('Folder')) ?>
+                <?= $field('sftp_fingerprint', $t->t('Server key (SHA-1)')) ?>
             </div>
             <h2 class="card__title">WebDAV</h2>
             <div class="grid grid--2">

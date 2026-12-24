@@ -120,7 +120,7 @@ final class BackupsController extends Controller
             return $this->show($this->translateErrors($exception->errors), $request->body, 422);
         }
         $this->app->settings()->set('backups.daily', $request->input('daily') === '1');
-        $this->audit('backup.settings', 'backups', ['target' => $input['target']]);
+        $this->audit('backup.settings', 'backups', ['target' => $request->input('target')]);
 
         return $this->redirectWith('/admin/backups', 'success', $this->t('Settings saved.'));
     }

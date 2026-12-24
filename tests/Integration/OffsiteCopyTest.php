@@ -128,6 +128,7 @@ final class OffsiteCopyTest extends DatabaseTestCase
         self::assertStringNotContainsString('sekretny-klucz', $stored);
         self::assertStringNotContainsString('hasło-sftp', $stored);
         self::assertSame('hasło-sftp', $app->settings()->secret('backups.sftp_password'));
+        self::assertSame('abcdef0123456789abcdef0123456789abcdef01', $app->settings()->string('backups.sftp_fingerprint'));
         self::assertSame('sekretny-klucz', $app->settings()->secret('backups.s3_secret'));
     }
 
@@ -146,6 +147,8 @@ final class OffsiteCopyTest extends DatabaseTestCase
             'keep high' => [['keep' => '91'], 'keep'],
             'port' => [['sftp_port' => '70000'] + $this->sftp([]), 'sftp_port'],
             'host' => [['sftp_host' => 'not a host'] + $this->sftp([]), 'sftp_host'],
+            'fingerprint' => [['sftp_fingerprint' => 'abc'] + $this->sftp([]), 'sftp_fingerprint'],
+            'no fingerprint' => [['sftp_fingerprint' => ''] + $this->sftp([]), 'sftp_fingerprint'],
             'secret' => [['s3_secret' => ''], 's3_secret'],
         ];
         foreach ($bad as $case => [$change, $field]) {
@@ -185,6 +188,7 @@ final class OffsiteCopyTest extends DatabaseTestCase
     {
         return $change + [
             'target' => 'sftp', 'sftp_host' => 'sftp.example.com', 'sftp_user' => 'jan', 'sftp_password' => 'hasło', 'keep' => '7',
+            'sftp_fingerprint' => 'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01',
         ];
     }
 

@@ -23,7 +23,7 @@ final class RemoteCopy
 
     public const FIELDS = [
         's3_endpoint', 's3_region', 's3_bucket', 's3_key', 's3_prefix',
-        'sftp_host', 'sftp_port', 'sftp_user', 'sftp_folder',
+        'sftp_host', 'sftp_port', 'sftp_user', 'sftp_folder', 'sftp_fingerprint',
         'webdav_url', 'webdav_user', 'keep',
     ];
 
@@ -54,6 +54,20 @@ final class RemoteCopy
     public function __construct(private readonly Settings $settings, ?\Closure $send = null, private readonly ?\Closure $store = null)
     {
         $this->send = $send ?? self::curl(...);
+    }
+
+    /**
+     * A SHA-1 key fingerprint as 40 lowercase hex digits, from hex (colons allowed) or ssh-keygen's "SHA1:base64"; otherwise as given.
+     */
+    public static function fingerprint(string $given): string
+    {
+        $plain = preg_replace('/^sha1:/i', '', str_replace(' ', '', $given)) ?? $given;
+        if (preg_match('/^([0-9a-f]{2}:?){19}[0-9a-f]{2}$/iD', $plain) === 1) {
+            return strtolower(str_replace(':', '', $plain));
+        }
+        $raw = base64_decode($plain, true);
+
+        return $raw !== false && strlen($raw) === 20 ? bin2hex($raw) : $plain;
     }
 
     public function target(): string
@@ -91,7 +105,7 @@ final class RemoteCopy
         }
         $needed = match ($target) {
             's3' => ['s3_endpoint', 's3_region', 's3_bucket', 's3_key', 's3_secret'],
-            'sftp' => ['sftp_host', 'sftp_user', 'sftp_password'],
+            'sftp' => ['sftp_host', 'sftp_user', 'sftp_password', 'sftp_fingerprint'],
             'webdav' => ['webdav_url', 'webdav_user'],
             default => [],
         };
@@ -115,6 +129,11 @@ final class RemoteCopy
         }
         if ($target === 'sftp' && preg_match(self::HOST, $value('sftp_host')) !== 1) {
             $errors['sftp_host'] ??= 'Enter the server\'s name, such as sftp.example.com.';
+        }
+        // The server's key is checked on every copy, so a password never goes to a server posing as it.
+        $fingerprint = self::fingerprint($value('sftp_fingerprint'));
+        if ($fingerprint !== '' && preg_match('/^[0-9a-f]{40}$/D', $fingerprint) !== 1) {
+            $errors['sftp_fingerprint'] = 'Enter the server\'s SHA-1 key fingerprint as ssh-keygen shows it.';
         }
         if ($port < 1 || $port > 65535) {
             $errors['sftp_port'] = 'Enter a port from 1 to 65535.';
@@ -151,6 +170,7 @@ final class RemoteCopy
                 'sftp_port' => $port,
                 'keep' => $keep,
                 's3_prefix' => trim($prefix, '/ '),
+                'sftp_fingerprint' => $fingerprint,
                 default => $value($field),
             });
         }
@@ -298,6 +318,7 @@ final class RemoteCopy
                 $setting('sftp_user'),
                 (string) $this->settings->secret('backups.sftp_password'),
                 $setting('sftp_folder'),
+                $setting('sftp_fingerprint'),
             ) : null,
             default => null,
         };

@@ -6,7 +6,7 @@ namespace Dotify\Lumos;
 
 use Dotify\Lumos\Exceptions\LumosException;
 
-/** A folder on an SFTP server, through PHP's ssh2 extension, signed in with a password. */
+/** A folder on an SFTP server, through PHP's ssh2 extension, signed in with a password once the server's key matches. */
 final class SftpStore implements RemoteStore
 {
     /** @var resource|null */
@@ -20,6 +20,7 @@ final class SftpStore implements RemoteStore
         private readonly string $user,
         private readonly string $password,
         private readonly string $directory,
+        private readonly string $fingerprint,
     ) {
     }
 
@@ -75,6 +76,10 @@ final class SftpStore implements RemoteStore
         $ssh = @ssh2_connect($this->host, $this->port);
         if ($ssh === false) {
             throw new LumosException('The copy could not reach the server.');
+        }
+        $key = @ssh2_fingerprint($ssh, SSH2_FINGERPRINT_SHA1 | SSH2_FINGERPRINT_HEX);
+        if ($this->fingerprint === '' || !is_string($key) || !hash_equals($this->fingerprint, strtolower($key))) {
+            throw new LumosException('The server\'s key does not match the fingerprint.');
         }
         if (!@ssh2_auth_password($ssh, $this->user, $this->password)) {
             throw new LumosException('The server refused the sign-in.');

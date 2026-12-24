@@ -75,7 +75,10 @@ removes older ones; other files there are never touched. A WebDAV folder's old
 copies are left to its own rules. Secret keys and passwords are stored
 encrypted, and asked for again when the address, server or user changes. A copy
 that fails never fails the backup: the Backups screen and the Health screen
-("Last off-site copy") show it. SFTP does not check the server's host key.
+("Last off-site copy") show it. SFTP checks the server's key against its SHA-1
+fingerprint before it signs in: enter what
+`ssh-keyscan host | ssh-keygen -lf - -E sha1` shows (`SHA1:…`), or the same
+fingerprint as hexadecimal digits.
 
 To move a site, or to start again after losing one:
 
