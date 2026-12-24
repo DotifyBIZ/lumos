@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Import;
 
 use Dotify\Lumos\App;
 use Dotify\Lumos\Calculator\Calculators;
+use Dotify\Lumos\Content\Comments;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Fields;
@@ -66,8 +67,8 @@ final class Importer
      * and the kit come first: when the kit does not arrive, the import stops before it writes any content.
      */
     public const STEPS = [
-        'templates', 'category', 'tag', 'media', 'calculators', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'links',
-        'redirects', 'fonts', 'done',
+        'templates', 'category', 'tag', 'media', 'calculators', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'comments',
+        'links', 'redirects', 'fonts', 'done',
     ];
 
     /**
@@ -79,6 +80,9 @@ final class Importer
 
     /** Said when the manifest names a kit that does not come in: its branding would be lost without a word. */
     private const NO_KIT = 'The Elementor kit of the site could not be read. Update Lumos Exporter on the site to 1.1.1 or later.';
+
+    /** Said when the exporter has no comments route: it is older than the one that reads them. */
+    private const NO_COMMENTS = 'The comments of the site were not read. Update Lumos Exporter on the site.';
 
     /** Media files downloaded in one step. */
     private const FILES_PER_STEP = 5;
@@ -195,6 +199,7 @@ final class Importer
             'parents' => $this->parents($state),
             'parts' => $this->parts($state),
             'menus' => $this->menus($state),
+            'comments' => $this->comments($state),
             'links' => $this->links($state),
             'redirects' => $this->redirects($state),
             'fonts' => $this->fonts($state),
@@ -1224,6 +1229,56 @@ final class Importer
                 $this->count($state, 'redirect', 'created', $named);
             } catch (ValidationException $exception) {
                 $this->problem($state, 'redirect', $named, $exception->first());
+            }
+        }
+
+        return $this->next($state, $list);
+    }
+
+    /**
+     * The approved comments of posts that came in, in the order they were written. Lumos shows its comments in one
+     * list, so a reply comes in after the comment it answers, not under it. Their status here is approved, whatever
+     * the site sent. An exporter without the route is noted, and the import goes on without comments.
+     *
+     * @param State $state
+     */
+    private function comments(array &$state): bool
+    {
+        try {
+            $list = $this->client->get('comments', ['page' => $state['page']]);
+        } catch (ValidationException $exception) {
+            if (!isset($exception->errors['route'])) {
+                throw $exception;
+            }
+            $this->note($state, 'comment', [], self::NO_COMMENTS);
+
+            return false;
+        }
+        $comments = $this->app->comments();
+        foreach (self::items($list) as $item) {
+            $post = $this->mapped($state['site'], 'post', (int) ($item['post'] ?? 0));
+            if ($post === null) {
+                $this->count($state, 'comment', 'skipped');
+                continue;
+            }
+            $name = (string) ($item['author'] ?? '');
+            $named = $item + ['title' => $name];
+            $current = $this->mapped($state['site'], 'comment', (int) ($item['id'] ?? 0));
+            $current = $current !== null && $this->app->db()->value('SELECT id FROM comments WHERE id = ?', [$current]) !== null
+                ? $current
+                : null;
+            try {
+                $text = (string) ($item['content'] ?? '');
+                if ($this->dry) {
+                    Comments::clean($name, $text);
+                    $id = 0;
+                } else {
+                    $id = $comments->import($current, $post, $name, $text, (string) ($item['date'] ?? ''));
+                }
+                $this->map($state['site'], 'comment', $item, $id);
+                $this->count($state, 'comment', $current === null ? 'created' : 'updated', $named);
+            } catch (ValidationException $exception) {
+                $this->problem($state, 'comment', $named, $exception->first());
             }
         }
 

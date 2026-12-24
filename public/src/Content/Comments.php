@@ -61,6 +61,48 @@ final class Comments
     }
 
     /**
+     * An imported comment as plain text, which is how comments are shown: its tags dropped, its entities decoded.
+     *
+     * @return array{string, string} the name and the text
+     * @throws ValidationException
+     */
+    public static function clean(string $name, string $body): array
+    {
+        $name = mb_substr(trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($name)))), 0, 100);
+        $body = (string) preg_replace('~<(br\s*/?|/p)>~i', "\n", str_replace("\r\n", "\n", $body));
+        $body = mb_substr(trim(html_entity_decode(strip_tags($body))), 0, 5000);
+        if ($name === '' || $body === '') {
+            throw new ValidationException(['body' => 'It has no name or no text.']);
+        }
+
+        return [$name, $body];
+    }
+
+    /**
+     * Brings in a comment of another site as approved, dated as it was written; or updates the one it made before.
+     *
+     * @throws ValidationException
+     */
+    public function import(?int $id, int $contentId, string $name, string $body, string $createdAt): int
+    {
+        [$name, $body] = self::clean($name, $body);
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $createdAt);
+        $row = ['name' => $name, 'body' => $body, 'created_at' => $date === false ? Database::now() : $date->format('Y-m-d H:i:s')];
+        if ($id !== null) {
+            $this->db->update('comments', $row, ['id' => $id]);
+
+            return $id;
+        }
+
+        return $this->db->insert('comments', $row + [
+            'content_id' => $contentId,
+            'user_id' => null,
+            'email' => '',
+            'status' => self::APPROVED,
+        ]);
+    }
+
+    /**
      * An entry's approved comments, oldest first, as visitors see them.
      *
      * @return list<array{id: int, name: string, body: string, created_at: string}>

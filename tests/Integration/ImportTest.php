@@ -409,7 +409,8 @@ final class ImportTest extends DatabaseTestCase
         Importer::clear($this->app);
 
         $state = $this->import();
-        $kinds = ['category', 'tag', 'media', 'calculator', 'page', 'post', 'entry', 'type', 'language', 'part', 'menu', 'setting'];
+        $kinds = ['category', 'tag', 'media', 'calculator', 'page', 'post', 'entry', 'type', 'language', 'part', 'menu', 'setting',
+            'comment'];
         foreach ($kinds as $kind) {
             self::assertSame($state['counts'][$kind] ?? null, $dry['counts'][$kind] ?? null, 'As the import then counts its ' . $kind);
         }
@@ -425,6 +426,41 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame($before, $this->snapshot(), 'Nothing written the second time either.');
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $again['counts']['post']);
         self::assertSame(['created' => 0, 'updated' => 5, 'skipped' => 0], $again['counts']['part']);
+    }
+
+    public function testCommentsComeInApprovedUnderTheirPostAndAreNotDuplicated(): void
+    {
+        $state = $this->import();
+        $post = $this->app->entries()->findByPath('pl', '/witaj') ?? self::fail('The post did not come in.');
+
+        // The one on a post that is not here is skipped.
+        self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 1], $state['counts']['comment']);
+        $shown = $this->app->comments()->shown($post->id);
+        self::assertSame(['Jan', 'Anna Kowalska'], array_column($shown, 'name'), 'Approved, in the order they were written.');
+        self::assertSame("Świetny wpis!\nDzięki & pozdrawiam", $shown[0]['body']);
+        self::assertSame("Proszę bardzo.\nalert(1)", $shown[1]['body'], 'Plain text: no tags.');
+        self::assertSame('2025-03-02 08:30:00', $shown[0]['created_at'], 'Their own date.');
+        self::assertSame(0, $this->app->comments()->waiting());
+
+        Importer::clear($this->app);
+        $again = $this->import();
+        self::assertSame(['created' => 0, 'updated' => 2, 'skipped' => 1], $again['counts']['comment']);
+        self::assertCount(2, $this->app->comments()->shown($post->id));
+    }
+
+    public function testAnExporterWithoutCommentsIsNotedAndTheImportGoesOn(): void
+    {
+        $state = $this->import([], [], false, static function (array $site): array {
+            unset($site['comments']);
+
+            return $site;
+        });
+
+        self::assertNotNull($state['finished_at']);
+        self::assertArrayNotHasKey('comment', $state['counts']);
+        $noted = array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'comment');
+        $reasons = array_column($noted, 'reason');
+        self::assertSame(['The comments of the site were not read. Update Lumos Exporter on the site.'], $reasons);
     }
 
     public function testAKitThatDoesNotComeInStopsTheImportBeforeAnyContent(): void
@@ -521,7 +557,9 @@ final class ImportTest extends DatabaseTestCase
             public function get(string $route, array $query = []): array
             {
                 $key = implode(':', [$route, ...array_values(array_intersect_key($query, ['type' => 1, 'taxonomy' => 1]))]);
-                $answer = $this->site[$key] ?? throw new \LogicException('Not on the site: ' . $key);
+                $answer = $this->site[$key] ?? ($route === 'comments'
+                    ? throw new \Dotify\Lumos\Exceptions\ValidationException(['route' => 'No such route.'])
+                    : throw new \LogicException('Not on the site: ' . $key));
                 if (isset($answer['pages'])) {
                     // A list that comes in pages, as a long one does.
                     $page = (int) ($query['page'] ?? 1);
@@ -781,6 +819,16 @@ final class ImportTest extends DatabaseTestCase
                 ],
                 'terms' => ['category' => [5], 'post_tag' => [6]],
             ]]],
+            // Approved ones, as the exporter gives them: the reply after its parent, one on a post that is not here.
+            'comments' => ['items' => [
+                ['id' => 1, 'post' => 20, 'parent' => 0, 'author' => 'Jan', 'url' => 'https://jan.example', 'date' => '2025-03-02 08:30:00',
+                    'content' => "Świetny wpis!\r\nDzięki &amp; pozdrawiam"],
+                ['id' => 2, 'post' => 20, 'parent' => 1, 'author' => 'Anna Kowalska', 'url' => '', 'date' => '2025-03-02 09:00:00',
+                    'content' => '<p>Proszę <a href="https://x.example">bardzo</a>.</p><script>alert(1)</script>'],
+                ['id' => 3, 'post' => 999, 'parent' => 0, 'author' => 'Ewa', 'url' => '', 'date' => '2025-03-03 08:00:00',
+                    'content' => 'Gdzie?'],
+            ]],
+
             // Redirection's, Rank Math's and Yoast Premium's, as the exporter gives them.
             'redirects' => ['pages' => [[
                 [

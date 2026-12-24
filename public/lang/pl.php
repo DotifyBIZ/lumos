@@ -940,6 +940,8 @@ return [
     'An import is open already. Clear it to start another.' => 'Import jest już otwarty. Wyczyść go, aby zacząć kolejny.',
     'The Elementor kit of the site could not be read. Update Lumos Exporter on the site to 1.1.1 or later.' =>
         'Nie udało się odczytać zestawu Elementora tej witryny. Zaktualizuj Lumos Exporter na witrynie do wersji 1.1.1 lub nowszej.',
+    'The comments of the site were not read. Update Lumos Exporter on the site.' =>
+        'Nie odczytano komentarzy witryny. Zaktualizuj Lumos Exporter na witrynie.',
     'Another step is running. It goes on in a moment.' => 'Trwa inny krok. Import zaraz będzie kontynuowany.',
     'The import is cleared. What it brought in stays.' => 'Import został wyczyszczony. To, co wniósł, zostaje.',
     'Paste the token from Tools → Lumos export on the WordPress site.' => 'Wklej token z Narzędzia → Lumos export w witrynie WordPress.',
@@ -956,6 +958,8 @@ return [
     'No site answers at this address. Check it and try again.' => 'Pod tym adresem nie odpowiada żadna witryna. Sprawdź go i spróbuj ponownie.',
     'This address points into a private network, which is not read.' => 'Ten adres prowadzi do sieci prywatnej, której się nie odczytuje.',
     'It has no name.' => 'Nie ma nazwy.',
+    'It has no name or no text.' => 'Nie ma imienia lub treści.',
+    'The exporter has no such route.' => 'Eksporter nie ma takiej trasy.',
     'An image in its text is not in the library, so it is left out.' => 'Obrazu z tekstu nie ma w bibliotece, więc został pominięty.',
     'Page order' => 'Kolejność stron',
     'Links' => 'Odnośniki',
