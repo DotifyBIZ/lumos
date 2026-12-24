@@ -732,6 +732,29 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame(404, $this->get(Entries::POST_TEMPLATE)->status, 'Never on its own.');
     }
 
+    public function testAPostBuiltAsALayoutIsDrawnWholeInTheTemplate(): void
+    {
+        $this->signIn('admin');
+        $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        $this->app->entries()->update($template, ['status' => Entries::PUBLISHED]);
+        // As one comes in from Elementor: a styled column, and a second section.
+        $layout = self::text('<p>Pierwsza część.</p>');
+        $layout['sections'][0]['children'][0]['style'] = ['desktop' => ['background-color' => '#123456']];
+        $layout['sections'][] = ['id' => 'more', 'type' => 'section', 'children' => [
+            ['id' => 'morecolumn', 'type' => 'column', 'children' => [
+                ['id' => 'moretext', 'type' => 'text', 'content' => ['html' => '<p>Druga część.</p>']],
+            ]],
+        ]];
+        $this->app->entries()->create('post', 'pl', ['title' => 'Relacja', 'body' => $layout, 'status' => Entries::PUBLISHED], null);
+
+        $page = $this->get('/relacja')->body;
+        self::assertStringContainsString('<h1 class="l-post-title__title">Relacja</h1>', $page);
+        self::assertStringContainsString('<p>Pierwsza część.</p>', $page);
+        self::assertStringContainsString('<p>Druga część.</p>', $page);
+        self::assertStringContainsString('background-color:#123456', $page, 'With its own styles.');
+    }
+
     public function testAPostTemplateTellsWhoWroteThePostAndLinksTheNextOne(): void
     {
         $this->signIn('admin');

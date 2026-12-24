@@ -1015,6 +1015,20 @@ final class SiteController
             if ($design instanceof Entry) {
                 // The post template draws the post: its post blocks show the post the view shares.
                 $view->share('post', $data['entry']);
+                // A post built as a layout (one that came in from Elementor) is drawn whole where the post-content block
+                // stands, its CSS in a style of its own so the editor's replacing the template's CSS leaves it.
+                if (Layout::onlyText($data['entry']->body) === null) {
+                    $this->drawing = $data['entry']->id;
+                    $own = Layout::render($data['entry']->body, $view, false, $printed);
+                    $view->share('postBody', $own['html']);
+                    if ($own['css'] !== '') {
+                        $head .= '<style>' . $own['css'] . '</style>';
+                        $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $own['css'], true)) . "'";
+                    }
+                    foreach ($own['scripts'] as $script) {
+                        $head .= '<script src="' . $view->asset($script) . '" defer></script>';
+                    }
+                }
                 // Its comments block draws the comments where the template puts it, and they are not drawn below the text too.
                 $entry = $data['entry'];
                 $view->share('comments', function () use ($view, $entry, &$placed, $editor): string {
