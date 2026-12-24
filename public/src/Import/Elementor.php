@@ -425,6 +425,9 @@ final class Elementor
             'post-info' => $this->postInfo($settings, $style),
             'post-navigation' => $this->postNavigation($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
+            // Elementor Pro's comments and author box: Lumos's own, where the template puts them.
+            'post-comments' => ['post-comments', []],
+            'author-box' => ['post-author', []],
             'theme-post-content' => ['post-content', []],
             'theme-post-featured-image' => ['post-image', []],
             'theme-post-excerpt' => $this->postExcerpt($settings, $style),

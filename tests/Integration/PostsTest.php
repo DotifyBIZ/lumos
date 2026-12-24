@@ -780,6 +780,39 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('href="/trzeci" rel="next"', $second);
     }
 
+    public function testATemplateDrawsTheCommentsWhereItPutsThemAndTheAuthor(): void
+    {
+        $this->signIn('admin');
+        $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        $blocks = [
+            ['id' => 'who', 'type' => 'post-author'],
+            ['id' => 'talk', 'type' => 'post-comments'],
+            ['id' => 'summary', 'type' => 'post-excerpt'],
+        ];
+        $body = Layout::clean(['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => $blocks],
+        ]]]], null, true, true, static fn (int $id): ?array => null);
+        $this->app->entries()->update($template, ['body' => $body, 'status' => Entries::PUBLISHED]);
+        $post = $this->app->entries()->create('post', 'pl', [
+            'title' => 'Kawa', 'status' => Entries::PUBLISHED, 'author_name' => 'Anna Vrede Jezienicka', 'excerpt' => 'Krótko',
+        ], null);
+
+        $html = (string) preg_replace('/>\s+</', '><', $this->get('/kawa')->body);
+        self::assertStringContainsString(
+            '<span class="l-post-author__avatar" aria-hidden="true">AV</span>'
+            . '<span class="l-post-author__name">Anna Vrede Jezienicka</span>',
+            $html,
+        );
+        self::assertStringNotContainsString('id="comments"', $html, 'Off until the site takes comments.');
+
+        $this->app->settings()->set('comments.enabled', true);
+        $html = $this->get('/kawa')->body;
+        self::assertSame(1, substr_count($html, 'id="comments"'), 'Where the template put them, not below the text too.');
+        self::assertLessThan(strpos($html, 'l-post-excerpt'), strpos($html, 'id="comments"'));
+        self::assertStringContainsString('name="entry" value="' . $post->id . '"', $html);
+    }
+
     /** @return array<string, mixed> */
     private function json(Response $response): array
     {

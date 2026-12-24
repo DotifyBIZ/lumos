@@ -219,6 +219,8 @@
     'post-excerpt': () => ({}),
     'post-date': () => ({}),
     'post-terms': () => ({}),
+    'post-author': () => ({}),
+    'post-comments': () => ({}),
     'post-info': () => ({ layout: 'horizontal', items: [{ type: 'author', icon: 'user-circle', before: '', taxonomy: 'category', text: '' },
       { type: 'date', icon: 'calendar', before: '', taxonomy: 'category', text: '' }] }),
     'post-navigation': () => ({ previous: S.previousPost, next: S.nextPost, titles: true, arrows: true, category: false }),
@@ -839,6 +841,12 @@
       ['color', 'color', 'color'],
       ['fontSize', 'font-size', 'length'],
     ],
+    'post-author': [
+      ['textColor', 'name.color', 'color'],
+      ['fontSize', 'name.font-size', 'length'],
+      ['backgroundColor', 'avatar.background-color', 'color'],
+    ],
+    'post-comments': [],
     'post-terms': [
       ['textColor', 'link.color', 'color'],
       ['fontSize', 'link.font-size', 'length'],
@@ -1100,7 +1108,7 @@
   // A post template also places the parts of the post it draws.
   if (config.template) {
     WIDGETS.unshift(['post-title', 'document-text'], ['post-content', 'bars-3'], ['post-image', 'photo'], ['post-excerpt', 'queue-list'],
-      ['post-date', 'calendar'], ['post-terms', 'tag'], ['post-info', 'information-circle'], ['post-navigation', 'arrow-right']);
+      ['post-date', 'calendar'], ['post-terms', 'tag'], ['post-author', 'user-circle'], ['post-comments', 'chat-bubble-left-right'], ['post-info', 'information-circle'], ['post-navigation', 'arrow-right']);
   }
   const widgetsPanel = () => h('div', { class: 'ed__section' },
     h('p', { class: 'ed__heading' }, S.addSection),

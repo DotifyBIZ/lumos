@@ -200,6 +200,12 @@ final class BlocksTest extends TestCase
         );
     }
 
+    public function testTheAuthorAndCommentsBlocksHaveNothingToKeep(): void
+    {
+        self::assertSame([], $this->content('post-author', ['name' => 'Jan']));
+        self::assertSame([], $this->content('post-comments', ['open' => true]));
+    }
+
     public function testATableOfContentsKeepsItsLevelsOnceAndInOrder(): void
     {
         self::assertSame(
