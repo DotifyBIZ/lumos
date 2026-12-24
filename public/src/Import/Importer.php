@@ -45,7 +45,7 @@ use Dotify\Lumos\Utils\Slug;
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
  *                           front: array{shows: string, page: int}, logo?: int, kit?: int, kit_read?: bool, types?: list<string>,
- *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>,
+ *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>, language?: string,
  *                           items?: list<array{kind: string, id: int, title: string, what: string}>,
  *                           started_at: string, finished_at: string|null}
  */
@@ -164,6 +164,7 @@ final class Importer
             )),
             'widgets' => [],
             'dry' => $dry,
+            'language' => strtolower(substr(is_string($site['language'] ?? null) ? $site['language'] : '', 0, 2)),
             'started_at' => Database::now(),
             'finished_at' => null,
         ];
@@ -1399,14 +1400,14 @@ final class Importer
 
     /**
      * The language of an item: one of the old site's that this site does not have yet becomes one of its languages,
-     * so a site in two languages comes in in two. Without one, the site's main language.
+     * so a site in two languages comes in in two. Without one, the old site's own language.
      *
      * @param State $state
      */
     private function locale(array &$state, mixed $code): string
     {
         $locales = [...$this->app->contentLocales(), ...($state['locales'] ?? [])];
-        $code = is_string($code) ? strtolower(substr($code, 0, 2)) : '';
+        $code = is_string($code) && $code !== '' ? strtolower(substr($code, 0, 2)) : ($state['language'] ?? '');
         if ($code !== '' && !in_array($code, $locales, true) && Translator::isLocaleCode($code)) {
             if ($this->dry) {
                 $state['locales'][] = $code;
