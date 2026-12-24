@@ -485,13 +485,34 @@ final class Importer
                         $input['slug'] = self::TEMPORARY . $id;
                     }
                 }
-                if ($this->dry) {
-                    $entries->check($kind['key'] ?? $type, $locale, $input, $current);
-                    $entry = null;
-                } elseif ($current !== null) {
-                    $entry = $entries->update($current, $input, null, $this->userId);
-                } else {
-                    $entry = $entries->create($kind['key'] ?? $type, $locale, $input, $this->userId);
+                // WordPress keeps posts and pages apart, so they can share a slug; here an address is one. What finds its
+                // address taken comes in at the next free one, and its old address redirects there (the redirects step).
+                $first = $input['slug'];
+                for ($n = 2;; $n++) {
+                    try {
+                        if ($this->dry) {
+                            $entries->check($kind['key'] ?? $type, $locale, $input, $current);
+                            $entry = null;
+                        } elseif ($current !== null) {
+                            $entry = $entries->update($current, $input, null, $this->userId);
+                        } else {
+                            $entry = $entries->create($kind['key'] ?? $type, $locale, $input, $this->userId);
+                        }
+                        break;
+                    } catch (ValidationException $exception) {
+                        if ($exception->first() !== Entries::ADDRESS_TAKEN || $n > 50 || $input['slug'] === '') {
+                            throw $exception;
+                        }
+                        $input['slug'] = Slug::make($first) . '-' . $n;
+                    }
+                }
+                if ($input['slug'] !== $first) {
+                    $this->note(
+                        $state,
+                        $type,
+                        ['id' => $id, 'title' => $input['title'] . ' → ' . ($entry->path ?? '/' . $input['slug'])],
+                        'Something else had its address, so it came in at the address shown.',
+                    );
                 }
                 $this->count($state, $type, $current === null ? 'created' : 'updated', $item);
             } catch (ValidationException $exception) {

@@ -230,6 +230,25 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(0, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE slug LIKE 'lumos-import-%'"));
     }
 
+    public function testAPostWhosePageHasItsSlugComesInAtTheNextFreeAddress(): void
+    {
+        $state = $this->import([], [
+            [
+                'id' => 90, 'status' => 'publish', 'slug' => 'witaj', 'title' => 'Witaj strona',
+                'address' => 'https://old.example.com/witaj/', 'content' => '<p>x</p>',
+            ],
+        ]);
+
+        $entries = $this->app->entries();
+        self::assertSame('Witaj strona', $entries->findByPath('pl', '/witaj')?->title, 'The page keeps it.');
+        self::assertSame('Witaj', $entries->findByPath('pl', '/witaj-2')?->title, 'The post comes in beside it.');
+        self::assertSame('/witaj-2', $this->app->redirects()->find('pl', '/blog/witaj')['target'] ?? null);
+        $notes = array_values(array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'post'));
+        self::assertCount(1, $notes);
+        self::assertStringContainsString('/witaj-2', $notes[0]['title']);
+        self::assertSame(0, $state['counts']['post']['skipped']);
+    }
+
     public function testASecondImportUpdatesWhatTheFirstMade(): void
     {
         $this->import();

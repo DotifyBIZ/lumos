@@ -407,6 +407,7 @@ return [
     'This address is used by the system. Choose another one.' => 'Ten adres jest zajęty przez system. Wybierz inny.',
     'The address is too long. Shorten it or move the entry higher.' => 'Adres jest za długi. Skróć go albo przenieś wpis wyżej.',
     'Something else in this language already uses this address.' => 'Coś innego w tym języku już używa tego adresu.',
+    'Something else had its address, so it came in at the address shown.' => 'Coś innego miało jego adres, więc wpis dostał adres widoczny obok.',
     'Choose draft or published.' => 'Wybierz szkic albo publikację.',
 
     // The public site and the default theme
