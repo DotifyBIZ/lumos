@@ -410,6 +410,7 @@ final class Elementor
             'call-to-action' => $this->callToAction($settings, $style),
             'gallery', 'image-gallery' => $this->gallery($settings, $style, $widget === 'gallery'),
             'image-carousel' => $this->carousel($settings, $style),
+            'media-carousel' => $this->carousel($this->mediaCarousel($settings), $style),
             'accordion', 'toggle' => $this->accordion($settings, $style, $widget === 'toggle'),
             'tabs' => $this->tabs($settings, $style),
             'video' => $this->player($settings, $style),
@@ -558,6 +559,39 @@ final class Elementor
             'delay' => is_numeric($settings['autoplay_speed'] ?? null) ? max(1000, min(20000, (int) $settings['autoplay_speed'])) : 5000,
             'loop' => ($settings['infinite'] ?? 'yes') === 'yes',
         ]];
+    }
+
+    /**
+     * Elementor Pro's media carousel in the image carousel's terms: the images of its slides (a video slide has none to
+     * carry), its arrows, bullets, spacing, autoplay and loop. Its links, captions and overlays, and its slideshow and
+     * coverflow skins, have no place in Lumos's carousel: the images come across as a plain carousel.
+     *
+     * @param array<string, mixed> $settings
+     * @return array<string, mixed>
+     */
+    private function mediaCarousel(array $settings): array
+    {
+        $slides = [];
+        foreach (array_filter(is_array($settings['slides'] ?? null) ? $settings['slides'] : [], 'is_array') as $slide) {
+            if (($slide['type'] ?? 'image') === 'image' && is_array($slide['image'] ?? null)) {
+                $slides[] = ['id' => $slide['image']['id'] ?? null];
+            }
+        }
+        $arrows = ($settings['show_arrows'] ?? 'yes') === 'yes';
+        $dots = ($settings['pagination'] ?? 'bullets') === 'bullets';
+        $space = $settings['space_between']['size'] ?? 10;
+        $unit = $settings['space_between']['unit'] ?? 'px';
+
+        return [
+            'carousel' => $slides,
+            'slides_to_show' => $settings['slides_per_view'] ?? 3,
+            'navigation' => $arrows ? ($dots ? 'both' : 'arrows') : ($dots ? 'dots' : 'none'),
+            'autoplay' => $settings['autoplay'] ?? 'yes',
+            'autoplay_speed' => $settings['autoplay_speed'] ?? 5000,
+            'infinite' => $settings['loop'] ?? 'yes',
+            'image_spacing' => 'custom',
+            'image_spacing_custom' => ['unit' => $unit, 'size' => $space],
+        ] + $settings;
     }
 
     /**

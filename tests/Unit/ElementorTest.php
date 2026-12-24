@@ -761,6 +761,31 @@ final class ElementorTest extends TestCase
         self::assertArrayNotHasKey('style', $second, 'Three to a row, as the base style draws it.');
     }
 
+    public function testMediaCarouselsComeAcrossAsCarouselsWithoutVideoSlides(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'm', 'elType' => 'widget', 'widgetType' => 'media-carousel', 'settings' => [
+                    'slides' => [
+                        ['type' => 'image', 'image' => ['id' => 7]],
+                        ['type' => 'video', 'image' => ['id' => 9]],
+                        ['type' => 'image', 'image' => ['id' => 99]],
+                        ['type' => 'image', 'image' => ['id' => 9]],
+                    ],
+                    'slides_per_view' => '2', 'show_arrows' => '', 'autoplay_speed' => 4000, 'loop' => '',
+                    'space_between' => ['unit' => 'px', 'size' => 20],
+                ]],
+            ]],
+        ]]]);
+
+        $block = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame(['carousel', [
+            'images' => [['media' => 3, 'alt' => 'Biuro'], ['media' => 4, 'alt' => '']], 'arrows' => false, 'dots' => true,
+            'autoplay' => true, 'delay' => 4000, 'loop' => false,
+        ]], [$block['type'], $block['content']]);
+        self::assertSame(['slide.padding' => '0 10px', 'slide.width' => '50%', 'track.margin' => '0 -10px'], $block['style']['desktop']);
+    }
+
     public function testEntranceAnimationsComeAcrossAsTheNearestOfLumoss(): void
     {
         $layout = self::converter()->layout([[
