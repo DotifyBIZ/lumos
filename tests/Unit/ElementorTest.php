@@ -1314,7 +1314,7 @@ final class ElementorTest extends TestCase
                     ],
                 ]),
                 $widget('v', [
-                    '_skin' => 'cover', 'title' => 'Dołącz', 'layout' => 'left', 'title_tag' => 'h3', 'transformation' => 'zoom-out',
+                    'skin' => 'cover', 'title' => 'Dołącz', 'layout' => 'left', 'title_tag' => 'h3', 'transformation' => 'zoom-out',
                     'overlay_color' => 'rgba(0,0,0,0.3)',
                 ]),
             ]],
