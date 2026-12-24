@@ -581,6 +581,7 @@ return [
     'Show arrows' => 'Pokazuj strzałki',
     'Only posts in the same category' => 'Tylko wpisy z tej samej kategorii',
     'People get a short bio and a picture.' => 'Osoby mają krótki biogram i zdjęcie.',
+    'Categories keep their parent from an import.' => 'Kategorie zachowują kategorię nadrzędną z importu.',
     'Imported posts keep their author\'s name.' => 'Zaimportowane wpisy zachowują nazwisko autora.',
     // Months as they read after the day, in a date: 19 listopada 2020.
     'January' => 'stycznia',
