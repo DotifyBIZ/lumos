@@ -425,6 +425,40 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['created' => 0, 'updated' => 5, 'skipped' => 0], $again['counts']['part']);
     }
 
+    public function testItTakesTheSitesNameIconAndTimeZone(): void
+    {
+        $settings = $this->app->settings();
+        $own = static fn (): array => [
+            $settings->string('site.name'), $settings->int('site.favicon'), $settings->string('site.timezone'),
+        ];
+        $settings->set('site.name', 'Proinwest trial');
+        $dry = $this->import([], [], true);
+        self::assertSame(['Proinwest trial', 0, ''], $own());
+        Importer::clear($this->app);
+
+        $state = $this->import();
+        $icon = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'media' AND source_id = 30");
+        self::assertSame(['Stara strona', $icon, 'Europe/Warsaw'], $own());
+        self::assertSame($state['counts']['setting'], $dry['counts']['setting'], 'The dry run counts the same.');
+        self::assertSame(4, $state['counts']['setting']['updated']);
+    }
+
+    public function testATimeZoneAsAnOffsetIsLeftAloneWithANote(): void
+    {
+        $settings = $this->app->settings();
+        $settings->set('site.timezone', 'Europe/Berlin');
+        $offset = static function (array $site): array {
+            $site['manifest']['site']['timezone'] = '+02:00';
+
+            return $site;
+        };
+        $state = $this->import([], [], false, $offset);
+
+        self::assertSame('Europe/Berlin', $settings->string('site.timezone'));
+        $notes = array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'setting');
+        self::assertSame(['+02:00'], array_column($notes, 'title'));
+    }
+
     /**
      * Every table's rows but the import's own state and token, and the files in uploads.
      *
@@ -448,11 +482,15 @@ final class ImportTest extends DatabaseTestCase
      *
      * @param array<string, string> $renamed titles changed on the old site since
      * @param list<array<string, mixed>> $pages more pages on the old site
+     * @param \Closure|null $change changes the old site's routes before the import reads them
      * @return array<string, mixed> the finished state
      */
-    private function import(array $renamed = [], array $pages = [], bool $dry = false): array
+    private function import(array $renamed = [], array $pages = [], bool $dry = false, ?\Closure $change = null): array
     {
         $site = self::site($renamed);
+        if ($change !== null) {
+            $site = $change($site);
+        }
         $site['entries:page']['items'] = [...$site['entries:page']['items'], ...$pages];
         $client = new class ($site, base64_decode(self::PNG)) extends Client {
             /** @param array<string, mixed> $site */
@@ -511,7 +549,9 @@ final class ImportTest extends DatabaseTestCase
 
         return [
             'manifest' => [
-                'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
+                'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30,
+                    'favicon' => 30, 'timezone' => 'Europe/Warsaw',
+                ],
                 // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
                 'counts' => [
                     'page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 1, 'acf-field-group' => 2, 'cost-calc' => 2,

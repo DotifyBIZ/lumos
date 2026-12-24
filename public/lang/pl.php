@@ -775,6 +775,8 @@ return [
     'YouTube then learns of every visitor' => 'YouTube dowie się wtedy o każdym odwiedzającym',
     'YouTube video in the background' => 'Film z YouTube w tle',
     'Enter the site name, at most 190 characters.' => 'Wpisz nazwę strony, najwyżej 190 znaków.',
+    'Lumos keeps a time zone by its name, such as Europe/Warsaw, not as an offset from UTC. Set it under Settings.' =>
+        'Lumos zapisuje strefę czasową jako nazwę, na przykład Europe/Warsaw, a nie przesunięcie od UTC. Ustaw ją w Ustawieniach.',
     'Choose a time zone from the list.' => 'Wybierz strefę czasową z listy.',
     'Choose a theme from the list.' => 'Wybierz motyw z listy.',
     'Choose a page from the list.' => 'Wybierz stronę z listy.',
