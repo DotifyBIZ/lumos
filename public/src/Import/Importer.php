@@ -44,7 +44,7 @@ use Dotify\Lumos\Utils\Slug;
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
- *                           front: array{shows: string, page: int}, logo?: int, kit?: int, types?: list<string>,
+ *                           front: array{shows: string, page: int}, logo?: int, kit?: int, kit_read?: bool, types?: list<string>,
  *                           identity?: array{name: string, favicon: int, timezone: string},
  *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>,
  *                           items?: list<array{kind: string, id: int, title: string, what: string}>,
@@ -62,9 +62,12 @@ final class Importer
     /** What a dry run maps, in import_map beside the import's own. */
     private const DRY = 'dry:';
 
-    /** The steps, in order: what entries point at comes in before them, and links are rewritten last. */
+    /**
+     * The steps, in order: what entries point at comes in before them, and links are rewritten last. The templates
+     * and the kit come first: when the kit does not arrive, the import stops before it writes any content.
+     */
     public const STEPS = [
-        'category', 'tag', 'media', 'calculators', 'templates', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'links',
+        'templates', 'category', 'tag', 'media', 'calculators', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'links',
         'redirects', 'fonts', 'done',
     ];
 
@@ -74,6 +77,9 @@ final class Importer
      */
     private const NOT_CONTENT = '/^(attachment|revision|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|'
         . 'wp_|acf-|elementor_|e-|ea_|jetpack|ppma|wpcf7|wpforms|jet-|elementskit|cost-calc)/';
+
+    /** Said when the manifest names a kit that does not come in: its branding would be lost without a word. */
+    private const NO_KIT = 'The Elementor kit of the site could not be read. Update Lumos Exporter on the site to 1.1.1 or later.';
 
     /** Media files downloaded in one step. */
     private const FILES_PER_STEP = 5;
@@ -167,6 +173,9 @@ final class Importer
             'started_at' => Database::now(),
             'finished_at' => null,
         ];
+        if ($state['kit'] > 0 && !in_array('elementor_library', $state['types'], true)) {
+            throw new ValidationException(['kit' => self::NO_KIT]);
+        }
         $this->app->settings()->set(self::STATE, $state);
 
         return $state;
@@ -317,7 +326,8 @@ final class Importer
         foreach (self::items($list) as $item) {
             $this->map($state['site'], 'template', $item, 0);
             $settings = $item['elementor']['settings'] ?? null;
-            if ((int) ($item['id'] ?? 0) === ($state['kit'] ?? 0) && is_array($settings)) {
+            if ((int) ($item['id'] ?? 0) === ($state['kit'] ?? 0) && is_array($settings) && $settings !== []) {
+                $state['kit_read'] = true;
                 // The kit's colours become the brand's, which the converted layouts point at; the site's own stay.
                 $palette = $this->app->palette();
                 $colors = array_column($palette->all(), null, 'key');
@@ -335,7 +345,15 @@ final class Importer
             }
         }
 
-        return $this->next($state, $list);
+        if ($this->next($state, $list)) {
+            return true;
+        }
+        // Nothing but templates is written by now: the steps after this one bring in the content.
+        if (($state['kit'] ?? 0) > 0 && !($state['kit_read'] ?? false)) {
+            throw new ValidationException(['kit' => self::NO_KIT]);
+        }
+
+        return false;
     }
 
     /**
@@ -1241,7 +1259,7 @@ final class Importer
                 continue;
             }
             $body = json_encode($entry->body, self::JSON);
-            $rewritten = strtr($body, $replace);
+            $rewritten = self::relink($body, $replace);
             if ($rewritten !== $body) {
                 try {
                     $body = Layout::clean(json_decode($rewritten, true), $entry->body, true, true, $this->image(...));
@@ -1345,8 +1363,7 @@ final class Importer
     }
 
     /**
-     * Old addresses and what they became, longest first so a longer address is never cut by a shorter one,
-     * as they appear inside JSON: with their slashes as they are.
+     * Old addresses and what they became, as they appear inside JSON: with their slashes as they are.
      *
      * @param State $state
      * @return array<string, string>
@@ -1384,9 +1401,34 @@ final class Importer
             }
         }
         unset($map['']);
-        uksort($map, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
 
         return $map;
+    }
+
+    /**
+     * $text with each whole old address in $map replaced by what it became, keeping a query or fragment after it. An
+     * address that runs on into a longer one is another address: the front page's https://site/ is not the start of
+     * https://site/menu.html, nor ?p=12 of ?p=123.
+     *
+     * @param array<string, string> $map
+     */
+    private static function relink(string $text, array $map): string
+    {
+        return (string) preg_replace_callback(
+            '~"(?:#elementor-popup-|stm-calc-)\d+"|https?://[^\s"\'<>()\\\\]+~',
+            static function (array $match) use ($map): string {
+                $url = $match[0];
+                foreach ([strlen($url), strcspn($url, '#'), strcspn($url, '?#')] as $end) {
+                    $old = substr($url, 0, $end);
+                    if (isset($map[$old])) {
+                        return $map[$old] . substr($url, $end);
+                    }
+                }
+
+                return $url;
+            },
+            $text,
+        );
     }
 
     // ---- Helpers -----------------------------------------------------------------------------------

@@ -95,6 +95,8 @@ final class ImportTest extends DatabaseTestCase
         self::assertStringContainsString('alt=\\"Logo\\"', $text, 'An image in its text, found by the address of its resized copy.');
         self::assertStringContainsString('data-media=\\"' . $logo . '\\"', $text);
         self::assertStringNotContainsString('gone.png', $text);
+        self::assertStringContainsString('https://old.example.com/o-nas/cennik.pdf', $text, 'Only whole addresses are rewritten.');
+        self::assertStringContainsString('href=\\"/o-nas#kontakt\\"', $text, 'A fragment stays after the new address.');
         $html = json_encode($about->body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         self::assertStringContainsString('href=\"/o-nas/zespol\"', (string) $html, 'A link to another page points here.');
         self::assertStringNotContainsString('old.example.com', (string) $html);
@@ -459,6 +461,57 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['+02:00'], array_column($notes, 'title'));
     }
 
+    public function testAKitThatDoesNotComeInStopsTheImportBeforeAnyContent(): void
+    {
+        $noEntry = static function (array $site): array {
+            $site['manifest']['kit'] = 99;
+
+            return $site;
+        };
+        foreach ([true, false] as $dry) {
+            $before = $this->snapshot();
+            try {
+                $this->import([], [], $dry, $noEntry);
+                self::fail('The import went on without the kit.');
+            } catch (ValidationException $exception) {
+                self::assertStringContainsString('Update Lumos Exporter on the site to 1.1.1 or later.', $exception->first());
+            }
+            self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM content'), 'No page came in.');
+            self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM terms'));
+            self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM media'));
+            self::assertSame($before[1], $this->snapshot()[1], 'No file came in.');
+            Importer::clear($this->app);
+        }
+
+        $noType = static function (array $site): array {
+            unset($site['manifest']['counts']['elementor_library']);
+
+            return $site;
+        };
+        try {
+            $this->import([], [], false, $noType);
+            self::fail('The import started without the kit.');
+        } catch (ValidationException $exception) {
+            self::assertStringContainsString('could not be read', $exception->first());
+        }
+        self::assertNull(Importer::state($this->app), 'Nothing is left open.');
+    }
+
+    public function testASiteWithoutElementorImportsWithoutAKit(): void
+    {
+        $plain = static function (array $site): array {
+            $site['manifest']['kit'] = 0;
+            unset($site['manifest']['counts']['elementor_library']);
+
+            return $site;
+        };
+        $state = $this->import([], [], false, $plain);
+
+        self::assertNotNull($state['finished_at']);
+        self::assertNotNull($this->app->entries()->findByPath('pl', '/o-nas'));
+        self::assertSame([], $this->app->palette()->all());
+    }
+
     /**
      * Every table's rows but the import's own state and token, and the files in uploads.
      *
@@ -719,7 +772,9 @@ final class ImportTest extends DatabaseTestCase
                     'id' => 11, 'status' => 'draft', 'slug' => 'zespol', 'parent' => 10, 'title' => 'Zespół',
                     'address' => $old . '/o-nas/zespol/',
                     'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo-300x120.png" alt="Logo" class="wp-image-99">'
-                        . '<img src="' . $old . '/wp-content/uploads/2025/03/gone.png"></p>',
+                        . '<img src="' . $old . '/wp-content/uploads/2025/03/gone.png"></p>'
+                        // A file beside a page is not the page; a page with a fragment is.
+                        . '<p><a href="' . $old . '/o-nas/cennik.pdf">Cennik</a> <a href="' . $old . '/o-nas/#kontakt">Kontakt</a></p>',
                 ],
             ]],
             // dotify.biz's, cut down, and one of the plugin's demos, a draft.

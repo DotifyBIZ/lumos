@@ -464,6 +464,9 @@ final class Layout
                 $on = Blocks::HOVER_ON[$type] ?? $rule['part'];
                 if (($type === 'section' || $type === 'container') && $rule['part'] === 'overlay') {
                     $selector = $node . $hover . '::before';
+                } elseif ($type === 'column' && $rule['part'] === 'overlay') {
+                    // Over the column's background, which its wrap draws.
+                    $selector = $node . $hover . '>.l-wrap::before';
                 } elseif ($rule['part'] !== '' && $hover !== '' && $on !== $rule['part']) {
                     $selector = $node . ' .l-' . $type . '__' . $on . ':hover .l-' . $type . '__' . $rule['part'];
                 } elseif ($rule['part'] !== '') {
