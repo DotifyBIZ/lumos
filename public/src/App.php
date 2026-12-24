@@ -11,6 +11,7 @@ use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Content\Comments;
 use Dotify\Lumos\Content\Redirects;
+use Dotify\Lumos\Content\Schedule;
 use Dotify\Lumos\Content\Search;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Forms;
@@ -451,6 +452,10 @@ final class App
                 // A batch of entries each time, from where the last stopped.
                 'links' => ['label' => 'Link check', 'every' => 900, 'run' => function (): void {
                     (new LinkCheck($this))->scan(100);
+                }],
+                // A manual publish at the time an editor chose.
+                'schedule' => ['label' => 'Scheduled publishing', 'every' => 60, 'run' => function (): void {
+                    (new Schedule($this))->apply(Database::now());
                 }],
                 'backup' => ['label' => 'Daily backup', 'every' => 86400, 'run' => function (): void {
                     if ($this->settings()->bool('backups.daily', true)) {

@@ -396,6 +396,36 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('Kawa po turecku', $this->get('/kawa')->body);
     }
 
+    public function testPublishAndUnpublishDatesAreSavedInTheSiteTimeZoneAndAHeldScheduledChangeIsApproved(): void
+    {
+        $this->signIn('editor');
+        $this->post('/admin/posts', ['title' => 'Kawa', 'body' => '<p>Parzymy.</p>']);
+        $post = $this->app->entries()->findByPath('pl', '/kawa') ?? self::fail('Not created');
+        $dates = ['publish_at' => '2026-12-24T10:00', 'unpublish_at' => '2026-12-24T09:00'];
+        $refused = $this->save($post, $dates);
+        self::assertSame(422, $refused->status);
+        self::assertStringContainsString('name="unpublish_at"', $refused->body);
+
+        $dates['unpublish_at'] = '2026-12-31T23:30';
+        self::assertSame(302, $this->save($post, $dates)->status);
+        $saved = $this->reload($post);
+        self::assertSame(['2026-12-24 09:00:00', '2026-12-31 22:30:00'], [$saved->publishAt, $saved->unpublishAt]);
+        self::assertStringContainsString('value="2026-12-31T23:30"', $this->get('/admin/posts/' . $post->id)->body);
+
+        // The task holds it for review when its author may not publish; the reviewer approves it as it is.
+        $this->app->settings()->set('content.review', true);
+        $author = $this->signIn('author');
+        self::$db->update('content', ['author_id' => $author], ['id' => $post->id]);
+        (new \Dotify\Lumos\Content\Schedule($this->app))->apply('2026-12-24 12:00:00');
+        $held = $this->reload($post);
+        self::assertSame([Entries::DRAFT, null], [$held->status, $held->publishAt]);
+        $this->signIn('owner');
+        self::assertSame(302, $this->review($held, 'approve')->status);
+        $live = $this->reload($post);
+        self::assertSame([Entries::PUBLISHED, 'Kawa', null], [$live->status, $live->title, $live->pending]);
+        self::assertSame('2026-12-31 22:30:00', $live->unpublishAt);
+    }
+
     public function testACategoryIsRenamedMergedAndDeletedKeepingItsPostsAndAddresses(): void
     {
         $this->signIn('editor');

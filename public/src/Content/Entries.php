@@ -18,7 +18,7 @@ use Dotify\Lumos\Utils\Slug;
  * @phpstan-type EntryInput array{title?: string, slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string,
  *                                 excerpt?: string, image_id?: int|null, published_at?: string|null, frame?: string,
  *                                 show_title?: bool, author_name?: string, fields?: array<string, string>, comments?: bool,
- *                                 members_only?: bool, seo?: array<string, mixed>}
+ *                                 members_only?: bool, seo?: array<string, mixed>, publish_at?: string|null, unpublish_at?: string|null}
  */
 final class Entries
 {
@@ -743,6 +743,18 @@ final class Entries
             throw new ValidationException(['published_at' => 'Enter a valid date and time.']);
         }
 
+        $dates = [];
+        foreach (['publish_at' => $current?->publishAt, 'unpublish_at' => $current?->unpublishAt] as $key => $kept) {
+            $dates[$key] = array_key_exists($key, $input) ? $input[$key] : $kept;
+            $at = $dates[$key] === null ? null : \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $dates[$key]);
+            if ($at === false || $at?->format('Y-m-d H:i:s') !== $dates[$key]) {
+                throw new ValidationException([$key => 'Enter a valid date and time.']);
+            }
+        }
+        if ($dates['publish_at'] !== null && $dates['unpublish_at'] !== null && $dates['unpublish_at'] <= $dates['publish_at']) {
+            throw new ValidationException(['unpublish_at' => 'Choose a time after the publishing time.']);
+        }
+
         $frame = $input['frame'] ?? $current->frame ?? 'theme';
         if (!in_array($frame, self::FRAMES, true)) {
             throw new ValidationException(['frame' => 'Choose how the theme frames the page.']);
@@ -774,6 +786,8 @@ final class Entries
             'status' => $status,
             // The first publishing sets the date unless one is given; unpublishing and publishing again keeps it.
             'published_at' => $status === self::PUBLISHED ? ($publishedAt ?? Database::now()) : $publishedAt,
+            'publish_at' => $dates['publish_at'],
+            'unpublish_at' => $dates['unpublish_at'],
             'excerpt' => $excerpt,
             'image_id' => array_key_exists('image_id', $input) ? $input['image_id'] : $current?->imageId,
             'frame' => $frame,

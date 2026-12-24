@@ -19,7 +19,7 @@
   let body = config.body;
   const page = {
     title: config.title, slug: config.slug, parent_id: config.parentId, status: config.status, frame: config.frame, show_title: config.showTitle,
-    members_only: config.membersOnly, seo: { ...config.seo },
+    members_only: config.membersOnly, publish_at: config.publishAt, unpublish_at: config.unpublishAt, seo: { ...config.seo },
   };
   // The social image's address, for its preview in the panel.
   let seoImage = config.seoImage;
@@ -1145,6 +1145,12 @@
       config.template ? null : h('label', { class: 'check' }, h('input', {
         class: 'checkbox', type: 'checkbox', checked: page.members_only, onchange: (event) => { page.members_only = event.target.checked; settings(); },
       }), S.membersOnly),
+      ...(config.template ? [] : [['publish_at', S.publishOn, S.publishOnHint], ['unpublish_at', S.unpublishOn, S.unpublishOnHint]].map(([key, text, help]) => {
+        const input = h('input', {
+          class: 'input', type: 'datetime-local', value: page[key], title: help, onchange: () => { page[key] = input.value; settings(); },
+        });
+        return field(text, input, input);
+      })),
       // What search engines and link previews show: the page's own title, summary and image unless set here.
       config.template ? null : h('p', { class: 'ed__heading' }, S.search),
       ...(config.template ? [] : (() => {
@@ -2256,7 +2262,7 @@ text-align:center;cursor:pointer}`;
     try {
       const result = await post(config.urls.save, {
         title: page.title, slug: page.slug, parent_id: page.parent_id, status, frame: page.frame, show_title: page.show_title, members_only: page.members_only,
-        seo: page.seo, body, updated_at: updatedAt, base,
+        publish_at: page.publish_at, unpublish_at: page.unpublish_at, seo: page.seo, body, updated_at: updatedAt, base,
       });
       const before = page.status;
       // The frame and the title are drawn by the theme around the layout: the page shows them once saved.
@@ -2332,6 +2338,8 @@ text-align:center;cursor:pointer}`;
     page.frame = fields.frame ?? page.frame;
     page.show_title = fields.show_title ?? page.show_title;
     page.members_only = fields.members_only ?? page.members_only;
+    page.publish_at = fields.publish_at ?? page.publish_at;
+    page.unpublish_at = fields.unpublish_at ?? page.unpublish_at;
     page.seo = { ...(fields.seo ?? page.seo) };
     if (selected && !find(selected)) selected = null;
     changed(true);

@@ -159,6 +159,8 @@ final class PagesController extends Controller
                 'frame' => $entry->frame,
                 'showTitle' => $entry->showTitle,
                 'membersOnly' => $entry->membersOnly,
+                'publishAt' => $this->zoned($entry->publishAt),
+                'unpublishAt' => $this->zoned($entry->unpublishAt),
                 'seo' => (object) $entry->seo,
                 'keyword' => (object) Keyword::of($entry),
                 'excerpt' => $entry->excerpt,
@@ -233,10 +235,12 @@ final class PagesController extends Controller
         $frame = $input['frame'] ?? $entry->frame;
         $showTitle = $input['show_title'] ?? $entry->showTitle;
         $membersOnly = $input['members_only'] ?? $entry->membersOnly;
+        $publishAt = $input['publish_at'] ?? $this->zoned($entry->publishAt);
+        $unpublishAt = $input['unpublish_at'] ?? $this->zoned($entry->unpublishAt);
         $seo = $input['seo'] ?? $entry->seo;
         if (
             !is_string($title) || !is_string($slug) || !is_string($status) || !is_string($frame) || !is_bool($showTitle) || !is_array($seo)
-            || !is_bool($membersOnly)
+            || !is_bool($membersOnly) || !is_string($publishAt) || !is_string($unpublishAt)
             || !array_key_exists('parent_id', $input) || !(is_int($parentId) || $parentId === null)
         ) {
             return $this->invalid(Layout::unreadable());
@@ -252,6 +256,7 @@ final class PagesController extends Controller
         $mine = [
             'title' => $title, 'slug' => $slug, 'parent_id' => $parentId, 'status' => $status,
             'frame' => $frame, 'show_title' => $showTitle, 'members_only' => $membersOnly, 'seo' => Entries::seo($seo),
+            'publish_at' => $publishAt, 'unpublish_at' => $unpublishAt,
         ];
         $merged = false;
         $clash = null;
@@ -273,7 +278,7 @@ final class PagesController extends Controller
                 );
             }
             if ($stale) {
-                $theirs = self::fields($current);
+                $theirs = $this->fields($current);
                 $byField = Merge::fields(array_intersect_key($base, $theirs), $mine, $theirs);
                 // Checked against the page it was edited from; the merge is checked against the stored page below.
                 $byNode = Merge::layout($base['body'], $this->clean($body, $base['body']), $current->body);
@@ -292,7 +297,7 @@ final class PagesController extends Controller
             if ($conflicts['fields'] !== [] || $conflicts['nodes'] !== []) {
                 $clash = [
                     'updatedAt' => $current->updatedAt,
-                    'saved' => self::fields($current) + ['body' => $current->body],
+                    'saved' => $this->fields($current) + ['body' => $current->body],
                     'page' => $fields,
                     'body' => $body,
                     'conflicts' => $conflicts,
@@ -303,7 +308,13 @@ final class PagesController extends Controller
                 );
             }
 
-            return $fields + ['body' => $body];
+            // Merged as the editor shows them, in the site's time zone; stored as UTC.
+            $dates = [
+                'publish_at' => $this->utc($fields['publish_at'], 'publish_at'),
+                'unpublish_at' => $this->utc($fields['unpublish_at'], 'unpublish_at'),
+            ];
+
+            return $dates + $fields + ['body' => $body];
         };
         try {
             $saved = $this->app->entries()->update($entry, $mine, $guard, $user->id, $held);
@@ -370,7 +381,7 @@ final class PagesController extends Controller
         return Response::json([
             'updatedAt' => $shown->updatedAt,
             'preview' => $this->previewUrl($saved),
-            'saved' => self::fields($shown) + ['body' => $shown->body],
+            'saved' => $this->fields($shown) + ['body' => $shown->body],
             'keyword' => (object) Keyword::of($shown),
             'merged' => $merged,
             'review' => ['at' => $saved->pendingAt, 'by' => $this->nameOf($saved->pendingBy)],
@@ -379,14 +390,16 @@ final class PagesController extends Controller
 
     /**
      * @return array{title: string, slug: string, parent_id: int|null, status: string, frame: string, show_title: bool, members_only: bool,
+     *               publish_at: string, unpublish_at: string,
      *               seo: array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string}}
      *         what the editor's page settings change
      */
-    private static function fields(Entry $entry): array
+    private function fields(Entry $entry): array
     {
         return [
             'title' => $entry->title, 'slug' => $entry->slug, 'parent_id' => $entry->parentId, 'status' => $entry->status,
             'frame' => $entry->frame, 'show_title' => $entry->showTitle, 'members_only' => $entry->membersOnly, 'seo' => $entry->seo,
+            'publish_at' => $this->zoned($entry->publishAt), 'unpublish_at' => $this->zoned($entry->unpublishAt),
         ];
     }
 
@@ -514,7 +527,10 @@ final class PagesController extends Controller
 
             return ['fields' => $fields, 'body' => $this->clean($body, $stored->body)];
         };
-        $saved = ['fields' => array_diff_key(self::fields($stored), ['status' => true]), 'body' => $stored->body];
+        $saved = ['fields' => array_diff_key(
+            $this->fields($stored),
+            ['status' => true, 'publish_at' => true, 'unpublish_at' => true],
+        ), 'body' => $stored->body];
         $live = $this->app->live()->sync($entry->id, $saved, $epoch, $push, $merge, time());
 
         return Response::json([
