@@ -846,6 +846,47 @@ final class PostsTest extends DatabaseTestCase
         ]]]];
     }
 
+    public function testAPersonsBioAndPictureShowInTheAuthorBlock(): void
+    {
+        $this->signIn('admin');
+        $user = $this->app->auth()->user() ?? self::fail('Not signed in');
+        $image = $this->image();
+        $profile = ['name' => $user->name, 'email' => $user->email, 'locale' => ''];
+
+        $refused = $this->post('/admin/account', $profile + ['bio' => str_repeat('a', 501), 'picture' => '']);
+        self::assertSame(422, $refused->status);
+        $elsewhere = $this->post('/admin/account', $profile + ['bio' => 'x', 'picture' => '9999']);
+        self::assertSame(422, $elsewhere->status, 'An image of the library.');
+        self::assertSame('', $this->app->users()->find($user->id)?->bio);
+
+        $bio = "  Pisze o <kawie>.\r\nI o herbacie.  ";
+        $saved = $this->post('/admin/account', $profile + ['bio' => $bio, 'picture' => (string) $image]);
+        self::assertSame(302, $saved->status);
+        $person = $this->app->users()->find($user->id);
+        self::assertSame(["Pisze o <kawie>.\nI o herbacie.", $image], [$person?->bio, $person?->pictureId]);
+
+        $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        $body = Layout::clean(['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [['id' => 'who', 'type' => 'post-author']]],
+        ]]]], null, true, true, static fn (int $id): ?array => null);
+        $this->app->entries()->update($template, ['body' => $body, 'status' => Entries::PUBLISHED]);
+        $this->app->entries()->create('post', 'pl', ['title' => 'Kawa', 'status' => Entries::PUBLISHED], $user->id);
+
+        $html = (string) preg_replace('/>\s+</', '><', $this->get('/kawa')->body);
+        self::assertStringContainsString(
+            '<img class="l-post-author__avatar l-post-author__picture" src="/uploads/2026/12/kawa.jpg"',
+            $html,
+        );
+        self::assertStringContainsString('<p class="l-post-author__bio">Pisze o &lt;kawie&gt;.<br />', $html);
+        self::assertStringNotContainsString('aria-hidden="true">', $html, 'The picture takes the initials\' place.');
+
+        $this->post('/admin/account', $profile + ['bio' => '', 'picture' => '']);
+        $html = (string) preg_replace('/>\s+</', '><', $this->get('/kawa')->body);
+        self::assertStringContainsString('class="l-post-author__avatar" aria-hidden="true"', $html, 'Initials again.');
+        self::assertStringNotContainsString('class="l-post-author__bio"', $html);
+    }
+
     private function image(): int
     {
         return self::$db->insert('media', [

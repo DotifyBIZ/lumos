@@ -845,6 +845,7 @@
       ['textColor', 'name.color', 'color'],
       ['fontSize', 'name.font-size', 'length'],
       ['backgroundColor', 'avatar.background-color', 'color'],
+      ['bioColor', 'bio.color', 'color'],
     ],
     'post-comments': [],
     'post-terms': [

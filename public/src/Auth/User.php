@@ -22,6 +22,8 @@ final class User
         public readonly bool $hasTotp,
         public readonly ?string $passwordChangedAt,
         public readonly ?string $lastLoginAt,
+        public readonly string $bio = '',
+        public readonly ?int $pictureId = null,
     ) {
     }
 
@@ -44,6 +46,8 @@ final class User
             ($row['totp_secret'] ?? null) !== null,
             isset($row['password_changed_at']) ? (string) $row['password_changed_at'] : null,
             isset($row['last_login_at']) ? (string) $row['last_login_at'] : null,
+            (string) ($row['bio'] ?? ''),
+            isset($row['picture_id']) ? (int) $row['picture_id'] : null,
         );
     }
 
