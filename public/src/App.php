@@ -136,6 +136,9 @@ final class App
     /** @var (\Closure(string): ?string)|null what reads Google Fonts; tests set their own */
     public ?\Closure $fetchFonts = null;
 
+    /** @var (\Closure(string, string): bool)|null whether an old page may be framed here (Import\Client::frameable); tests set their own */
+    public ?\Closure $frameable = null;
+
     /** @var (\Closure(string, list<string>): array{int, string})|null how the site reads itself after a pushed update; tests set their own */
     public ?\Closure $fetchSelf = null;
 
@@ -1091,6 +1094,11 @@ final class App
             'import.run', 'content.publish', 'content.html', 'content.design', 'menus.manage', 'settings.manage',
         ]];
         $r->get('/admin/import', [Admin\ImportController::class, 'show'], $import);
+        // Signing a page off says the import is right: content.publish, as publishing it is.
+        $compare = $admin + ['permission' => 'content.publish'];
+        $r->get('/admin/import/compare', [Admin\CompareController::class, 'index'], $compare);
+        $r->get('/admin/import/compare/{id:[0-9]+}', [Admin\CompareController::class, 'show'], $compare);
+        $r->post('/admin/import/compare/{id:[0-9]+}', [Admin\CompareController::class, 'save'], $compare);
         $r->get('/admin/import/links', [Admin\LinkCheckController::class, 'index'], $moderate);
         $r->post('/admin/import/links/check', [Admin\LinkCheckController::class, 'run'], $moderate);
         $r->post('/admin/import/links/{id:\d+}/redirect', [Admin\LinkCheckController::class, 'makeRedirect'], $moderate);

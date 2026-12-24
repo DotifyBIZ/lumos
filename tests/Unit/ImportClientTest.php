@@ -69,7 +69,7 @@ final class ImportClientTest extends TestCase
         $client = new class ('https://example.com/', 't') extends Client {
             public int $status = 200;
 
-            protected function request(string $url, array $headers, \Closure $sink): int
+            protected function request(string $url, array $headers, \Closure $sink, ?\Closure $onHeader = null, int $timeout = 20): int
             {
                 // The first bytes stop it.
                 return $sink('first bytes') ? 0 : $this->status;
