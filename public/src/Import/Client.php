@@ -156,6 +156,18 @@ class Client
     }
 
     /**
+     * Whether the site gives a file, without downloading it: the request stops at the first bytes of the answer.
+     *
+     * @throws ValidationException
+     */
+    public function check(string $url): void
+    {
+        if ($this->request($url, [], static fn (string $chunk): bool => false) !== 200) {
+            throw new ValidationException(['file' => 'The site did not give the file.']);
+        }
+    }
+
+    /**
      * A GET request whose body goes to $sink, which returns false to stop it. Returns the status code.
      *
      * @param list<string>            $headers

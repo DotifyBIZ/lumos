@@ -20,6 +20,8 @@ use Dotify\Lumos\SiteHealth;
  * up, the package put in place, the database changed, and the site read back as Nox reads it; when any of that
  * fails, the files and, if it changed, the database go back as they were.
  * POST /api/nox/v1/rollback?change=…: takes back the last pushed update, within ROLLBACK_FOR of it.
+ * GET /api/nox/v1/backups: the backups kept here, the newest first.
+ * POST /api/nox/v1/restore?backup=…&change=…: backs the site up, then restores that backup.
  *
  * @phpstan-type Pushed array{kind: string, key: string, version: string, backup: string, migrations: int, change: string, at: int}
  */
@@ -175,6 +177,55 @@ final class NoxController
         $this->app->checkFiles();
 
         return Response::json(['rolled_back' => $package, 'change' => $change]);
+    }
+
+    public function backups(Request $request): Response
+    {
+        $backups = array_map(
+            static fn (array $backup): array => ['name' => $backup['name'], 'size' => $backup['size'], 'created' => $backup['time']],
+            $this->app->backups()->all(),
+        );
+
+        return Response::json(['backups' => $backups])->withHeader('Cache-Control', 'no-store');
+    }
+
+    public function restore(Request $request): Response
+    {
+        $change = $this->change($request);
+        if ($change === null) {
+            return $this->error(400, 'change_required', 'Say which change record this restore belongs to.');
+        }
+        $name = $request->query['backup'] ?? null;
+        $backups = $this->app->backups();
+        if (!is_string($name) || $backups->file($name) === null) {
+            return $this->error(404, 'not_found', 'This backup is not kept here.');
+        }
+        $db = $this->app->db();
+        if (!$db->lock('lumos_update')) {
+            return $this->error(409, 'busy', 'An update is already running.');
+        }
+        try {
+            // As in the admin: the site as it is now is kept first, so a restore can be undone.
+            $before = $backups->create(time(), $name);
+            $backups->restore($name);
+        } catch (\Throwable $exception) {
+            $this->app->log->error('A restore asked for by Nox failed', ['message' => $exception->getMessage()]);
+
+            return $this->error(500, 'restore_failed', 'The backup could not be restored.');
+        } finally {
+            $db->unlock('lumos_update');
+        }
+        try {
+            // Into the restored log, as in the admin.
+            $this->app->audit()->record(null, 'backup.restored', 'backup:' . $name, $this->app->request()->ip(), [
+                'before' => $before,
+                'change' => $change,
+                'by' => 'Nox',
+            ]);
+        } catch (\Throwable) {
+        }
+
+        return Response::json(['restored' => $name, 'before' => $before, 'change' => $change]);
     }
 
     /**

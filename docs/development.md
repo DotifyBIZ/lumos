@@ -62,7 +62,10 @@ digits and hyphens. It holds:
 - `module.json`: `{"name": "Calculator", "version": "1.0.0", "description": "…"}`.
 - `module.php`, which returns a function given the `App`. The function
   listens to `routes.register` for its addresses and screens, and to the
-  filters `admin.nav`, `permissions`, `tasks` and `csp.site`. To be placed in
+  filters `admin.nav`, `permissions`, `tasks` and `csp.site`. A menu item of `admin.nav`
+  names its `group` by key: `content`, `site`, `people`, `settings` or
+  `maintenance` (`""` puts it at the top); the old titles `Content`, `People`
+  and `System` still work. To be placed in
   pages, it lists what it can draw in the filter `module.blocks` and draws
   one in the filter `block.<key>`.
 - Optionally `database/migrations/`, applied when the module is turned on;

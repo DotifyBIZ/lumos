@@ -35,6 +35,7 @@ use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Http\Route;
 use Dotify\Lumos\Http\Router;
 use Dotify\Lumos\Http\Session;
+use Dotify\Lumos\Import\LinkCheck;
 use Dotify\Lumos\Media\Fonts;
 use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Crypto;
@@ -434,6 +435,10 @@ final class App
                 'privacy' => ['label' => 'Privacy clean-up', 'every' => 86400, 'run' => function (): void {
                     $this->privacy()->prune(time());
                 }],
+                // A batch of entries each time, from where the last stopped.
+                'links' => ['label' => 'Link check', 'every' => 900, 'run' => function (): void {
+                    (new LinkCheck($this))->scan(100);
+                }],
                 'backup' => ['label' => 'Daily backup', 'every' => 86400, 'run' => function (): void {
                     if ($this->settings()->bool('backups.daily', true)) {
                         $name = $this->backups()->create(time());
@@ -823,6 +828,8 @@ final class App
         $r->get('/api/nox/v1/site', [NoxController::class, 'site'], ['area' => 'api', 'nox' => true]);
         $r->post('/api/nox/v1/update', [NoxController::class, 'update'], ['area' => 'api', 'nox' => true]);
         $r->post('/api/nox/v1/rollback', [NoxController::class, 'rollback'], ['area' => 'api', 'nox' => true]);
+        $r->get('/api/nox/v1/backups', [NoxController::class, 'backups'], ['area' => 'api', 'nox' => true]);
+        $r->post('/api/nox/v1/restore', [NoxController::class, 'restore'], ['area' => 'api', 'nox' => true]);
 
         // Signing in. These are the only admin routes open to visitors.
         $open = ['area' => 'admin', 'auth' => false];
@@ -1002,6 +1009,10 @@ final class App
         $r->get('/admin/import/compare', [Admin\CompareController::class, 'index'], $compare);
         $r->get('/admin/import/compare/{id:[0-9]+}', [Admin\CompareController::class, 'show'], $compare);
         $r->post('/admin/import/compare/{id:[0-9]+}', [Admin\CompareController::class, 'save'], $compare);
+        $r->get('/admin/import/links', [Admin\LinkCheckController::class, 'index'], $moderate);
+        $r->post('/admin/import/links/check', [Admin\LinkCheckController::class, 'run'], $moderate);
+        $r->post('/admin/import/links/{id:\d+}/redirect', [Admin\LinkCheckController::class, 'makeRedirect'], $moderate);
+        $r->post('/admin/import/links/{id:\d+}/dismiss', [Admin\LinkCheckController::class, 'dismiss'], $moderate);
         // A backup holds every account and its sign-in, and a restore replaces them: only owners.
         $backups = $admin + ['owner' => true];
         $r->get('/admin/backups', [Admin\BackupsController::class, 'index'], $backups);

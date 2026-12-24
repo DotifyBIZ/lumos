@@ -28,7 +28,7 @@ return static function (App $app): void {
         $r->get('/admin/account/entra', [EntraController::class, 'connect'], ['area' => 'admin']);
     });
     $app->events->addFilter('admin.nav', static fn (array $items): array => [...$items, [
-        'group' => $app->translator()->t('System'), 'label' => $app->translator()->t('Microsoft sign-in'), 'path' => '/admin/entra',
+        'group' => 'settings', 'label' => $app->translator()->t('Microsoft sign-in'), 'path' => '/admin/entra',
         'icon' => 'key', 'permission' => null, 'owner' => true,
     ]]);
     $app->events->addFilter('login.providers', static function (array $providers) use ($app): array {
