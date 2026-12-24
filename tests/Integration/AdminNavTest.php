@@ -47,13 +47,23 @@ final class AdminNavTest extends DatabaseTestCase
             ['Settings', 'Mail', 'Cookies', 'Privacy', 'Security', 'Content types', 'Modules', 'Old system item'],
             $sections['settings'],
         );
-        self::assertSame(['Health', 'Backups', 'Activity', 'Import', 'Packages', 'Nox', 'API tokens'], $sections['maintenance']);
+        self::assertSame(
+            ['Health', 'Backups', 'Activity', 'Import', 'Link check', 'Packages', 'Nox', 'API tokens'],
+            $sections['maintenance'],
+        );
     }
 
     public function testOnlyTheCurrentSectionAndTheDefaultsAreOpen(): void
     {
         self::assertSame(['content', 'site'], $this->open($this->get('/admin')->body));
         self::assertSame(['content', 'site', 'maintenance'], $this->open($this->get('/admin/backups')->body));
+    }
+
+    public function testOnlyTheClosestItemIsCurrent(): void
+    {
+        preg_match_all('#href="([^"]+)" aria-current="page"#', $this->get('/admin/import/links')->body, $current);
+
+        self::assertSame(['/admin/import/links'], $current[1]);
     }
 
     /** @return array<string, list<string>> */

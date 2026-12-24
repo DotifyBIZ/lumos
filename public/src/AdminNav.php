@@ -51,8 +51,18 @@ final class AdminNav
             $item['current'] = self::isCurrent((string) $item['path'], $path);
             $sections[$group][] = $item;
         }
+        // Only the closest match is current: /admin/import/links, not /admin/import as well.
+        $best = 0;
+        foreach ($sections as $links) {
+            foreach ($links as $item) {
+                $best = $item['current'] ? max($best, strlen((string) $item['path'])) : $best;
+            }
+        }
         $out = [];
         foreach ($sections as $key => $links) {
+            foreach ($links as $i => $item) {
+                $links[$i]['current'] = $item['current'] && strlen((string) $item['path']) === $best;
+            }
             if ($links !== []) {
                 $current = in_array(true, array_column($links, 'current'), true);
                 $open = $current || in_array($key, self::OPEN, true);

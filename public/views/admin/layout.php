@@ -51,6 +51,7 @@ $items = [
     $g('maintenance', $t->t('Backups'), '/admin/backups', 'archive-box', null, true),
     $g('maintenance', $t->t('Activity'), '/admin/activity', 'clock', 'audit.view'),
     $g('maintenance', $t->t('Import'), '/admin/import', 'arrow-down-tray', 'import.run'),
+    $g('maintenance', $t->t('Link check'), '/admin/import/links', 'link', 'content.publish'),
     $g('maintenance', $t->t('Packages'), '/admin/packages', 'arrow-up-tray', null, true),
     $g('maintenance', $t->t('Nox'), '/admin/nox', 'signal', null, true),
     $g('maintenance', $t->t('API tokens'), '/admin/tokens', 'key', 'tokens.manage'),

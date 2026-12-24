@@ -399,6 +399,50 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['wydarzenie'], array_keys(Types::all($this->app->settings())), 'The plugin\'s type stays out.');
     }
 
+    public function testADryRunReportsWhatTheImportWouldDoAndWritesNothing(): void
+    {
+        $before = $this->snapshot();
+        $dry = $this->import([], [], true);
+        self::assertSame($before, $this->snapshot(), 'A dry run writes nothing and stores no file.');
+        Importer::clear($this->app);
+
+        $state = $this->import();
+        $kinds = ['category', 'tag', 'media', 'calculator', 'page', 'post', 'entry', 'type', 'language', 'part', 'menu', 'setting'];
+        foreach ($kinds as $kind) {
+            self::assertSame($state['counts'][$kind] ?? null, $dry['counts'][$kind] ?? null, 'As the import then counts its ' . $kind);
+        }
+        self::assertSame($state['widgets'], $dry['widgets'], 'The widgets it cannot convert yet.');
+        self::assertContains(['kind' => 'page', 'id' => 10, 'title' => 'O nas', 'what' => 'created'], $dry['items']);
+        $refused = 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.';
+        self::assertContains(['kind' => 'media', 'id' => 31, 'title' => 'Program', 'reason' => $refused], $dry['problems']);
+
+        // After the import, what it brought in is updated.
+        Importer::clear($this->app);
+        $before = $this->snapshot();
+        $again = $this->import(['Witaj' => 'Witaj ponownie'], [], true);
+        self::assertSame($before, $this->snapshot(), 'Nothing written the second time either.');
+        self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $again['counts']['post']);
+        self::assertSame(['created' => 0, 'updated' => 5, 'skipped' => 0], $again['counts']['part']);
+    }
+
+    /**
+     * Every table's rows but the import's own state and token, and the files in uploads.
+     *
+     * @return array{array<string, string>, list<string>}
+     */
+    private function snapshot(): array
+    {
+        $tables = [];
+        foreach (self::$db->all('SHOW TABLES') as $row) {
+            $table = (string) array_values($row)[0];
+            $where = $table === 'settings' ? " WHERE name NOT LIKE 'import.%'" : '';
+            $tables[$table] = md5(serialize(self::$db->all('SELECT * FROM ' . $table . $where)));
+        }
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->dir . '/uploads', \FilesystemIterator::SKIP_DOTS));
+
+        return [$tables, array_map(strval(...), iterator_to_array($files, false))];
+    }
+
     /**
      * Runs an import from the site below to the end.
      *
@@ -406,7 +450,7 @@ final class ImportTest extends DatabaseTestCase
      * @param list<array<string, mixed>> $pages more pages on the old site
      * @return array<string, mixed> the finished state
      */
-    private function import(array $renamed = [], array $pages = []): array
+    private function import(array $renamed = [], array $pages = [], bool $dry = false): array
     {
         $site = self::site($renamed);
         $site['entries:page']['items'] = [...$site['entries:page']['items'], ...$pages];
@@ -430,6 +474,10 @@ final class ImportTest extends DatabaseTestCase
                 return ['v' => 1] + (isset($answer['items']) ? $answer + ['more' => false] : $answer);
             }
 
+            public function check(string $url): void
+            {
+            }
+
             public function download(string $url, string $path, int $maxBytes): void
             {
                 file_put_contents($path, match (true) {
@@ -440,7 +488,7 @@ final class ImportTest extends DatabaseTestCase
             }
         };
         $importer = new Importer($this->app, $client, null);
-        $state = $importer->start('https://old.example.com/');
+        $state = $importer->start('https://old.example.com/', $dry);
         for ($steps = 0; $state['finished_at'] === null; $steps++) {
             self::assertLessThan(50, $steps, 'The import never finished.');
             $state = $importer->step();
