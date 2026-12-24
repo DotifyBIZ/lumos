@@ -1466,6 +1466,20 @@ final class Elementor
                 }
             }
         }
+        if ($background === 'slideshow') {
+            // Lumos shows one background image: the first slide stays, the rest are reported.
+            $slides = $settings[$prefix . 'background_slideshow_gallery'] ?? null;
+            $gallery = array_values(array_filter(is_array($slides) ? $slides : [], 'is_array'));
+            $found = is_numeric($gallery[0]['id'] ?? null) ? ($this->media)((int) $gallery[0]['id']) : null;
+            if ($found !== null) {
+                $this->put($style, 'desktop', 'background-image', 'url(' . $found['src'] . ')', $type);
+                $this->put($style, 'desktop', 'background-position', 'center center', $type);
+                $this->put($style, 'desktop', 'background-size', 'cover', $type);
+            }
+            if (count($gallery) > 1) {
+                $this->missing['background slideshow'] = ($this->missing['background slideshow'] ?? 0) + 1;
+            }
+        }
         if (in_array($type, ['section', 'column', 'container'], true)) {
             $this->overlay($settings, $style, $type);
         }

@@ -1294,6 +1294,36 @@ final class ElementorTest extends TestCase
         self::assertSame(1, $converter->missing['background video']);
     }
 
+    public function testASlideshowBackgroundKeepsItsFirstImageAndReportsTheOtherSlides(): void
+    {
+        $section = static fn (string $id, array $gallery): array => [
+            'id' => $id, 'elType' => 'section', 'settings' => [
+                'background_background' => 'slideshow', 'background_slideshow_gallery' => $gallery,
+                'background_overlay_background' => 'classic', 'background_overlay_color' => '#000000',
+            ], 'elements' => [['id' => $id . 'c', 'elType' => 'column', 'settings' => [], 'elements' => []]],
+        ];
+        $converter = self::converter();
+        $layout = $converter->layout([
+            $section('a', [['id' => 7, 'url' => 'https://example.com/hero.jpg']]),
+            $section('b', [
+                ['id' => 7, 'url' => 'https://example.com/hero.jpg'], ['id' => 9, 'url' => 'https://example.com/road.svg'],
+                ['id' => 8, 'url' => 'https://example.com/other.jpg'],
+            ]),
+        ]);
+
+        foreach ([0, 1] as $index) {
+            $style = $layout['sections'][$index]['style']['desktop'];
+            self::assertSame(
+                ['url(/uploads/2025/03/hero.jpg)', 'center center', 'cover', '#000000'],
+                [
+                    $style['background-image'] ?? null, $style['background-position'] ?? null, $style['background-size'] ?? null,
+                    $style['overlay.background-color'] ?? null,
+                ],
+            );
+        }
+        self::assertSame(1, $converter->missing['background slideshow'], 'Only the section with more than one slide is reported.');
+    }
+
     public function testGradientsAndOverlaysKeepTheirColoursStopsAndOpacity(): void
     {
         $layout = self::converter()->layout([
