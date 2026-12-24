@@ -112,6 +112,7 @@ $strings = [
         'radius' => $t->t('Corner rounding'),
         'spacing' => $t->t('Space between icons'),
         'textColor' => $t->t('Text colour'),
+        'bioColor' => $t->t('Bio colour'),
         'currentColor' => $t->t('Current language colour'),
         'linkColor' => $t->t('Link colour'),
         'textGap' => $t->t('Space to the text'),

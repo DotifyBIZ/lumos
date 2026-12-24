@@ -9,6 +9,7 @@ declare(strict_types=1);
  * @var \Dotify\Lumos\View $this
  * @var array<string, string> $errors already translated
  * @var array<string, mixed> $old
+ * @var array{id: int, src: string}|null $picture
  * @var array<string, string> $locales code => name
  * @var list<array{id: int, name: string, created_at: string, last_used_at: string|null, backed_up: bool}> $passkeys
  * @var int $recoveryCodesLeft
@@ -67,6 +68,15 @@ $methods = [
                     <?php endforeach; ?>
                 </select>
             </div>
+            <div class="field">
+                <label class="field__label" for="bio"><?= $this->t('Bio') ?></label>
+                <textarea class="textarea" id="bio" name="bio" rows="3" maxlength="500"<?= isset($errors['bio']) ? ' aria-invalid="true" aria-describedby="bio-error"' : '' ?>><?= $this->e($value('bio', $user->bio)) ?></textarea>
+                <?= $this->insert('partials/error', ['message' => $errors['bio'] ?? null, 'id' => 'bio-error']) ?>
+            </div>
+            <?= $this->insert('partials/image-field', [
+                'name' => 'picture', 'label' => $this->translator()->t('Picture'), 'image' => $picture,
+                'error' => $this->insert('partials/error', ['message' => $errors['picture'] ?? null, 'id' => 'picture-error']),
+            ]) ?>
             <div class="form-actions"><button class="button button--primary" type="submit"><?= $this->t('Save') ?></button></div>
         </form>
     </section>

@@ -256,6 +256,10 @@ return [
     'Do not use your email address as the password.' => 'Nie używaj adresu e-mail jako hasła.',
     'Enter a valid email address.' => 'Wpisz prawidłowy adres e-mail.',
     'Enter a name of up to 190 characters.' => 'Wpisz nazwę (do 190 znaków).',
+    'Enter a bio of up to 500 characters, in plain text.' => 'Wpisz biogram do 500 znaków, zwykłym tekstem.',
+    'Bio' => 'Biogram',
+    'Bio colour' => 'Kolor biogramu',
+    'Picture' => 'Zdjęcie',
 
     // Roles and permissions
     'Roles' => 'Role',
@@ -576,6 +580,7 @@ return [
     'Show post titles' => 'Pokazuj tytuły wpisów',
     'Show arrows' => 'Pokazuj strzałki',
     'Only posts in the same category' => 'Tylko wpisy z tej samej kategorii',
+    'People get a short bio and a picture.' => 'Osoby mają krótki biogram i zdjęcie.',
     'Imported posts keep their author\'s name.' => 'Zaimportowane wpisy zachowują nazwisko autora.',
     // Months as they read after the day, in a date: 19 listopada 2020.
     'January' => 'stycznia',

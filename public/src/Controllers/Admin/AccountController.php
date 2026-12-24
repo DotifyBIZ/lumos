@@ -32,6 +32,8 @@ final class AccountController extends Controller
                 $request->input('email'),
                 array_key_exists($locale, $locales) ? $locale : null,
             );
+            $picture = (int) $request->input('picture');
+            $this->app->users()->updateAbout($user->id, $request->input('bio'), $picture > 0 ? $picture : null, $this->app->media());
         } catch (ValidationException $exception) {
             return $this->accountPage($this->translateErrors($exception->errors), 422);
         }
@@ -183,6 +185,19 @@ final class AccountController extends Controller
         return $this->redirectWith('/admin/account', 'success', $this->t('That browser is signed out.'));
     }
 
+    /**
+     * The picture on the form: the one just chosen when the page comes back with errors, else the saved one.
+     *
+     * @return array{id: int, src: string}|null
+     */
+    private function picture(?int $saved, mixed $sent): ?array
+    {
+        $id = is_numeric($sent) ? (int) $sent : (int) $saved;
+        $image = $id > 0 ? $this->app->media()->image($id) : null;
+
+        return $image === null ? null : ['id' => $id, 'src' => $image['src']];
+    }
+
     /** @param array<string, string> $errors already translated */
     private function accountPage(array $errors, int $status = 200): Response
     {
@@ -192,6 +207,7 @@ final class AccountController extends Controller
         return $this->page('admin/account', [
             'errors' => $errors,
             'old' => $request->body,
+            'picture' => $this->picture($user->pictureId, $request->body['picture'] ?? null),
             'locales' => Translator::available($this->app->languageDirectories()),
             'passkeys' => $this->passkeys()->forUser($user->id),
             'recoveryCodesLeft' => $this->twoFactor()->remainingRecoveryCodes($user),

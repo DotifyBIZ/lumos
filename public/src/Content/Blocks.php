@@ -63,7 +63,7 @@ use Dotify\Lumos\Modules;
  *
  * A post template (see SiteController) also holds the post's own parts,
  * drawn from the post the view shares: post-title (tag), post-content,
- * post-image, post-excerpt, post-date, post-terms, post-author (the author's initials and name),
+ * post-image, post-excerpt, post-date, post-terms, post-author (the author's picture or initials, name and bio),
  * post-comments (where the post's comments and their form show; below the text when the template has none),
  * post-info (items: at most 20, each a
  * type of FACTS, an icon, before: a text before it, taxonomy: category or
@@ -121,7 +121,7 @@ final class Blocks
         'post-excerpt' => [],
         'post-date' => [],
         'post-terms' => ['link'],
-        'post-author' => ['avatar', 'name'],
+        'post-author' => ['avatar', 'name', 'bio'],
         'post-comments' => [],
         'post-info' => ['list', 'item', 'icon', 'text'],
         'post-navigation' => ['link', 'label', 'title', 'arrow', 'separator'],
