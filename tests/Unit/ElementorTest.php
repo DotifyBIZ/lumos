@@ -761,6 +761,40 @@ final class ElementorTest extends TestCase
         self::assertArrayNotHasKey('style', $second, 'Three to a row, as the base style draws it.');
     }
 
+    public function testEssentialAddonsPostGridsComeAcrossAsPosts(): void
+    {
+        $widget = static fn (string $id, array $settings): array
+            => ['id' => $id, 'elType' => 'widget', 'widgetType' => 'eael-post-grid', 'settings' => $settings];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', [
+                    'post_type' => 'wydarzenie', 'posts_per_page' => '8', 'eael_post_grid_columns' => 'eael-col-4',
+                    'eael_post_grid_columns_tablet' => '3', 'eael_show_image' => '', 'eael_show_excerpt' => '',
+                    'read_more_button_text' => 'Czytaj', 'title_tag' => 'h4',
+                ]),
+                $widget('b', ['eael_show_meta' => '', 'eael_show_read_more_button' => '']),
+            ]],
+        ]]]);
+
+        [$first, $second] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame([
+            'count' => 8, 'category' => null, 'look' => 'card', 'image' => false, 'date' => true, 'excerpt' => false, 'badge' => false,
+            'author' => true, 'format' => 'long', 'more' => 'Czytaj', 'tag' => 'h4', 'type' => 'wydarzenie',
+        ], $first['content']);
+        self::assertSame(
+            ['repeat(4,minmax(0,1fr))', 'repeat(3,minmax(0,1fr))', 'repeat(1,minmax(0,1fr))'],
+            array_map(
+                static fn (string $device): string => $first['style'][$device]['grid.grid-template-columns'],
+                ['desktop', 'tablet', 'mobile'],
+            ),
+        );
+        self::assertSame(
+            [4, false, false, false, ''],
+            array_values(array_intersect_key($second['content'], array_flip(['count', 'date', 'author', 'badge', 'more']))),
+        );
+        self::assertSame('repeat(2,minmax(0,1fr))', $second['style']['tablet']['grid.grid-template-columns'], 'Two on a tablet.');
+    }
+
     public function testMediaCarouselsComeAcrossAsCarouselsWithoutVideoSlides(): void
     {
         $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
