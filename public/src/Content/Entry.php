@@ -42,6 +42,9 @@ final class Entry
         public readonly array $seo = [],
         /** Only visitors signed in to an account see it (Members). */
         public readonly bool $membersOnly = false,
+        /** UTC: when the task runner publishes it, and when it takes it down again (Schedule). */
+        public readonly ?string $publishAt = null,
+        public readonly ?string $unpublishAt = null,
     ) {
     }
 
@@ -78,6 +81,8 @@ final class Entry
             (bool) ($row['comments'] ?? true),
             Entries::seo(json_decode((string) ($row['seo'] ?? ''), true)),
             (bool) ($row['members_only'] ?? false),
+            isset($row['publish_at']) ? (string) $row['publish_at'] : null,
+            isset($row['unpublish_at']) ? (string) $row['unpublish_at'] : null,
         );
     }
 
@@ -120,6 +125,8 @@ final class Entry
             $this->comments,
             is_array($p['seo'] ?? null) ? Entries::seo($p['seo']) : $this->seo,
             is_bool($p['members_only'] ?? null) ? $p['members_only'] : $this->membersOnly,
+            $this->publishAt,
+            $this->unpublishAt,
         );
     }
 

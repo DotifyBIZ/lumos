@@ -11,7 +11,8 @@ declare(strict_types=1);
  * @var \Dotify\Lumos\Content\Entry|null $entry null for a new post
  * @var string $base where the type's entries are listed: /admin/posts, or /admin/content/<key> for an added type
  * @var array{key: string, name: string, plural: string, base: string, public: bool}|null $kind the added type; null for posts
- * @var array{title: string, slug: string, excerpt: string, published_at: string, body: string, locale: string, category: string, tags: string,
+ * @var array{title: string, slug: string, excerpt: string, published_at: string, publish_at: string, unpublish_at: string, body: string,
+ *            locale: string, category: string, tags: string,
  *            comments: bool, members_only: bool,
  *            seo: array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string}} $values
  * @var array{id: int, src: string}|null $seoImage the image for link previews
@@ -152,6 +153,18 @@ $error = function (string $key) use ($errors, $yours): string {
             <input class="input" id="published_at" name="published_at" type="datetime-local" value="<?= $this->e($values['published_at']) ?>"
                 title="<?= $this->t('A later date publishes it then') ?>"<?= $invalid('published_at') ?>>
             <?= $error('published_at') ?>
+        </div>
+        <div class="field">
+            <label class="field__label" for="publish_at"><?= $this->t('Publish on') ?></label>
+            <input class="input" id="publish_at" name="publish_at" type="datetime-local" value="<?= $this->e($values['publish_at']) ?>"
+                title="<?= $this->t('A draft goes live at this time') ?>"<?= $invalid('publish_at') ?>>
+            <?= $error('publish_at') ?>
+        </div>
+        <div class="field">
+            <label class="field__label" for="unpublish_at"><?= $this->t('Unpublish on') ?></label>
+            <input class="input" id="unpublish_at" name="unpublish_at" type="datetime-local" value="<?= $this->e($values['unpublish_at']) ?>"
+                title="<?= $this->t('A live entry goes back to draft at this time') ?>"<?= $invalid('unpublish_at') ?>>
+            <?= $error('unpublish_at') ?>
         </div>
         <div class="field">
             <label class="field__label" for="slug"><?= $this->t('Address') ?></label>
