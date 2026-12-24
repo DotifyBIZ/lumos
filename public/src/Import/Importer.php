@@ -1233,7 +1233,7 @@ final class Importer
                 continue;
             }
             $body = json_encode($entry->body, self::JSON);
-            $rewritten = strtr($body, $replace);
+            $rewritten = self::relink($body, $replace);
             if ($rewritten !== $body) {
                 try {
                     $body = Layout::clean(json_decode($rewritten, true), $entry->body, true, true, $this->image(...));
@@ -1299,8 +1299,7 @@ final class Importer
     }
 
     /**
-     * Old addresses and what they became, longest first so a longer address is never cut by a shorter one,
-     * as they appear inside JSON: with their slashes as they are.
+     * Old addresses and what they became, as they appear inside JSON: with their slashes as they are.
      *
      * @param State $state
      * @return array<string, string>
@@ -1338,9 +1337,34 @@ final class Importer
             }
         }
         unset($map['']);
-        uksort($map, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
 
         return $map;
+    }
+
+    /**
+     * $text with each whole old address in $map replaced by what it became, keeping a query or fragment after it. An
+     * address that runs on into a longer one is another address: the front page's https://site/ is not the start of
+     * https://site/menu.html, nor ?p=12 of ?p=123.
+     *
+     * @param array<string, string> $map
+     */
+    private static function relink(string $text, array $map): string
+    {
+        return (string) preg_replace_callback(
+            '~"(?:#elementor-popup-|stm-calc-)\d+"|https?://[^\s"\'<>()\\\\]+~',
+            static function (array $match) use ($map): string {
+                $url = $match[0];
+                foreach ([strlen($url), strcspn($url, '#'), strcspn($url, '?#')] as $end) {
+                    $old = substr($url, 0, $end);
+                    if (isset($map[$old])) {
+                        return $map[$old] . substr($url, $end);
+                    }
+                }
+
+                return $url;
+            },
+            $text,
+        );
     }
 
     // ---- Helpers -----------------------------------------------------------------------------------
