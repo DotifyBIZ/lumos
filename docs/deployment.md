@@ -399,3 +399,12 @@ location = /index.php {
 location ~* \.(php[0-9]?|phtml|phar|pht)(\.|$) { return 403; }
 location / { try_files $uri /index.php$is_args$args; }
 ```
+
+The `.htaccess` also lets browsers keep static files and compresses text. On
+nginx, add `expires 30d;` inside `location ^~ /uploads/`, `expires 7d;` inside
+the module and theme `assets/` location, and turn compression on:
+
+```nginx
+gzip on;
+gzip_types text/css application/javascript application/json application/xml application/rss+xml image/svg+xml;
+```
