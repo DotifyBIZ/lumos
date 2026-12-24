@@ -1046,7 +1046,7 @@ final class Elementor
         $image = is_numeric($source['id'] ?? null) ? ($this->media)((int) $source['id']) : null;
         $found = $image === null ? [] : ['src' => $image['src'], 'width' => $image['width'], 'height' => $image['height']];
         $alt = is_string($source['alt'] ?? null) && $source['alt'] !== '' ? $source['alt'] : ($image['alt'] ?? '');
-        $cover = ($settings['_skin'] ?? '') === 'cover';
+        $cover = ($settings['skin'] ?? '') === 'cover';
         $slider = fn (mixed $value): ?string => self::slider($value);
         $below = static fn (mixed $value): ?string => ($space = self::slider($value)) === null ? null : '0 0 ' . $space;
         $vertical = ['top' => 'flex-start', 'middle' => 'center', 'bottom' => 'flex-end'];
