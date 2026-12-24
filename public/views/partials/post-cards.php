@@ -12,14 +12,18 @@ declare(strict_types=1);
  * @var string $home the language's home address, / or /en
  * @var bool $lazy
  * @var array{look: string, image: bool, date: bool, excerpt: bool, more: string, tag: string, badge?: bool, author?: bool,
- *            format?: string}|null $show
+ *            format?: string, layout?: string}|null $show
  */
 $show ??= ['look' => 'plain', 'image' => true, 'date' => true, 'excerpt' => true, 'more' => '', 'tag' => 'h3'];
-$show += ['badge' => false, 'author' => false, 'format' => 'short'];
+$show += ['badge' => false, 'author' => false, 'format' => 'short', 'layout' => 'grid'];
+$featured = $show['layout'] === 'featured';
 $tag = in_array($show['tag'], \Dotify\Lumos\Content\Blocks::TAGS, true) ? $show['tag'] : 'h3';
 ?>
-<div class="l-posts__grid<?= $show['look'] === 'card' ? ' l-posts__grid--card' : '' ?>">
-    <?php foreach ($posts as $post) : ?>
+<div class="l-posts__grid<?= $show['look'] === 'card' ? ' l-posts__grid--card' : '' ?><?= $featured ? ' l-posts__grid--featured' : '' ?>">
+    <?php foreach ($posts as $index => $post) : ?>
+    <?php if ($featured && $index === 1) : ?>
+    <div class="l-posts__side">
+    <?php endif; ?>
     <article class="l-posts__card">
         <?php if ($show['badge'] && $post['category'] !== '') : ?>
         <span class="l-posts__badge"><?= $this->e($post['category']) ?></span>
@@ -45,4 +49,7 @@ $tag = in_array($show['tag'], \Dotify\Lumos\Content\Blocks::TAGS, true) ? $show[
         </div>
     </article>
     <?php endforeach; ?>
+    <?php if ($featured && count($posts) > 1) : ?>
+    </div>
+    <?php endif; ?>
 </div>

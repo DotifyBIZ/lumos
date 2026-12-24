@@ -38,7 +38,9 @@ $text = static function (string $key, int|string|null $value) use ($t, $ago): st
     }
 
     return match ($key) {
-        'disk' => $value === null ? $t->t('Unknown') : $t->t('%s MB', number_format((int) $value / 1048576, 0, '.', ' ')),
+        'disk' => $value === null ? $t->t('Unknown') : ((int) $value >= 1073741824
+            ? $t->t('%s GB', number_format((int) $value / 1073741824, 0, '.', ' '))
+            : $t->t('%s MB', number_format((int) $value / 1048576, 0, '.', ' '))),
         'cache' => $value === null ? $t->t('Off') : $t->t('%d pages', (int) $value),
         default => (string) $value,
     };

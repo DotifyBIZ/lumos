@@ -335,6 +335,8 @@ $strings = [
     'postsKind' => $t->t('Posts'),
     'allCategories' => $t->t('All categories'),
     'looks' => ['plain' => $t->t('Plain'), 'card' => $t->t('Card')],
+    'layout' => $t->t('Layout'),
+    'postLayouts' => ['grid' => $t->t('Grid'), 'featured' => $t->t('Featured')],
     'showImage' => $t->t('Show the image'),
     'showDate' => $t->t('Show the date'),
     'dateFormat' => $t->t('Date'),

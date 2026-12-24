@@ -20,7 +20,8 @@ use Dotify\Lumos\Modules;
  *   counter  start, end, prefix, suffix, duration in ms, separator, title
  *   html     html, written only by people with content.html
  *   posts    count: how many of the newest posts it lists, 1 to 12; type: post, or the key of a content type (Types)
- *            whose entries it lists instead
+ *            whose entries it lists instead;
+ *            layout: grid, or featured: the first large beside the others in a column
  *   site-logo  nothing: it shows the logo of the site's settings, or its name
  *   menu     menu: the key of a menu (Menus), the theme's or the site's own; layout: horizontal or
  *            vertical; toggle: the width below which it folds behind a button, tablet, mobile or none
@@ -170,6 +171,7 @@ final class Blocks
             'count' => ['int'], 'category' => ['int', 'null'], 'look' => ['string', 'null'], 'image' => ['bool', 'null'],
             'date' => ['bool', 'null'], 'excerpt' => ['bool', 'null'], 'more' => ['string', 'null'], 'tag' => ['string', 'null'],
             'type' => ['string', 'null'], 'badge' => ['bool', 'null'], 'author' => ['bool', 'null'], 'format' => ['string', 'null'],
+            'layout' => ['string', 'null'],
         ],
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'site-logo' => [],
@@ -476,7 +478,8 @@ final class Blocks
 
     /**
      * @param array<mixed> $content
-     * @return array{count: int, category: int|null, look: string, image: bool, date: bool, excerpt: bool, more: string, tag: string}
+     * @return array{count: int, category: int|null, look: string, image: bool, date: bool, excerpt: bool, more: string, tag: string,
+     *   layout: string}
      */
     private static function posts(array $content): array
     {
@@ -498,6 +501,7 @@ final class Blocks
             'badge' => ($content['badge'] ?? false) === true,
             'author' => ($content['author'] ?? false) === true,
             'format' => ($content['format'] ?? 'short') === 'long' ? 'long' : 'short',
+            'layout' => ($content['layout'] ?? 'grid') === 'featured' ? 'featured' : 'grid',
             'more' => mb_substr(self::text($content['more'] ?? ''), 0, 100),
             'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h3',
             // A type that is gone, or not made yet while a site comes in, lists nothing.
