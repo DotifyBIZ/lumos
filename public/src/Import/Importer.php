@@ -257,7 +257,16 @@ final class Importer
             $this->map($state['site'], $taxonomy, $item, $mapped);
         }
 
-        return $this->next($state, $list);
+        $more = $this->next($state, $list);
+        if (!$more && $taxonomy === 'category' && !$this->dry) {
+            // Every category is in now, so a parent that came later in the list is found.
+            foreach ($this->maps($state['site'], 'category') as $row) {
+                $parent = $this->mapped($state['site'], 'category', (int) ($row['item']['parent'] ?? 0));
+                $this->app->db()->run('UPDATE terms SET parent_id = ? WHERE id = ?', [$parent, $row['target']]);
+            }
+        }
+
+        return $more;
     }
 
     /** @param State $state */
