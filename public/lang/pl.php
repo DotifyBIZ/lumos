@@ -115,6 +115,8 @@ return [
     // The admin frame and dashboard
     'Dashboard' => 'Pulpit',
     'People' => 'Ludzie',
+    'Website' => 'Witryna',
+    'Maintenance' => 'Utrzymanie',
     'System' => 'System',
     'Skip to content' => 'Przejdź do treści',
     'Main menu' => 'Menu główne',
@@ -294,7 +296,7 @@ return [
     'Writes their own content; an editor publishes it.' => 'Pisze własne treści; publikuje je redaktor.',
     'Viewer' => 'Przeglądający',
     'Can look around the admin and change nothing.' => 'Może przeglądać panel, ale niczego nie zmienia.',
-    'Content' => 'Treści',
+    'Content' => 'Treść',
     'Media' => 'Media',
     'Appearance' => 'Wygląd',
     'View content in the admin' => 'Przeglądanie treści w panelu',

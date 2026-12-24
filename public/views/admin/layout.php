@@ -19,54 +19,45 @@ $path = $app->request()->path;
 $theme = $app->request()->cookies['lumos_theme'] ?? '';
 $t = $this->translator();
 
+$g = static fn (string $group, string $label, string $path, string $icon, ?string $permission, bool $owner = false): array
+    => ['group' => $group, 'label' => $label, 'path' => $path, 'icon' => $icon, 'permission' => $permission] + ($owner ? ['owner' => true] : []);
 $items = [
-    ['group' => '', 'label' => $t->t('Dashboard'), 'path' => '/admin', 'icon' => 'home', 'permission' => null],
-    ['group' => '', 'label' => $t->t('Statistics'), 'path' => '/admin/statistics', 'icon' => 'chart-bar', 'permission' => 'content.view'],
-    ['group' => $t->t('People'), 'label' => $t->t('Users'), 'path' => '/admin/users', 'icon' => 'users', 'permission' => 'users.manage'],
-    ['group' => $t->t('People'), 'label' => $t->t('Roles'), 'path' => '/admin/roles', 'icon' => 'key', 'permission' => 'roles.manage'],
-    ['group' => $t->t('People'), 'label' => $t->t('Visitor accounts'), 'path' => '/admin/members', 'icon' => 'user-circle', 'permission' => 'users.manage'],
-    ['group' => $t->t('Content'), 'label' => $t->t('Pages'), 'path' => '/admin/pages', 'icon' => 'document-text', 'permission' => 'content.view'],
-    ['group' => $t->t('Content'), 'label' => $t->t('Posts'), 'path' => '/admin/posts', 'icon' => 'newspaper', 'permission' => 'content.view'],
-    ...array_map(static fn (array $type): array => [
-        'group' => $t->t('Content'), 'label' => $type['plural'], 'path' => '/admin/content/' . $type['key'], 'icon' => 'folder',
-        'permission' => 'content.view',
-    ], array_values(\Dotify\Lumos\Content\Types::all($app->settings()))),
-    ['group' => $t->t('Content'), 'label' => $t->t('Comments'), 'path' => '/admin/comments', 'icon' => 'inbox', 'permission' => 'content.publish'],
-    ['group' => $t->t('Content'), 'label' => $t->t('Submissions'), 'path' => '/admin/submissions', 'icon' => 'inbox', 'permission' => 'content.publish'],
-    ['group' => $t->t('Content'), 'label' => $t->t('Redirects'), 'path' => '/admin/redirects', 'icon' => 'arrow-uturn-right', 'permission' => 'content.publish'],
-    ['group' => $t->t('Content'), 'label' => $t->t('Link check'), 'path' => '/admin/import/links', 'icon' => 'link', 'permission' => 'content.publish'],
-    ['group' => $t->t('Content'), 'label' => $t->t('Site search'), 'path' => '/admin/search', 'icon' => 'magnifying-glass', 'permission' => 'content.publish'],
-    ['group' => $t->t('Content'), 'label' => $t->t('Media'), 'path' => '/admin/media', 'icon' => 'photo', 'permission' => 'media.upload'],
-    ['group' => $t->t('Content'), 'label' => $t->t('Menus'), 'path' => '/admin/menus', 'icon' => 'queue-list', 'permission' => 'menus.manage'],
-    ['group' => $t->t('Content'), 'label' => $t->t('Brand'), 'path' => '/admin/brand', 'icon' => 'paint-brush', 'permission' => 'themes.manage'],
-    ['group' => $t->t('Content'), 'label' => $t->t('Theme parts'), 'path' => '/admin/theme-parts', 'icon' => 'rectangle-stack', 'permission' => 'themes.manage'],
-    ['group' => $t->t('System'), 'label' => $t->t('Content types'), 'path' => '/admin/types', 'icon' => 'rectangle-group', 'permission' => 'settings.manage'],
-    ['group' => $t->t('System'), 'label' => $t->t('Settings'), 'path' => '/admin/settings', 'icon' => 'cog-6-tooth', 'permission' => 'settings.manage'],
-    ['group' => $t->t('System'), 'label' => $t->t('Cookies'), 'path' => '/admin/cookies', 'icon' => 'clipboard-document-check', 'permission' => 'settings.manage'],
-    ['group' => $t->t('System'), 'label' => $t->t('Health'), 'path' => '/admin/health', 'icon' => 'check-circle', 'permission' => 'settings.manage'],
-    ['group' => $t->t('System'), 'label' => $t->t('Mail'), 'path' => '/admin/mail', 'icon' => 'envelope', 'permission' => 'settings.manage'],
-    ['group' => $t->t('System'), 'label' => $t->t('Activity'), 'path' => '/admin/activity', 'icon' => 'clock', 'permission' => 'audit.view'],
-    ['group' => $t->t('System'), 'label' => $t->t('Modules'), 'path' => '/admin/modules', 'icon' => 'puzzle-piece', 'permission' => 'modules.manage'],
-    ['group' => $t->t('System'), 'label' => $t->t('API tokens'), 'path' => '/admin/tokens', 'icon' => 'key', 'permission' => 'tokens.manage'],
-    ['group' => $t->t('System'), 'label' => $t->t('Import'), 'path' => '/admin/import', 'icon' => 'arrow-down-tray', 'permission' => 'import.run'],
-    ['group' => $t->t('System'), 'label' => $t->t('Backups'), 'path' => '/admin/backups', 'icon' => 'archive-box', 'permission' => null, 'owner' => true],
-    ['group' => $t->t('System'), 'label' => $t->t('Security'), 'path' => '/admin/security', 'icon' => 'shield-check', 'permission' => null, 'owner' => true],
-    ['group' => $t->t('System'), 'label' => $t->t('Privacy'), 'path' => '/admin/privacy', 'icon' => 'finger-print', 'permission' => null, 'owner' => true],
-    ['group' => $t->t('System'), 'label' => $t->t('Nox'), 'path' => '/admin/nox', 'icon' => 'signal', 'permission' => null, 'owner' => true],
-    ['group' => $t->t('System'), 'label' => $t->t('Packages'), 'path' => '/admin/packages', 'icon' => 'arrow-up-tray', 'permission' => null, 'owner' => true],
+    $g('', $t->t('Dashboard'), '/admin', 'home', null),
+    $g('', $t->t('Statistics'), '/admin/statistics', 'chart-bar', 'content.view'),
+    $g('content', $t->t('Pages'), '/admin/pages', 'document-text', 'content.view'),
+    $g('content', $t->t('Posts'), '/admin/posts', 'newspaper', 'content.view'),
+    ...array_map(static fn (array $type): array => $g(
+        'content', $type['plural'], '/admin/content/' . $type['key'], 'folder', 'content.view',
+    ), array_values(\Dotify\Lumos\Content\Types::all($app->settings()))),
+    $g('content', $t->t('Media'), '/admin/media', 'photo', 'media.upload'),
+    $g('content', $t->t('Comments'), '/admin/comments', 'inbox', 'content.publish'),
+    $g('content', $t->t('Submissions'), '/admin/submissions', 'inbox', 'content.publish'),
+    $g('site', $t->t('Menus'), '/admin/menus', 'queue-list', 'menus.manage'),
+    $g('site', $t->t('Brand'), '/admin/brand', 'paint-brush', 'themes.manage'),
+    $g('site', $t->t('Theme parts'), '/admin/theme-parts', 'rectangle-stack', 'themes.manage'),
+    $g('site', $t->t('Redirects'), '/admin/redirects', 'arrow-uturn-right', 'content.publish'),
+    $g('site', $t->t('Site search'), '/admin/search', 'magnifying-glass', 'content.publish'),
+    $g('people', $t->t('Users'), '/admin/users', 'users', 'users.manage'),
+    $g('people', $t->t('Roles'), '/admin/roles', 'key', 'roles.manage'),
+    $g('people', $t->t('Visitor accounts'), '/admin/members', 'user-circle', 'users.manage'),
+    $g('settings', $t->t('Settings'), '/admin/settings', 'cog-6-tooth', 'settings.manage'),
+    $g('settings', $t->t('Mail'), '/admin/mail', 'envelope', 'settings.manage'),
+    $g('settings', $t->t('Cookies'), '/admin/cookies', 'clipboard-document-check', 'settings.manage'),
+    $g('settings', $t->t('Privacy'), '/admin/privacy', 'finger-print', null, true),
+    $g('settings', $t->t('Security'), '/admin/security', 'shield-check', null, true),
+    $g('settings', $t->t('Content types'), '/admin/types', 'rectangle-group', 'settings.manage'),
+    $g('settings', $t->t('Modules'), '/admin/modules', 'puzzle-piece', 'modules.manage'),
+    $g('maintenance', $t->t('Health'), '/admin/health', 'check-circle', 'settings.manage'),
+    $g('maintenance', $t->t('Backups'), '/admin/backups', 'archive-box', null, true),
+    $g('maintenance', $t->t('Activity'), '/admin/activity', 'clock', 'audit.view'),
+    $g('maintenance', $t->t('Import'), '/admin/import', 'arrow-down-tray', 'import.run'),
+    $g('maintenance', $t->t('Link check'), '/admin/import/links', 'link', 'content.publish'),
+    $g('maintenance', $t->t('Packages'), '/admin/packages', 'arrow-up-tray', null, true),
+    $g('maintenance', $t->t('Nox'), '/admin/nox', 'signal', null, true),
+    $g('maintenance', $t->t('API tokens'), '/admin/tokens', 'key', 'tokens.manage'),
 ];
 $items = $app->events->filter('admin.nav', $items);
-$groups = [];
-foreach (is_array($items) ? $items : [] as $item) {
-    $permission = $item['permission'] ?? null;
-    if (
-        !is_array($item) || !is_string($item['path'] ?? null) || ($permission !== null && !$user?->can((string) $permission))
-        || (($item['owner'] ?? false) === true && $user?->isOwner() !== true)
-    ) {
-        continue;
-    }
-    $groups[(string) ($item['group'] ?? '')][] = $item;
-}
+$sections = \Dotify\Lumos\AdminNav::sections(is_array($items) ? $items : [], $user, $path, $t);
 ?>
 <!doctype html>
 <html lang="<?= $this->e($t->locale()) ?>"<?= in_array($theme, ['light', 'dark'], true) ? ' data-theme="' . $theme . '"' : '' ?>>
@@ -88,16 +79,23 @@ foreach (is_array($items) ? $items : [] as $item) {
             <span class="sidebar__site"><?= $this->e($siteName) ?></span>
         </a>
         <nav class="sidebar__nav">
-            <?php foreach ($groups as $group => $links) : ?>
-                <?php if ($group !== '') : ?><p class="sidebar__group"><?= $this->e($group) ?></p><?php endif; ?>
-                <?php foreach ($links as $link) :
-                    $href = (string) $link['path'];
-                    $current = $href === '/admin' ? $path === '/admin' : ($path === $href || str_starts_with($path, $href . '/'));
-                    ?>
-            <a class="sidebar__link" href="<?= $this->url($href) ?>"<?= $current ? ' aria-current="page"' : '' ?>>
+            <?php foreach ($sections as $section) : ?>
+                <?php if ($section['title'] === '') : ?>
+                    <?php foreach ($section['items'] as $link) : ?>
+            <a class="sidebar__link" href="<?= $this->url((string) $link['path']) ?>"<?= $link['current'] ? ' aria-current="page"' : '' ?>>
                 <?= $this->icon((string) ($link['icon'] ?? 'squares-2x2')) ?> <?= $this->e((string) ($link['label'] ?? '')) ?>
             </a>
-                <?php endforeach; ?>
+                    <?php endforeach; ?>
+                <?php else : ?>
+            <details class="sidebar__section" data-nav-group="<?= $this->e($section['key']) ?>"<?= $section['open'] ? ' open' : '' ?>>
+                <summary class="sidebar__group"><?= $this->icon('chevron-right', 'icon icon--sm') ?> <?= $this->e($section['title']) ?></summary>
+                    <?php foreach ($section['items'] as $link) : ?>
+                <a class="sidebar__link" href="<?= $this->url((string) $link['path']) ?>"<?= $link['current'] ? ' aria-current="page"' : '' ?>>
+                    <?= $this->icon((string) ($link['icon'] ?? 'squares-2x2')) ?> <?= $this->e((string) ($link['label'] ?? '')) ?>
+                </a>
+                    <?php endforeach; ?>
+            </details>
+                <?php endif; ?>
             <?php endforeach; ?>
         </nav>
         <p class="sidebar__footer"><?= $this->icon('sparkles', 'icon icon--sm') ?> <?= $this->t('Powered by Lumos') ?> <?= $this->e(\Dotify\Lumos\App::VERSION) ?></p>

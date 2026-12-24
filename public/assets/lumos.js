@@ -27,6 +27,19 @@
   on('[data-nav-toggle]', 'click', () => setNav(!shell?.classList.contains('shell--nav-open')));
   on('[data-nav-close]', 'click', () => setNav(false));
 
+  // Menu sections fold; each remembers its state, except the one holding the current page, which stays open.
+  const sections = document.querySelectorAll('details[data-nav-group]');
+  let folded = {};
+  try { folded = JSON.parse(localStorage.getItem('lumos.nav') ?? '{}') ?? {}; } catch { /* storage off: defaults */ }
+  sections.forEach((section) => {
+    const key = section.dataset.navGroup;
+    if (key in folded && !section.querySelector('[aria-current]')) section.open = folded[key] === true;
+    section.addEventListener('toggle', () => {
+      folded[key] = section.open;
+      try { localStorage.setItem('lumos.nav', JSON.stringify(folded)); } catch { /* ignore */ }
+    });
+  });
+
   // Dropdown menus close on a click elsewhere and on Escape.
   document.addEventListener('click', (event) => {
     document.querySelectorAll('details[data-menu][open]').forEach((menu) => {

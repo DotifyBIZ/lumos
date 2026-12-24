@@ -29,7 +29,7 @@ return static function (App $app): void {
     $app->events->addFilter('permissions', static fn (array $groups): array => $groups
         + ['Calculators' => ['calculators.manage' => 'Build price calculators']]);
     $app->events->addFilter('admin.nav', static fn (array $items): array => [...$items, [
-        'group' => $app->translator()->t('Content'), 'label' => $app->translator()->t('Calculators'), 'path' => '/admin/calculators',
+        'group' => 'content', 'label' => $app->translator()->t('Calculators'), 'path' => '/admin/calculators',
         'icon' => 'calculator', 'permission' => 'calculators.manage',
     ]]);
     $app->events->addFilter('module.blocks', static function (array $kinds) use ($app): array {
