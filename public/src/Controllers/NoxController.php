@@ -9,6 +9,7 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Import\Compare;
 use Dotify\Lumos\SiteHealth;
 
 /**
@@ -65,7 +66,25 @@ final class NoxController
                 'error' => $module['error'],
             ], $this->app->modules()->all()),
             'health' => (new HealthController($this->app))->figures() + ['checks' => (new SiteHealth($this->app))->checks(time())],
+            'migration' => $this->migration(),
         ])->withHeader('Cache-Control', 'no-store');
+    }
+
+    /**
+     * How far the check of an imported site is: Nox's migration checklist reads it.
+     *
+     * @return array{pages_total: int, pages_signed_off: int, needs_work: int}
+     */
+    private function migration(): array
+    {
+        try {
+            $counts = (new Compare($this->app->db()))->counts();
+        } catch (\PDOException) {
+            // ponytail: the table comes with a migration that may not have run yet.
+            $counts = ['total' => 0, 'signed_off' => 0, 'needs_work' => 0];
+        }
+
+        return ['pages_total' => $counts['total'], 'pages_signed_off' => $counts['signed_off'], 'needs_work' => $counts['needs_work']];
     }
 
     public function update(Request $request): Response

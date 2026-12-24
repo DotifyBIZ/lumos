@@ -558,3 +558,20 @@ html[data-theme="dark"] .chart{--chart-bar:#c98a12}
 .chart__day:hover .chart__hit{fill:var(--color-surface-sunken)}
 .chart__axis{display:flex;justify-content:space-between;margin-top:var(--space-1);font-size:var(--text-sm);color:var(--color-text-muted)}
 .chart__peak{margin:0;font-size:var(--text-sm);color:var(--color-text-muted)}
+/* The import's comparison (admin/import-compare*): the signed-off meter, and the old page beside the new one. */
+.compare__meter{display:flex;flex-direction:column;gap:var(--space-2);min-width:min(16rem,100%)}
+.compare__address{display:block;max-width:16rem}
+.compare__title{min-width:12rem}
+.compare__width{display:flex;gap:var(--space-2)}
+.compare__width [aria-pressed="true"]{background:var(--color-accent-soft);color:var(--color-accent-text);border-color:var(--color-accent)}
+.compare{display:grid;gap:var(--space-5)}
+@media (min-width:960px){.compare{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.compare__pane{display:flex;flex-direction:column;gap:var(--space-3);min-width:0}
+.compare__bar{display:flex;align-items:center;gap:var(--space-3);min-width:0}
+.compare__bar .compare__address{flex:1;min-width:0}
+.compare__stage{position:relative;display:flex;justify-content:center;height:max(24rem,calc(100vh - 26rem));border:1px solid var(--color-border-strong);border-radius:var(--radius-md);background:var(--color-surface-sunken);overflow:hidden}
+.compare__frame{width:100%;height:100%;border:0;background:#fff}
+.compare--phone .compare__frame{width:390px;max-width:100%}
+.compare__blocked{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-4);background:var(--color-surface-sunken);text-align:center}
+.compare__blocked[hidden]{display:none}
+.compare__note{min-height:4.5rem;resize:vertical}
