@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Unit;
 
 use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\Toc;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Translator;
@@ -230,6 +231,18 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString('.l-n-so1 .l-social__list{gap:9px}', $page['css'], 'A part\'s gap is its own, not a section\'s.');
         self::assertStringContainsString('.l-w.l-anchor:not(:last-child){margin-bottom:0}', $page['css']);
         self::assertSame([], $page['scripts']);
+    }
+
+    public function testATableOfContentsInTheContentScopeListsOnlyTheHeadingsInsideIt(): void
+    {
+        $nav = static fn (string $scope): string => '<nav class="l-toc__nav"><!--l-toc:2|ul' . $scope . '--></nav>';
+        $page = '<h2>Before</h2><!--l-content--><h2>Inside</h2><!--/l-content--><h2>Related</h2>';
+
+        $html = Toc::apply($nav('|content') . $page);
+        self::assertStringContainsString('>Inside</a>', $html);
+        self::assertStringNotContainsString('>Before</a>', $html);
+        self::assertStringNotContainsString('>Related</a>', $html);
+        self::assertStringContainsString('>Related</a>', Toc::apply($nav('') . $page), 'Without a scope it lists the page.');
     }
 
     public function testATableOfContentsLinksTheHeadingsOfThePageAndGivesThemIds(): void

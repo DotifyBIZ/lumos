@@ -226,12 +226,12 @@ final class BlocksTest extends TestCase
     public function testATableOfContentsKeepsItsLevelsOnceAndInOrder(): void
     {
         self::assertSame(
-            ['title' => '', 'levels' => [2, 3, 4], 'numbers' => true],
+            ['title' => '', 'levels' => [2, 3, 4], 'numbers' => true, 'scope' => ''],
             $this->content('toc', []),
         );
         self::assertSame(
-            ['title' => 'Spis', 'levels' => [2, 4, 6], 'numbers' => false],
-            $this->content('toc', ['title' => ' Spis ', 'levels' => [6, 2, 4, 2], 'numbers' => false]),
+            ['title' => 'Spis', 'levels' => [2, 4, 6], 'numbers' => false, 'scope' => 'content'],
+            $this->content('toc', ['title' => ' Spis ', 'levels' => [6, 2, 4, 2], 'numbers' => false, 'scope' => 'content']),
         );
     }
 

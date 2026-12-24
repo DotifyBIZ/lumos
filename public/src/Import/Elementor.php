@@ -1887,8 +1887,8 @@ final class Elementor
 
     /**
      * Elementor Pro's table of contents: its title, the heading levels it lists (h2 to h6 unless it said which) and
-     * whether they are numbered or bulleted. Its looks, its excluded headings and its collapsing have no setting in the
-     * block and are left out.
+     * whether they are numbered or bulleted. A container selector limits it to the post content. Its looks, its excluded headings and its
+     * collapsing have no setting in the block and are left out.
      *
      * @param array<string, mixed> $settings
      * @return array{string, array<string, mixed>}
@@ -1909,6 +1909,8 @@ final class Elementor
             'title' => mb_substr(trim(strip_tags(self::string($settings['title'] ?? 'Table of Contents'))), 0, 200),
             'levels' => $levels,
             'numbers' => ($settings['marker_view'] ?? 'numbers') === 'numbers',
+            // Any container selector: on a post template the article body is the nearest fit.
+            'scope' => trim(self::string($settings['container'] ?? '')) !== '' ? 'content' : '',
         ]];
     }
 

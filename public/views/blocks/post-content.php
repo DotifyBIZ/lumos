@@ -15,9 +15,9 @@ if (!$post instanceof \Dotify\Lumos\Content\Entry) {
 }
 $body = $this->get('postBody');
 if (is_string($body)) {
-    echo $body;
+    echo '<!--l-content-->', $body, '<!--/l-content-->';
 
     return;
 }
 ?>
-<div class="l-text"><?= \Dotify\Lumos\Content\Layout::onlyText($post->body) ?? '' ?></div>
+<!--l-content--><div class="l-text"><?= \Dotify\Lumos\Content\Layout::onlyText($post->body) ?? '' ?></div><!--/l-content-->

@@ -192,7 +192,7 @@
     share: () => ({ networks: ['facebook', 'x', 'linkedin'], labels: true }),
     map: () => ({ address: '', zoom: 14 }),
     search: () => ({ placeholder: '', button: '', live: true }),
-    toc: () => ({ title: '', levels: [2, 3, 4], numbers: true }),
+    toc: () => ({ title: '', levels: [2, 3, 4], numbers: true, scope: '' }),
     pricing: () => ({
       title: S.newHeading, tag: 'h2', price: '99', sale: '', currency: '$', after: false, period: '/mo', features: [{ text: S.newItem, off: false }],
       button: S.newButton, url: '', ribbon: '',
@@ -1431,6 +1431,7 @@
           ...[1, 2, 3, 4, 5, 6].map((level) => check(`H${level}`, content.levels.includes(level), (on) => set('levels')(
             [1, 2, 3, 4, 5, 6].filter((each) => (each === level ? on : content.levels.includes(each)))))),
           check(S.numberList, content.numbers, set('numbers')),
+          check(S.postContentOnly, content.scope === 'content', (on) => set('scope')(on ? 'content' : '')),
         ];
       }
       case 'search':
