@@ -473,9 +473,9 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['created' => 0, 'updated' => 5, 'skipped' => 0], $again['counts']['part']);
     }
 
-    public function testAMediaStepEndsWhenItsTimeIsSpentAndTheNextOneGoesOn(): void
+    public function testAStepEndsWhenItsTimeIsSpentAndTheNextOneGoesOn(): void
     {
-        // Each reading of the clock is 100 s later: a step takes one file, then stops.
+        // Each reading of the clock is 100 s later: a step takes one file, entry or font, then stops.
         $now = 0;
         $reads = 0;
         $clock = static function () use (&$now, &$reads): int {
@@ -487,8 +487,12 @@ final class ImportTest extends DatabaseTestCase
 
         self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['media']);
         self::assertSame(2, (int) self::$db->value('SELECT COUNT(*) FROM media'), 'The logo and the video poster, once each.');
-        // Two media steps (a start and one check or none each): the first stopped before the second file.
-        self::assertSame(3, $reads);
+        // The links and fonts steps went on in the same way, to the end.
+        $about = $this->app->entries()->findByPath('pl', '/o-nas') ?? self::fail('No page.');
+        self::assertSame('/witaj', $about->body['sections'][0]['children'][0]['children'][3]['content']['url']);
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 2], $state['counts']['font']);
+        self::assertSame(['Montserrat'], array_column($this->app->fonts()->all(), 'family'));
+        self::assertGreaterThan(10, $reads, 'Many short steps.');
     }
 
     public function testItTakesTheSitesNameIconAndTimeZone(): void
