@@ -1075,6 +1075,7 @@ final class App
         $r->post('/admin/theme-parts', [Admin\ThemePartsController::class, 'store'], $parts);
         $r->get('/admin/theme-parts/{id:\d+}', [Admin\ThemePartsController::class, 'edit'], $parts);
         $r->post('/admin/theme-parts/{id:\d+}', [Admin\ThemePartsController::class, 'update'], $parts);
+        $r->get('/admin/theme-parts/{id:\d+}/delete', [Admin\ThemePartsController::class, 'confirmDelete'], $parts);
         $r->post('/admin/theme-parts/{id:\d+}/delete', [Admin\ThemePartsController::class, 'delete'], $parts);
         $brand = $admin + ['permission' => 'themes.manage'];
         $r->get('/admin/brand', [Admin\BrandController::class, 'edit'], $brand);

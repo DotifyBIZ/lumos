@@ -193,6 +193,22 @@ final class ThemeParts
     }
 
     /**
+     * The entries whose layout places a synced section, by title.
+     *
+     * @return list<array{id: int, type: string, path: string, title: string}>
+     */
+    public function uses(int $id): array
+    {
+        // As Layout::clean() keeps the node and Entries stores it, so a longer id never matches.
+        return array_map(static fn (array $row): array => [
+            'id' => (int) $row['id'], 'type' => (string) $row['type'], 'path' => (string) $row['path'], 'title' => (string) $row['title'],
+        ], $this->db->all(
+            'SELECT id, type, path, title FROM content WHERE body LIKE ? ORDER BY title, id',
+            ['%"type":"synced","content":{"entry":' . $id . '}%'],
+        ));
+    }
+
+    /**
      * The sections a theme offers to place, in this language: each key its theme.json names under "sections"
      * ({"hero": {"en": "Hero", "pl": "…"}}) is a section in sections/<key>.json, whose texts may be given per
      * language the same way. A section clean() would not keep is left out.
