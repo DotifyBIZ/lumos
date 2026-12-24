@@ -100,10 +100,12 @@ final class Settings
     private function load(): array
     {
         if ($this->values === null) {
-            $this->values = [];
+            // Kept only once read: a failed read must not leave the defaults standing in for the real settings.
+            $values = [];
             foreach ($this->db->all('SELECT name, value FROM settings') as $row) {
-                $this->values[(string) $row['name']] = json_decode((string) $row['value'], true);
+                $values[(string) $row['name']] = json_decode((string) $row['value'], true);
             }
+            $this->values = $values;
         }
 
         return $this->values;
