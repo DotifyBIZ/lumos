@@ -658,6 +658,21 @@ final class LayoutTest extends TestCase
         );
     }
 
+    public function testAColumnsOverlayLiesOverItsBackgroundAndUnderItsBlocks(): void
+    {
+        $document = Layout::clean(['v' => 1, 'sections' => [
+            self::section('s1', [self::column('c1', [], ['desktop' => [
+                'background-color' => '#000', 'overlay.background-color' => '#54595F', 'overlay.opacity' => '0.63',
+            ]])]),
+        ]], null, true, true, self::images());
+        $css = Layout::render($document, new View([LUMOS_ROOT . '/views'], new Translator('en', []), ''))['css'];
+
+        self::assertStringContainsString(
+            '.l-n-c1>.l-wrap{background-color:#000}.l-n-c1>.l-wrap::before{background-color:#54595F;opacity:0.63}',
+            $css,
+        );
+    }
+
     public function testABackgroundVideoPlaysOnlyWhereTheSiteAllowsYouTube(): void
     {
         $video = static fn (string $id, mixed $video): array => ['video' => $video] + self::section($id, [self::column($id . 'c', [])]);

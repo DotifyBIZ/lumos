@@ -8,6 +8,7 @@
 .l-container{display:flex;margin:0 auto;position:relative;max-width:1140px;--l-gap:10px}
 .l-column{position:relative;min-height:1px;display:flex;flex:1 1 0;min-width:0}
 .l-wrap{position:relative;width:100%;display:flex;flex-wrap:wrap;align-content:flex-start;padding:var(--l-gap)}
+.l-wrap::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit}
 .l-wrap>*{width:100%}
 .l-w{position:relative}
 .l-wrap>.l-w:not(:last-child){margin-bottom:20px}
