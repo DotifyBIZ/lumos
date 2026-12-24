@@ -232,6 +232,21 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('No posts yet', $drawn->body, 'In the page\'s language.');
     }
 
+    public function testPostsCanBeListedOldestFirstByTitleOrAtRandom(): void
+    {
+        $entries = $this->app->entries();
+        foreach (['Beta' => '2026-02-01 10:00:00', 'Gamma' => '2026-01-01 10:00:00', 'Alfa' => '2026-03-01 10:00:00'] as $title => $when) {
+            $entries->create('post', 'pl', ['title' => $title, 'status' => Entries::PUBLISHED, 'published_at' => $when], null);
+        }
+        $titles = fn (string $order): array => array_column($entries->latest('post', 'pl', 10, null, 0, $order), 'title');
+
+        self::assertSame(['Alfa', 'Beta', 'Gamma'], $titles('newest'));
+        self::assertSame(['Gamma', 'Beta', 'Alfa'], $titles('oldest'));
+        self::assertSame(['Alfa', 'Beta', 'Gamma'], $titles('title'));
+        self::assertEqualsCanonicalizing(['Alfa', 'Beta', 'Gamma'], $titles('random'));
+        self::assertSame(['Alfa', 'Beta', 'Gamma'], $titles('whatever'), 'An unknown order is newest first.');
+    }
+
     public function testPostCardsCanListOneCategoryAndLeaveOutTheirDateAndSummary(): void
     {
         $entries = $this->app->entries();

@@ -484,6 +484,20 @@ final class LayoutTest extends TestCase
         self::assertContains('assets/blocks/video.js', $page['scripts']);
     }
 
+    public function testACarouselSlideCanLinkAndHaveACaption(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'ca1', 'type' => 'carousel', 'content' => ['images' => [
+                ['media' => 7, 'url' => '/oferta', 'caption' => 'Biuro <b>x</b>'], ['media' => 7],
+            ]]],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/\s+/', ' ', $page['html']);
+
+        self::assertStringContainsString('<a class="l-carousel__link" href="/oferta"><img', $html);
+        self::assertStringContainsString('<p class="l-carousel__caption">Biuro &lt;b&gt;x&lt;/b&gt;</p>', $html);
+        self::assertSame(1, substr_count($html, 'l-carousel__link"'), 'Only the slide with an address links.');
+    }
+
     public function testACarouselSlidesItsImagesWithItsScript(): void
     {
         $page = Layout::render(Layout::clean(self::page([

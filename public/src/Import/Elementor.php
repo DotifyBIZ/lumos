@@ -536,7 +536,8 @@ final class Elementor
         foreach (array_filter(is_array($settings['carousel'] ?? null) ? $settings['carousel'] : [], 'is_array') as $item) {
             $found = is_numeric($item['id'] ?? null) ? ($this->media)((int) $item['id']) : null;
             if ($found !== null && count($images) < 300) {
-                $images[] = ['media' => $found['id'], 'alt' => mb_substr($found['alt'], 0, 300)];
+                $url = is_string($item['url'] ?? null) ? $item['url'] : '';
+                $images[] = ['media' => $found['id'], 'alt' => mb_substr($found['alt'], 0, 300)] + ($url === '' ? [] : ['url' => $url]);
             }
         }
         if (is_numeric($settings['slides_to_show'] ?? null)) {
@@ -568,7 +569,8 @@ final class Elementor
 
     /**
      * Elementor Pro's media carousel in the image carousel's terms: the images of its slides (a video slide has none to
-     * carry), its arrows, bullets, spacing, autoplay and loop. Its links, captions and overlays, and its slideshow and
+     * carry), the address each links to, its arrows, bullets, spacing, autoplay and loop. Its captions (they come from the old
+     * library's item, which the import does not read) and overlays, and its slideshow and
      * coverflow skins, have no place in Lumos's carousel: the images come across as a plain carousel.
      *
      * @param array<string, mixed> $settings
@@ -579,7 +581,8 @@ final class Elementor
         $slides = [];
         foreach (array_filter(is_array($settings['slides'] ?? null) ? $settings['slides'] : [], 'is_array') as $slide) {
             if (($slide['type'] ?? 'image') === 'image' && is_array($slide['image'] ?? null)) {
-                $slides[] = ['id' => $slide['image']['id'] ?? null];
+                $slides[] = ['id' => $slide['image']['id'] ?? null]
+                    + (($slide['image_link_to_type'] ?? '') === 'custom' ? ['url' => $this->link($slide, 'image_link_to')] : []);
             }
         }
         $arrows = ($settings['show_arrows'] ?? 'yes') === 'yes';
@@ -1684,13 +1687,25 @@ final class Elementor
                 ? mb_substr(self::string($settings[$key('read_more_text')] ?? 'Read More »'), 0, 100) : '',
             'tag' => self::tag($settings[$key('title_tag')] ?? 'h3'),
             'type' => $kind,
+            'order' => self::order($settings['posts_orderby'] ?? null, $settings['posts_order'] ?? null),
         ]];
+    }
+
+    /** The order of a list of posts as WordPress names it, as the posts block has it: newest, oldest, title or random. */
+    private static function order(mixed $by, mixed $direction): string
+    {
+        return match (strtolower(self::string($by))) {
+            'rand' => 'random',
+            'title', 'post_title' => 'title',
+            'date', 'post_date' => strtolower(self::string($direction)) === 'asc' ? 'oldest' : 'newest',
+            default => 'newest',
+        };
     }
 
     /**
      * Essential Addons' post grid: how many posts of which type, in how many columns (three, two on a tablet, one on a
-     * phone unless it said otherwise), and which parts show. Its meta is the author and the date together. Its order,
-     * its filters and its hover effects have no setting in the posts block and are left out.
+     * phone unless it said otherwise), in which order, and which parts show. Its meta is the author and the date together. Its
+     * filters and its hover effects have no setting in the posts block and are left out.
      *
      * @param array<string, mixed>                 $settings
      * @param array<string, array<string, string>> $style
@@ -1728,6 +1743,7 @@ final class Elementor
                 ? mb_substr(self::string($settings['read_more_button_text'] ?? 'Read More'), 0, 100) : '',
             'tag' => self::tag($settings['title_tag'] ?? 'h2'),
             'type' => $kind,
+            'order' => self::order($settings['orderby'] ?? null, $settings['order'] ?? null),
         ]];
     }
 

@@ -42,7 +42,7 @@ final class BlocksTest extends TestCase
         );
         $posts = [
             'count' => 3, 'category' => null, 'look' => 'plain', 'image' => true, 'date' => true, 'excerpt' => true, 'badge' => false,
-            'author' => false, 'format' => 'short', 'layout' => 'grid', 'more' => '', 'tag' => 'h3', 'type' => 'post',
+            'author' => false, 'format' => 'short', 'layout' => 'grid', 'order' => 'newest', 'more' => '', 'tag' => 'h3', 'type' => 'post',
         ];
         self::assertSame($posts, $this->content('posts', []));
         self::assertSame(['count' => 12, 'category' => 4] + $posts, $this->content('posts', ['count' => 50, 'category' => 4]));
@@ -54,6 +54,10 @@ final class BlocksTest extends TestCase
             array_replace($posts, ['look' => 'card', 'date' => false, 'more' => 'Sprawdź »', 'tag' => 'h2']),
             $this->content('posts', ['look' => 'card', 'date' => false, 'more' => ' Sprawdź » ', 'tag' => 'h2']),
         );
+        foreach (['oldest', 'title', 'random'] as $order) {
+            self::assertSame(array_replace($posts, ['order' => $order]), $this->content('posts', ['order' => $order]));
+        }
+        self::assertSame($posts, $this->content('posts', ['order' => 'DROP TABLE']), 'An unknown order is newest first.');
         self::assertSame(array_replace($posts, ['layout' => 'featured']), $this->content('posts', ['layout' => 'featured']));
         self::assertSame($posts, $this->content('posts', ['layout' => 'wide']), 'An unknown layout is a grid.');
         self::assertSame([], $this->content('site-logo', ['src' => '/evil.png']), 'Its image is the one in the settings.');
@@ -151,6 +155,19 @@ final class BlocksTest extends TestCase
             ['images' => [], 'arrows' => true, 'dots' => true, 'autoplay' => true, 'delay' => 5000, 'loop' => true],
             $this->content('carousel', []),
             'Arrows, dots, autoplay every five seconds and a loop, as Elementor\'s.',
+        );
+        self::assertSame(
+            [
+                $team + ['alt' => '', 'url' => '/oferta', 'caption' => 'Biuro'],
+                $team + ['alt' => '', 'url' => 'https://example.com/a', 'caption' => ''],
+                $team + ['alt' => '', 'url' => '', 'caption' => ''],
+            ],
+            $this->content('carousel', ['images' => [
+                ['media' => 7, 'url' => '/oferta', 'caption' => " Biuro\n"],
+                ['media' => 7, 'url' => 'https://example.com/a'],
+                ['media' => 7],
+            ]])['images'],
+            'A slide may link, and say something under its image.',
         );
         self::assertSame(
             ['arrows' => false, 'dots' => false, 'autoplay' => false, 'delay' => 20000, 'loop' => false],
@@ -273,6 +290,7 @@ final class BlocksTest extends TestCase
             ['gallery', ['images' => [['media' => 8]]]],
             ['gallery', ['images' => array_fill(0, 301, ['media' => 7])]],
             ['carousel', ['images' => [['media' => '7']]]],
+            ['carousel', ['images' => [['media' => 7, 'url' => 'javascript:alert(1)']]]],
             ['post-info', ['items' => ['author']]],
             ['post-info', ['items' => array_fill(0, 21, [])]],
         ];
