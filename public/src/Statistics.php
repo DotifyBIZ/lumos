@@ -35,7 +35,7 @@ final class Statistics
         $from = strtolower((string) parse_url($referrer, PHP_URL_HOST));
         // Moving between this site's own pages is not coming from somewhere.
         $from = $from === strtolower($host) || preg_match('/^[a-z0-9.-]{1,190}$/D', $from) !== 1 ? '' : $from;
-        $day = gmdate('Y-m-d', $now);
+        $day = $this->day($now);
         $seen = hash_hmac('sha256', $ip . '|' . $agent . '|' . strtolower($host), $this->salt($day));
         $new = $this->db->run('INSERT IGNORE INTO visitors_today (day, hash) VALUES (?, ?)', [$day, $seen])->rowCount() === 1;
         $this->db->run(
@@ -55,7 +55,7 @@ final class Statistics
      */
     public function summary(int $days, int $now): array
     {
-        $since = gmdate('Y-m-d', $now - ($days - 1) * 86400);
+        $since = $this->day($now, $days - 1);
         $byDay = [];
         $rows = $this->db->all(
             'SELECT day, SUM(visitors) AS visitors, SUM(views) AS views FROM visits WHERE day >= ? GROUP BY day',
@@ -66,7 +66,7 @@ final class Statistics
         }
         $list = [];
         for ($i = $days - 1; $i >= 0; $i--) {
-            $day = gmdate('Y-m-d', $now - $i * 86400);
+            $day = $this->day($now, $i);
             $list[] = ['day' => $day] + ($byDay[$day] ?? ['visitors' => 0, 'views' => 0]);
         }
         $pages = $this->db->all(
@@ -91,6 +91,18 @@ final class Statistics
                 'host' => (string) $row['referrer'], 'views' => (int) $row['views'],
             ], $referrers),
         ];
+    }
+
+    /** The day $at falls on in the site's time zone, or $back days before it. */
+    private function day(int $at, int $back = 0): string
+    {
+        try {
+            $zone = new \DateTimeZone($this->settings->string('site.timezone', 'UTC'));
+        } catch (\Exception) {
+            $zone = new \DateTimeZone('UTC');
+        }
+
+        return (new \DateTimeImmutable('@' . $at))->setTimezone($zone)->modify('-' . $back . ' days')->format('Y-m-d');
     }
 
     /** Today's salt. A new day gets a new one, and yesterday's visitors are forgotten with the old. */

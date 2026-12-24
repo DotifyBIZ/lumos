@@ -7,6 +7,7 @@ namespace Dotify\Lumos\Controllers;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Auth\Members;
 use Dotify\Lumos\Auth\Throttle;
+use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Exceptions\LumosException;
 use Dotify\Lumos\Exceptions\ValidationException;
@@ -100,8 +101,9 @@ final class AccountController
         $email = $request->input('email');
         $back = $this->back($request);
         $throttle = new Throttle($this->app->db(), $this->app->crypto(), $this->app->log);
-        // Kept apart from the admin's attempts, so failing here never locks someone out of the admin.
-        $key = 'member:' . $email;
+        // Kept apart from the admin's attempts, so failing here never locks someone out of the admin. Counted against the
+        // stored address, which the database also finds by variants of it, such as surrounding spaces.
+        $key = 'member:' . ($this->app->members()->byEmail($email)['email'] ?? Users::normaliseEmail($email));
         if ($throttle->isBlocked($key, $request->ip())) {
             return $this->screen('sign-in', ['back' => $back, 'email' => $email, 'errors' => $this->said([
                 'email' => 'Too many attempts. Try again in a few minutes.',
@@ -285,14 +287,17 @@ final class AccountController
         ));
     }
 
+    /** Sent once the page has gone, so how long the answer takes never tells whether an account has this address. */
     private function mail(string $to, string $subject, string $text): void
     {
-        try {
-            $this->app->mailer()->send($to, $subject, $text);
-        } catch (LumosException $exception) {
-            // The visitor is told the same either way; the admin finds it in the log.
-            $this->app->log->error('A visitor account message could not be sent', ['message' => $exception->getMessage()]);
-        }
+        $this->app->afterResponse(function () use ($to, $subject, $text): void {
+            try {
+                $this->app->mailer()->send($to, $subject, $text);
+            } catch (LumosException $exception) {
+                // The visitor is told the same either way; the admin finds it in the log.
+                $this->app->log->error('A visitor account message could not be sent', ['message' => $exception->getMessage()]);
+            }
+        });
     }
 
     private function link(string $path, string $token): string

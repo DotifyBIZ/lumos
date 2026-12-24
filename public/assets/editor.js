@@ -19,7 +19,7 @@
   let body = config.body;
   const page = {
     title: config.title, slug: config.slug, parent_id: config.parentId, status: config.status, frame: config.frame, show_title: config.showTitle,
-    members_only: config.membersOnly, seo: { ...config.seo },
+    members_only: config.membersOnly, publish_at: config.publishAt, unpublish_at: config.unpublishAt, seo: { ...config.seo },
   };
   // The social image's address, for its preview in the panel.
   let seoImage = config.seoImage;
@@ -161,7 +161,7 @@
     heading: () => ({ html: escapeHtml(S.newHeading), tag: 'h2' }),
     text: () => ({ html: `<p>${escapeHtml(S.newText)}</p>` }),
     image: () => ({ media: null, alt: '', url: '' }),
-    button: () => ({ label: S.newButton, url: '' }),
+    button: () => ({ label: S.newButton, url: '', icon: '', position: 'left' }),
     spacer: () => ({}),
     divider: () => ({}),
     counter: () => ({ start: 0, end: 100, prefix: '', suffix: '', duration: 2000, separator: '', title: S.newCounter }),
@@ -196,6 +196,7 @@
       title: S.newHeading, tag: 'h2', price: '99', sale: '', currency: '$', after: false, period: '/mo', features: [{ text: S.newItem, off: false }],
       button: S.newButton, url: '', ribbon: '',
     }),
+    calendar: () => ({ events: [] }),
     headline: () => ({ before: S.newHeading, words: [S.newItem], after: '', tag: 'h2', effect: 'typing', delay: 2500 }),
     accordion: () => ({
       items: [{ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` }], single: true, open: true, icon: 'plus', active: 'minus',
@@ -250,6 +251,7 @@
     if (node.type === 'headline') return [content.before, ...(content.words || []), content.after].join(' ').trim();
     if (node.type === 'pricing' || node.type === 'form') return node.type === 'form' ? content.name : content.title;
     if (node.type === 'search') return content.placeholder;
+    if (node.type === 'calendar') return (content.events || []).map((event) => event.title).join(', ');
     if (node.type === 'accordion' || node.type === 'tabs') return (content.items || []).map((item) => item.title).join(', ');
     if (node.type === 'synced') return config.sections.find((item) => item.id === content.entry)?.title ?? '';
     return node.type === 'button' ? content.label : node.type === 'counter' ? content.title : node.type === 'missing' ? content.widget : '';
@@ -400,6 +402,19 @@
     } catch (error) {
       toast(error.message, 'danger');
     }
+  };
+  // Detaching puts a plain copy of a synced section's sections in its place, no longer changed with it.
+  const detach = (node) => {
+    const entry = find(node.id);
+    const source = config.sections.find((item) => item.id === node.content.entry);
+    if (!entry || !source) return;
+    remember();
+    const taken = takenIds();
+    const copies = source.sections.filter((item) => ['section', 'container'].includes(item.type)).map((item) => copyOf(item, taken));
+    entry.list.splice(entry.index, 1, ...copies);
+    selected = copies[0]?.id ?? null;
+    if (!selected) view = 'widgets';
+    changed(true);
   };
   const addColumn = (node) => {
     if (node.children.length >= 10) {
@@ -1070,7 +1085,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'], ['account', 'user-circle'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'],
+    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['calendar', 'calendar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'], ['container', 'rectangle-group'],
     ['html', 'puzzle-piece']];
@@ -1130,6 +1145,12 @@
       config.template ? null : h('label', { class: 'check' }, h('input', {
         class: 'checkbox', type: 'checkbox', checked: page.members_only, onchange: (event) => { page.members_only = event.target.checked; settings(); },
       }), S.membersOnly),
+      ...(config.template ? [] : [['publish_at', S.publishOn, S.publishOnHint], ['unpublish_at', S.unpublishOn, S.unpublishOnHint]].map(([key, text, help]) => {
+        const input = h('input', {
+          class: 'input', type: 'datetime-local', value: page[key], title: help, onchange: () => { page[key] = input.value; settings(); },
+        });
+        return field(text, input, input);
+      })),
       // What search engines and link previews show: the page's own title, summary and image unless set here.
       config.template ? null : h('p', { class: 'ed__heading' }, S.search),
       ...(config.template ? [] : (() => {
@@ -1335,6 +1356,54 @@
           choose('tag', ['h2', 'h3', 'h4', 'h5', 'h6', 'p'].map((tag) => [tag, tag.toUpperCase()]), S.tag),
         ];
       }
+      case 'calendar': {
+        const events = content.events;
+        const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
+        const today = new Date().toISOString().slice(0, 10);
+        // A day, or a day and time: a date input shows no time, so an all-day event keeps only the day.
+        const when = (event, key, text) => {
+          const input = h('input', {
+            class: 'input', type: event.all ? 'date' : 'datetime-local', value: event[key], 'aria-label': text,
+            oninput: () => edit(() => { event[key] = input.value; }, `${node.id}:${key}:${events.indexOf(event)}`),
+          });
+          return field(text, input, input);
+        };
+        return [
+          ...events.map((event, index) => {
+            const title = h('input', {
+              class: 'input', value: event.title, 'aria-label': S.title,
+              oninput: () => edit(() => { event.title = title.value; }, `${node.id}:title:${index}`),
+            });
+            const text = h('textarea', {
+              class: 'textarea', rows: '3', 'aria-label': S.eventText,
+              oninput: () => edit(() => { event.text = text.value; }, `${node.id}:text:${index}`),
+            });
+            text.value = event.text;
+            const url = h('input', {
+              class: 'input', value: event.url, 'aria-label': S.link,
+              oninput: () => edit(() => { event.url = url.value; }, `${node.id}:url:${index}`),
+            });
+            return h('div', { class: 'ed__social' },
+              h('div', { class: 'ed__row' }, title, tool('trash', S.remove, () => edit(() => events.splice(index, 1)))),
+              when(event, 'start', S.starts),
+              when(event, 'end', S.ends),
+              h('label', { class: 'check' }, h('input', {
+                class: 'checkbox', type: 'checkbox', checked: event.all,
+                onchange: (change) => edit(() => {
+                  event.all = change.target.checked;
+                  event.start = event.start.slice(0, event.all ? 10 : 16);
+                  event.end = event.end.slice(0, event.all ? 10 : 16);
+                }),
+              }), S.allDay),
+              url,
+              text);
+          }),
+          events.length < 200 ? h('button', {
+            type: 'button', class: 'button button--secondary button--small',
+            onclick: () => edit(() => events.push({ title: S.newEvent, start: today, end: '', all: true, url: '', text: '' })),
+          }, icon('plus'), S.addEvent) : null,
+        ];
+      }
       case 'search':
         return [
           textInput(S.placeholder, content.placeholder, set('placeholder')),
@@ -1359,8 +1428,15 @@
           textInput(S.alt, content.alt, set('alt')),
           textInput(S.link, content.url, set('url'), S.linkHint),
         ];
-      case 'button':
-        return [textInput(S.label, content.label, set('label')), textInput(S.link, content.url, set('url'), S.linkHint)];
+      case 'button': {
+        const side = h('select', { class: 'select', onchange: () => set('position')(side.value) },
+          ['left', 'right'].map((value) => h('option', { value, selected: value === (content.position || 'left') }, S.values[value])));
+        content.icon ??= '';
+        return [
+          textInput(S.label, content.label, set('label')), textInput(S.link, content.url, set('url'), S.linkHint),
+          iconField(), content.icon === '' ? null : field(S.iconPosition, side, side),
+        ];
+      }
       case 'counter':
         return [
           numberInput(S.start, content.start, set('start')),
@@ -1399,6 +1475,7 @@
           numberInput(S.postCount, content.count, (count) => set('count')(Math.min(12, Math.max(1, count))), true),
           type === 'post' ? field(S.postCategory, category, category) : null,
           choose('look', Object.entries(S.looks), S.look),
+          choose('layout', Object.entries(S.postLayouts), S.layout),
           check('image', S.showImage),
           check('date', S.showDate),
           content.date !== false ? choose('format', Object.entries(S.dateFormats), S.dateFormat) : null,
@@ -1715,7 +1792,9 @@
       case 'synced':
         return [h('a', {
           class: 'button button--secondary button--small', href: `${config.urls.pages}/${node.content.entry}`, target: '_blank', rel: 'noopener',
-        }, icon('pencil'), S.editSynced)];
+        }, icon('pencil'), S.editSynced), can.design ? h('button', {
+          type: 'button', class: 'button button--secondary button--small', title: S.detachHint, onclick: () => detach(node),
+        }, S.detach) : null];
       default:
         return [hint(S.columnHint)];
     }
@@ -2183,7 +2262,7 @@ text-align:center;cursor:pointer}`;
     try {
       const result = await post(config.urls.save, {
         title: page.title, slug: page.slug, parent_id: page.parent_id, status, frame: page.frame, show_title: page.show_title, members_only: page.members_only,
-        seo: page.seo, body, updated_at: updatedAt, base,
+        publish_at: page.publish_at, unpublish_at: page.unpublish_at, seo: page.seo, body, updated_at: updatedAt, base,
       });
       const before = page.status;
       // The frame and the title are drawn by the theme around the layout: the page shows them once saved.
@@ -2259,6 +2338,8 @@ text-align:center;cursor:pointer}`;
     page.frame = fields.frame ?? page.frame;
     page.show_title = fields.show_title ?? page.show_title;
     page.members_only = fields.members_only ?? page.members_only;
+    page.publish_at = fields.publish_at ?? page.publish_at;
+    page.unpublish_at = fields.unpublish_at ?? page.unpublish_at;
     page.seo = { ...(fields.seo ?? page.seo) };
     if (selected && !find(selected)) selected = null;
     changed(true);

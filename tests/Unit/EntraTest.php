@@ -22,7 +22,7 @@ final class EntraTest extends TestCase
         $this->fake->next = FakeEntra::claims('n1', [FakeEntra::EDITORS, strtoupper(FakeEntra::ADMINS)]);
 
         self::assertSame(
-            ['email' => 'ada@example.com', 'name' => 'Ada Entra', 'role' => 'admin'],
+            ['email' => 'ada@example.com', 'name' => 'Ada Entra', 'role' => 'admin', 'tid' => FakeEntra::TENANT, 'oid' => FakeEntra::ADA],
             $this->fake->entra()->signIn('the-code', 'https://example.com/cb', 'verifier', 'n1', time())
         );
     }
@@ -47,6 +47,7 @@ final class EntraTest extends TestCase
             'another nonce' => [static fn (array $c): array => ['nonce' => 'n2'] + $c, $could],
             'another app' => [static fn (array $c): array => ['aud' => FakeEntra::TENANT] + $c, $could],
             'another tenant' => [static fn (array $c): array => ['tid' => FakeEntra::CLIENT] + $c, $could],
+            'no object id' => [static fn (array $c): array => ['oid' => null] + $c, $could],
             'expired' => [static fn (array $c): array => ['exp' => time() - 600] + $c, $could],
             'no group' => [static fn (array $c): array => ['groups' => ['12345678-1234-1234-1234-123456789012']] + $c,
                 'Your Microsoft account is in no group that may use this admin.'],

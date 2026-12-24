@@ -33,7 +33,9 @@ final class LayoutTest extends TestCase
                     ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Hi', 'tag' => 'h3']],
                     ['id' => 's2', 'type' => 'section', 'children' => [
                         ['id' => 'c2', 'type' => 'column', 'children' => [
-                            ['id' => 'b1', 'type' => 'button', 'content' => ['label' => 'Go', 'url' => '']],
+                            ['id' => 'b1', 'type' => 'button', 'content' => [
+                                'label' => 'Go', 'url' => '', 'icon' => '', 'position' => 'left',
+                            ]],
                         ]],
                     ]],
                 ]],
@@ -238,6 +240,7 @@ final class LayoutTest extends TestCase
             ]],
             ['id' => 'mb1', 'type' => 'image-box', 'content' => ['media' => 7, 'title' => 'Zespół']],
             ['id' => 'ic1', 'type' => 'icon', 'content' => ['icon' => 'star']],
+            ['id' => 'bt1', 'type' => 'button', 'content' => ['label' => 'Go', 'icon' => 'star', 'position' => 'right']],
         ]), null, true, true, self::images()), self::view());
         $html = (string) preg_replace('/>\s+</', '><', $page['html']);
 
@@ -250,6 +253,8 @@ final class LayoutTest extends TestCase
             . '<img class="l-image-box__img" src="/uploads/2026/12/team.jpg" alt=""'
             . ' width="800" height="600" loading="lazy" decoding="async"></span>', $html);
         self::assertStringContainsString('<span class="l-icon__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"', $html);
+        self::assertStringContainsString('<a class="l-button__link l-button__link--right"><span class="l-button__icon"><svg ', $html);
+        self::assertStringContainsString('</span>Go</a>', $html);
         self::assertStringContainsString('.l-icon-box__box{', $page['css']);
         self::assertStringContainsString('.l-image-box__media{', $page['css']);
     }
@@ -370,6 +375,43 @@ final class LayoutTest extends TestCase
         );
         self::assertSame(1, substr_count($html, 'l-pricing__button'), 'No button without a label.');
         self::assertStringContainsString('.l-n-p1 .l-pricing__button{background-color:#B41618}', $page['css']);
+    }
+
+    public function testACalendarDrawsTheMonthOfItsNextEventAndListsThemAll(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'k1', 'type' => 'calendar', 'content' => ['events' => [
+                ['title' => 'Late <b>', 'start' => '2099-06-01', 'all' => true, 'url' => '/late'],
+                ['title' => 'Zlot', 'start' => '2099-05-30T18:30', 'end' => '2099-06-01T20:00', 'text' => 'Na <rynku>'],
+                ['title' => 'No start', 'start' => 'soon'],
+                ['title' => 'Old', 'start' => '2001-01-01'],
+            ]]],
+            ['id' => 'k2', 'type' => 'calendar', 'content' => ['events' => [['title' => 'Old', 'start' => '2001-01-15']]]],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', $page['html']);
+
+        self::assertStringContainsString('<caption class="l-calendar__month">May 2099</caption>', $html);
+        self::assertStringContainsString(
+            '<span class="l-calendar__number">30</span><span class="l-calendar__event">Zlot</span>',
+            $html,
+        );
+        self::assertSame(
+            2,
+            substr_count($html, '<span class="l-calendar__event">Zlot</span>'),
+            'On each day it lasts, in the month shown.',
+        );
+        self::assertStringContainsString('<a class="l-calendar__title" href="/late">Late &lt;b&gt;</a>', $html);
+        self::assertStringContainsString(
+            '<time datetime="2099-05-30T18:30">30 May 2099, 18:30</time> &ndash; <time datetime="2099-06-01T20:00">',
+            $html,
+        );
+        self::assertStringContainsString('<span class="l-calendar__text">Na &lt;rynku&gt;</span>', $html);
+        self::assertStringNotContainsString('No start', $html);
+        self::assertStringContainsString(
+            '<caption class="l-calendar__month">January 2001</caption>',
+            $html,
+            'Past events only: the last one.',
+        );
     }
 
     public function testAMapAsksGoogleForNothingUntilItIsOpened(): void

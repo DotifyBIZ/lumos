@@ -14,13 +14,14 @@ use Dotify\Lumos\Modules;
  *   heading  html: inline formatting, see Html::clean(); tag: h1-h6, p, div or span
  *   text     html: paragraphs, lists, quotes and headings, see Html::rich()
  *   image    media: an uploaded image, with its src, width and height; alt; url: a link
- *   button   label, url
+ *   button   label, url; icon: as an icon block's, or none; position: of the icon beside the label, left or right
  *   spacer   nothing: its height is a style
  *   divider  nothing: its line is a part to style
  *   counter  start, end, prefix, suffix, duration in ms, separator, title
  *   html     html, written only by people with content.html
  *   posts    count: how many of the newest posts it lists, 1 to 12; type: post, or the key of a content type (Types)
- *            whose entries it lists instead
+ *            whose entries it lists instead;
+ *            layout: grid, or featured: the first large beside the others in a column
  *   site-logo  nothing: it shows the logo of the site's settings, or its name
  *   menu     menu: the key of a menu (Menus), the theme's or the site's own; layout: horizontal or
  *            vertical; toggle: the width below which it folds behind a button, tablet, mobile or none
@@ -41,6 +42,8 @@ use Dotify\Lumos\Modules;
  *            lightbox: whether a click shows the image large, with the others a key or a swipe away
  *   carousel images as a gallery's, in a row that slides; arrows, dots: whether they show; autoplay: whether it
  *            slides on its own, every delay milliseconds, 1000-20000; loop: whether it starts again after the last
+ *   calendar events: at most 200, each a title, start and end (a day, or a day and time, see moment(); the end
+ *            may be empty), all: whether it lasts the day, url: a link, and text: a description in plain text
  *   accordion items: at most 50, each a title and its text, rich as a text block's; single: one open at a time;
  *            open: the first open at first; icon and active: the icons closed and open, or none; position: the
  *            icon's, start or end; tag: the titles', h1-h6, or span
@@ -99,6 +102,7 @@ final class Blocks
         'share' => ['list', 'item'],
         'map' => ['frame'],
         'pricing' => ['box', 'title', 'price', 'currency', 'period', 'list', 'item', 'button', 'ribbon'],
+        'calendar' => ['grid', 'month', 'day', 'event', 'list', 'item', 'title', 'time', 'text'],
         'accordion' => ['list', 'item', 'title', 'icon', 'label', 'text'],
         // The titles are title, the chosen one current instead, so either's colour holds whatever order styles come in.
         'tabs' => ['box', 'bar', 'title', 'current', 'panel'],
@@ -153,7 +157,8 @@ final class Blocks
             'media' => ['int', 'null'], 'src' => ['string', 'null'], 'width' => ['int', 'null'], 'height' => ['int', 'null'],
             'alt' => ['string'], 'url' => ['string'],
         ],
-        'button' => ['label' => ['string'], 'url' => ['string']],
+        // An icon and its side came later than a button: one saved without them is still drawn.
+        'button' => ['label' => ['string'], 'url' => ['string'], 'icon' => ['string', 'null'], 'position' => ['string', 'null']],
         'spacer' => [],
         'divider' => [],
         'counter' => [
@@ -166,6 +171,7 @@ final class Blocks
             'count' => ['int'], 'category' => ['int', 'null'], 'look' => ['string', 'null'], 'image' => ['bool', 'null'],
             'date' => ['bool', 'null'], 'excerpt' => ['bool', 'null'], 'more' => ['string', 'null'], 'tag' => ['string', 'null'],
             'type' => ['string', 'null'], 'badge' => ['bool', 'null'], 'author' => ['bool', 'null'], 'format' => ['string', 'null'],
+            'layout' => ['string', 'null'],
         ],
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'site-logo' => [],
@@ -201,6 +207,7 @@ final class Blocks
             'youtube' => ['string'], 'start' => ['int'], 'media' => ['int', 'null'], 'src' => ['string', 'null'],
             'width' => ['int', 'null'], 'height' => ['int', 'null'], 'alt' => ['string'], 'url' => ['string'],
         ],
+        'calendar' => ['events' => ['array']],
         'accordion' => [
             'items' => ['array'], 'single' => ['bool'], 'open' => ['bool'], 'icon' => ['string'], 'active' => ['string'],
             'position' => ['string'], 'tag' => ['string'],
@@ -286,7 +293,11 @@ final class Blocks
             ],
             'text' => ['html' => Html::rich(self::raw($content['html'] ?? ''), $image)],
             'image' => self::image($content, $image),
-            'button' => ['label' => self::text($content['label'] ?? ''), 'url' => self::link($content['url'] ?? '')],
+            'button' => [
+                'label' => self::text($content['label'] ?? ''), 'url' => self::link($content['url'] ?? ''),
+                'icon' => self::icon($content['icon'] ?? '', $image),
+                'position' => in_array($content['position'] ?? null, ['left', 'right'], true) ? $content['position'] : 'left',
+            ],
             'counter' => self::counter($content),
             'html' => self::html($content, $keptHtml),
             'posts' => self::posts($content),
@@ -355,6 +366,7 @@ final class Blocks
                 'delay' => is_int($content['delay'] ?? null) ? max(1000, min(20000, $content['delay'])) : 5000,
                 'loop' => ($content['loop'] ?? true) === true,
             ],
+            'calendar' => ['events' => self::events($content['events'] ?? [])],
             'accordion' => [
                 'items' => self::panes($content['items'] ?? []),
                 'single' => ($content['single'] ?? true) === true,
@@ -466,7 +478,8 @@ final class Blocks
 
     /**
      * @param array<mixed> $content
-     * @return array{count: int, category: int|null, look: string, image: bool, date: bool, excerpt: bool, more: string, tag: string}
+     * @return array{count: int, category: int|null, look: string, image: bool, date: bool, excerpt: bool, more: string, tag: string,
+     *   layout: string}
      */
     private static function posts(array $content): array
     {
@@ -488,6 +501,7 @@ final class Blocks
             'badge' => ($content['badge'] ?? false) === true,
             'author' => ($content['author'] ?? false) === true,
             'format' => ($content['format'] ?? 'short') === 'long' ? 'long' : 'short',
+            'layout' => ($content['layout'] ?? 'grid') === 'featured' ? 'featured' : 'grid',
             'more' => mb_substr(self::text($content['more'] ?? ''), 0, 100),
             'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h3',
             // A type that is gone, or not made yet while a site comes in, lists nothing.
@@ -660,6 +674,54 @@ final class Blocks
         }
 
         return $kept;
+    }
+
+    /**
+     * A calendar's events, by start: the ones with no title or no readable start are left out.
+     *
+     * @return list<array{title: string, start: string, end: string, all: bool, url: string, text: string}>
+     */
+    private static function events(mixed $value): array
+    {
+        $kept = [];
+        foreach (array_slice(array_filter(is_array($value) ? $value : [], 'is_array'), 0, 200) as $event) {
+            $all = ($event['all'] ?? false) === true;
+            $start = self::moment($event['start'] ?? '', $all);
+            $end = self::moment($event['end'] ?? '', $all);
+            $title = mb_substr(self::text($event['title'] ?? ''), 0, 200);
+            if ($title === '' || $start === '') {
+                continue;
+            }
+            $kept[] = [
+                'title' => $title,
+                'start' => $start,
+                'end' => $end >= $start ? $end : '',
+                'all' => $all,
+                'url' => self::link($event['url'] ?? ''),
+                'text' => mb_substr(trim((string) preg_replace('/[ \t]+/u', ' ', self::raw($event['text'] ?? ''))), 0, 2000),
+            ];
+        }
+        usort($kept, static fn (array $a, array $b): int => $a['start'] <=> $b['start']);
+
+        return $kept;
+    }
+
+    /** A day, 2026-12-31, or a day and time, 2026-12-31T18:30, as a calendar keeps them; empty when it is neither. */
+    public static function moment(mixed $value, bool $day = false): string
+    {
+        $found = is_string($value)
+            && preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::\d{2})?)?$/', trim($value), $match) === 1;
+        if (!$found || !checkdate((int) $match[2], (int) $match[3], (int) $match[1])) {
+            return '';
+        }
+        $date = $match[1] . '-' . $match[2] . '-' . $match[3];
+        if ($day || !isset($match[4])) {
+            return $date;
+        }
+
+        $time = $match[4] . ':' . ($match[5] ?? '00');
+
+        return $match[4] > '23' || ($match[5] ?? '00') > '59' ? $date : $date . 'T' . $time;
     }
 
     private static function link(mixed $value): string

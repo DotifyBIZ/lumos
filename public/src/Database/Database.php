@@ -172,6 +172,20 @@ final class Database
         }
     }
 
+    /**
+     * Takes a named lock, waiting up to $wait seconds: false when another request still holds it. Lock names are
+     * server-wide, so the name carries this database's, and sites that share a MySQL server never wait for each other.
+     */
+    public function lock(string $name, int $wait = 0): bool
+    {
+        return (int) $this->value("SELECT GET_LOCK(CONCAT(?, ':', MD5(IFNULL(DATABASE(), ''))), ?)", [$name, $wait]) === 1;
+    }
+
+    public function unlock(string $name): void
+    {
+        $this->value("SELECT RELEASE_LOCK(CONCAT(?, ':', MD5(IFNULL(DATABASE(), ''))))", [$name]);
+    }
+
     /** UTC now, formatted for a DATETIME column. */
     public static function now(): string
     {

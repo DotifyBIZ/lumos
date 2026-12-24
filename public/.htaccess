@@ -24,8 +24,9 @@ DirectoryIndex index.php
     RewriteRule (^|/)\. - [F,L]
 
     # No other PHP file is ever run directly, not even with a second extension
-    # ("x.php.jpg") or in capitals, which hosts that map PHP with AddHandler run.
-    RewriteRule \.(php[0-9]?|phtml|phar|pht)(\.|$) - [F,L,NC]
+    # ("x.php.jpg") or in capitals, which hosts that map PHP with AddHandler run,
+    # nor with a path after it ("x.php/y"), which Apache hands over as PATH_INFO.
+    RewriteRule \.(php[0-9]?|phtml|phar|pht)(\.|/|$) - [F,L,NC]
 
     # Private folders.
     RewriteRule ^(config|src|views|lang|database|storage|scripts|vendor)(/|$) - [F,L]

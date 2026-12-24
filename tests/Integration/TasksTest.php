@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Integration;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Tasks;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -64,6 +65,27 @@ final class TasksTest extends DatabaseTestCase
         self::assertSame(1, $runs);
     }
 
+    public function testATaskStillRunningPastItsHoldIsNotStartedAgain(): void
+    {
+        $runs = 0;
+        $tasks = new Tasks(self::$db, $this->app->log, [
+            'daily' => ['label' => 'Daily', 'every' => 86400, 'run' => function () use (&$runs): void {
+                $runs++;
+            }],
+        ]);
+        // A long backup on another connection: its table hold has ended, its lock has not.
+        $other = Database::connect(self::databaseConfig());
+        self::assertTrue($other->lock('lumos_task_' . substr(md5('daily'), 0, 12)));
+        $now = 1_800_000_000;
+        self::$db->insert('tasks', ['name' => 'daily', 'running_until' => gmdate('Y-m-d H:i:s', $now - 1)]);
+
+        self::assertSame([], $tasks->run('cron', $now));
+        self::assertSame(0, $runs);
+        $other->unlock('lumos_task_' . substr(md5('daily'), 0, 12));
+        self::assertSame(['daily' => null], $tasks->run('cron', $now));
+        self::assertSame(1, $runs);
+    }
+
     public function testCronRunsTheTasksAndModulesAddTheirs(): void
     {
         $runs = 0;
@@ -79,7 +101,9 @@ final class TasksTest extends DatabaseTestCase
 
         // Not every day here: the test would back up the uploads folder of this checkout.
         $this->app->settings()->set('backups.daily', false);
-        self::assertSame(['search', 'integrity', 'privacy', 'backup', 'module.report'], array_keys($this->app->tasks()->all()));
+        self::assertSame([
+            'search', 'integrity', 'privacy', 'links', 'schedule', 'backup', 'module.report',
+        ], array_keys($this->app->tasks()->all()));
         self::assertSame(0, $this->app->console(['index.php', 'tasks']));
         self::assertSame(1, $runs);
         self::assertSame('cron', $this->app->tasks()->report()['search']['started_by']);

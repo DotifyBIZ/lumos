@@ -79,7 +79,7 @@ final class Entra
     /**
      * Trades the code for an ID token and checks it.
      *
-     * @return array{email: string, name: string, role: string}
+     * @return array{email: string, name: string, role: string, tid: string, oid: string} tid and oid name the account
      * @throws EntraException with a message safe to show
      */
     public function signIn(string $code, string $redirect, string $verifier, string $nonce, int $now): array
@@ -119,7 +119,8 @@ final class Entra
         }
         $name = trim(is_string($claims['name'] ?? null) ? $claims['name'] : '');
 
-        return ['email' => $email, 'name' => $name === '' ? $email : $name, 'role' => $role];
+        return ['email' => $email, 'name' => $name === '' ? $email : $name, 'role' => $role,
+            'tid' => strtolower((string) $claims['tid']), 'oid' => strtolower((string) $claims['oid'])];
     }
 
     /**
@@ -148,6 +149,7 @@ final class Entra
         $issuer = self::LOGIN . $this->tenant . '/v2.0';
         $valid = ($claims['iss'] ?? null) === $issuer
             && strcasecmp((string) ($claims['tid'] ?? ''), $this->tenant) === 0
+            && is_string($claims['oid'] ?? null) && self::isId($claims['oid'])
             && ($claims['aud'] ?? null) === $this->clientId
             && is_int($claims['exp'] ?? null) && $claims['exp'] + self::LEEWAY >= $now
             && (!isset($claims['nbf']) || (is_int($claims['nbf']) && $claims['nbf'] - self::LEEWAY <= $now))

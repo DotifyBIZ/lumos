@@ -67,8 +67,18 @@ task last ran and what started it.
 Only owners see Backups in the admin. Lumos makes a backup every day (it can
 be turned off) and on request. Each one is a zip of the database and the
 uploaded files, kept in `storage/backups`; the newest seven stay. Each backup
-can be copied off the host to an S3-compatible bucket or a WebDAV folder over
-HTTPS. Removing old copies there is left to the bucket's or folder's own rules.
+can be copied off the host, to an S3-compatible bucket (path-style addresses,
+over HTTPS), to an SFTP server or to a WebDAV folder (over HTTPS). SFTP needs
+the PHP `ssh2` extension; without it the option is greyed out. In a bucket or
+an SFTP folder Lumos keeps the newest 1 to 90 copies it made (7 by default) and
+removes older ones; other files there are never touched. A WebDAV folder's old
+copies are left to its own rules. Secret keys and passwords are stored
+encrypted, and asked for again when the address, server or user changes. A copy
+that fails never fails the backup: the Backups screen and the Health screen
+("Last off-site copy") show it. SFTP checks the server's key against its SHA-1
+fingerprint before it signs in: enter what
+`ssh-keyscan host | ssh-keygen -lf - -E sha1` shows (`SHA1:…`), or the same
+fingerprint as hexadecimal digits.
 
 To move a site, or to start again after losing one:
 
@@ -93,7 +103,8 @@ checks the zip, backs up the site, and replaces its own files and the
 modules and themes the release ships. It never touches the config, storage
 or uploads. If any file cannot be written, the files already replaced are
 put back. "Check for updates" on the same screen finds the newest release on
-GitHub and installs it the same way. The files a release replaced are kept,
+GitHub; updating to it runs as steps on one screen: backup, download,
+install, database. The files a release replaced are kept,
 so "Go back" returns to the release before, as long as the database has not
 changed since. Once it has, restore the backup made before the update first.
 Each release carries a list of its files' checksums, and "Check the files" on
@@ -107,9 +118,11 @@ By hand:
 1. Back up the database.
 2. Upload the new `public/` folder over the old one, but do not mirror it:
    leave the files that exist only on the host, listed above, where they are.
-3. Sign in to the admin. If the update changes the database, the admin opens
-   on "Update the database", which says what will change; apply the changes
-   with its button. Until then, the rest of the admin stays closed.
+3. Open the site. The first request after new code makes its database
+   changes on its own; while they run, for a few seconds, the site answers
+   503 with Retry-After. If a change fails, the site and the admin keep
+   working, the dashboard and Health say so, and Lumos tries again every five
+   minutes.
 
 ## Check after every upload
 
@@ -196,6 +209,15 @@ named by its change record, within an hour of it: the files, and the database
 from the backup if the update changed it, which also takes back anything
 saved since. Later, restore the backup under System › Backups. Both are
 logged under Activity.
+
+`GET /api/nox/v1/backups` lists the backups kept here, newest first, as
+`{"backups":[{"name","size","created"}]}`.
+
+`POST /api/nox/v1/restore?backup=lumos-….zip&change=CHG-123` backs the site
+up, then restores that backup, as System › Backups does, and answers
+`{"restored","before","change"}`, `before` being the backup made first. It
+holds the same lock as an update. Errors: 400 `change_required`, 404
+`not_found`, 409 `busy`, 500 `restore_failed`. It is logged under Activity.
 
 ### Support sign-in
 
@@ -306,12 +328,22 @@ Turn it on under Modules, then, in the Entra admin centre:
 
 Paste the Directory (tenant) ID, the Application (client) ID and the secret
 under Microsoft sign-in, and list which group gives which role, one
-`group ID = role` per line; the first match wins. Owners are made by hand, so
-no group gives that role, and an owner who signs in with Microsoft keeps it.
-Everyone else gets their group's role on each sign-in, and an account is made
-the first time. Someone in no listed group is refused. Entra's own multi-factor
-rules apply; Lumos does not ask for its second step after a Microsoft sign-in.
-Passwords and passkeys keep working.
+`group ID = role` per line; the first match wins. Everyone gets their group's
+role on each sign-in, and the change is written to Activity. Someone in no
+listed group is refused.
+
+A Microsoft account is known by its Entra tenant and object ID, never by its
+email. The first sign-in makes an account, unless one with that email already
+exists: its holder signs in to it with their password and connects Microsoft
+under Your account. Owners are made by hand, so no group gives that role, and
+an owner neither connects nor signs in with Microsoft, so Lumos's second step
+always guards them. For everyone else Entra's own multi-factor rules apply;
+Lumos does not ask for its second step after a Microsoft sign-in. Passwords and
+passkeys keep working.
+
+Accounts that Microsoft sign-in made before it knew accounts by their ID are
+not connected and have no password: send each a sign-in link from Users, so
+they can choose one and connect Microsoft.
 
 ## Visitor accounts
 

@@ -27,7 +27,7 @@ final class Spam
     }
 
     /** Whether this address has sent as much of this kind (comment, form) as it may for now. */
-    public function busy(string $kind, string $ip): bool
+    public function busy(string $kind, string $ip, int $max = self::MAX_SENT): bool
     {
         try {
             $sent = (int) $this->db->value(
@@ -35,7 +35,7 @@ final class Spam
                 [$kind, $this->source($ip), gmdate('Y-m-d H:i:s', time() - self::WINDOW_MINUTES * 60)],
             );
 
-            return $sent >= self::MAX_SENT;
+            return $sent >= $max;
         } catch (\PDOException $exception) {
             $this->log->warning('Spam check unavailable', ['message' => $exception->getMessage()]);
 

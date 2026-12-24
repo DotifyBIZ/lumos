@@ -88,6 +88,15 @@ final class ThemePartsController extends Controller
     }
 
     /** @param array<string, string> $params */
+    public function confirmDelete(Request $request, array $params): Response
+    {
+        $entry = $this->part($params);
+        $uses = $this->entryLinks($this->app->themeParts()->uses($entry->id));
+
+        return $this->page('admin/theme-parts-delete', ['entry' => $entry, 'uses' => $uses]);
+    }
+
+    /** @param array<string, string> $params */
     public function delete(Request $request, array $params): Response
     {
         $entry = $this->part($params);

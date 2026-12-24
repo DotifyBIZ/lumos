@@ -35,19 +35,31 @@ use Dotify\Lumos\Utils\Slug;
  * their custom fields as text fields; they are mapped as kind entry. Yoast's or Rank Math's search settings come
  * in with each entry, and the redirects of Redirection, Rank Math and Yoast Premium as the site's own.
  *
+ * A dry run takes the same steps and writes nothing: it reads the site, converts the layouts and checks what it would
+ * store, asks for each new media file without downloading it, and names what it counts. What it would map it keeps
+ * apart in import_map, and forgets at the end.
+ *
  * @phpstan-import-type Type from Types
  * @phpstan-import-type Popup from ThemeParts
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
  *                           front: array{shows: string, page: int}, logo?: int, kit?: int, types?: list<string>,
- *                           widgets?: array<string, int>, custom?: list<string>, started_at: string, finished_at: string|null}
+ *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>,
+ *                           items?: list<array{kind: string, id: int, title: string, what: string}>,
+ *                           started_at: string, finished_at: string|null}
  */
 final class Importer
 {
     public const STATE = 'import.state';
 
     public const TOKEN = 'import.token';
+
+    /** The slug of a page whose parent has not come in yet, until the parents step gives it its own. */
+    private const TEMPORARY = 'lumos-import-';
+
+    /** What a dry run maps, in import_map beside the import's own. */
+    private const DRY = 'dry:';
 
     /** The steps, in order: what entries point at comes in before them, and links are rewritten last. */
     public const STEPS = [
@@ -79,6 +91,9 @@ final class Importer
     /** @var array<string, int>|null the library's images by their address on the old site, once asked for */
     private ?array $addresses = null;
 
+    /** Whether this is a dry run, as the state says. */
+    private bool $dry = false;
+
     public function __construct(
         private readonly App $app,
         private readonly Client $client,
@@ -98,17 +113,21 @@ final class Importer
     /** Forgets the import's state and token; what it brought in stays, and so does import_map. */
     public static function clear(App $app): void
     {
+        $state = self::state($app);
+        if ($state !== null) {
+            $app->db()->run('DELETE FROM import_map WHERE site = ?', [self::dryKey($state['site'])]);
+        }
         $app->settings()->set(self::STATE, null);
         $app->settings()->setSecret(self::TOKEN, '');
     }
 
     /**
-     * Reads the site's manifest and starts the import.
+     * Reads the site's manifest and starts the import, or a dry run of it.
      *
      * @return State
      * @throws ValidationException
      */
-    public function start(string $address): array
+    public function start(string $address, bool $dry = false): array
     {
         $manifest = $this->client->get('manifest');
         $site = is_array($manifest['site'] ?? null) ? $manifest['site'] : [];
@@ -138,6 +157,7 @@ final class Importer
                     && (int) $counts[$type] > 0,
             )),
             'widgets' => [],
+            'dry' => $dry,
             'started_at' => Database::now(),
             'finished_at' => null,
         ];
@@ -155,6 +175,7 @@ final class Importer
     public function step(): array
     {
         $state = self::state($this->app) ?? throw new \LogicException('No import is running.');
+        $this->dry = $state['dry'] ?? false;
         $more = match ($state['step']) {
             'category', 'tag' => $this->terms($state),
             'media' => $this->media($state),
@@ -177,6 +198,7 @@ final class Importer
             if ($state['step'] === 'done') {
                 $state['finished_at'] = Database::now();
                 $this->app->settings()->setSecret(self::TOKEN, '');
+                $this->app->db()->run('DELETE FROM import_map WHERE site = ?', [self::dryKey($state['site'])]);
             }
         }
         $this->app->settings()->set(self::STATE, $state);
@@ -203,13 +225,18 @@ final class Importer
             $db = $this->app->db();
             $mapped = $this->mapped($state['site'], $taxonomy, (int) ($item['id'] ?? 0));
             if ($mapped !== null && $db->value('SELECT id FROM terms WHERE id = ?', [$mapped]) !== null) {
-                $db->run('UPDATE IGNORE terms SET name = ?, slug = ? WHERE id = ?', [$name, $slug, $mapped]);
-                $this->count($state, $taxonomy, 'updated');
+                if (!$this->dry) {
+                    $db->run('UPDATE IGNORE terms SET name = ?, slug = ? WHERE id = ?', [$name, $slug, $mapped]);
+                }
+                $this->count($state, $taxonomy, 'updated', $item);
             } else {
-                $db->run('INSERT IGNORE INTO terms (taxonomy, locale, slug, name) VALUES (?, ?, ?, ?)', [$taxonomy, $locale, $slug, $name]);
+                if (!$this->dry) {
+                    $sql = 'INSERT IGNORE INTO terms (taxonomy, locale, slug, name) VALUES (?, ?, ?, ?)';
+                    $db->run($sql, [$taxonomy, $locale, $slug, $name]);
+                }
                 $address = [$taxonomy, $locale, $slug];
                 $mapped = (int) $db->value('SELECT id FROM terms WHERE taxonomy = ? AND locale = ? AND slug = ?', $address);
-                $this->count($state, $taxonomy, 'created');
+                $this->count($state, $taxonomy, 'created', $item);
             }
             $this->map($state['site'], $taxonomy, $item, $mapped);
         }
@@ -229,20 +256,32 @@ final class Importer
             $alt = (string) ($item['alt'] ?? '');
             $mapped = $this->mapped($state['site'], 'media', $id);
             if ($mapped !== null && $media->find($mapped) !== null) {
-                $media->updateAlt($mapped, $alt);
+                if (!$this->dry) {
+                    $media->updateAlt($mapped, $alt);
+                }
                 $this->map($state['site'], 'media', $item, $mapped);
-                $this->count($state, 'media', 'updated');
+                $this->count($state, 'media', 'updated', $item);
                 continue;
             }
             $address = (string) ($item['address'] ?? '');
             $name = basename((string) (parse_url($address, PHP_URL_PATH) ?? '')) ?: 'file';
             $path = (string) tempnam(sys_get_temp_dir(), 'lumos-import-');
             try {
-                $this->client->download($address, $path, $media->maxFileBytes());
-                $stored = $media->storeFile($path, rawurldecode($name), $this->userId);
-                $media->updateAlt($stored['id'], $alt);
+                if ($this->dry) {
+                    // What the library refuses by its name, then whether the site gives the file, without downloading it.
+                    if (!isset(Media::TYPES[strtolower(pathinfo($name, PATHINFO_EXTENSION))])) {
+                        $refused = 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.';
+                        throw new ValidationException(['file' => $refused]);
+                    }
+                    $this->client->check($address);
+                    $stored = ['id' => 0];
+                } else {
+                    $this->client->download($address, $path, $media->maxFileBytes());
+                    $stored = $media->storeFile($path, rawurldecode($name), $this->userId);
+                    $media->updateAlt($stored['id'], $alt);
+                }
                 $this->map($state['site'], 'media', $item, $stored['id']);
-                $this->count($state, 'media', 'created');
+                $this->count($state, 'media', 'created', $item);
             } catch (ValidationException $exception) {
                 $this->problem($state, 'media', $item + ['title' => $name], $exception->first());
             } finally {
@@ -280,7 +319,10 @@ final class Importer
                     $colors[$color['key']] = $color;
                 }
                 try {
-                    $palette->save(array_values($colors));
+                    if (!$this->dry) {
+                        $palette->save(array_values($colors));
+                    }
+                    $this->count($state, 'setting', 'updated', $item);
                 } catch (ValidationException $exception) {
                     $this->note($state, 'template', $item, $exception->first());
                 }
@@ -338,10 +380,12 @@ final class Importer
             $name = trim((string) ($item['title'] ?? '')) ?: 'Calculator';
             $id = $this->mapped($state['site'], 'calculator', (int) ($item['id'] ?? 0));
             $id = $id !== null && $calculators->find($id) !== null ? $id : null;
-            $this->count($state, 'calculator', $id === null ? 'created' : 'updated');
-            $id ??= $calculators->create($name);
-            $calculators->save($id, $name, $definition);
-            $this->map($state['site'], 'calculator', $item, $id);
+            $this->count($state, 'calculator', $id === null ? 'created' : 'updated', $item);
+            if (!$this->dry) {
+                $id ??= $calculators->create($name);
+                $calculators->save($id, $name, $definition);
+            }
+            $this->map($state['site'], 'calculator', $item, $id ?? 0);
             $this->note($state, 'calculator', $item, 'Set its currency: the plugin kept it in its own settings.');
             foreach ($left as $field) {
                 $named = ['id' => $item['id'] ?? 0, 'title' => $name . ' – ' . $field];
@@ -411,18 +455,32 @@ final class Importer
             try {
                 $mapped = $this->mapped($state['site'], $type, $id);
                 $current = $mapped === null ? null : $entries->find($mapped);
-                if ($current !== null) {
+                // Below its parent from the start, so that /about/team and /services/team do not meet at the root. A
+                // parent that has not come in yet: a temporary address, until the parents step.
+                $parent = $type === 'page' ? (int) ($item['parent'] ?? 0) : 0;
+                if ($parent !== 0) {
+                    // One a dry run would make is 0: not in yet.
+                    $parentId = $this->mapped($state['site'], 'page', $parent) ?: null;
+                    if ($parentId !== null) {
+                        $input['parent_id'] = $parentId;
+                    } elseif ($current === null) {
+                        $input['slug'] = self::TEMPORARY . $id;
+                    }
+                }
+                if ($this->dry) {
+                    $entries->check($kind['key'] ?? $type, $locale, $input, $current);
+                    $entry = null;
+                } elseif ($current !== null) {
                     $entry = $entries->update($current, $input, null, $this->userId);
-                    $this->count($state, $type, 'updated');
                 } else {
                     $entry = $entries->create($kind['key'] ?? $type, $locale, $input, $this->userId);
-                    $this->count($state, $type, 'created');
                 }
+                $this->count($state, $type, $current === null ? 'created' : 'updated', $item);
             } catch (ValidationException $exception) {
                 $this->problem($state, $type, $item, $exception->first());
                 continue;
             }
-            if ($type === 'post') {
+            if ($type === 'post' && $entry !== null) {
                 $terms = is_array($item['terms'] ?? null) ? $item['terms'] : [];
                 foreach (['category' => 'category', 'tag' => 'post_tag'] as $taxonomy => $source) {
                     $ids = [];
@@ -433,7 +491,7 @@ final class Importer
                     $this->app->terms()->file($entry->id, $entry->locale, $taxonomy, ['ids' => $ids, 'names' => []]);
                 }
             }
-            $this->map($state['site'], $type, $item, $entry->id);
+            $this->map($state['site'], $type, $item, ($entry ?? $current)->id ?? 0);
         }
 
         return $this->next($state, $list);
@@ -460,17 +518,23 @@ final class Importer
         array_pop($segments);
         $public = $segments !== [] && !str_contains($address, '?');
         $name = mb_substr(ucfirst(str_replace(['_', '-'], ' ', $wordpress)), 0, 60);
+        $input = [
+            'name' => $name, 'plural' => $name, 'base' => $public ? implode('-', array_map(rawurldecode(...), $segments)) : $key,
+            'public' => $public,
+        ];
         try {
-            $type = Types::save($settings, $key, [
-                'name' => $name, 'plural' => $name, 'base' => $public ? implode('-', array_map(rawurldecode(...), $segments)) : $key,
-                'public' => $public,
-            ], false, $this->app->contentLocales());
+            $type = $this->dry
+                ? ['key' => $key, 'fields' => []] + $input
+                : Types::save($settings, $key, $input, false, $this->app->contentLocales());
         } catch (ValidationException $exception) {
             $this->note($state, 'entry', $item, $exception->first());
 
             return null;
         }
-        $this->count($state, 'type', 'created');
+        // A dry run makes no type, so it meets the type again on each page: counted on the first.
+        if (!$this->dry || $state['page'] === 1) {
+            $this->count($state, 'type', 'created', ['title' => $name]);
+        }
 
         return $type;
     }
@@ -504,7 +568,7 @@ final class Importer
                 $values[$key] = mb_substr(trim((string) $value), 0, 1000);
             }
         }
-        if ($added !== []) {
+        if ($added !== [] && !$this->dry) {
             $rows = Fields::rows($type['fields']);
             $type = Types::save($this->app->settings(), $type['key'], [
                 'name' => $type['name'], 'plural' => $type['plural'], 'base' => $type['base'], 'public' => $type['public'],
@@ -630,6 +694,9 @@ final class Importer
             if ($id !== null && $this->app->media()->find($id) !== null) {
                 return $library($id);
             }
+            if ($this->dry) {
+                return null;
+            }
             $path = (string) tempnam(sys_get_temp_dir(), 'lumos-import-');
             try {
                 $this->client->download('https://i.ytimg.com/vi/' . $video . '/hqdefault.jpg', $path, $this->app->media()->maxFileBytes());
@@ -656,16 +723,31 @@ final class Importer
      */
     private function parents(array &$state): bool
     {
+        if ($this->dry) {
+            return false;
+        }
         $entries = $this->app->entries();
         foreach ($this->maps($state['site'], 'page') as $row) {
             $parent = (int) ($row['item']['parent'] ?? 0);
             $entry = $entries->find($row['target']);
             $parentId = $parent === 0 ? null : $this->mapped($state['site'], 'page', $parent);
-            if ($entry === null || $entry->parentId === $parentId) {
+            $temporary = $entry !== null && str_starts_with($entry->slug, self::TEMPORARY);
+            if ($entry === null || ($entry->parentId === $parentId && !$temporary)) {
                 continue;
             }
             try {
-                $entries->update($entry, ['parent_id' => $parentId], null, $this->userId);
+                $input = ['parent_id' => $parentId];
+                if ($temporary) {
+                    $input['slug'] = rawurldecode((string) ($row['item']['slug'] ?? ''));
+                }
+                $entries->update($entry, $input, null, $this->userId);
+                if ($temporary) {
+                    // Nobody has seen the temporary address, so nothing leads from it.
+                    $this->app->db()->run(
+                        'DELETE FROM redirects WHERE locale = ? AND (path = ? OR path LIKE ?)',
+                        [$entry->locale, $entry->path, $entry->path . '/%'],
+                    );
+                }
             } catch (ValidationException $exception) {
                 $this->problem($state, 'page', $row['item'], $exception->first());
             }
@@ -748,10 +830,16 @@ final class Importer
                 // Not kept yet, as when a run stopped between making it and mapping it: the template at its address.
                 $found = $current === null ? $entries->findByPath($locale, '/' . $slug) : null;
                 $current ??= $found?->type === 'template' ? $found : null;
-                $entry = $current === null
-                    ? $entries->create('template', $locale, $input + ['slug' => $slug], $this->userId)
-                    : $entries->update($current, $input, null, $this->userId);
-                $this->count($state, 'part', $current === null ? 'created' : 'updated');
+                $input += $current === null ? ['slug' => $slug] : [];
+                if ($this->dry) {
+                    $entries->check('template', $locale, $input, $current);
+                }
+                $entry = match (true) {
+                    $this->dry => null,
+                    $current === null => $entries->create('template', $locale, $input, $this->userId),
+                    default => $entries->update($current, $input, null, $this->userId),
+                };
+                $this->count($state, 'part', $current === null ? 'created' : 'updated', $item);
             } catch (ValidationException $exception) {
                 $this->problem($state, 'part', $item, $exception->first());
                 continue;
@@ -762,9 +850,11 @@ final class Importer
                 if ($popup !== null && $conditions === []) {
                     [$conditions, $popup['trigger']] = [['include/general'], 'link'];
                 }
-                $this->app->themeParts()->save($entry->id, $kind, $conditions, $popup);
+                if ($entry !== null) {
+                    $this->app->themeParts()->save($entry->id, $kind, $conditions, $popup);
+                }
             }
-            $this->map($state['site'], $map, $item, $entry->id);
+            $this->map($state['site'], $map, $item, ($entry ?? $current)->id ?? 0);
         }
 
         return false;
@@ -892,7 +982,7 @@ final class Importer
         $db = $this->app->db();
         $parents = [];
         $sql = "SELECT source_id, JSON_EXTRACT(data, '$.parent') AS parent FROM import_map WHERE site = ? AND kind = 'category'";
-        foreach ($db->all($sql, [$state['site']]) as $row) {
+        foreach ($db->all($sql, [$this->key($state['site'])]) as $row) {
             $parents[(int) $row['source_id']] = (int) $row['parent'];
         }
         $matches = static function (int $category) use ($wanted, $parents): bool {
@@ -909,7 +999,7 @@ final class Importer
         };
         $covered = 0;
         $sql = "SELECT JSON_EXTRACT(data, '$.terms.category') AS categories FROM import_map WHERE site = ? AND kind = 'post'";
-        foreach ($db->all($sql, [$state['site']]) as $row) {
+        foreach ($db->all($sql, [$this->key($state['site'])]) as $row) {
             $categories = json_decode((string) $row['categories'], true);
             $covered += is_array($categories) && array_filter(array_map('intval', $categories), $matches) !== [] ? 1 : 0;
         }
@@ -963,15 +1053,19 @@ final class Importer
             $slug = (string) ($menu['slug'] ?? '');
             $name = trim((string) ($menu['name'] ?? '')) ?: ($slug ?: 'Menu');
             try {
-                $chosen[$menusHere->add($name, $theme, Menus::key($slug ?: $name))] = $menu;
+                $key = Menus::key($slug ?: $name);
+                $chosen[$this->dry ? $key : $menusHere->add($name, $theme, $key)] = $menu;
             } catch (ValidationException $exception) {
                 $this->problem($state, 'menu', $menu + ['title' => $name], $exception->first());
             }
         }
         foreach ($chosen as $place => $menu) {
             try {
-                $menusHere->save($place, $locale, $this->menuItems($state, $menu), $menusHere->version($place, $locale));
-                $this->count($state, 'menu', 'created');
+                $items = $this->menuItems($state, $menu);
+                if (!$this->dry) {
+                    $menusHere->save($place, $locale, $items, $menusHere->version($place, $locale));
+                }
+                $this->count($state, 'menu', 'created', $menu);
             } catch (ValidationException $exception) {
                 $this->problem($state, 'menu', $menu + ['title' => (string) ($menu['name'] ?? '')], $exception->first());
             }
@@ -1073,18 +1167,18 @@ final class Importer
 
             return $base !== '' && str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : $path;
         };
+        // On every page, so a redirect on a later one leads straight to where an entry is now too.
         $moved = [];
-        if ($state['page'] === 1) {
-            foreach ($this->maps($state['site'], null, ['page', 'post', 'entry']) as $row) {
-                $entry = $this->app->entries()->find($row['target']);
-                $old = $here((string) ($row['item']['address'] ?? ''));
-                if ($entry !== null && $entry->status === 'published' && str_starts_with($old, '/') && !str_contains($old, '?')) {
-                    $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
-                    $moved[rtrim($old, '/')] = ['from' => $old, 'to' => $home . $entry->path];
-                }
+        foreach ($this->maps($state['site'], null, ['page', 'post', 'entry']) as $row) {
+            $entry = $this->app->entries()->find($row['target']);
+            $old = $here((string) ($row['item']['address'] ?? ''));
+            if ($entry !== null && $entry->status === 'published' && str_starts_with($old, '/') && !str_contains($old, '?')) {
+                $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
+                $moved[rtrim($old, '/')] = ['from' => $old, 'to' => $home . $entry->path];
             }
         }
-        foreach ([...array_values($moved), ...self::items($list)] as $item) {
+        // The entries' own old addresses come in once, with the first page.
+        foreach ([...($state['page'] === 1 ? array_values($moved) : []), ...self::items($list)] as $item) {
             $from = rawurldecode($here((string) ($item['from'] ?? '')));
             $to = trim((string) ($item['to'] ?? ''));
             $to = $to === '' ? '' : $here($to);
@@ -1102,12 +1196,14 @@ final class Importer
             }
             [$locale, $path] = Redirects::split($locales, $from);
             if ($redirects->find($locale, $path) !== null) {
-                $this->count($state, 'redirect', 'skipped');
+                $this->count($state, 'redirect', 'skipped', $named);
                 continue;
             }
             try {
-                $redirects->add($locales, $from, $to);
-                $this->count($state, 'redirect', 'created');
+                if (!$this->dry) {
+                    $redirects->add($locales, $from, $to);
+                }
+                $this->count($state, 'redirect', 'created', $named);
             } catch (ValidationException $exception) {
                 $this->problem($state, 'redirect', $named, $exception->first());
             }
@@ -1124,6 +1220,9 @@ final class Importer
      */
     private function links(array &$state): bool
     {
+        if ($this->dry) {
+            return false;
+        }
         $rows = $this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing'], $state['offset'], 50);
         $replace = $this->linkMap($state);
         $entries = $this->app->entries();
@@ -1169,6 +1268,9 @@ final class Importer
      */
     private function fonts(array &$state): bool
     {
+        if ($this->dry) {
+            return false;
+        }
         $families = [];
         foreach ($this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing']) as $row) {
             $body = $this->app->entries()->find($row['target'])?->body;
@@ -1261,11 +1363,15 @@ final class Importer
      */
     private function locale(array &$state, mixed $code): string
     {
-        $locales = $this->app->contentLocales();
+        $locales = [...$this->app->contentLocales(), ...($state['locales'] ?? [])];
         $code = is_string($code) ? strtolower(substr($code, 0, 2)) : '';
         if ($code !== '' && !in_array($code, $locales, true) && Translator::isLocaleCode($code)) {
-            $this->app->settings()->set('content.locales', [...$locales, $code]);
-            $this->count($state, 'language', 'created');
+            if ($this->dry) {
+                $state['locales'][] = $code;
+            } else {
+                $this->app->settings()->set('content.locales', [...$locales, $code]);
+            }
+            $this->count($state, 'language', 'created', ['title' => $code]);
 
             return $code;
         }
@@ -1343,12 +1449,25 @@ final class Importer
         if ($sourceId <= 0) {
             return null;
         }
-        $target = $this->app->db()->value(
-            'SELECT target_id FROM import_map WHERE site = ? AND kind = ? AND source_id = ?',
-            [$site, $kind, $sourceId],
-        );
+        $sql = 'SELECT target_id FROM import_map WHERE site = ? AND kind = ? AND source_id = ?';
+        $target = $this->app->db()->value($sql, [$this->key($site), $kind, $sourceId]);
+        // A dry run sees what imports brought in before, until it meets the item itself.
+        if ($target === null && $this->dry) {
+            $target = $this->app->db()->value($sql, [$site, $kind, $sourceId]);
+        }
 
         return $target === null ? null : (int) $target;
+    }
+
+    /** Where import_map keeps a site's items: a dry run keeps its own apart. */
+    private function key(string $site): string
+    {
+        return $this->dry ? self::dryKey($site) : $site;
+    }
+
+    private static function dryKey(string $site): string
+    {
+        return substr(self::DRY . $site, 0, 190);
     }
 
     /** @param array<string, mixed> $item */
@@ -1357,7 +1476,7 @@ final class Importer
         $this->app->db()->run(
             'INSERT INTO import_map (site, kind, source_id, target_id, data, imported_at) VALUES (?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE target_id = VALUES(target_id), data = VALUES(data), imported_at = VALUES(imported_at)',
-            [$site, $kind, (int) ($item['id'] ?? 0), $targetId, json_encode($item, self::JSON), Database::now()],
+            [$this->key($site), $kind, (int) ($item['id'] ?? 0), $targetId, json_encode($item, self::JSON), Database::now()],
         );
     }
 
@@ -1373,7 +1492,7 @@ final class Importer
         $rows = $this->app->db()->all(
             'SELECT target_id, data FROM import_map WHERE site = ? AND kind IN (' . implode(', ', array_fill(0, count($kinds), '?')) . ')
              ORDER BY id' . ($limit === null ? '' : ' LIMIT ' . $limit . ' OFFSET ' . $offset),
-            [$site, ...$kinds],
+            [$this->key($site), ...$kinds],
         );
 
         return array_map(static function (array $row): array {
@@ -1384,11 +1503,22 @@ final class Importer
     }
 
     /**
+     * Counts an item; a dry run names it too, so its report shows what the import would do.
+     *
      * @param State                          $state
      * @param 'created'|'updated'|'skipped' $what
+     * @param array<string, mixed>           $item
      */
-    private function count(array &$state, string $kind, string $what): void
+    private function count(array &$state, string $kind, string $what, array $item = []): void
     {
+        if ($this->dry && $item !== [] && count($state['items'] ?? []) < self::MAX_PROBLEMS) {
+            $state['items'][] = [
+                'kind' => $kind,
+                'id' => (int) ($item['id'] ?? 0),
+                'title' => mb_substr((string) ($item['title'] ?? $item['name'] ?? ''), 0, 200),
+                'what' => $what,
+            ];
+        }
         $counts = $state['counts'][$kind] ?? ['created' => 0, 'updated' => 0, 'skipped' => 0];
         $state['counts'][$kind] = [
             'created' => $counts['created'] + ($what === 'created' ? 1 : 0),

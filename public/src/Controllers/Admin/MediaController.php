@@ -25,7 +25,7 @@ final class MediaController extends Controller
     {
         $this->mayOpen();
         $search = trim($request->queryString('q'));
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
         $result = $this->app->media()->list($search, $page, self::PER_PAGE);
         $user = $this->user();
 
@@ -44,7 +44,7 @@ final class MediaController extends Controller
     public function library(Request $request): Response
     {
         $this->mayOpen();
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
         $result = $this->app->media()->list(trim($request->queryString('q')), $page, self::PER_PAGE);
 
         return Response::json([
@@ -135,6 +135,21 @@ final class MediaController extends Controller
         }
 
         return $this->redirectWith('/admin/media', 'success', $this->t('The description is saved.'));
+    }
+
+    /** @param array<string, string> $params */
+    public function confirmDelete(Request $request, array $params): Response
+    {
+        $item = $this->item($params);
+        $uses = $this->app->media()->uses($item);
+        $found = $this->entryLinks($uses['entries']);
+        foreach ($uses['settings'] as $name) {
+            $found[] = $name === 'site.logo'
+                ? [$this->t('Settings'), $this->t('Logo'), '/admin/settings']
+                : [$this->t('Brand'), $this->t('Site icon'), '/admin/brand'];
+        }
+
+        return $this->page('admin/media/delete', ['item' => $item, 'uses' => $found]);
     }
 
     /** @param array<string, string> $params */

@@ -257,6 +257,32 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('<span class="l-posts__more" aria-hidden="true">Sprawdź »</span>', $page);
     }
 
+    public function testPostCardsCanShowTheNewestLargeBesideTheOthers(): void
+    {
+        $entries = $this->app->entries();
+        foreach (['Pierwszy' => '03', 'Drugi' => '02', 'Trzeci' => '01'] as $title => $day) {
+            $entries->create('post', 'pl', [
+                'title' => $title, 'status' => Entries::PUBLISHED, 'published_at' => "2026-02-$day 10:00:00",
+            ], null);
+        }
+        $page = static fn (string $layout): array => ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [
+                ['id' => 'p', 'type' => 'posts', 'content' => ['count' => 3, 'layout' => $layout]],
+            ]],
+        ]]]];
+        $entries->create('page', 'pl', ['title' => 'Blog', 'body' => $page('featured'), 'status' => Entries::PUBLISHED], null);
+        $entries->create('page', 'pl', ['title' => 'Siatka', 'body' => $page('grid'), 'status' => Entries::PUBLISHED], null);
+
+        $featured = $this->get('/blog')->body;
+        self::assertStringContainsString('<div class="l-posts__grid l-posts__grid--featured">', $featured);
+        self::assertMatchesRegularExpression('#Pierwszy.*<div class="l-posts__side">.*Drugi.*Trzeci.*</div>\s*</div>#s', $featured);
+        self::assertStringContainsString('.l-posts__grid--featured{', $featured, 'Its CSS comes with it.');
+
+        $grid = $this->get('/siatka')->body;
+        self::assertStringContainsString('<div class="l-posts__grid">', $grid);
+        self::assertStringNotContainsString('l-posts__side"', $grid);
+    }
+
     public function testPostCardsCanShowTheirCategoryOnTheImageAndTheirAuthorBeforeALongDate(): void
     {
         $entries = $this->app->entries();
@@ -304,6 +330,20 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame(404, $this->get('/de/feed')->status);
     }
 
+    public function testWithReviewsOnANewPostByAnAuthorWaitsForReviewAndWithReviewsOffItIsForbidden(): void
+    {
+        $this->app->settings()->set('content.review', true);
+        $author = $this->signIn('author');
+        $this->post('/admin/posts', ['title' => 'Kawa', 'body' => '<p>Parzymy.</p>', 'status' => 'published']);
+        $post = $this->app->entries()->findByPath('pl', '/kawa') ?? self::fail('Not created');
+        self::assertSame(Entries::DRAFT, $post->status);
+        self::assertSame($author, $post->pendingBy);
+        self::assertSame(404, $this->get('/kawa')->status);
+
+        $this->app->settings()->set('content.review', false);
+        self::assertSame(403, $this->post('/admin/posts', ['title' => 'Herbata', 'status' => 'published'])->status);
+    }
+
     public function testWithReviewsOnAChangeToALivePostGoesPublicOnlyOnceApproved(): void
     {
         $this->app->settings()->set('content.review', true);
@@ -329,6 +369,8 @@ final class PostsTest extends DatabaseTestCase
 
         $this->loginAs($author);
         self::assertSame(200, $this->get('/admin/posts/' . $post->id)->status, 'With reviews on, an author may change their live post.');
+        self::assertSame(403, $this->post('/admin/posts/' . $post->id . '/delete', [])->status, 'Deletes are not held for review.');
+        self::assertNotNull($this->app->entries()->find($post->id));
         $changed = ['title' => 'Kawa po turecku', 'body' => '<p>Parzymy kawę w tygielku.</p>', 'categories' => [], 'tags' => 'tygielek'];
         $this->save($live, $changed);
         self::assertSame('Kawa', $this->reload($post)->title, 'Not public yet.');
@@ -352,6 +394,36 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame('Kawa po turecku', $this->reload($post)->title);
         self::assertSame(['tygielek'], array_column($this->app->terms()->of($post->id), 'name'), 'Filed as the author sent it.');
         self::assertStringContainsString('Kawa po turecku', $this->get('/kawa')->body);
+    }
+
+    public function testPublishAndUnpublishDatesAreSavedInTheSiteTimeZoneAndAHeldScheduledChangeIsApproved(): void
+    {
+        $this->signIn('editor');
+        $this->post('/admin/posts', ['title' => 'Kawa', 'body' => '<p>Parzymy.</p>']);
+        $post = $this->app->entries()->findByPath('pl', '/kawa') ?? self::fail('Not created');
+        $dates = ['publish_at' => '2026-12-24T10:00', 'unpublish_at' => '2026-12-24T09:00'];
+        $refused = $this->save($post, $dates);
+        self::assertSame(422, $refused->status);
+        self::assertStringContainsString('name="unpublish_at"', $refused->body);
+
+        $dates['unpublish_at'] = '2026-12-31T23:30';
+        self::assertSame(302, $this->save($post, $dates)->status);
+        $saved = $this->reload($post);
+        self::assertSame(['2026-12-24 09:00:00', '2026-12-31 22:30:00'], [$saved->publishAt, $saved->unpublishAt]);
+        self::assertStringContainsString('value="2026-12-31T23:30"', $this->get('/admin/posts/' . $post->id)->body);
+
+        // The task holds it for review when its author may not publish; the reviewer approves it as it is.
+        $this->app->settings()->set('content.review', true);
+        $author = $this->signIn('author');
+        self::$db->update('content', ['author_id' => $author], ['id' => $post->id]);
+        (new \Dotify\Lumos\Content\Schedule($this->app))->apply('2026-12-24 12:00:00');
+        $held = $this->reload($post);
+        self::assertSame([Entries::DRAFT, null], [$held->status, $held->publishAt]);
+        $this->signIn('owner');
+        self::assertSame(302, $this->review($held, 'approve')->status);
+        $live = $this->reload($post);
+        self::assertSame([Entries::PUBLISHED, 'Kawa', null], [$live->status, $live->title, $live->pending]);
+        self::assertSame('2026-12-31 22:30:00', $live->unpublishAt);
     }
 
     public function testACategoryIsRenamedMergedAndDeletedKeepingItsPostsAndAddresses(): void
@@ -594,6 +666,7 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('href="/category/porady" rel="prev"', $second);
         self::assertStringNotContainsString('rel="next"', $second);
         self::assertSame(404, $this->get('/category/porady', ['page' => '3'])->status);
+        self::assertSame(404, $this->get('/category/porady', ['page' => (string) PHP_INT_MAX])->status, 'Not an error.');
         self::assertSame(404, $this->get('/tag/porady')->status);
         self::assertSame(404, $this->get('/category/inne')->status);
         $english = $this->get('/en/category/porady')->body;

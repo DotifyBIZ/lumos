@@ -128,13 +128,54 @@ class Client
     }
 
     /**
+     * Whether a page of the old site may be shown in a frame of this site ($origin): false when its headers forbid it.
+     * Only the headers are read. Unknown (not reached, a redirect) counts as yes, for the browser to try.
+     */
+    public function frameable(string $url, string $origin): bool
+    {
+        $forbidden = false;
+        try {
+            $read = static function (string $line) use (&$forbidden, $origin): void {
+                [$name, $value] = array_pad(explode(':', $line, 2), 2, '');
+                $name = strtolower(trim($name));
+                $value = strtolower(trim($value));
+                if ($name === 'x-frame-options' && $value !== '') {
+                    $forbidden = true;
+                }
+                if ($name === 'content-security-policy' && preg_match('/frame-ancestors([^;]*)/', $value, $found) === 1) {
+                    $allowed = preg_split('/\s+/', trim($found[1])) ?: [];
+                    $forbidden = $forbidden || (!in_array('*', $allowed, true) && !in_array(strtolower($origin), $allowed, true));
+                }
+            };
+            $this->request($url, [], static fn (string $chunk): bool => false, $read, 4);
+        } catch (ValidationException) {
+            return true;
+        }
+
+        return !$forbidden;
+    }
+
+    /**
+     * Whether the site gives a file, without downloading it: the request stops at the first bytes of the answer.
+     *
+     * @throws ValidationException
+     */
+    public function check(string $url): void
+    {
+        if ($this->request($url, [], static fn (string $chunk): bool => false) !== 200) {
+            throw new ValidationException(['file' => 'The site did not give the file.']);
+        }
+    }
+
+    /**
      * A GET request whose body goes to $sink, which returns false to stop it. Returns the status code.
      *
      * @param list<string>            $headers
      * @param \Closure(string): bool  $sink
+     * @param \Closure(string): void|null $onHeader each header line of the answer
      * @throws ValidationException
      */
-    protected function request(string $url, array $headers, \Closure $sink): int
+    protected function request(string $url, array $headers, \Closure $sink, ?\Closure $onHeader = null, int $timeout = self::TIMEOUT): int
     {
         $parts = parse_url($url);
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
@@ -156,7 +197,14 @@ class Client
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP,
             CURLOPT_CONNECTTIMEOUT => 10,
-            CURLOPT_TIMEOUT => self::TIMEOUT,
+            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_HEADERFUNCTION => static function ($curl, string $line) use ($onHeader): int {
+                if ($onHeader !== null) {
+                    $onHeader($line);
+                }
+
+                return strlen($line);
+            },
             CURLOPT_WRITEFUNCTION => static fn ($curl, string $chunk): int => $sink($chunk) ? strlen($chunk) : 0,
         ]);
         $ok = curl_exec($curl);
@@ -170,7 +218,7 @@ class Client
         return $status;
     }
 
-    /** The public IPv4 address a name has; a private or reserved one is refused. */
+    /** The public IPv4 address a name has; a private, reserved or other non-global one is refused. */
     private function publicAddress(string $host): string
     {
         $ips = filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : gethostbynamel($host);
@@ -178,7 +226,7 @@ class Client
         if ($ip === null) {
             throw new ValidationException(['address' => 'No site answers at this address. Check it and try again.']);
         }
-        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) === false) {
             throw new ValidationException(['address' => 'This address points into a private network, which is not read.']);
         }
 

@@ -11,7 +11,6 @@ use Dotify\Lumos\Backups;
 use Dotify\Lumos\Config;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Database\Migrator;
-use Dotify\Lumos\Exceptions\LumosException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -81,6 +80,20 @@ final class BackupsTest extends DatabaseTestCase
         self::assertSame('https://example.com', $restored->settings()->string('site.url'), 'the address stays this host\'s');
     }
 
+    public function testASiteWithModuleMigrationsRestoresItsOwnBackup(): void
+    {
+        $app = $this->app('k');
+        // A module records its migrations as "key:version", which sorts after every core version.
+        self::$db->run('INSERT INTO schema_migrations (version, applied_at) VALUES (?, NOW())', ['calculator:20261218000000_calculators']);
+        $name = $app->backups()->create(time());
+
+        $app->backups()->restore($name);
+        self::assertSame(
+            'calculator:20261218000000_calculators',
+            self::$db->value("SELECT version FROM schema_migrations WHERE version LIKE 'calculator:%'"),
+        );
+    }
+
     public function testWithTheSameKeySecretsAreKept(): void
     {
         $app = $this->app('k');
@@ -88,8 +101,69 @@ final class BackupsTest extends DatabaseTestCase
         $name = $app->backups()->create(time());
         $app->settings()->setSecret('mail.smtp_password', 'inne');
 
+        $keys = self::foreignKeys();
         self::assertFalse($app->backups()->restore($name));
         self::assertSame('tajne', $this->app('k')->settings()->secret('mail.smtp_password'));
+        self::assertSame($keys, self::foreignKeys(), 'the foreign keys come back with their names');
+        self::assertSame(array_keys(self::snapshot()), array_keys(self::snapshot(true)), 'no working table is left');
+    }
+
+    public function testARestoreThatFailsHalfwayLeavesTheDatabaseAsItWas(): void
+    {
+        $app = $this->app('k');
+        $name = $app->backups()->create(time());
+        $app->entries()->create('page', $app->contentLocales()[0], ['title' => 'Po kopii', 'status' => Entries::PUBLISHED], null);
+        $before = self::snapshot();
+        $keys = self::foreignKeys();
+        $zip = new \ZipArchive();
+        $zip->open($this->folder . '/backups/' . $name);
+        $lines = explode("\n", (string) $zip->getFromName('database.sql'));
+        $zip->close();
+
+        $cases = [
+            'a statement that fails' => ['INSERT INTO `api_tokens` VALUES (', \PDOException::class],
+            'a statement of its own' => ['DROP TABLE `users`;', ValidationException::class],
+        ];
+        foreach ($cases as $case => [$bad, $expected]) {
+            // The bad line comes after some tables are loaded already.
+            $broken = $lines;
+            array_splice($broken, intdiv(count($broken), 2), 0, [$bad]);
+            $file = $this->folder . '/backups/broken.zip';
+            copy($this->folder . '/backups/' . $name, $file);
+            $zip->open($file);
+            $zip->addFromString('database.sql', implode("\n", $broken));
+            $zip->close();
+            try {
+                $app->backups()->restore('broken.zip');
+                self::fail('Restored a backup with ' . $case);
+            } catch (\PDOException | ValidationException $exception) {
+                self::assertInstanceOf($expected, $exception, $case);
+            }
+            self::assertSame($before, self::snapshot(true), $case);
+            self::assertSame($keys, self::foreignKeys(), $case);
+        }
+    }
+
+    public function testABackupAndARestoreNeverRunTogether(): void
+    {
+        $app = $this->app('k');
+        $name = $app->backups()->create(time());
+        // Another request holds the lock, on its own connection.
+        self::assertTrue(self::$db->lock('lumos_backup'));
+        $runs = ['backup' => fn () => $app->backups()->create(time()), 'restore' => fn () => $app->backups()->restore($name)];
+        try {
+            foreach ($runs as $case => $run) {
+                try {
+                    $run();
+                    self::fail('A ' . $case . ' ran under the lock');
+                } catch (ValidationException $exception) {
+                    self::assertSame('A backup or a restore is already running. Try again in a few minutes.', $exception->first());
+                }
+            }
+        } finally {
+            self::$db->unlock('lumos_backup');
+        }
+        self::assertFalse($app->backups()->restore($name), 'the lock is let go');
     }
 
     public function testOnlyALumosBackupWithPlainNamesIsTaken(): void
@@ -140,13 +214,18 @@ final class BackupsTest extends DatabaseTestCase
 
     public function testACopyGoesToS3OrWebDav(): void
     {
-        $sent = [];
+        $url = '';
+        $first = '';
         $status = 200;
         $app = $this->app('k');
-        $app->sendBackup = function (string $url, array $headers, string $file) use (&$sent, &$status): int {
-            $sent = ['url' => $url, 'headers' => $headers, 'file' => $file];
+        $app->sendBackup = function (string $method, string $address, array $headers, ?string $file) use (&$url, &$first, &$status): array {
+            if ($method === 'GET') {
+                return [200, '<ListBucketResult></ListBucketResult>'];
+            }
+            $url = $address;
+            $first = (string) ($headers[0] ?? '');
 
-            return $status;
+            return [$status, ''];
         };
         $file = $this->zip(['a.txt' => 'a']);
 
@@ -154,31 +233,26 @@ final class BackupsTest extends DatabaseTestCase
             'target' => 's3', 's3_endpoint' => 'https://s3.eu-central-1.example.com', 's3_region' => 'eu-central-1',
             's3_bucket' => 'kopie', 's3_prefix' => '/strona/', 's3_key' => 'AKIA', 's3_secret' => 'sekret',
         ]);
-        $app->remoteCopy()->copy($file, 'lumos-1.zip', 1_800_000_000);
-        self::assertSame('https://s3.eu-central-1.example.com/kopie/strona/lumos-1.zip', $sent['url']);
+        self::assertNull($app->remoteCopy()->copy($file, 'lumos-1.zip', 1_800_000_000));
+        self::assertSame('https://s3.eu-central-1.example.com/kopie/strona/lumos-1.zip', $url);
         $credential = 'Authorization: AWS4-HMAC-SHA256 Credential=AKIA/20270115/eu-central-1/s3/aws4_request,';
-        self::assertStringStartsWith($credential, $sent['headers'][0]);
+        self::assertStringStartsWith($credential, $first);
 
         $app->remoteCopy()->save([
             'target' => 'webdav', 'webdav_url' => 'https://dav.example.com/kopie/', 'webdav_user' => 'jan', 'webdav_password' => 'hasło',
         ]);
-        $app->remoteCopy()->copy($file, 'lumos-2.zip', 1_800_000_000);
-        self::assertSame('https://dav.example.com/kopie/lumos-2.zip', $sent['url']);
-        self::assertSame('Authorization: Basic ' . base64_encode('jan:hasło'), $sent['headers'][0]);
+        self::assertNull($app->remoteCopy()->copy($file, 'lumos-2.zip', 1_800_000_000));
+        self::assertSame('https://dav.example.com/kopie/lumos-2.zip', $url);
+        self::assertSame('Authorization: Basic ' . base64_encode('jan:hasło'), $first);
         self::assertSame('sekret', $app->settings()->secret('backups.s3_secret'), 'a secret left empty is kept');
 
         $status = 403;
-        try {
-            $app->remoteCopy()->copy($file, 'lumos-3.zip', 1_800_000_000);
-            self::fail('A refused copy passed');
-        } catch (LumosException $exception) {
-            self::assertSame(403, $exception->getCode());
-        }
+        self::assertSame('The server refused the copy.', $app->remoteCopy()->copy($file, 'lumos-3.zip', 1_800_000_000));
+        self::assertSame(403, $app->remoteCopy()->result()['code'] ?? null, 'a refused copy is recorded, not thrown');
 
         $this->expectException(ValidationException::class);
         $app->remoteCopy()->save(['target' => 'webdav', 'webdav_url' => 'http://dav.example.com/', 'webdav_user' => 'jan']);
     }
-
     private function app(string $key): App
     {
         $app = new App(LUMOS_ROOT, Config::fromArray([
@@ -189,6 +263,34 @@ final class BackupsTest extends DatabaseTestCase
         $app->backupsDirectory = $this->folder . '/backups';
 
         return $app;
+    }
+
+    /**
+     * Every table with its rows; a restore's working tables only when $all.
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private static function snapshot(bool $all = false): array
+    {
+        $tables = [];
+        foreach (self::$db->all("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'") as $row) {
+            $table = (string) array_values($row)[0];
+            if ($all || preg_match('/^_(restore|old)_/', $table) !== 1) {
+                $tables[$table] = self::$db->all('SELECT * FROM `' . $table . '`');
+            }
+        }
+        ksort($tables);
+
+        return $tables;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function foreignKeys(): array
+    {
+        return self::$db->all(
+            'SELECT CONSTRAINT_NAME, TABLE_NAME, REFERENCED_TABLE_NAME, DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS'
+            . ' WHERE CONSTRAINT_SCHEMA = DATABASE() ORDER BY CONSTRAINT_NAME',
+        );
     }
 
     /** @param array<string, string> $entries */

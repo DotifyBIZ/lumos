@@ -1,0 +1,14 @@
+.l-calendar__grid{width:100%;border-collapse:collapse;table-layout:fixed}
+.l-calendar__month{padding:0 0 10px;font-size:1.25em;font-weight:700;text-align:center}
+.l-calendar__grid th,.l-calendar__grid td{padding:6px;border:1px solid rgba(9,9,9,.1);vertical-align:top}
+.l-calendar__grid th{font-size:.85em;font-weight:600}
+.l-calendar__grid td{height:90px}
+.l-calendar__day--today{background:rgba(9,9,9,.04)}
+.l-calendar__number{display:block;margin-bottom:4px;font-size:.85em;font-weight:600}
+.l-calendar__event{display:block;margin-bottom:2px;padding:2px 4px;border-radius:3px;background:#00c853;color:#fff;font-size:.8em;overflow-wrap:anywhere}
+.l-calendar__list{margin:20px 0 0;padding:0;list-style:none}
+.l-calendar__item{padding:10px 0;border-bottom:1px solid rgba(9,9,9,.1)}
+.l-calendar__title,.l-calendar__time,.l-calendar__text{display:block}
+.l-calendar__title{font-weight:700}
+.l-calendar__time{font-size:.9em;opacity:.7}
+@media (max-width:600px){.l-calendar__grid{display:none}.l-calendar__list{margin-top:0}}

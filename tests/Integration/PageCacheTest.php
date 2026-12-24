@@ -36,6 +36,7 @@ final class PageCacheTest extends DatabaseTestCase
     protected function tearDown(): void
     {
         (new PageCache($this->directory))->clear();
+        @unlink($this->directory . '/cleared');
         @rmdir($this->directory);
     }
 
@@ -59,6 +60,70 @@ final class PageCacheTest extends DatabaseTestCase
         $sent = [Csrf::FIELD => $this->app->csrf()->token(), 'synonyms' => ''];
         $this->app->handle(new Request('POST', '/admin/search/synonyms', '', body: $sent));
         self::assertStringContainsString('Kim jesteśmy', $this->get('/o-nas')->body);
+    }
+
+    public function testTheEditorsHeartbeatKeepsThePages(): void
+    {
+        $entry = $this->page();
+        $this->get('/o-nas');
+        $this->signIn();
+        $this->app->handle(new Request('POST', '/admin/pages/' . $entry->id . '/editing', '', body: [], headers: [
+            'accept' => 'application/json',
+            'content-type' => 'application/json',
+            'x-csrf-token' => $this->app->csrf()->token(),
+        ]));
+        self::assertCount(1, glob($this->directory . '/*.json') ?: [], 'an open editor changes nothing a visitor sees');
+    }
+
+    public function testOnlyPagesAtTheSitesOwnAddressAreKept(): void
+    {
+        $this->page();
+        $this->app->settings()->set('site.url', 'https://example.com');
+        foreach (['example.com:8080', 'attacker.example', 'EXAMPLE.com:1'] as $host) {
+            $this->app->handle(new Request('GET', '/o-nas', '', host: $host, secure: true));
+        }
+        $this->app->handle(new Request('GET', '/o-nas', '', host: 'example.com'));
+        self::assertSame([], glob($this->directory . '/*.json'), 'another host, port or scheme is not kept');
+
+        $this->app->handle(new Request('GET', '/o-nas', '', host: 'example.com', secure: true));
+        self::assertCount(1, glob($this->directory . '/*.json') ?: []);
+    }
+
+    public function testAPageBegunBeforeAClearIsNotKept(): void
+    {
+        $cache = new PageCache($this->directory);
+        $key = $cache->key(new Request('GET', '/o-nas', '')) ?? self::fail();
+        $page = new Response('<p>old</p>', 200, ['Content-Type' => 'text/html; charset=utf-8']);
+        $begun = microtime(true);
+        @mkdir($this->directory, 0775, true);
+        usleep(1000);
+        $cache->clear();
+        $cache->put($key, $page, time() + 60, $begun);
+        self::assertFileDoesNotExist($key, 'rendered before the save, so it may show what the save changed');
+
+        $cache->put($key, $page, time() + 60, microtime(true));
+        self::assertFileExists($key);
+    }
+
+    public function testBehindAProxyHttpAndHttpsKeepTheirOwnPages(): void
+    {
+        $cache = new PageCache($this->directory);
+        $key = static fn (?string $proto): ?string => $cache->key(
+            new Request('GET', '/o-nas', '', headers: $proto === null ? [] : ['x-forwarded-proto' => $proto]),
+        );
+        self::assertNotSame($key('https'), $key('http'));
+        self::assertNotSame($key('https'), $key(null));
+        self::assertSame($key(null), $key('gopher'), 'only what a proxy can say counts');
+    }
+
+    public function testAnOldPageIsDeletedWhenAskedFor(): void
+    {
+        $cache = new PageCache($this->directory);
+        $key = $cache->key(new Request('GET', '/o-nas', '')) ?? self::fail();
+        @mkdir($this->directory, 0775, true);
+        file_put_contents($key, (string) json_encode(['until' => time() - 1, 'headers' => [], 'body' => 'x']));
+        self::assertNull($cache->get($key, time()));
+        self::assertFileDoesNotExist($key);
     }
 
     public function testOnlyWhatEveryoneGetsIsKept(): void

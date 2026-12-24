@@ -45,6 +45,8 @@ final class Members
         if ($errors !== []) {
             throw new ValidationException($errors);
         }
+        // Hashed either way, so a taken address answers as slowly as a new one.
+        $hash = Users::hash($password);
         if ($this->byEmail($email) !== null) {
             return null;
         }
@@ -52,7 +54,7 @@ final class Members
         return $this->db->insert('members', [
             'email' => $email,
             'name' => $name,
-            'password_hash' => Users::hash($password),
+            'password_hash' => $hash,
             'created_at' => Database::now(),
         ]);
     }

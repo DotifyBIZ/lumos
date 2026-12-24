@@ -44,7 +44,10 @@ final class ElementorTest extends TestCase
             'mobile' => ['display' => 'none', 'padding' => '40px 0px 40px 0px'],
         ], $section['style']);
         [$left, $right] = $section['children'];
-        self::assertSame(['desktop' => ['width' => '58.333%'], 'tablet' => ['width' => '100%']], $left['style']);
+        self::assertSame(
+            ['desktop' => ['align-content' => 'center', 'width' => '58.333%'], 'tablet' => ['width' => '100%']],
+            $left['style'],
+        );
 
         [$heading, $text, $button, $missing] = $left['children'];
         $link = '<a href="https://old.example.com/o-nas/">Kim <em>jesteśmy</em></a>';
@@ -57,7 +60,7 @@ final class ElementorTest extends TestCase
         ], $heading['style']);
         $kitText = ['color' => '#333333', 'font-family' => '"Roboto"', 'font-weight' => '400'];
         self::assertSame($kitText, $text['style']['desktop'], 'The kit\'s text font.');
-        self::assertSame(['label' => 'Napisz', 'url' => '/kontakt/'], $button['content']);
+        self::assertSame(['label' => 'Napisz', 'url' => '/kontakt/', 'icon' => '', 'position' => 'left'], $button['content']);
         self::assertSame('15px 30px', $button['style']['desktop']['link.padding'], 'Elementor\'s medium size.');
         // The kit's accent, as Elementor colours a button.
         self::assertSame('var(--l-c-accent)', $button['style']['desktop']['link.background-color']);
@@ -220,6 +223,108 @@ final class ElementorTest extends TestCase
         self::assertSame('#ffffff', $button['style']['desktop']['link.color'], 'Elementor\'s default button text.');
         $expected = ['img.box-shadow' => '0px 10px 30px 0px rgba(0,0,0,0.2)', 'img.object-fit' => 'cover'];
         self::assertSame($expected, $image['style']['desktop']);
+    }
+
+    public function testAGradientWhoseSecondColourIsClearedDrawsTheFirstAlone(): void
+    {
+        $layout = self::converter()->layout([['id' => 'a', 'elType' => 'section', 'settings' => [
+            'background_overlay_background' => 'gradient', 'background_overlay_color' => '#000000',
+            'background_overlay_color_b' => '', 'background_overlay_gradient_type' => 'radial',
+            'background_overlay_opacity' => ['size' => 0.25],
+        ], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'e', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                    'text' => 'Go', 'background_background' => 'gradient', 'background_color' => '#8A49A1', 'background_color_b' => '',
+                ]],
+            ]],
+        ]]]);
+
+        $overlay = $layout['sections'][0]['style']['desktop']['overlay.background-image'];
+        self::assertSame('radial-gradient(at center center, #000000 0%, #000000 100%)', $overlay);
+        self::assertStringNotContainsString('#f2295b', $overlay);
+        $button = $layout['sections'][0]['children'][0]['children'][0]['style']['desktop']['link.background-image'];
+        self::assertSame('linear-gradient(180deg, #8A49A1 0%, #8A49A1 100%)', $button);
+    }
+
+    public function testAJustifiedButtonFillsItsColumnOnThatDevice(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                    'text' => 'Odezwij się!', 'align' => 'justify', 'align_tablet' => 'center', 'align_mobile' => 'justify',
+                ]],
+                ['id' => 'p', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => ['text' => 'Plain', 'align' => 'right']],
+            ]],
+        ]]]);
+
+        [$justified, $plain] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame('100%', $justified['style']['desktop']['link.width']);
+        self::assertSame('auto', $justified['style']['tablet']['link.width']);
+        self::assertSame('100%', $justified['style']['mobile']['link.width']);
+        self::assertArrayNotHasKey('link.width', $plain['style']['desktop']);
+    }
+
+    public function testAButtonTakesTheFontSizeOfItsSizeUnlessItsTypographySetsOne(): void
+    {
+        $size = static function (array $settings): ?string {
+            $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+                ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                    ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => ['text' => 'Go'] + $settings],
+                ]],
+            ]]]);
+
+            return $layout['sections'][0]['children'][0]['children'][0]['style']['desktop']['link.font-size'] ?? null;
+        };
+
+        self::assertSame('15px', $size([]), 'Small unless set.');
+        self::assertSame('13px', $size(['size' => 'xs']));
+        self::assertSame('18px', $size(['size' => 'lg']));
+        self::assertSame('20px', $size(['size' => 'xl']));
+        self::assertSame('22px', $size([
+            'size' => 'lg', 'typography_typography' => 'custom', 'typography_font_size' => ['unit' => 'px', 'size' => 22],
+        ]));
+    }
+
+    public function testAButtonKeepsItsIconWhereverItComesFrom(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'a', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                    'text' => 'Odezwij się!',
+                    'selected_icon' => ['value' => ['url' => 'https://bvlab.pl/road.svg', 'id' => 9], 'library' => 'svg'],
+                ]],
+                ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                    'text' => 'Zadzwoń', 'selected_icon' => ['value' => 'fas fa-phone-alt', 'library' => 'fa-solid'],
+                    'icon_align' => 'right', 'icon_indent' => ['unit' => 'px', 'size' => 12],
+                ]],
+                ['id' => 'n', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => ['text' => 'Bez ikony']],
+            ]],
+        ]]]);
+
+        [$uploaded, $named, $none] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['media:4', 'left'], [$uploaded['content']['icon'], $uploaded['content']['position']], 'The imported media file.');
+        self::assertArrayNotHasKey('link.gap', $uploaded['style']['desktop']);
+        self::assertSame(Icons::fromFontAwesome('fas fa-phone-alt'), $named['content']['icon']);
+        self::assertSame('right', $named['content']['position']);
+        self::assertSame('12px', $named['style']['desktop']['link.gap']);
+        self::assertSame('', $none['content']['icon'], 'No icon is not the default star.');
+    }
+
+    public function testASectionCentresItsContentUnlessItsPositionSaysOtherwise(): void
+    {
+        $position = static function (array $settings): ?string {
+            $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => $settings, 'elements' => [
+                ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                    ['id' => 'h', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => 'Hosting']],
+                ]],
+            ]]]);
+
+            return $layout['sections'][0]['children'][0]['style']['desktop']['align-content'] ?? null;
+        };
+
+        self::assertSame('center', $position([]), 'Elementor\'s default is the middle.');
+        self::assertSame('flex-start', $position(['content_position' => 'top']));
+        self::assertSame('flex-end', $position(['content_position' => 'bottom']));
     }
 
     public function testThePostsWidgetCountsByItsSkin(): void
@@ -671,7 +776,7 @@ final class ElementorTest extends TestCase
         $section = $layout['sections'][0];
         $desktop = $section['style']['desktop'];
         self::assertSame(['l-zoom-in', '2s'], [$desktop['animation-name'], $desktop['animation-duration']]);
-        self::assertArrayNotHasKey('style', $section['children'][0], 'Attention seekers are left out.');
+        self::assertArrayNotHasKey('animation-name', $section['children'][0]['style']['desktop'], 'Attention seekers are left out.');
         $heading = $section['children'][0]['children'][0]['style'];
         self::assertSame(['l-fade-in-up', '300ms'], [$heading['desktop']['animation-name'], $heading['desktop']['animation-delay']]);
         self::assertSame('none', $heading['mobile']['animation-name']);
@@ -855,6 +960,47 @@ final class ElementorTest extends TestCase
             $plain['content']['ribbon'],
         ], 'Essential Addons\' defaults; a plain featured bar is no ribbon.');
         self::assertSame([], $converter->missing);
+        self::assertSame('var(--l-c-primary)', $plain['style']['desktop']['price.color'], 'The kit\'s primary colour, as EA draws it.');
+
+        $bare = new Elementor(static fn (int $id): ?array => null, [], []);
+        $layout = $bare->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [$widget('p', ['eael_pricing_table_price' => '9'])]],
+        ]]]);
+        $price = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertArrayNotHasKey('price.color', $price['style']['desktop'] ?? [], 'No kit, the block\'s own.');
+    }
+
+    public function testEventCalendarsKeepTheirManualEventsWithReadableDates(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'a', 'elType' => 'widget', 'widgetType' => 'eael-event-calendar', 'settings' => ['eael_event_items' => [
+                    [
+                        'eael_event_title' => 'Zlot', 'eael_event_start_date' => '2099-05-04 18:30',
+                        'eael_event_end_date' => '2099-05-04 20:00',
+                        'eael_event_description' => '<p>Na <b>rynku</b></p>',
+                        'eael_event_link' => ['url' => 'https://example.com/zlot'],
+                    ],
+                    ['eael_event_title' => 'Święto', 'eael_event_all_day' => 'yes', 'eael_event_start_date' => '2099-06-01 00:00'],
+                    ['eael_event_title' => 'Bad day', 'eael_event_start_date' => '2099-02-31 10:00'],
+                    ['eael_event_title' => '', 'eael_event_start_date' => '2099-03-01'],
+                    'not an event',
+                ]]],
+                ['id' => 'b', 'elType' => 'widget', 'widgetType' => 'eael-event-calendar',
+                    'settings' => ['eael_event_calendar_type' => 'google']],
+            ]],
+        ]]]);
+
+        [$manual, $google] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame('calendar', $manual['type']);
+        self::assertSame([
+            [
+                'title' => 'Zlot', 'start' => '2099-05-04T18:30', 'end' => '2099-05-04T20:00', 'all' => false,
+                'url' => 'https://example.com/zlot', 'text' => 'Na rynku',
+            ],
+            ['title' => 'Święto', 'start' => '2099-06-01', 'end' => '', 'all' => true, 'url' => '', 'text' => ''],
+        ], $manual['content']['events']);
+        self::assertSame([], $google['content']['events'], 'A feed has no events to carry.');
     }
 
     public function testShareButtonsAndMapsKeepTheirNetworksLookAndPlace(): void

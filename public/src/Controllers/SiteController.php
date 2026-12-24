@@ -56,7 +56,7 @@ final class SiteController
     public function comment(Request $request): Response
     {
         $entry = $this->app->entries()->find((int) $request->input('entry'));
-        if ($entry === null || !$this->commentsOpen($entry) || !$entry->isLive(Database::now())) {
+        if ($entry === null || !$this->commentsOpen($entry) || !$entry->isLive(Database::now()) || $this->shut($entry)) {
             throw HttpException::notFound();
         }
         $locales = $this->app->contentLocales();
@@ -97,6 +97,11 @@ final class SiteController
     /** A visitor's answer to the cookie banner, sent by assets/consent.js: kept as the record of their consent. */
     public function consent(Request $request): Response
     {
+        // One answer is a few requests; a network sending dozens in ten minutes is not a visitor.
+        if ($this->spam()->busy('consent', $request->ip(), 20)) {
+            return new Response('', 204);
+        }
+        $this->spam()->sent('consent', $request->ip());
         $this->app->consent()->record(
             $request->input('id'),
             (int) $request->input('v'),
@@ -111,9 +116,11 @@ final class SiteController
     /** A page's view, sent by assets/stats.js once it is shown: counted, never answered with anything. */
     public function stats(Request $request): Response
     {
-        if ($this->app->settings()->bool('stats.enabled', true)) {
+        // A network sends a page's view a few times a minute, not thousands: past that, nothing more is counted.
+        if ($this->app->settings()->bool('stats.enabled', true) && !$this->spam()->busy('stats', $request->ip(), 100)) {
+            $this->spam()->sent('stats', $request->ip());
             $this->app->statistics()->count(
-                $request->input('p'),
+                $this->countedPath($request->input('p')),
                 $request->input('r'),
                 $request->ip(),
                 $request->userAgent(),
@@ -123,6 +130,28 @@ final class SiteController
         }
 
         return new Response('', 204);
+    }
+
+    /** What a view is counted under: the address of a live, public page, else one shared "not found" bucket. */
+    private function countedPath(string $path): string
+    {
+        $path = (string) strtok($path, '?#');
+        $locales = $this->app->contentLocales();
+        $inside = $path;
+        $locale = $locales[0];
+        $segments = explode('/', $path, 3);
+        if (in_array($segments[1] ?? '', array_slice($locales, 1), true)) {
+            $locale = $segments[1];
+            $inside = '/' . ($segments[2] ?? '');
+        }
+        if ($inside === '/') {
+            return $path;
+        }
+        $entry = $this->app->entries()->findByPath($locale, $inside);
+        $public = $entry !== null && !$entry->membersOnly && $entry->isLive(Database::now())
+            && in_array($entry->type, $this->publicTypes(), true);
+
+        return $public ? $path : Entries::NOT_FOUND;
     }
 
     /**
@@ -140,7 +169,7 @@ final class SiteController
             throw HttpException::notFound();
         }
         $entry = $this->app->entries()->find($owner);
-        $form = $entry !== null && $entry->status === Entries::PUBLISHED ? Forms::in($entry->body, $block) : null;
+        $form = $entry !== null && $entry->isLive(Database::now()) && !$this->shut($entry) ? Forms::in($entry->body, $block) : null;
         if ($entry === null || $form === null) {
             throw HttpException::notFound();
         }
@@ -353,7 +382,7 @@ final class SiteController
         if ($moved !== null) {
             return Response::redirect($this->app->url(rtrim($home, '/') . '/' . $taxonomy . '/' . $moved['slug']), 301);
         }
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
         $offset = ($page - 1) * self::PER_PAGE;
         $posts = $term === null ? [] : $this->app->entries()->latest('post', $locale, self::PER_PAGE + 1, $term['id'], $offset);
         if ($term === null || ($posts === [] && $page > 1)) {
@@ -377,7 +406,7 @@ final class SiteController
      */
     private function entries(Request $request, array $type, string $locale, string $home): Response
     {
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
         $entries = $this->app->entries()->latest($type['key'], $locale, self::PER_PAGE + 1, null, ($page - 1) * self::PER_PAGE);
         if ($entries === [] && $page > 1) {
             return $this->notFound($request, $locale, $home);
@@ -509,7 +538,7 @@ final class SiteController
 
             return Response::json($suggested)->withHeader('X-Robots-Tag', 'noindex');
         }
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
         if ($query !== '' && $page === 1) {
             $this->app->search()->searched($locale, $query, count($found));
         }
@@ -679,6 +708,12 @@ final class SiteController
     private function spam(): Spam
     {
         return new Spam($this->app->db(), $this->app->crypto(), $this->app->log);
+    }
+
+    /** A members-only entry, for someone who is neither a member signed in nor one of the site's own people. */
+    private function shut(Entry $entry): bool
+    {
+        return $entry->membersOnly && $this->visitor() === null && $this->app->member() === null;
     }
 
     private function commentsOpen(Entry $entry): bool

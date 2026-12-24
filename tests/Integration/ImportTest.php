@@ -203,6 +203,31 @@ final class ImportTest extends DatabaseTestCase
         self::assertStringContainsString('"widgetType":"heading"', (string) $raw, 'The Elementor layout is kept, to convert again.');
     }
 
+    public function testPagesComeInBelowTheirParentsEvenWhenTheyShareASlug(): void
+    {
+        $page = static fn (int $id, string $slug, int $parent): array => [
+            'id' => $id, 'status' => 'publish', 'slug' => $slug, 'parent' => $parent, 'title' => ucfirst($slug) . $id,
+            'address' => 'https://old.example.com/' . $slug . '/', 'content' => '<p>x</p>',
+        ];
+        $this->import([], [
+            // A child before its parent, and the parent's own child below it.
+            $page(101, 'team', 100),
+            $page(102, 'sub', 101),
+            $page(100, 'uslugi', 0),
+            $page(103, 'team', 104),
+            $page(104, 'firma', 0),
+        ]);
+
+        $entries = $this->app->entries();
+        $uslugi = $entries->findByPath('pl', '/uslugi') ?? self::fail('No parent.');
+        $team = $entries->findByPath('pl', '/uslugi/team') ?? self::fail('The first team page is not below its parent.');
+        self::assertSame($uslugi->id, $team->parentId);
+        self::assertNotNull($entries->findByPath('pl', '/uslugi/team/sub'));
+        self::assertNotNull($entries->findByPath('pl', '/firma/team'), 'The second team page is not dropped.');
+        self::assertSame(0, (int) self::$db->value("SELECT COUNT(*) FROM redirects WHERE path LIKE '%lumos-import-%'"));
+        self::assertSame(0, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE slug LIKE 'lumos-import-%'"));
+    }
+
     public function testASecondImportUpdatesWhatTheFirstMade(): void
     {
         $this->import();
@@ -216,7 +241,7 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 1], $state['counts']['media']);
         self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'post'"));
         self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
-        self::assertSame(['created' => 0, 'updated' => 0, 'skipped' => 5], $state['counts']['redirect'], 'Those there already are kept.');
+        self::assertSame(['created' => 0, 'updated' => 0, 'skipped' => 6], $state['counts']['redirect'], 'Those there already are kept.');
     }
 
     public function testAPageKeepsItsOldSearchSettingsAndRedirectsFromYoastOrRankMath(): void
@@ -236,11 +261,12 @@ final class ImportTest extends DatabaseTestCase
             'Rank Math\'s, with its first focus keyword.',
         );
 
-        self::assertSame(['created' => 3, 'updated' => 0, 'skipped' => 2], $state['counts']['redirect']);
+        self::assertSame(['created' => 4, 'updated' => 0, 'skipped' => 2], $state['counts']['redirect']);
         $redirects = $this->app->redirects();
         $old = 'The post\'s old address, as WordPress\'s permalinks made it.';
         self::assertSame('/witaj', $redirects->find('pl', '/blog/witaj')['target'] ?? null, $old);
         self::assertSame('/witaj', $redirects->find('pl', '/stary-blog/witaj')['target'] ?? null);
+        self::assertSame('/witaj', $redirects->find('pl', '/bardzo-stary/witaj')['target'] ?? null, 'From a later page, in one step too.');
         self::assertSame('/en/about-us', $redirects->find('en', '/old-about')['target'] ?? null);
         $moved = $this->app->handle(new Request('GET', '/stary-blog/witaj', ''));
         self::assertSame([301, '/witaj'], [$moved->status, $moved->header('Location')]);
@@ -373,15 +399,62 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['wydarzenie'], array_keys(Types::all($this->app->settings())), 'The plugin\'s type stays out.');
     }
 
+    public function testADryRunReportsWhatTheImportWouldDoAndWritesNothing(): void
+    {
+        $before = $this->snapshot();
+        $dry = $this->import([], [], true);
+        self::assertSame($before, $this->snapshot(), 'A dry run writes nothing and stores no file.');
+        Importer::clear($this->app);
+
+        $state = $this->import();
+        $kinds = ['category', 'tag', 'media', 'calculator', 'page', 'post', 'entry', 'type', 'language', 'part', 'menu', 'setting'];
+        foreach ($kinds as $kind) {
+            self::assertSame($state['counts'][$kind] ?? null, $dry['counts'][$kind] ?? null, 'As the import then counts its ' . $kind);
+        }
+        self::assertSame($state['widgets'], $dry['widgets'], 'The widgets it cannot convert yet.');
+        self::assertContains(['kind' => 'page', 'id' => 10, 'title' => 'O nas', 'what' => 'created'], $dry['items']);
+        $refused = 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.';
+        self::assertContains(['kind' => 'media', 'id' => 31, 'title' => 'Program', 'reason' => $refused], $dry['problems']);
+
+        // After the import, what it brought in is updated.
+        Importer::clear($this->app);
+        $before = $this->snapshot();
+        $again = $this->import(['Witaj' => 'Witaj ponownie'], [], true);
+        self::assertSame($before, $this->snapshot(), 'Nothing written the second time either.');
+        self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $again['counts']['post']);
+        self::assertSame(['created' => 0, 'updated' => 5, 'skipped' => 0], $again['counts']['part']);
+    }
+
+    /**
+     * Every table's rows but the import's own state and token, and the files in uploads.
+     *
+     * @return array{array<string, string>, list<string>}
+     */
+    private function snapshot(): array
+    {
+        $tables = [];
+        foreach (self::$db->all('SHOW TABLES') as $row) {
+            $table = (string) array_values($row)[0];
+            $where = $table === 'settings' ? " WHERE name NOT LIKE 'import.%'" : '';
+            $tables[$table] = md5(serialize(self::$db->all('SELECT * FROM ' . $table . $where)));
+        }
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->dir . '/uploads', \FilesystemIterator::SKIP_DOTS));
+
+        return [$tables, array_map(strval(...), iterator_to_array($files, false))];
+    }
+
     /**
      * Runs an import from the site below to the end.
      *
      * @param array<string, string> $renamed titles changed on the old site since
+     * @param list<array<string, mixed>> $pages more pages on the old site
      * @return array<string, mixed> the finished state
      */
-    private function import(array $renamed = []): array
+    private function import(array $renamed = [], array $pages = [], bool $dry = false): array
     {
-        $client = new class (self::site($renamed), base64_decode(self::PNG)) extends Client {
+        $site = self::site($renamed);
+        $site['entries:page']['items'] = [...$site['entries:page']['items'], ...$pages];
+        $client = new class ($site, base64_decode(self::PNG)) extends Client {
             /** @param array<string, mixed> $site */
             public function __construct(private readonly array $site, private readonly string $png)
             {
@@ -392,8 +465,17 @@ final class ImportTest extends DatabaseTestCase
             {
                 $key = implode(':', [$route, ...array_values(array_intersect_key($query, ['type' => 1, 'taxonomy' => 1]))]);
                 $answer = $this->site[$key] ?? throw new \LogicException('Not on the site: ' . $key);
+                if (isset($answer['pages'])) {
+                    // A list that comes in pages, as a long one does.
+                    $page = (int) ($query['page'] ?? 1);
+                    $answer = ['items' => $answer['pages'][$page - 1] ?? [], 'more' => $page < count($answer['pages'])];
+                }
 
                 return ['v' => 1] + (isset($answer['items']) ? $answer + ['more' => false] : $answer);
+            }
+
+            public function check(string $url): void
+            {
             }
 
             public function download(string $url, string $path, int $maxBytes): void
@@ -406,7 +488,7 @@ final class ImportTest extends DatabaseTestCase
             }
         };
         $importer = new Importer($this->app, $client, null);
-        $state = $importer->start('https://old.example.com/');
+        $state = $importer->start('https://old.example.com/', $dry);
         for ($steps = 0; $state['finished_at'] === null; $steps++) {
             self::assertLessThan(50, $steps, 'The import never finished.');
             $state = $importer->step();
@@ -641,7 +723,7 @@ final class ImportTest extends DatabaseTestCase
                 'terms' => ['category' => [5], 'post_tag' => [6]],
             ]]],
             // Redirection's, Rank Math's and Yoast Premium's, as the exporter gives them.
-            'redirects' => ['items' => [
+            'redirects' => ['pages' => [[
                 [
                     'source' => 'redirection', 'from' => '/stary-blog/witaj/', 'match' => 'exact',
                     'to' => $old . '/blog/witaj/', 'code' => 301,
@@ -649,7 +731,12 @@ final class ImportTest extends DatabaseTestCase
                 ['source' => 'rank-math', 'from' => 'en/old-about', 'match' => 'exact', 'to' => $old . '/en/about-us/', 'code' => 302],
                 ['source' => 'yoast', 'from' => 'kategoria/.*', 'match' => 'regex', 'to' => '/blog', 'code' => 301],
                 ['source' => 'rank-math', 'from' => 'usuniete', 'match' => 'exact', 'to' => '', 'code' => 410],
-            ]],
+            ], [
+                [
+                    'source' => 'redirection', 'from' => '/bardzo-stary/witaj', 'match' => 'exact',
+                    'to' => $old . '/blog/witaj/', 'code' => 301,
+                ],
+            ]]],
             'menus' => [
                 'locations' => [['location' => 'primary', 'name' => 'Main', 'menu' => 2]],
                 'menus' => [['id' => 2, 'name' => 'Główne', 'slug' => 'glowne', 'items' => [

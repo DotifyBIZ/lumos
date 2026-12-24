@@ -22,10 +22,19 @@ final class BlocksTest extends TestCase
             $this->content('text', ['html' => '<p style="color:red">One</p><ul><li><i>two</i></li></ul><img src=x onerror=alert(1)>']),
         );
         self::assertSame(
-            ['label' => 'Contact', 'url' => '/contact'],
+            ['label' => 'Contact', 'url' => '/contact', 'icon' => '', 'position' => 'left'],
             $this->content('button', ['label' => ' Contact ', 'url' => ' /contact ']),
         );
-        self::assertSame(['label' => 'Soon', 'url' => ''], $this->content('button', ['label' => 'Soon']), 'A link may come later.');
+        self::assertSame(
+            ['label' => 'Soon', 'url' => '', 'icon' => '', 'position' => 'left'],
+            $this->content('button', ['label' => 'Soon']),
+            'A link may come later.',
+        );
+        self::assertSame(
+            ['label' => 'Go', 'url' => '', 'icon' => 'star', 'position' => 'right'],
+            $this->content('button', ['label' => 'Go', 'icon' => 'star', 'position' => 'right']),
+        );
+        self::assertSame('left', $this->content('button', ['label' => 'Go', 'position' => 'up'])['position']);
         self::assertSame([], $this->content('spacer', ['height' => '9999px']), 'Its height is a style.');
         self::assertSame(
             ['start' => 0, 'end' => 4.5, 'prefix' => '', 'suffix' => '+', 'duration' => 2000, 'separator' => ' ', 'title' => 'lat'],
@@ -33,7 +42,7 @@ final class BlocksTest extends TestCase
         );
         $posts = [
             'count' => 3, 'category' => null, 'look' => 'plain', 'image' => true, 'date' => true, 'excerpt' => true, 'badge' => false,
-            'author' => false, 'format' => 'short', 'more' => '', 'tag' => 'h3', 'type' => 'post',
+            'author' => false, 'format' => 'short', 'layout' => 'grid', 'more' => '', 'tag' => 'h3', 'type' => 'post',
         ];
         self::assertSame($posts, $this->content('posts', []));
         self::assertSame(['count' => 12, 'category' => 4] + $posts, $this->content('posts', ['count' => 50, 'category' => 4]));
@@ -45,6 +54,8 @@ final class BlocksTest extends TestCase
             array_replace($posts, ['look' => 'card', 'date' => false, 'more' => 'Sprawdź »', 'tag' => 'h2']),
             $this->content('posts', ['look' => 'card', 'date' => false, 'more' => ' Sprawdź » ', 'tag' => 'h2']),
         );
+        self::assertSame(array_replace($posts, ['layout' => 'featured']), $this->content('posts', ['layout' => 'featured']));
+        self::assertSame($posts, $this->content('posts', ['layout' => 'wide']), 'An unknown layout is a grid.');
         self::assertSame([], $this->content('site-logo', ['src' => '/evil.png']), 'Its image is the one in the settings.');
         self::assertSame(['menu' => 'main', 'layout' => 'vertical', 'toggle' => 'none'], $this->content('menu', [
             'menu' => 'main', 'layout' => 'vertical', 'toggle' => 'none',

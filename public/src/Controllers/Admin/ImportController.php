@@ -13,7 +13,8 @@ use Dotify\Lumos\Import\Importer;
 /**
  * Importing a WordPress site (ADR 0004): the address and token of its Lumos
  * exporter start an import, which the browser then runs one step at a time
- * (assets/import.js), and the screen ends on a report of what came in.
+ * (assets/import.js), and the screen ends on a report of what came in. A
+ * dry run takes the same steps, writes nothing, and reports what would.
  */
 final class ImportController extends Controller
 {
@@ -37,13 +38,16 @@ final class ImportController extends Controller
                 throw new ValidationException(['token' => 'Paste the token from Tools → Lumos export on the WordPress site.']);
             }
             $settings->setSecret(Importer::TOKEN, $token);
-            $state = (new Importer($this->app, new Client($address, $token, $local), $this->user()->id))->start($address);
+            $dry = $request->input('dry') === '1';
+            $state = (new Importer($this->app, new Client($address, $token, $local), $this->user()->id))->start($address, $dry);
         } catch (ValidationException $exception) {
             $settings->setSecret(Importer::TOKEN, '');
 
             return $this->form(null, $request->input('address'), $this->translateErrors($exception->errors), 422);
         }
-        $this->audit('import.started', 'import:' . $state['site']);
+        if (!$dry) {
+            $this->audit('import.started', 'import:' . $state['site']);
+        }
 
         return $this->app->redirect('/admin/import');
     }
@@ -57,7 +61,7 @@ final class ImportController extends Controller
         }
         $db = $this->app->db();
         // One step at a time, even with the import open in two tabs.
-        if ((int) $db->value("SELECT GET_LOCK('lumos_import', 0)") !== 1) {
+        if (!$db->lock('lumos_import')) {
             return Response::jsonError(409, 'busy', $this->t('Another step is running. It goes on in a moment.'));
         }
         try {
@@ -66,9 +70,9 @@ final class ImportController extends Controller
         } catch (ValidationException $exception) {
             return Response::jsonError(502, 'import', $this->t($exception->first()));
         } finally {
-            $db->value("SELECT RELEASE_LOCK('lumos_import')");
+            $db->unlock('lumos_import');
         }
-        if ($state['finished_at'] !== null) {
+        if ($state['finished_at'] !== null && !($state['dry'] ?? false)) {
             $this->audit('import.finished', 'import:' . $state['site']);
         }
 
@@ -83,10 +87,13 @@ final class ImportController extends Controller
         return $this->redirectWith('/admin/import', 'success', $this->t('The import is cleared. What it brought in stays.'));
     }
 
-    /** Whether Lumos runs on this computer, so it may read a WordPress site on it too. */
-    private static function local(Request $request): bool
+    /**
+     * Whether the import may read a site on this computer (http, localhost): only under PHP's own development server,
+     * asked from this computer. The Host header is the visitor's to choose, so it decides nothing.
+     */
+    public static function local(Request $request, string $sapi = PHP_SAPI): bool
     {
-        return in_array(strtolower(explode(':', $request->host)[0]), ['localhost', '127.0.0.1'], true);
+        return $sapi === 'cli-server' && in_array($request->ip(), ['127.0.0.1', '::1'], true);
     }
 
     /**

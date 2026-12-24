@@ -11,6 +11,7 @@ use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Auth\Users;
 use Dotify\Lumos\Content\Comments;
 use Dotify\Lumos\Content\Redirects;
+use Dotify\Lumos\Content\Schedule;
 use Dotify\Lumos\Content\Search;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Forms;
@@ -35,6 +36,7 @@ use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Http\Route;
 use Dotify\Lumos\Http\Router;
 use Dotify\Lumos\Http\Session;
+use Dotify\Lumos\Import\LinkCheck;
 use Dotify\Lumos\Media\Fonts;
 use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Crypto;
@@ -53,7 +55,16 @@ use Dotify\Lumos\Utils\Ip;
  */
 final class App
 {
-    public const VERSION = '0.2.0';
+    public const VERSION = '0.3.0';
+
+    /** The migration folders as the last run found them (migrationFingerprint()). */
+    public const MIGRATED = 'migrations.fingerprint';
+
+    /** The last run that failed: the migration, its error and when. */
+    public const MIGRATION_FAILED = 'migrations.failed';
+
+    /** Seconds after a failed run before a request tries again. */
+    public const RETRY_MIGRATION = 300;
 
     public readonly Events $events;
 
@@ -114,8 +125,11 @@ final class App
     /** Where backups are kept: storage/backups; tests set their own. */
     public ?string $backupsDirectory = null;
 
-    /** @var (\Closure(string, list<string>, string): int)|null what sends a backup off the host; tests set their own */
+    /** @var (\Closure(non-empty-string, string, list<string>, ?string): array{0: int, 1: string})|null sends a copy's requests; tests set their own */
     public ?\Closure $sendBackup = null;
+
+    /** @var (\Closure(string): ?RemoteStore)|null the store a copy goes to, by target; tests set their own */
+    public ?\Closure $backupStore = null;
 
     /** @var (\Closure(string, string|null): ?string)|null what reads the releases of Lumos; tests set their own */
     public ?\Closure $fetchUpdate = null;
@@ -126,6 +140,9 @@ final class App
     /** @var (\Closure(string): ?string)|null what reads Google Fonts; tests set their own */
     public ?\Closure $fetchFonts = null;
 
+    /** @var (\Closure(string, string): bool)|null whether an old page may be framed here (Import\Client::frameable); tests set their own */
+    public ?\Closure $frameable = null;
+
     /** @var (\Closure(string, list<string>): array{int, string})|null how the site reads itself after a pushed update; tests set their own */
     public ?\Closure $fetchSelf = null;
 
@@ -135,6 +152,9 @@ final class App
     private string $locale = 'en';
 
     private ?Request $request = null;
+
+    /** @var list<callable(): void>|null what runs after the response; null outside App::run */
+    private ?array $later = null;
 
     public function __construct(public readonly string $root, ?Config $config = null, private readonly ?string $uploadsDirectory = null)
     {
@@ -148,7 +168,9 @@ final class App
     {
         try {
             $this->pageCache = new PageCache($this->root . '/storage/cache/pages');
+            $this->later = [];
             $this->handle(Request::fromGlobals())->send();
+            $this->runLater();
             $this->runTasksAfterResponse();
         } catch (\Throwable $exception) {
             // handle() answers every error itself; this only catches a failure while doing so.
@@ -193,6 +215,7 @@ final class App
     /** Handles one request and always returns a response, errors included. */
     public function handle(Request $request): Response
     {
+        $started = microtime(true);
         $this->request = $request;
         $area = 'site';
         try {
@@ -231,17 +254,22 @@ final class App
             $area = $match->route->area();
             if ($match->route->option('boot', true) !== false) {
                 $this->boot($request);
+                $updating = $this->migrateIfChanged($request, $area);
+                if ($updating !== null) {
+                    return $this->finish($updating, $area);
+                }
             }
 
             $response = $this->finish($this->dispatch($request, $match->route, $match->params), $area);
-            // A beacon from a page (route option "clears" false) changes nothing a page shows.
+            // A beacon from a page or the editor (route option "clears" false) changes nothing a page shows.
             $clears = $match->route->option('clears', true) !== false;
             if ($this->pageCache !== null && $request->changesState() && $clears && ($area !== 'site' || $this->visitor() !== null)) {
                 // ponytail: any change in the admin clears every page; per-page clearing if sites grow large.
                 $this->pageCache->clear();
             }
-            if ($kept !== null && $area === 'site') {
-                $this->pageCache?->put($kept, $response, $this->keptUntil());
+            // Only pages asked for at the site's own address: any other Host header would add files without end.
+            if ($kept !== null && $area === 'site' && $this->atOwnAddress($request)) {
+                $this->pageCache?->put($kept, $response, $this->keptUntil(), $started);
             }
 
             return $response;
@@ -388,7 +416,7 @@ final class App
 
     public function remoteCopy(): RemoteCopy
     {
-        return new RemoteCopy($this->settings(), $this->sendBackup);
+        return new RemoteCopy($this->settings(), $this->sendBackup, $this->backupStore);
     }
 
     /**
@@ -423,6 +451,14 @@ final class App
                 }],
                 'privacy' => ['label' => 'Privacy clean-up', 'every' => 86400, 'run' => function (): void {
                     $this->privacy()->prune(time());
+                }],
+                // A batch of entries each time, from where the last stopped.
+                'links' => ['label' => 'Link check', 'every' => 900, 'run' => function (): void {
+                    (new LinkCheck($this))->scan(100);
+                }],
+                // A manual publish at the time an editor chose.
+                'schedule' => ['label' => 'Scheduled publishing', 'every' => 60, 'run' => function (): void {
+                    (new Schedule($this))->apply(Database::now());
                 }],
                 'backup' => ['label' => 'Daily backup', 'every' => 86400, 'run' => function (): void {
                     if ($this->settings()->bool('backups.daily', true)) {
@@ -566,6 +602,90 @@ final class App
         return (new Migrator($this->db()))->pending($this->migrationSources());
     }
 
+    /**
+     * Applies the migrations not applied yet, one run at a time (lock "lumos_migrate"), waiting up to $wait seconds for
+     * a run already going. Called after an update puts new code in place, and by handle() when the migration folders
+     * changed since the last run. False when another run still holds the lock. A failure is kept (MIGRATION_FAILED),
+     * logged and thrown; a later run that succeeds forgets it.
+     *
+     * @throws \Throwable what the failed migration threw
+     */
+    public function migrate(int $wait = 0): bool
+    {
+        $db = $this->db();
+        if (!$db->lock('lumos_migrate', $wait)) {
+            return false;
+        }
+        $migrator = new Migrator($db);
+        $sources = $this->migrationSources();
+        try {
+            $done = $migrator->migrate($sources);
+        } catch (\Throwable $exception) {
+            // What ran before it is recorded, so the first one still pending is the one that failed.
+            $failed = (string) array_key_first($migrator->pending($sources));
+            $this->settings()->set(self::MIGRATION_FAILED, ['version' => $failed, 'message' => $exception->getMessage(), 'at' => time()]);
+            $this->log->error('A database change failed', ['version' => $failed, 'message' => $exception->getMessage()]);
+
+            throw $exception;
+        } finally {
+            $db->unlock('lumos_migrate');
+        }
+        $this->settings()->set(self::MIGRATED, $this->migrationFingerprint($sources));
+        if ($this->settings()->get(self::MIGRATION_FAILED) !== null) {
+            $this->settings()->set(self::MIGRATION_FAILED, null);
+        }
+        if ($done !== []) {
+            $changes = ['changes' => implode(', ', $done)];
+            $this->audit()->record(null, 'system.database_updated', 'database', $this->request()->ip(), $changes);
+        }
+
+        return true;
+    }
+
+    /**
+     * When the migration folders differ from the last run's, applies what they bring. Null when the request goes on,
+     * or a 503 while another request runs them: the run takes seconds. A failure never stops the site or the admin:
+     * it is shown to owners, and tried again on a request at most once every RETRY_MIGRATION seconds.
+     */
+    private function migrateIfChanged(Request $request, string $area): ?Response
+    {
+        $settings = $this->settings();
+        if ($settings->get(self::MIGRATED) === $this->migrationFingerprint($this->migrationSources())) {
+            return null;
+        }
+        $failed = $settings->get(self::MIGRATION_FAILED);
+        if (is_array($failed) && time() - (int) ($failed['at'] ?? 0) < self::RETRY_MIGRATION) {
+            return null;
+        }
+        try {
+            if ($this->migrate()) {
+                return null;
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+        $title = $this->translator()->t('Updating');
+        $message = $this->translator()->t('The site is being updated. It is back in a moment.');
+        $response = $area === 'api' || $request->wantsJson()
+            ? Response::jsonError(503, 'updating', $message)
+            : Response::html($this->errorPage(503, $title, $message), 503);
+
+        return $response->withHeader('Retry-After', '10')->withHeader('Cache-Control', 'no-store');
+    }
+
+    /**
+     * What the migration folders hold, cheaply: their modification times, which change when a file is added. A
+     * merged migration is never edited, so only an added one matters.
+     *
+     * @param array<string, string> $sources
+     */
+    private function migrationFingerprint(array $sources): string
+    {
+        $times = array_map(static fn (string $folder): int => (int) @filemtime($folder), $sources);
+
+        return (string) json_encode($times);
+    }
+
     /** @return array<string, string> the core's migrations, then those of the modules turned on, for the Migrator */
     public function migrationSources(): array
     {
@@ -703,6 +823,51 @@ final class App
     }
 
     /**
+     * Runs $work once the response is sent (App::run), or at once when there is none to wait for, as in tests and
+     * the command line.
+     *
+     * @param callable(): void $work
+     */
+    public function afterResponse(callable $work): void
+    {
+        if ($this->later === null) {
+            $work();
+
+            return;
+        }
+        $this->later[] = $work;
+    }
+
+    /** Closes the connection where PHP can, so the visitor does not wait, then runs what afterResponse() kept. */
+    private function runLater(): void
+    {
+        $later = $this->later ?? [];
+        $this->later = null;
+        if ($later === []) {
+            return;
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        } elseif (function_exists('litespeed_finish_request')) {
+            litespeed_finish_request();
+        } else {
+            // ponytail: under mod_php the connection stays open; the page has its full length, so it shows at once.
+            flush();
+        }
+        ignore_user_abort(true);
+        foreach ($later as $work) {
+            try {
+                $work();
+            } catch (\Throwable $exception) {
+                $this->log->error('Work after the response failed', ['type' => $exception::class, 'message' => $exception->getMessage()]);
+            }
+        }
+    }
+
+    /**
      * Without cron, a visit starts the tasks that are due once its page is sent and the connection closed. Where PHP
      * cannot close it first, only cron starts them, as the visitor would wait.
      */
@@ -738,6 +903,13 @@ final class App
         return isset($this->request()->cookies[$this->session()->cookieName()]) ? $this->auth()->user() : null;
     }
 
+    private function atOwnAddress(Request $request): bool
+    {
+        $here = $request->origin() . $request->basePath;
+
+        return strcasecmp(rtrim($this->settings()->string('site.url', $here), '/'), $here) === 0;
+    }
+
     /** Until when a page made now may be kept: an hour, or less if an entry goes live before then. */
     private function keptUntil(): int
     {
@@ -761,6 +933,8 @@ final class App
         $r->get('/api/nox/v1/site', [NoxController::class, 'site'], ['area' => 'api', 'nox' => true]);
         $r->post('/api/nox/v1/update', [NoxController::class, 'update'], ['area' => 'api', 'nox' => true]);
         $r->post('/api/nox/v1/rollback', [NoxController::class, 'rollback'], ['area' => 'api', 'nox' => true]);
+        $r->get('/api/nox/v1/backups', [NoxController::class, 'backups'], ['area' => 'api', 'nox' => true]);
+        $r->post('/api/nox/v1/restore', [NoxController::class, 'restore'], ['area' => 'api', 'nox' => true]);
 
         // Signing in. These are the only admin routes open to visitors.
         $open = ['area' => 'admin', 'auth' => false];
@@ -774,18 +948,11 @@ final class App
         $r->post('/admin/password/{token}', [Admin\LoginController::class, 'setPassword'], $open);
 
         $admin = ['area' => 'admin'];
-        // Open while the database waits for an update: signing out, confirming, and the update itself.
-        $waiting = $admin + ['update' => false];
-        $r->post('/admin/logout', [Admin\LoginController::class, 'logout'], $waiting);
-        $r->get('/admin/confirm', [Admin\ConfirmController::class, 'form'], $waiting);
-        $r->post('/admin/confirm', [Admin\ConfirmController::class, 'confirm'], $waiting);
-        $r->post('/admin/confirm/passkey/options', [Admin\ConfirmController::class, 'passkeyOptions'], $waiting);
-        $r->post('/admin/confirm/passkey', [Admin\ConfirmController::class, 'passkey'], $waiting);
-        $r->get('/admin/update', [Admin\UpdateController::class, 'show'], $waiting + ['permission' => 'system.update']);
-        $r->post('/admin/update', [Admin\UpdateController::class, 'run'], $waiting + [
-            'permission' => 'system.update',
-            'confirm' => true,
-        ]);
+        $r->post('/admin/logout', [Admin\LoginController::class, 'logout'], $admin);
+        $r->get('/admin/confirm', [Admin\ConfirmController::class, 'form'], $admin);
+        $r->post('/admin/confirm', [Admin\ConfirmController::class, 'confirm'], $admin);
+        $r->post('/admin/confirm/passkey/options', [Admin\ConfirmController::class, 'passkeyOptions'], $admin);
+        $r->post('/admin/confirm/passkey', [Admin\ConfirmController::class, 'passkey'], $admin);
         $r->get('/admin', [Admin\DashboardController::class, 'show'], $admin);
 
         $confirm = $admin + ['confirm' => true];
@@ -803,6 +970,7 @@ final class App
 
         $r->get('/admin/statistics', [Admin\StatisticsController::class, 'index'], $admin + ['permission' => 'content.view']);
         $r->post('/admin/statistics', [Admin\StatisticsController::class, 'update'], $admin + ['permission' => 'settings.manage']);
+        $r->get('/admin/health', [Admin\HealthController::class, 'index'], $admin + ['permission' => 'settings.manage']);
         $r->get('/admin/cookies', [Admin\CookiesController::class, 'index'], $admin + ['permission' => 'settings.manage']);
         $r->post('/admin/cookies', [Admin\CookiesController::class, 'update'], $admin + ['permission' => 'settings.manage']);
         $r->post('/admin/cookies/again', [Admin\CookiesController::class, 'again'], $admin + ['permission' => 'settings.manage']);
@@ -874,12 +1042,12 @@ final class App
         // Who may change which page is checked per page, in the controller.
         $r->get('/admin/pages/{id:\d+}', [Admin\PagesController::class, 'edit'], $pages);
         $r->post('/admin/pages/{id:\d+}', [Admin\PagesController::class, 'update'], $pages);
-        $r->post('/admin/pages/{id:\d+}/render', [Admin\PagesController::class, 'render'], $pages);
+        $r->post('/admin/pages/{id:\d+}/render', [Admin\PagesController::class, 'render'], $pages + ['clears' => false]);
         $r->get('/admin/pages/{id:\d+}/revisions', [Admin\PagesController::class, 'revisions'], $pages);
         $r->get('/admin/pages/{id:\d+}/revisions/{revision:\d+}', [Admin\PagesController::class, 'revision'], $pages);
         $r->get('/admin/pages/{id:\d+}/revisions/{revision:\d+}/compare', [Admin\PagesController::class, 'compare'], $pages);
-        $r->post('/admin/pages/{id:\d+}/editing', [Admin\PagesController::class, 'editing'], $pages);
-        $r->post('/admin/pages/{id:\d+}/live', [Admin\PagesController::class, 'live'], $pages);
+        $r->post('/admin/pages/{id:\d+}/editing', [Admin\PagesController::class, 'editing'], $pages + ['clears' => false]);
+        $r->post('/admin/pages/{id:\d+}/live', [Admin\PagesController::class, 'live'], $pages + ['clears' => false]);
         $r->post('/admin/pages/{id:\d+}/translations', [Admin\PagesController::class, 'translate'], $pages);
         $r->post('/admin/pages/{id:\d+}/review', [Admin\PagesController::class, 'review'], $pages);
         $r->get('/admin/posts/template', [Admin\PostsController::class, 'template'], $admin + ['permission' => 'content.design']);
@@ -891,8 +1059,8 @@ final class App
             $r->get($entries . '/{id:\d+}', [Admin\PostsController::class, 'edit'], $pages);
             $r->post($entries . '/{id:\d+}', [Admin\PostsController::class, 'update'], $pages);
             $r->post($entries . '/{id:\d+}/review', [Admin\PostsController::class, 'review'], $pages);
-            $r->post($entries . '/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages);
-            $r->post($entries . '/{id:\d+}/live', [Admin\PostsController::class, 'live'], $pages);
+            $r->post($entries . '/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages + ['clears' => false]);
+            $r->post($entries . '/{id:\d+}/live', [Admin\PostsController::class, 'live'], $pages + ['clears' => false]);
             $r->post(
                 $entries . '/{id:\d+}/delete',
                 [Admin\PostsController::class, 'delete'],
@@ -915,6 +1083,7 @@ final class App
         $r->post('/admin/theme-parts', [Admin\ThemePartsController::class, 'store'], $parts);
         $r->get('/admin/theme-parts/{id:\d+}', [Admin\ThemePartsController::class, 'edit'], $parts);
         $r->post('/admin/theme-parts/{id:\d+}', [Admin\ThemePartsController::class, 'update'], $parts);
+        $r->get('/admin/theme-parts/{id:\d+}/delete', [Admin\ThemePartsController::class, 'confirmDelete'], $parts);
         $r->post('/admin/theme-parts/{id:\d+}/delete', [Admin\ThemePartsController::class, 'delete'], $parts);
         $brand = $admin + ['permission' => 'themes.manage'];
         $r->get('/admin/brand', [Admin\BrandController::class, 'edit'], $brand);
@@ -929,8 +1098,20 @@ final class App
             [Admin\ModulesController::class, 'disable'],
             $modules + ['confirm' => true],
         );
-        $import = $admin + ['permission' => 'import.run'];
+        // The import publishes and writes HTML, styles, menus and settings, so it needs the rights to do each.
+        $import = $admin + ['permission' => [
+            'import.run', 'content.publish', 'content.html', 'content.design', 'menus.manage', 'settings.manage',
+        ]];
         $r->get('/admin/import', [Admin\ImportController::class, 'show'], $import);
+        // Signing a page off says the import is right: content.publish, as publishing it is.
+        $compare = $admin + ['permission' => 'content.publish'];
+        $r->get('/admin/import/compare', [Admin\CompareController::class, 'index'], $compare);
+        $r->get('/admin/import/compare/{id:[0-9]+}', [Admin\CompareController::class, 'show'], $compare);
+        $r->post('/admin/import/compare/{id:[0-9]+}', [Admin\CompareController::class, 'save'], $compare);
+        $r->get('/admin/import/links', [Admin\LinkCheckController::class, 'index'], $moderate);
+        $r->post('/admin/import/links/check', [Admin\LinkCheckController::class, 'run'], $moderate);
+        $r->post('/admin/import/links/{id:\d+}/redirect', [Admin\LinkCheckController::class, 'makeRedirect'], $moderate);
+        $r->post('/admin/import/links/{id:\d+}/dismiss', [Admin\LinkCheckController::class, 'dismiss'], $moderate);
         // A backup holds every account and its sign-in, and a restore replaces them: only owners.
         $backups = $admin + ['owner' => true];
         $r->get('/admin/backups', [Admin\BackupsController::class, 'index'], $backups);
@@ -957,7 +1138,11 @@ final class App
         $r->post('/admin/packages', [Admin\PackagesController::class, 'upload'], $backups + ['confirm' => true]);
         $r->post('/admin/packages/check', [Admin\PackagesController::class, 'check'], $backups);
         $r->post('/admin/packages/files', [Admin\PackagesController::class, 'files'], $backups);
-        $r->post('/admin/packages/update', [Admin\PackagesController::class, 'update'], $backups + ['confirm' => true]);
+        $r->get('/admin/update', [Admin\UpdateController::class, 'show'], $backups);
+        $r->post('/admin/update', [Admin\UpdateController::class, 'start'], $backups + ['confirm' => true]);
+        $r->post('/admin/update/{step:backup|download|install}', [Admin\UpdateController::class, 'step'], $backups + ['confirm' => true]);
+        // Only makes the changes the code on the site brings, as any request would.
+        $r->post('/admin/update/{step:database}', [Admin\UpdateController::class, 'step'], $backups);
         $r->post('/admin/packages/back', [Admin\PackagesController::class, 'back'], $backups + ['confirm' => true]);
         $tokens = $admin + ['permission' => 'tokens.manage'];
         $r->get('/admin/tokens', [Admin\TokensController::class, 'index'], $tokens);
@@ -972,6 +1157,7 @@ final class App
         $r->post('/admin/media', [Admin\MediaController::class, 'upload'], $media + ['csrf' => false]);
         $r->get('/admin/media/library', [Admin\MediaController::class, 'library'], $admin);
         $r->post('/admin/media/{id:\d+}/alt', [Admin\MediaController::class, 'alt'], $admin);
+        $r->get('/admin/media/{id:\d+}/delete', [Admin\MediaController::class, 'confirmDelete'], $admin + ['permission' => 'media.manage']);
         $r->post(
             '/admin/media/{id:\d+}/delete',
             [Admin\MediaController::class, 'delete'],
@@ -1032,17 +1218,11 @@ final class App
         if ($user->locale !== null) {
             $this->setLocale($user->locale);
         }
-        // New code on an old database could fail anywhere, so nothing else opens until it is updated.
-        // ponytail: the public site does not check, to stay fast; add a check there if updates ever change what it reads.
-        if ($route->option('update', true) !== false && $this->pendingMigrations() !== []) {
-            if (!$user->can('system.update') || $request->wantsJson()) {
-                throw new HttpException(503, 'Lumos was updated and its database needs updating too. Ask an administrator to sign in.');
-            }
-
-            return $this->redirect('/admin/update');
-        }
-        $permission = $route->option('permission');
-        if ((is_string($permission) && !$user->can($permission)) || ($route->option('owner') === true && !$user->isOwner())) {
+        // One permission, or a list that all must be held.
+        $permissions = $route->option('permission');
+        $missing = array_filter(is_array($permissions) ? $permissions : [$permissions], static fn (mixed $permission): bool
+            => is_string($permission) && !$user->can($permission));
+        if ($missing !== [] || ($route->option('owner') === true && !$user->isOwner())) {
             throw HttpException::forbidden('You do not have permission to do this.');
         }
         if ($route->option('confirm') === true && $request->changesState() && !$this->auth()->confirmedRecently()) {

@@ -13,6 +13,7 @@ use Dotify\Lumos\Config;
 use Dotify\Lumos\Controllers\Admin\LoginController;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
+use Dotify\Lumos\Import\Importer;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
 use Dotify\Lumos\Security\Totp;
@@ -76,6 +77,46 @@ final class AdminAccessTest extends DatabaseTestCase
         self::assertStringNotContainsString('/admin/packages', $this->get('/admin')->body);
     }
 
+    public function testHealthNeedsTheSettingsRight(): void
+    {
+        self::assertSame(302, $this->get('/admin/health')->status, 'Signed out.');
+
+        $this->signIn('editor');
+        self::assertSame(403, $this->get('/admin/health')->status);
+
+        $this->signIn('admin');
+        $page = $this->get('/admin/health');
+        self::assertSame(200, $page->status);
+        self::assertStringContainsString('badge--', $page->body);
+    }
+
+    public function testTheImportNeedsEveryRightItUses(): void
+    {
+        $roles = new Roles(self::$db);
+        $importer = $roles->create('Importer', '', ['content.view', 'import.run']);
+        $id = $this->app->users()->create('importer@example.com', 'Importer', $importer, 'correct horse battery staple');
+        $this->get('/admin/login');
+        $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');
+        self::assertSame(403, $this->get('/admin/import')->status, 'It would publish, and write HTML, styles, menus and settings.');
+
+        $all = ['content.view', 'import.run', 'content.publish', 'content.html', 'content.design', 'menus.manage', 'settings.manage'];
+        $fullRole = $roles->create('Full importer', '', $all);
+        $full = $this->app->users()->create('full@example.com', 'Full', $fullRole, 'correct horse battery staple');
+        $this->app->auth()->login($this->app->users()->find($full) ?? self::fail(), 'password');
+        self::assertSame(200, $this->get('/admin/import')->status);
+        self::assertStringContainsString('name="dry"', $this->get('/admin/import')->body, 'A dry run beside the import.');
+
+        // A dry run's report names what would come in.
+        $this->app->settings()->set(Importer::STATE, [
+            'site' => 'old.example.com', 'name' => 'Old', 'step' => 'done', 'totals' => [], 'problems' => [], 'dry' => true,
+            'counts' => ['redirect' => ['created' => 1, 'updated' => 0, 'skipped' => 0]], 'finished_at' => '2026-12-24 00:00:00',
+            'items' => [['kind' => 'redirect', 'id' => 0, 'title' => '/stara → /nowa', 'what' => 'created']],
+        ]);
+        $body = $this->get('/admin/import')->body;
+        self::assertStringContainsString('Would come in', $body);
+        self::assertStringContainsString('/stara → /nowa', $body);
+    }
+
     public function testAnUpdateThatCannotBeDownloadedLeavesTheSiteAsItWas(): void
     {
         $this->signIn('owner');
@@ -87,10 +128,11 @@ final class AdminAccessTest extends DatabaseTestCase
 
         $this->post('/admin/packages/check', []);
         self::assertStringContainsString('99.0.0', $this->get('/admin/packages')->body, 'It offers the newer release.');
-        self::assertSame('/admin/packages', $this->post('/admin/packages/update', [])->header('Location'));
+        $download = $this->post('/admin/update/download', []);
+        self::assertSame(422, $download->status);
+        self::assertStringContainsString('The release cannot be downloaded now.', $download->body);
         self::assertSame($index, file_get_contents(LUMOS_ROOT . '/index.php'));
-        self::assertSame([], glob(LUMOS_ROOT . '/storage/packages/download-*') ?: [], 'Nothing is left behind.');
-        self::assertStringContainsString('The release cannot be downloaded now.', $this->get('/admin/packages')->body);
+        self::assertFileDoesNotExist(LUMOS_ROOT . '/storage/packages/update.zip', 'Nothing is left behind.');
         $this->post('/admin/packages/back', []);
         self::assertStringContainsString('There is no earlier release to go back to.', $this->get('/admin/packages')->body);
     }
@@ -312,6 +354,18 @@ final class AdminAccessTest extends DatabaseTestCase
 
         self::assertSame('/admin/login', $change(5)->header('Location'));
         self::assertSame(302, $this->get('/admin')->status, 'Signed out.');
+    }
+
+    public function testAnAccountWithoutAPasswordGetsItsFirstOnlyFromALink(): void
+    {
+        // As Microsoft sign-in or Nox support make it.
+        $id = $this->app->users()->create('editor@example.com', 'Editor', (int) (new Roles(self::$db))->idOf('editor'));
+        $this->get('/admin/login');
+        $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'entra');
+        self::assertStringContainsString('Ask an administrator for a link to set your password.', $this->get('/admin/account')->body);
+        $set = $this->post('/admin/account/password', ['new_password' => 'a brand new passphrase']);
+        self::assertSame(403, $set->status);
+        self::assertNull(self::$db->value('SELECT password_hash FROM users WHERE id = ?', [$id]), 'A taken-over session gets no password.');
     }
 
     public function testTheAdminSearchShowsOnlyWhatTheRoleMaySee(): void

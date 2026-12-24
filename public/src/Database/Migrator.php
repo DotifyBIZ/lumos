@@ -7,8 +7,9 @@ namespace Dotify\Lumos\Database;
 /**
  * Applies the numbered .sql files of the core and of each enabled module, once
  * each, in file-name order. Migrations only move forward. MySQL commits every
- * schema change on its own, so each file is recorded as soon as it succeeds and
- * a failed file can be fixed and run again.
+ * schema change on its own, so how many statements of a file ran is kept as
+ * each one succeeds: a file that failed halfway goes on where it stopped when it
+ * is run again, and is recorded once all of it ran.
  */
 final class Migrator
 {
@@ -49,12 +50,33 @@ final class Migrator
      */
     public function migrate(array $sources): array
     {
+        $pending = $this->pending($sources);
+        if ($pending === []) {
+            return [];
+        }
+        $this->db->run(
+            'CREATE TABLE IF NOT EXISTS schema_migration_progress (
+                version VARCHAR(190) NOT NULL PRIMARY KEY,
+                statements INT UNSIGNED NOT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        $progress = array_column($this->db->all('SELECT version, statements FROM schema_migration_progress'), 'statements', 'version');
+
         $done = [];
-        foreach ($this->pending($sources) as $version => $file) {
-            foreach (self::splitStatements((string) file_get_contents($file)) as $statement) {
+        foreach ($pending as $version => $file) {
+            $ran = (int) ($progress[$version] ?? 0);
+            foreach (self::splitStatements((string) file_get_contents($file)) as $index => $statement) {
+                if ($index < $ran) {
+                    continue;
+                }
                 $this->db->run($statement);
+                $this->db->run(
+                    'INSERT INTO schema_migration_progress (version, statements) VALUES (?, ?) ON DUPLICATE KEY UPDATE statements = ?',
+                    [$version, $index + 1, $index + 1],
+                );
             }
             $this->db->insert('schema_migrations', ['version' => $version, 'applied_at' => Database::now()]);
+            $this->db->delete('schema_migration_progress', ['version' => $version]);
             $done[] = $version;
         }
 

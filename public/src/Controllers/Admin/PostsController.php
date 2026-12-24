@@ -33,8 +33,8 @@ final class PostsController extends Controller
 {
     /** What a change waiting for review keeps of the form: what the post editor sends, but its languages. */
     private const PENDING = [
-        'title', 'slug', 'excerpt', 'published_at', 'body', 'image_id', 'categories', 'category', 'tags', 'fields', 'status', 'comments',
-        'members_only', 'seo',
+        'title', 'slug', 'excerpt', 'published_at', 'publish_at', 'unpublish_at', 'body', 'image_id', 'categories', 'category', 'tags',
+        'fields', 'status', 'comments', 'members_only', 'seo',
     ];
 
     /** What the editors of one post share as they type (Live); pictures and the type's own fields merge when saved. */
@@ -57,7 +57,7 @@ final class PostsController extends Controller
     public function index(Request $request, array $params = []): Response
     {
         $this->kind($params);
-        $page = max(1, (int) $request->queryString('page', '1'));
+        $page = $request->page();
         $posts = $this->app->entries()->newest($this->type, $page, self::PER_PAGE);
 
         return $this->page('admin/posts/index', [
@@ -90,11 +90,25 @@ final class PostsController extends Controller
             $input = $this->input($request->body, Entries::DRAFT);
             $locale = $request->input('locale', $this->app->contentLocales()[0]);
             $terms = $this->terms($request->body, $locale);
-            $entry = $this->app->entries()->create($this->type, $locale, $input, $user->id);
+            // With reviews on, a wish to publish by someone who may not waits for a reviewer, as in update().
+            $sent = $input['status'] === Entries::PUBLISHED && !$user->can('content.publish');
+            $entry = $this->app->entries()->create($this->type, $locale, $sent ? ['status' => Entries::DRAFT] + $input : $input, $user->id);
+            if ($sent) {
+                $form = $request->body;
+                $entry = $this->app->entries()->update($entry, [], null, $user->id, static fn (): array => array_intersect_key(
+                    $form,
+                    array_flip(self::PENDING),
+                ) + ['categories' => [], 'tags' => '']);
+            }
         } catch (ValidationException $exception) {
             return $this->form(null, $request->body, $this->translateErrors($exception->errors), 422);
         }
         $this->file($entry, $terms);
+        if ($sent) {
+            $this->audit($this->action('submitted'), 'content:' . $entry->id, ['path' => $entry->path]);
+
+            return $this->redirectWith($this->base . '/' . $entry->id, 'success', $this->t('Sent for review.'));
+        }
         $action = $this->action($entry->status === Entries::PUBLISHED ? 'published' : 'created');
         $this->audit($action, 'content:' . $entry->id, ['path' => $entry->path]);
 
@@ -262,7 +276,8 @@ final class PostsController extends Controller
             if ($current->pendingAt !== $at || $current->pending === null) {
                 throw new HttpException(409, $changed);
             }
-            $form = $current->pending;
+            // A change the task runner held is only the status: the rest is as the post is now.
+            $form = $current->pending + $this->values($current);
             $terms = $this->terms($form, $current->locale);
 
             return $this->input($form, $current->status);
@@ -370,7 +385,7 @@ final class PostsController extends Controller
     /** @param array<string, string> $params */
     public function delete(Request $request, array $params): Response
     {
-        $entry = $this->entry($params);
+        $entry = $this->entry($params, false);
         if (!$this->app->entries()->delete($entry)) {
             throw HttpException::notFound();
         }
@@ -411,6 +426,8 @@ final class PostsController extends Controller
             'excerpt' => self::text($form, 'excerpt'),
             'image_id' => $imageId > 0 ? $imageId : null,
             'published_at' => $this->utc(self::text($form, 'published_at')),
+            'publish_at' => $this->utc(self::text($form, 'publish_at'), 'publish_at'),
+            'unpublish_at' => $this->utc(self::text($form, 'unpublish_at'), 'unpublish_at'),
             'body' => $this->body(self::text($form, 'body')),
             'status' => $status,
         ];
@@ -485,6 +502,8 @@ final class PostsController extends Controller
             'slug' => self::text($form, 'slug'),
             'excerpt' => self::text($form, 'excerpt'),
             'published_at' => self::text($form, 'published_at'),
+            'publish_at' => self::text($form, 'publish_at'),
+            'unpublish_at' => self::text($form, 'unpublish_at'),
             'body' => Layout::onlyText($this->body(self::text($form, 'body'))) ?? '',
             'image_id' => $imageId > 0 ? (string) $imageId : '',
             'categories' => array_values(array_unique($categories)),
@@ -554,6 +573,8 @@ final class PostsController extends Controller
             'slug' => $entry->slug,
             'excerpt' => $entry->excerpt,
             'published_at' => $date,
+            'publish_at' => $this->zoned($entry->publishAt),
+            'unpublish_at' => $this->zoned($entry->unpublishAt),
             'body' => self::html($entry),
             'image_id' => (string) ($entry->imageId ?? ''),
             'categories' => array_column($of('category'), 'id'),
@@ -633,21 +654,6 @@ final class PostsController extends Controller
         foreach ($terms as $taxonomy => $checked) {
             $this->app->terms()->file($entry->id, $entry->locale, $taxonomy, $checked);
         }
-    }
-
-    /** A date and time from the form, in the site's time zone, as UTC for the database; null when empty. */
-    private function utc(string $local): ?string
-    {
-        if (trim($local) === '') {
-            return null;
-        }
-        $zone = new \DateTimeZone($this->app->settings()->string('site.timezone', 'UTC'));
-        $time = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $local, $zone);
-        if ($time === false || $time->format('Y-m-d\TH:i') !== $local) {
-            throw new ValidationException(['published_at' => 'Enter a valid date and time.']);
-        }
-
-        return $time->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
 
     /**
@@ -747,14 +753,14 @@ final class PostsController extends Controller
     }
 
     /** @param array<string, string> $params */
-    private function entry(array $params): Entry
+    private function entry(array $params, bool $held = true): Entry
     {
         $this->kind($params);
         $entry = $this->app->entries()->find((int) ($params['id'] ?? 0));
         if ($entry === null || $entry->type !== $this->type) {
             throw HttpException::notFound();
         }
-        if (!$this->mayEdit($entry->authorId, $entry->status, $this->reviewing())) {
+        if (!$this->mayEdit($entry->authorId, $entry->status, $held && $this->reviewing())) {
             throw HttpException::forbidden('You do not have permission to change this post.');
         }
 
@@ -797,6 +803,8 @@ final class PostsController extends Controller
                 'slug' => is_string($old['slug'] ?? null) ? $old['slug'] : $entry->slug ?? '',
                 'excerpt' => is_string($old['excerpt'] ?? null) ? $old['excerpt'] : $entry->excerpt ?? '',
                 'published_at' => is_string($old['published_at'] ?? null) ? $old['published_at'] : $date,
+                'publish_at' => is_string($old['publish_at'] ?? null) ? $old['publish_at'] : $this->zoned($entry?->publishAt),
+                'unpublish_at' => is_string($old['unpublish_at'] ?? null) ? $old['unpublish_at'] : $this->zoned($entry?->unpublishAt),
                 // Cleaned again: what was sent is shown, never run.
                 'body' => Html::rich(
                     is_string($old['body'] ?? null) ? $old['body'] : ($entry === null ? '' : self::html($entry)),

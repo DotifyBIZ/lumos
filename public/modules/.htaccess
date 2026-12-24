@@ -1,11 +1,17 @@
 # Only the assets/ folder of each one is public; its code and templates are not.
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule \.(php[0-9]?|phtml|phar|pht)(\.|$) - [F,L,NC]
+    RewriteRule \.(php[0-9]?|phtml|phar|pht)(\.|/|$) - [F,L,NC]
     RewriteRule (^|/)\. - [F,L]
     RewriteRule ^[^/]+/assets/ - [L]
     RewriteRule ^ - [F,L]
 </IfModule>
+# The file itself, also when a path follows it ("x.php/y"), and without mod_rewrite.
+<FilesMatch "(?i)\.(php[0-9]?|phtml|phar|pht)(\.|$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</FilesMatch>
 <IfModule !mod_rewrite.c>
     <IfModule mod_authz_core.c>
         Require all denied

@@ -63,6 +63,9 @@ final class Elementor
 
     private const BUTTON_SIZES = ['xs' => '10px 20px', 'sm' => '12px 24px', 'md' => '15px 30px', 'lg' => '20px 40px', 'xl' => '25px 50px'];
 
+    /** The font size of each button size, which Elementor applies when the button's typography sets none. */
+    private const BUTTON_FONTS = ['xs' => '13px', 'sm' => '15px', 'md' => '16px', 'lg' => '18px', 'xl' => '20px'];
+
     /** @var array<string, int> widgets without a Lumos block yet, by Elementor's name, with how many there were */
     public array $missing = [];
 
@@ -177,7 +180,7 @@ final class Elementor
     {
         $settings = self::settings($element);
         // The section's vertical alignment of what its columns hold, unless a column sets its own.
-        $content = self::POSITIONS[$settings['content_position'] ?? ''] ?? null;
+        $content = self::POSITIONS[$settings['content_position'] ?? 'middle'] ?? null;
         $columns = [];
         foreach (self::children($element) as $child) {
             if (($child['elType'] ?? null) === 'column') {
@@ -413,6 +416,7 @@ final class Elementor
             'share-buttons' => $this->share($settings, $style),
             'google_maps' => $this->map($settings, $style),
             'eael-pricing-table' => $this->pricing($settings, $style),
+            'eael-event-calendar' => $this->calendar($settings),
             'form' => $this->form($settings, $style),
             'search-form', 'eael-advanced-search' => $this->search($settings, $style, $widget === 'eael-advanced-search'),
             'post-info' => $this->postInfo($settings, $style),
@@ -706,6 +710,15 @@ final class Elementor
     private function button(array $settings, array &$style): array
     {
         $this->align($settings, 'align', $style, 'button');
+        // Justified, a button is as wide as its column on that device, and as wide as its label on the next that says otherwise.
+        $stretched = false;
+        foreach (self::DEVICES as $device => $suffix) {
+            if (isset($settings['align' . $suffix])) {
+                $now = $settings['align' . $suffix] === 'justify';
+                $this->put($style, $device, 'link.width', $now ? '100%' : ($stretched ? 'auto' : null), 'button');
+                $stretched = $now;
+            }
+        }
         $this->put($style, 'desktop', 'link.color', $this->color($settings, 'button_text_color') ?? '#ffffff', 'button');
         $background = $this->color($settings, 'background_color') ?? $this->color($settings, 'button_background_color');
         $background ??= $this->global('accent');
@@ -725,10 +738,21 @@ final class Elementor
             $this->put($style, 'desktop', 'link.padding', $size, 'button');
         }
         $this->typography($settings, 'typography', 'link.', $style, 'button', 'accent');
+        if (array_column($style, 'link.font-size') === []) {
+            $font = self::BUTTON_FONTS[$settings['size'] ?? 'sm'] ?? self::BUTTON_FONTS['sm'];
+            $this->put($style, 'desktop', 'link.font-size', $font, 'button');
+        }
+
+        $icon = isset($settings['selected_icon']) ? $this->iconOf($settings, 'button') : '';
+        if ($icon !== '') {
+            $this->each($settings, 'icon_indent', $style, 'link.gap', 'button', fn (mixed $value): ?string => self::slider($value));
+        }
 
         $label = mb_substr(self::string($settings['text'] ?? ''), 0, 200);
 
-        return ['button', ['label' => $label, 'url' => $this->link($settings, 'link')]];
+        $position = ($settings['icon_align'] ?? 'left') === 'right' ? 'right' : 'left';
+
+        return ['button', ['label' => $label, 'url' => $this->link($settings, 'link'), 'icon' => $icon, 'position' => $position]];
     }
 
     /**
@@ -1470,7 +1494,7 @@ final class Elementor
         $slider = fn (mixed $value): ?string => self::slider($value);
         $sides = fn (mixed $value): ?string => self::dimensions($value);
         $parts = [
-            'bg_color' => 'box.background-color', 'title_color' => 'title.color', 'pricing_color' => 'price.color',
+            'bg_color' => 'box.background-color', 'title_color' => 'title.color',
             'pricing_curr_color' => 'currency.color', 'pricing_period_color' => 'period.color', 'list_item_color' => 'item.color',
             'btn_normal_text_color' => 'button.color', 'btn_normal_bg_color' => 'button.background-color',
             'btn_hover_text_color' => 'button:hover.color', 'btn_hover_bg_color' => 'button:hover.background-color',
@@ -1479,6 +1503,8 @@ final class Elementor
         foreach ($parts as $name => $property) {
             $this->put($style, 'desktop', $property, $this->color($settings, $key($name)), $type);
         }
+        // A price with no colour of its own takes the kit's primary one; without a kit, the block's own green.
+        $this->put($style, 'desktop', 'price.color', $this->color($settings, $key('pricing_color'), 'primary'), $type);
         $fonts = [
             'title_typography' => 'title.', 'price_tag_typography' => 'price.', 'price_cur_typography' => 'currency.',
             'price_preiod_typography' => 'period.', 'list_item_typography' => 'item.', 'btn_typography' => 'button.',
@@ -1506,6 +1532,37 @@ final class Elementor
             'url' => $this->link($settings, $key('btn_link')),
             'ribbon' => $featured ? self::string($settings[$key('featured_tag_text')] ?? 'Featured') : '',
         ]];
+    }
+
+    /**
+     * Essential Addons' event calendar, its manual events. A Google or The Events Calendar source has no events to
+     * carry, so the block comes empty. An event with no title or no readable start is left out.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{string, array<string, mixed>}
+     */
+    private function calendar(array $settings): array
+    {
+        $events = [];
+        $items = is_array($settings['eael_event_items'] ?? null) ? $settings['eael_event_items'] : [];
+        foreach (array_filter($items, 'is_array') as $item) {
+            $all = ($item['eael_event_all_day'] ?? '') === 'yes';
+            $start = Blocks::moment($item['eael_event_start_date'] ?? '', $all);
+            $title = trim(self::string($item['eael_event_title'] ?? ''));
+            if ($start === '' || $title === '') {
+                continue;
+            }
+            $events[] = [
+                'title' => $title,
+                'start' => $start,
+                'end' => Blocks::moment($item['eael_event_end_date'] ?? '', $all),
+                'all' => $all,
+                'url' => $this->link($item, 'eael_event_link'),
+                'text' => trim(strip_tags(self::string($item['eael_event_description'] ?? ''))),
+            ];
+        }
+
+        return ['calendar', ['events' => $events]];
     }
 
     /**
@@ -1721,7 +1778,7 @@ final class Elementor
 
     /**
      * Elementor's two-colour gradient under $prefix, with its defaults: linear from the top, the second colour
-     * Elementor's pink. Null without a first colour, which Elementor would not draw either.
+     * Elementor's pink, unless it is present and empty. Null without a first colour, which Elementor would not draw either.
      *
      * @param array<string, mixed> $settings
      */
@@ -1731,7 +1788,8 @@ final class Elementor
         if ($from === null) {
             return null;
         }
-        $to = $this->color($settings, $prefix . 'color_b') ?? '#f2295b';
+        // Elementor draws no gradient when the second colour is cleared: the first one stays, alone.
+        $to = $this->color($settings, $prefix . 'color_b') ?? (array_key_exists($prefix . 'color_b', $settings) ? $from : '#f2295b');
         $stop = static fn (mixed $value, int $default): string => self::number(
             max(0.0, min(100.0, is_numeric($value['size'] ?? null) ? (float) $value['size'] : $default)),
         ) . '%';

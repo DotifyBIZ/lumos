@@ -24,9 +24,11 @@ return static function (App $app): void {
         $open = ['area' => 'admin', 'auth' => false];
         $r->get('/admin/login/entra', [EntraController::class, 'start'], $open);
         $r->get('/admin/login/entra/callback', [EntraController::class, 'callback'], $open);
+        // A link, as a form may not be sent on to Microsoft (form-action 'self'); the flow's state stops forgery.
+        $r->get('/admin/account/entra', [EntraController::class, 'connect'], ['area' => 'admin']);
     });
     $app->events->addFilter('admin.nav', static fn (array $items): array => [...$items, [
-        'group' => $app->translator()->t('System'), 'label' => $app->translator()->t('Microsoft sign-in'), 'path' => '/admin/entra',
+        'group' => 'settings', 'label' => $app->translator()->t('Microsoft sign-in'), 'path' => '/admin/entra',
         'icon' => 'key', 'permission' => null, 'owner' => true,
     ]]);
     $app->events->addFilter('login.providers', static function (array $providers) use ($app): array {
@@ -37,5 +39,17 @@ return static function (App $app): void {
         $label = $app->translator()->t('Sign in with Microsoft');
 
         return [...$providers, ['label' => $label, 'path' => '/admin/login/entra', 'icon' => 'microsoft']];
+    });
+    $app->events->addFilter('account.providers', static function (array $providers) use ($app): array {
+        $user = $app->auth()->user();
+        if ($user === null || $user->isOwner() || (new EntraController($app))->entra() === null) {
+            return $providers;
+        }
+        $connected = $app->db()->value('SELECT 1 FROM entra_accounts WHERE user_id = ?', [$user->id]) !== null;
+
+        return [...$providers, [
+            'label' => $app->translator()->t('Microsoft account'), 'path' => '/admin/account/entra', 'icon' => 'microsoft',
+            'connected' => $connected,
+        ]];
     });
 };

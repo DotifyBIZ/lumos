@@ -82,6 +82,29 @@ final class InstallController
         return $this->app->redirect('/install');
     }
 
+    /**
+     * Why Lumos may not install into this database, or null. Backups and restores take every table in it, so it must
+     * be empty: only an install of Lumos that stopped before its owner was made may be run again.
+     */
+    public static function taken(Database $connection): ?string
+    {
+        $tables = array_map(
+            static fn (array $row): string => (string) array_values($row)[0],
+            $connection->all("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'"),
+        );
+        if ($tables === []) {
+            return null;
+        }
+        if (!in_array('users', $tables, true) || !in_array('schema_migrations', $tables, true)) {
+            return 'This database holds the tables of another app. Use an empty database.';
+        }
+        if ((int) $connection->value('SELECT COUNT(*) FROM users') > 0) {
+            return 'This database already holds a Lumos site. Use an empty database.';
+        }
+
+        return null;
+    }
+
     private function checkDatabase(Request $request): Response
     {
         if ($this->app->session()->get('install.code_ok') !== true) {
@@ -107,12 +130,9 @@ final class InstallController
         }
         if ($errors === []) {
             try {
-                $connection = Database::connect($db);
-                $hasUsersTable = $connection->value(
-                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'users'",
-                ) > 0;
-                if ($hasUsersTable && (int) $connection->value('SELECT COUNT(*) FROM users') > 0) {
-                    $errors['name'] = $this->t('This database already holds a Lumos site. Use an empty database.');
+                $taken = self::taken(Database::connect($db));
+                if ($taken !== null) {
+                    $errors['name'] = $this->t($taken);
                 }
             } catch (\PDOException $exception) {
                 $this->app->log->warning('Installer: database connection failed', ['message' => $exception->getMessage()]);

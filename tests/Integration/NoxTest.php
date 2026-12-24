@@ -7,9 +7,11 @@ namespace Dotify\Lumos\Tests\Integration;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Import\Compare;
 use Dotify\Lumos\Nox;
 use Dotify\Lumos\Security\Csrf;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -61,6 +63,29 @@ final class NoxTest extends DatabaseTestCase
         self::assertSame('default', $data['theme']['key']);
         self::assertIsArray($data['modules']);
         self::assertArrayHasKey('database_updates_pending', $data['health']);
+        self::assertSame(
+            ['php', 'database', 'disk', 'backup', 'offsite', 'task', 'mail', 'cache', 'sign_ins', 'migrations'],
+            array_keys($data['health']['checks']),
+        );
+        self::assertSame(['good', PHP_VERSION], [$data['health']['checks']['php']['state'], $data['health']['checks']['php']['value']]);
+        self::assertSame('problem', $data['health']['checks']['backup']['state'], 'No backup was made.');
+        self::assertSame(0, $data['health']['checks']['migrations']['value']);
+        self::assertSame(['pages_total' => 0, 'pages_signed_off' => 0, 'needs_work' => 0], $data['migration']);
+
+        // Pages the import brought in, one of them signed off: what the migration checklist reads.
+        foreach ([1, 2] as $source) {
+            $page = $this->app->entries()->create('page', $this->app->contentLocales()[0], ['title' => 'Strona ' . $source], null);
+            self::$db->run(
+                "INSERT INTO import_map (site, kind, source_id, target_id, data, imported_at)
+                 VALUES ('old.example.com', 'page', ?, ?, '{}', ?)",
+                [$source, $page->id, Database::now()],
+            );
+            if ($source === 1) {
+                (new Compare(self::$db))->set($page->id, Compare::MATCHES, '', (int) self::$db->value('SELECT MIN(id) FROM users'));
+            }
+        }
+        $again = json_decode($this->signed($key, 'n0nce-0000000009')->body, true);
+        self::assertSame(['pages_total' => 2, 'pages_signed_off' => 1, 'needs_work' => 0], $again['migration']);
     }
 
     public function testOnlyAFreshSignedRequestIsAnswered(): void
@@ -95,6 +120,38 @@ final class NoxTest extends DatabaseTestCase
         self::assertStringContainsString('1.0.0', (string) file_get_contents($this->folder . '/modules/hello/module.json'));
         self::assertFalse($this->hasTable('hello_things'), 'The database is as before the update.');
         self::assertSame(404, $this->push($key, '', 'CHG-1', '/api/nox/v1/rollback')->status, 'Once.');
+    }
+
+    public function testBackupsAreListedAndRestored(): void
+    {
+        $key = $this->app->nox()->connect(time());
+        $backups = $this->app->backups();
+        $name = $backups->create(time());
+        $list = $this->push($key, '', '', '/api/nox/v1/backups', 'GET');
+        self::assertSame(200, $list->status, $list->body);
+        $first = json_decode($list->body, true)['backups'][0];
+        self::assertSame($name, $first['name']);
+        self::assertIsInt($first['size']);
+        self::assertIsInt($first['created']);
+
+        $restore = fn (string $backup, string $change): Response => $this->push(
+            $key,
+            '',
+            $change,
+            '/api/nox/v1/restore',
+            'POST',
+            ['backup' => $backup],
+        );
+        self::assertSame(400, $restore($name, '')->status);
+        self::assertSame(404, $restore('nope.zip', 'CHG-1')->status);
+        self::assertSame(404, $restore('not-a-backup.txt', 'CHG-1')->status);
+
+        $done = $restore($name, 'CHG-2');
+        self::assertSame(200, $done->status, $done->body);
+        $body = json_decode($done->body, true);
+        self::assertSame([$name, 'CHG-2'], [$body['restored'], $body['change']]);
+        self::assertNotNull($backups->file($body['before']));
+        self::assertSame('backup.restored', $this->app->audit()->recent(1)[0]['action']);
     }
 
     public function testAPushedUpdateThatFailsIsTakenBack(): void
@@ -209,17 +266,24 @@ final class NoxTest extends DatabaseTestCase
         return (string) file_get_contents($file);
     }
 
-    private function push(string $key, string $zip, string $change, string $path = '/api/nox/v1/update'): Response
-    {
+    /** @param array<string, string> $more */
+    private function push(
+        string $key,
+        string $zip,
+        string $change,
+        string $path = '/api/nox/v1/update',
+        string $method = 'POST',
+        array $more = [],
+    ): Response {
         $time = time();
         $nonce = bin2hex(random_bytes(12));
-        $query = $change === '' ? [] : ['change' => $change];
+        $query = ($change === '' ? [] : ['change' => $change]) + $more;
         $target = $path . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
 
-        return $this->app->handle(new Request('POST', $path, '', query: $query, headers: [
+        return $this->app->handle(new Request($method, $path, '', query: $query, headers: [
             'x-nox-time' => (string) $time,
             'x-nox-nonce' => $nonce,
-            'x-nox-signature' => Nox::sign($key, $time, $nonce, 'POST', $target, $zip),
+            'x-nox-signature' => Nox::sign($key, $time, $nonce, $method, $target, $zip),
         ], rawBody: $zip));
     }
 

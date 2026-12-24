@@ -11,6 +11,7 @@ use Dotify\Lumos\Auth\TwoFactor;
 use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Http\Request;
@@ -67,6 +68,28 @@ abstract class Controller
     protected function nameOf(?int $userId): ?string
     {
         return $userId === null ? null : $this->app->users()->find($userId)?->name;
+    }
+
+    /** A UTC time as the form shows it, in the site's time zone; empty when there is none. */
+    protected function zoned(?string $utc): string
+    {
+        return $utc === null ? '' : (new \DateTimeImmutable($utc, new \DateTimeZone('UTC')))
+            ->setTimezone(new \DateTimeZone($this->app->settings()->string('site.timezone', 'UTC')))->format('Y-m-d\TH:i');
+    }
+
+    /** A date and time from the form, in the site's time zone, as UTC for the database; null when empty. */
+    protected function utc(string $local, string $field = 'published_at'): ?string
+    {
+        if (trim($local) === '') {
+            return null;
+        }
+        $zone = new \DateTimeZone($this->app->settings()->string('site.timezone', 'UTC'));
+        $time = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $local, $zone);
+        if ($time === false || $time->format('Y-m-d\TH:i') !== $local) {
+            throw new ValidationException([$field => 'Enter a valid date and time.']);
+        }
+
+        return $time->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
 
     /** Whether changes by those who may not publish wait for a reviewer, as the site chooses. */
@@ -180,5 +203,40 @@ abstract class Controller
     protected static function safeAdminPath(mixed $path, string $fallback = '/admin'): string
     {
         return is_string($path) && preg_match('#^/admin(/[A-Za-z0-9/_-]*)?$#', $path) === 1 ? $path : $fallback;
+    }
+
+    /**
+     * Entries as places to open, as a delete screen lists where something is used: kind, title and admin address.
+     *
+     * @param list<array{id: int, type: string, path: string, title: string}> $entries
+     * @return list<array{string, string, string}>
+     */
+    protected function entryLinks(array $entries): array
+    {
+        $types = Types::all($this->app->settings());
+        $found = [];
+        foreach ($entries as $entry) {
+            if ($entry['type'] === 'template') {
+                $found[] = [$this->t('Theme parts'), $entry['title'], match ($entry['path']) {
+                    Entries::NOT_FOUND => '/admin/pages/not-found',
+                    Entries::POST_TEMPLATE => '/admin/posts/template',
+                    default => '/admin/theme-parts/' . $entry['id'],
+                }];
+                continue;
+            }
+            $base = match ($entry['type']) {
+                'page' => '/admin/pages',
+                'post' => '/admin/posts',
+                default => '/admin/content/' . $entry['type'],
+            };
+            $kind = match ($entry['type']) {
+                'page' => $this->t('Page'),
+                'post' => $this->t('Post'),
+                default => $types[$entry['type']]['name'] ?? $entry['type'],
+            };
+            $found[] = [$kind, $entry['title'], $base . '/' . $entry['id']];
+        }
+
+        return $found;
     }
 }

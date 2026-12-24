@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Controllers;
 
 use Dotify\Lumos\App;
-use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Import\Compare;
+use Dotify\Lumos\SiteHealth;
 
 /**
  * The API Nox reads, each request signed (Nox::verify, route option "nox").
@@ -18,6 +19,8 @@ use Dotify\Lumos\Http\Response;
  * up, the package put in place, the database changed, and the site read back as Nox reads it; when any of that
  * fails, the files and, if it changed, the database go back as they were.
  * POST /api/nox/v1/rollback?change=…: takes back the last pushed update, within ROLLBACK_FOR of it.
+ * GET /api/nox/v1/backups: the backups kept here, the newest first.
+ * POST /api/nox/v1/restore?backup=…&change=…: backs the site up, then restores that backup.
  *
  * @phpstan-type Pushed array{kind: string, key: string, version: string, backup: string, migrations: int, change: string, at: int}
  */
@@ -63,8 +66,26 @@ final class NoxController
                 'on' => $module['on'],
                 'error' => $module['error'],
             ], $this->app->modules()->all()),
-            'health' => (new HealthController($this->app))->figures(),
+            'health' => (new HealthController($this->app))->figures() + ['checks' => (new SiteHealth($this->app))->checks(time())],
+            'migration' => $this->migration(),
         ])->withHeader('Cache-Control', 'no-store');
+    }
+
+    /**
+     * How far the check of an imported site is: Nox's migration checklist reads it.
+     *
+     * @return array{pages_total: int, pages_signed_off: int, needs_work: int}
+     */
+    private function migration(): array
+    {
+        try {
+            $counts = (new Compare($this->app->db()))->counts();
+        } catch (\PDOException) {
+            // ponytail: the table comes with a migration that may not have run yet.
+            $counts = ['total' => 0, 'signed_off' => 0, 'needs_work' => 0];
+        }
+
+        return ['pages_total' => $counts['total'], 'pages_signed_off' => $counts['signed_off'], 'needs_work' => $counts['needs_work']];
     }
 
     public function update(Request $request): Response
@@ -75,7 +96,7 @@ final class NoxController
         }
         $db = $this->app->db();
         // One update at a time, as in the admin (UpdateController).
-        if ((int) $db->value("SELECT GET_LOCK('lumos_update', 0)") !== 1) {
+        if (!$db->lock('lumos_update')) {
             return $this->error(409, 'busy', 'An update is already running.');
         }
         $packages = $this->app->packages();
@@ -116,7 +137,7 @@ final class NoxController
             }
         } finally {
             @unlink($file);
-            $db->value("SELECT RELEASE_LOCK('lumos_update')");
+            $db->unlock('lumos_update');
         }
         $this->app->settings()->set(self::LAST, $pushed);
         $this->audit('package.installed', $package, ['version' => $package['version'], 'change' => $change, 'by' => 'Nox']);
@@ -136,7 +157,7 @@ final class NoxController
             return $this->error(409, 'too_late', 'It is too late to take this update back here. Restore its backup in the admin.');
         }
         $db = $this->app->db();
-        if ((int) $db->value("SELECT GET_LOCK('lumos_update', 0)") !== 1) {
+        if (!$db->lock('lumos_update')) {
             return $this->error(409, 'busy', 'An update is already running.');
         }
         try {
@@ -147,7 +168,7 @@ final class NoxController
 
             return $this->error(500, 'rollback_failed', 'The update could not be taken back. Restore its backup in the admin.');
         } finally {
-            $db->value("SELECT RELEASE_LOCK('lumos_update')");
+            $db->unlock('lumos_update');
         }
         $this->app->settings()->set(self::LAST, null);
         $package = ['kind' => $pushed['kind'], 'key' => $pushed['key']];
@@ -155,6 +176,55 @@ final class NoxController
         $this->app->checkFiles();
 
         return Response::json(['rolled_back' => $package, 'change' => $change]);
+    }
+
+    public function backups(Request $request): Response
+    {
+        $backups = array_map(
+            static fn (array $backup): array => ['name' => $backup['name'], 'size' => $backup['size'], 'created' => $backup['time']],
+            $this->app->backups()->all(),
+        );
+
+        return Response::json(['backups' => $backups])->withHeader('Cache-Control', 'no-store');
+    }
+
+    public function restore(Request $request): Response
+    {
+        $change = $this->change($request);
+        if ($change === null) {
+            return $this->error(400, 'change_required', 'Say which change record this restore belongs to.');
+        }
+        $name = $request->query['backup'] ?? null;
+        $backups = $this->app->backups();
+        if (!is_string($name) || $backups->file($name) === null) {
+            return $this->error(404, 'not_found', 'This backup is not kept here.');
+        }
+        $db = $this->app->db();
+        if (!$db->lock('lumos_update')) {
+            return $this->error(409, 'busy', 'An update is already running.');
+        }
+        try {
+            // As in the admin: the site as it is now is kept first, so a restore can be undone.
+            $before = $backups->create(time(), $name);
+            $backups->restore($name);
+        } catch (\Throwable $exception) {
+            $this->app->log->error('A restore asked for by Nox failed', ['message' => $exception->getMessage()]);
+
+            return $this->error(500, 'restore_failed', 'The backup could not be restored.');
+        } finally {
+            $db->unlock('lumos_update');
+        }
+        try {
+            // Into the restored log, as in the admin.
+            $this->app->audit()->record(null, 'backup.restored', 'backup:' . $name, $this->app->request()->ip(), [
+                'before' => $before,
+                'change' => $change,
+                'by' => 'Nox',
+            ]);
+        } catch (\Throwable) {
+        }
+
+        return Response::json(['restored' => $name, 'before' => $before, 'change' => $change]);
     }
 
     /**
@@ -166,7 +236,10 @@ final class NoxController
     private function settle(array $package): ?string
     {
         try {
-            (new Migrator($this->app->db()))->migrate($this->app->migrationSources());
+            // A visitor's request may have started the run on the new code already (App::handle): it waits for it.
+            if (!$this->app->migrate(300)) {
+                return self::DATABASE_FAILED;
+            }
         } catch (\Throwable $exception) {
             $this->app->log->error('A database change of a pushed update failed', ['message' => $exception->getMessage()]);
 
