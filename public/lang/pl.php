@@ -407,6 +407,7 @@ return [
     'This address is used by the system. Choose another one.' => 'Ten adres jest zajęty przez system. Wybierz inny.',
     'The address is too long. Shorten it or move the entry higher.' => 'Adres jest za długi. Skróć go albo przenieś wpis wyżej.',
     'Something else in this language already uses this address.' => 'Coś innego w tym języku już używa tego adresu.',
+    'Something else had its address, so it came in at the address shown.' => 'Coś innego miało jego adres, więc wpis dostał adres widoczny obok.',
     'Choose draft or published.' => 'Wybierz szkic albo publikację.',
 
     // The public site and the default theme
@@ -775,6 +776,8 @@ return [
     'YouTube then learns of every visitor' => 'YouTube dowie się wtedy o każdym odwiedzającym',
     'YouTube video in the background' => 'Film z YouTube w tle',
     'Enter the site name, at most 190 characters.' => 'Wpisz nazwę strony, najwyżej 190 znaków.',
+    'Lumos keeps a time zone by its name, such as Europe/Warsaw, not as an offset from UTC. Set it under Settings.' =>
+        'Lumos zapisuje strefę czasową jako nazwę, na przykład Europe/Warsaw, a nie przesunięcie od UTC. Ustaw ją w Ustawieniach.',
     'Choose a time zone from the list.' => 'Wybierz strefę czasową z listy.',
     'Choose a theme from the list.' => 'Wybierz motyw z listy.',
     'Choose a page from the list.' => 'Wybierz stronę z listy.',

@@ -92,7 +92,8 @@ final class ImportCompareTest extends DatabaseTestCase
         $refused = $this->get('/admin/import/compare/' . $this->ids[1])->body;
         self::assertSame(1, substr_count($refused, '<iframe'), 'Only the new page is framed.');
         self::assertSame(1, substr_count($refused, 'data-blocked hidden'), 'The old pane shows the way to the tab.');
-        self::assertStringContainsString('href="https://old.example.com/1/" target="_blank"', $refused);
+        self::assertStringContainsString('href="https://old.example.com/1/" target="_blank" rel="noopener noreferrer"', $refused);
+        self::assertStringContainsString('name="state" value="matches"', $refused, 'The page can still be marked as checked.');
     }
 
     public function testOnlyMatchesOrNeedsWorkIsKept(): void
