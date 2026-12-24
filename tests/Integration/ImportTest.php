@@ -427,6 +427,57 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['created' => 0, 'updated' => 5, 'skipped' => 0], $again['counts']['part']);
     }
 
+    public function testAKitThatDoesNotComeInStopsTheImportBeforeAnyContent(): void
+    {
+        $noEntry = static function (array $site): array {
+            $site['manifest']['kit'] = 99;
+
+            return $site;
+        };
+        foreach ([true, false] as $dry) {
+            $before = $this->snapshot();
+            try {
+                $this->import([], [], $dry, $noEntry);
+                self::fail('The import went on without the kit.');
+            } catch (ValidationException $exception) {
+                self::assertStringContainsString('Update Lumos Exporter on the site to 1.1.1 or later.', $exception->first());
+            }
+            self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM content'), 'No page came in.');
+            self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM terms'));
+            self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM media'));
+            self::assertSame($before[1], $this->snapshot()[1], 'No file came in.');
+            Importer::clear($this->app);
+        }
+
+        $noType = static function (array $site): array {
+            unset($site['manifest']['counts']['elementor_library']);
+
+            return $site;
+        };
+        try {
+            $this->import([], [], false, $noType);
+            self::fail('The import started without the kit.');
+        } catch (ValidationException $exception) {
+            self::assertStringContainsString('could not be read', $exception->first());
+        }
+        self::assertNull(Importer::state($this->app), 'Nothing is left open.');
+    }
+
+    public function testASiteWithoutElementorImportsWithoutAKit(): void
+    {
+        $plain = static function (array $site): array {
+            $site['manifest']['kit'] = 0;
+            unset($site['manifest']['counts']['elementor_library']);
+
+            return $site;
+        };
+        $state = $this->import([], [], false, $plain);
+
+        self::assertNotNull($state['finished_at']);
+        self::assertNotNull($this->app->entries()->findByPath('pl', '/o-nas'));
+        self::assertSame([], $this->app->palette()->all());
+    }
+
     /**
      * Every table's rows but the import's own state and token, and the files in uploads.
      *
@@ -450,11 +501,15 @@ final class ImportTest extends DatabaseTestCase
      *
      * @param array<string, string> $renamed titles changed on the old site since
      * @param list<array<string, mixed>> $pages more pages on the old site
+     * @param \Closure|null $change changes the old site's routes before the import reads them
      * @return array<string, mixed> the finished state
      */
-    private function import(array $renamed = [], array $pages = [], bool $dry = false): array
+    private function import(array $renamed = [], array $pages = [], bool $dry = false, ?\Closure $change = null): array
     {
         $site = self::site($renamed);
+        if ($change !== null) {
+            $site = $change($site);
+        }
         $site['entries:page']['items'] = [...$site['entries:page']['items'], ...$pages];
         $client = new class ($site, base64_decode(self::PNG)) extends Client {
             /** @param array<string, mixed> $site */
