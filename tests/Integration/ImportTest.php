@@ -427,6 +427,24 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['created' => 0, 'updated' => 5, 'skipped' => 0], $again['counts']['part']);
     }
 
+    public function testAMediaStepEndsWhenItsTimeIsSpentAndTheNextOneGoesOn(): void
+    {
+        // Each reading of the clock is 100 s later: a step takes one file, then stops.
+        $now = 0;
+        $reads = 0;
+        $clock = static function () use (&$now, &$reads): int {
+            $reads++;
+
+            return $now += 100;
+        };
+        $state = $this->import([], [], false, null, $clock);
+
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['media']);
+        self::assertSame(2, (int) self::$db->value('SELECT COUNT(*) FROM media'), 'The logo and the video poster, once each.');
+        // Two media steps (a start and one check or none each): the first stopped before the second file.
+        self::assertSame(3, $reads);
+    }
+
     public function testAKitThatDoesNotComeInStopsTheImportBeforeAnyContent(): void
     {
         $noEntry = static function (array $site): array {
@@ -502,10 +520,16 @@ final class ImportTest extends DatabaseTestCase
      * @param array<string, string> $renamed titles changed on the old site since
      * @param list<array<string, mixed>> $pages more pages on the old site
      * @param \Closure|null $change changes the old site's routes before the import reads them
+     * @param \Closure|null $clock the importer's clock, in seconds
      * @return array<string, mixed> the finished state
      */
-    private function import(array $renamed = [], array $pages = [], bool $dry = false, ?\Closure $change = null): array
-    {
+    private function import(
+        array $renamed = [],
+        array $pages = [],
+        bool $dry = false,
+        ?\Closure $change = null,
+        ?\Closure $clock = null,
+    ): array {
         $site = self::site($renamed);
         if ($change !== null) {
             $site = $change($site);
@@ -544,7 +568,7 @@ final class ImportTest extends DatabaseTestCase
                 });
             }
         };
-        $importer = new Importer($this->app, $client, null);
+        $importer = new Importer($this->app, $client, null, $clock);
         $state = $importer->start('https://old.example.com/', $dry);
         for ($steps = 0; $state['finished_at'] === null; $steps++) {
             self::assertLessThan(50, $steps, 'The import never finished.');

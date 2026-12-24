@@ -59,6 +59,10 @@ final class ImportController extends Controller
         if ($state === null || $state['finished_at'] !== null) {
             return Response::json(['state' => $state]);
         }
+        // A slow old site may take long; bounded, since a step must still end.
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(120);
+        }
         $db = $this->app->db();
         // One step at a time, even with the import open in two tabs.
         if (!$db->lock('lumos_import')) {

@@ -18,6 +18,9 @@ class Client
     /** Seconds a request may take; a step must finish well within a shared host's limit. */
     private const TIMEOUT = 20;
 
+    /** Seconds a file download may take: a big image from a slow site; a step's own limit is 120. */
+    private const DOWNLOAD_TIMEOUT = 60;
+
     /** The largest JSON answer read: a page of 50 entries, Elementor data included. */
     private const MAX_JSON = 48 * 1024 * 1024;
 
@@ -115,7 +118,7 @@ class Client
                 $written += strlen($chunk);
 
                 return $written <= $maxBytes && fwrite($file, $chunk) === strlen($chunk);
-            });
+            }, null, self::DOWNLOAD_TIMEOUT);
         } finally {
             fclose($file);
         }
