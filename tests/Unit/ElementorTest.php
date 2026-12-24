@@ -795,6 +795,26 @@ final class ElementorTest extends TestCase
         self::assertSame('repeat(2,minmax(0,1fr))', $second['style']['tablet']['grid.grid-template-columns'], 'Two on a tablet.');
     }
 
+    public function testTablesOfContentsKeepTheirTitleLevelsAndMarkers(): void
+    {
+        $widget = static fn (string $id, array $settings): array
+            => ['id' => $id, 'elType' => 'widget', 'widgetType' => 'table-of-contents', 'settings' => $settings];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', ['title' => 'Spis treści', 'headings_by_tags' => ['h3', 'h2', 'h9'], 'marker_view' => 'bullets']),
+                $widget('b', []),
+            ]],
+        ]]]);
+
+        [$first, $second] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['toc', ['title' => 'Spis treści', 'levels' => [2, 3], 'numbers' => false]], [$first['type'], $first['content']]);
+        self::assertSame(
+            ['title' => 'Table of Contents', 'levels' => [2, 3, 4, 5, 6], 'numbers' => true],
+            $second['content'],
+            'Elementor\'s own title, h2 to h6 and numbers.',
+        );
+    }
+
     public function testMediaCarouselsComeAcrossAsCarouselsWithoutVideoSlides(): void
     {
         $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [

@@ -49,6 +49,8 @@ use Dotify\Lumos\Modules;
  *            icon's, start or end; tag: the titles', h1-h6, or span
  *   tabs     items: at most 50, each a title and its text, as an accordion's; layout: the titles in a row,
  *            horizontal, or a column beside the text, vertical
+ *   toc      a table of contents: the page's headings of the levels in levels (1-6, at most six, each once), as links
+ *            to them (Toc), numbered or bulleted; title: its title, or the default when empty
  *   form     a form, its fields and what happens once it is sent: see Forms
  *   search   a box that searches the site; placeholder and button: their texts; live: whether the first
  *            results show as the visitor types
@@ -106,6 +108,7 @@ final class Blocks
         'accordion' => ['list', 'item', 'title', 'icon', 'label', 'text'],
         // The titles are title, the chosen one current instead, so either's colour holds whatever order styles come in.
         'tabs' => ['box', 'bar', 'title', 'current', 'panel'],
+        'toc' => ['title', 'list', 'item', 'link'],
         'form' => ['form', 'field', 'label', 'input', 'button', 'message'],
         'search' => ['form', 'input', 'button', 'results'],
         'post-title' => ['title'],
@@ -218,6 +221,7 @@ final class Blocks
             'subject' => ['string'], 'labels' => ['bool'], 'redirect' => ['string'],
         ],
         'search' => ['placeholder' => ['string'], 'button' => ['string'], 'live' => ['bool']],
+        'toc' => ['title' => ['string'], 'levels' => ['array'], 'numbers' => ['bool']],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -386,6 +390,11 @@ final class Blocks
                 'button' => mb_substr(self::text($content['button'] ?? ''), 0, 100),
                 'live' => ($content['live'] ?? true) === true,
             ],
+            'toc' => [
+                'title' => mb_substr(self::text($content['title'] ?? ''), 0, 200),
+                'levels' => self::levels($content['levels'] ?? [2, 3, 4]),
+                'numbers' => ($content['numbers'] ?? true) === true,
+            ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'post-info' => [
                 'items' => self::facts($content['items'] ?? [], $image),
@@ -508,6 +517,23 @@ final class Blocks
             'type' => is_string($content['type'] ?? null) && preg_match('/^[a-z][a-z0-9_-]{0,39}$/D', $content['type']) === 1
                 && !in_array($content['type'], ['page', 'template'], true) ? $content['type'] : 'post',
         ];
+    }
+
+    /** @return list<int> the heading levels, 1-6, each once, highest first */
+    private static function levels(mixed $levels): array
+    {
+        if (!is_array($levels) || !array_is_list($levels) || count($levels) > 6) {
+            throw Layout::unreadable();
+        }
+        foreach ($levels as $level) {
+            if (!is_int($level) || $level < 1 || $level > 6) {
+                throw Layout::unreadable();
+            }
+        }
+        $levels = array_values(array_unique($levels));
+        sort($levels);
+
+        return $levels;
     }
 
     /** A name of the icon set, media:<id>, an SVG of the library, or none; a name the set no longer has falls back. */

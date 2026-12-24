@@ -200,6 +200,18 @@ final class BlocksTest extends TestCase
         );
     }
 
+    public function testATableOfContentsKeepsItsLevelsOnceAndInOrder(): void
+    {
+        self::assertSame(
+            ['title' => '', 'levels' => [2, 3, 4], 'numbers' => true],
+            $this->content('toc', []),
+        );
+        self::assertSame(
+            ['title' => 'Spis', 'levels' => [2, 4, 6], 'numbers' => false],
+            $this->content('toc', ['title' => ' Spis ', 'levels' => [6, 2, 4, 2], 'numbers' => false]),
+        );
+    }
+
     public function testAnImageIsCopiedFromTheLibrary(): void
     {
         self::assertSame(
@@ -227,6 +239,10 @@ final class BlocksTest extends TestCase
             ['counter', ['separator' => ';']],
             ['html', ['html' => "<p>\xff</p>"]],
             ['posts', ['count' => '3']],
+            ['toc', ['levels' => 'h2']],
+            ['toc', ['levels' => [7]]],
+            ['toc', ['levels' => ['2']]],
+            ['toc', ['levels' => [1, 2, 3, 4, 5, 6, 1]]],
             ['social', ['items' => 'facebook']],
             ['icon', ['icon' => 'media:7']],
             ['icon', ['icon' => 'media:8']],
