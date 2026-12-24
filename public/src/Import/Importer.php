@@ -12,6 +12,7 @@ use Dotify\Lumos\Content\Fields;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Redirects;
+use Dotify\Lumos\Content\SiteStyle;
 use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
@@ -45,6 +46,7 @@ use Dotify\Lumos\Utils\Slug;
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
  *                           front: array{shows: string, page: int}, logo?: int, kit?: int, kit_read?: bool, types?: list<string>,
+ *                           identity?: array{name: string, favicon: int, timezone: string},
  *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>,
  *                           items?: list<array{kind: string, id: int, title: string, what: string}>,
  *                           started_at: string, finished_at: string|null}
@@ -160,6 +162,11 @@ final class Importer
             'front' => ['shows' => (string) ($front['shows'] ?? ''), 'page' => (int) ($front['page'] ?? 0)],
             'logo' => (int) ($site['logo'] ?? 0),
             'kit' => (int) ($manifest['kit'] ?? 0),
+            'identity' => [
+                'name' => is_string($site['name'] ?? null) ? trim($site['name']) : '',
+                'favicon' => (int) ($site['favicon'] ?? 0),
+                'timezone' => is_string($site['timezone'] ?? null) ? trim($site['timezone']) : '',
+            ],
             'types' => array_map(strval(...), array_keys($counts)),
             'custom' => array_values(array_filter(
                 array_map(strval(...), array_keys($counts)),
@@ -317,7 +324,7 @@ final class Importer
 
     /**
      * Elementor's templates and kit, kept as the site sent them: the kit's colours and fonts for the pages that
-     * follow, the templates for the Theme Builder to place.
+     * follow, the templates for the Theme Builder to place. The kit's Theme Style becomes the site's (SiteStyle).
      *
      * @param State $state
      */
@@ -339,8 +346,10 @@ final class Importer
                     $colors[$color['key']] = $color;
                 }
                 try {
+                    $style = Elementor::theme($settings);
                     if (!$this->dry) {
                         $palette->save(array_values($colors));
+                        $this->app->settings()->set(SiteStyle::SETTING, $style);
                     }
                     $this->count($state, 'setting', 'updated', $item);
                 } catch (ValidationException $exception) {
@@ -701,10 +710,12 @@ final class Importer
     private function converter(array $state): Elementor
     {
         $kit = ['colors' => [], 'fonts' => []];
+        $theme = [];
         foreach ($this->maps($state['site'], 'template') as $row) {
             $settings = $row['item']['elementor']['settings'] ?? null;
             if ((int) ($row['item']['id'] ?? 0) === ($state['kit'] ?? 0) && is_array($settings)) {
                 $kit = Elementor::kit($settings);
+                $theme = $settings;
             }
         }
         $library = function (?int $id): ?array {
@@ -741,7 +752,7 @@ final class Importer
 
         $category = fn (int $sourceId): ?int => $this->mapped($state['site'], 'category', $sourceId);
 
-        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster, $category);
+        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster, $category, $theme);
     }
 
     /**
@@ -1249,6 +1260,8 @@ final class Importer
     private function links(array &$state): bool
     {
         if ($this->dry) {
+            $this->identity($state);
+
             return false;
         }
         $rows = $this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing'], $state['offset'], 50);
@@ -1284,13 +1297,51 @@ final class Importer
         if ($logo !== null && $this->app->media()->image($logo) !== null) {
             $this->app->settings()->set('site.logo', $logo);
         }
+        $this->identity($state);
 
         return false;
     }
 
     /**
-     * The fonts the imported layouts use, kept on this site (Fonts), one family a step. A family Google Fonts does not
-     * have is noted; its text shows in the theme's font.
+     * The site's name, icon and time zone, which WordPress keeps and Elementor's site identity writes. Lumos keeps no
+     * tagline, so that stays behind. A dry run counts them and writes nothing.
+     *
+     * @param State $state
+     */
+    private function identity(array &$state): void
+    {
+        $identity = $state['identity'] ?? ['name' => '', 'favicon' => 0, 'timezone' => ''];
+        $settings = $this->app->settings();
+        $name = mb_substr($identity['name'], 0, 190);
+        if ($name !== '') {
+            if (!$this->dry) {
+                $settings->set('site.name', $name);
+            }
+            $this->count($state, 'setting', 'updated');
+        }
+        $icon = $this->mapped($state['site'], 'media', $identity['favicon']);
+        if ($icon !== null && ($this->dry || $this->app->media()->image($icon) !== null)) {
+            if (!$this->dry) {
+                $settings->set('site.favicon', $icon);
+            }
+            $this->count($state, 'setting', 'updated');
+        }
+        if ($identity['timezone'] !== '') {
+            if (in_array($identity['timezone'], \DateTimeZone::listIdentifiers(), true)) {
+                if (!$this->dry) {
+                    $settings->set('site.timezone', $identity['timezone']);
+                }
+                $this->count($state, 'setting', 'updated');
+            } else {
+                $reason = 'Lumos keeps a time zone by its name, such as Europe/Warsaw, not as an offset from UTC. Set it under Settings.';
+                $this->note($state, 'setting', ['title' => $identity['timezone']], $reason);
+            }
+        }
+    }
+
+    /**
+     * The fonts the imported layouts and the kit's style use, kept on this site (Fonts), one family a step. A family
+     * Google Fonts does not have is noted; its text shows in the theme's font.
      *
      * @param State $state
      */
@@ -1300,8 +1351,11 @@ final class Importer
             return false;
         }
         $families = [];
+        $bodies = [$this->app->settings()->get(SiteStyle::SETTING)];
         foreach ($this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing']) as $row) {
-            $body = $this->app->entries()->find($row['target'])?->body;
+            $bodies[] = $this->app->entries()->find($row['target'])?->body;
+        }
+        foreach ($bodies as $body) {
             preg_match_all('/font-family":"\\\\"([A-Za-z0-9 ]{1,60})\\\\"/', $body === null ? '' : json_encode($body, self::JSON), $match);
             foreach ($match[1] as $family) {
                 $families[$family] = true;

@@ -171,8 +171,14 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame([['key' => 'primary', 'name' => 'Główny', 'value' => '#B4610E']], $this->app->palette()->all());
         $heading = $about->body['sections'][0]['children'][0]['children'][0];
         self::assertSame('var(--l-c-primary)', $heading['style']['desktop']['title.color'] ?? null);
-        // Its fonts, kept here; one Google Fonts does not have is noted.
-        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['font']);
+        // The kit's Theme Style, as the site's own, under every page.
+        $html = $this->app->handle(new Request('GET', '/', ''))->body;
+        self::assertStringContainsString('body{color:var(--l-c-primary);font-family:"Lato"}:root{--l-width:1200px}</style>', $html);
+        self::assertStringNotContainsString('red;}', $html);
+        // Its fonts, the kit's too, kept here; those Google Fonts does not have are noted.
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 2], $state['counts']['font']);
+        $unknown = array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'font');
+        self::assertContains('Lato', array_column($unknown, 'title'));
         self::assertContains('Google Fonts has no font by this name.', array_column($state['problems'], 'reason'));
         $fonts = $this->app->fonts()->all();
         self::assertSame(['Montserrat'], array_column($fonts, 'family'));
@@ -445,6 +451,40 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(3, $reads);
     }
 
+    public function testItTakesTheSitesNameIconAndTimeZone(): void
+    {
+        $settings = $this->app->settings();
+        $own = static fn (): array => [
+            $settings->string('site.name'), $settings->int('site.favicon'), $settings->string('site.timezone'),
+        ];
+        $settings->set('site.name', 'Proinwest trial');
+        $dry = $this->import([], [], true);
+        self::assertSame(['Proinwest trial', 0, ''], $own());
+        Importer::clear($this->app);
+
+        $state = $this->import();
+        $icon = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'media' AND source_id = 30");
+        self::assertSame(['Stara strona', $icon, 'Europe/Warsaw'], $own());
+        self::assertSame($state['counts']['setting'], $dry['counts']['setting'], 'The dry run counts the same.');
+        self::assertSame(4, $state['counts']['setting']['updated']);
+    }
+
+    public function testATimeZoneAsAnOffsetIsLeftAloneWithANote(): void
+    {
+        $settings = $this->app->settings();
+        $settings->set('site.timezone', 'Europe/Berlin');
+        $offset = static function (array $site): array {
+            $site['manifest']['site']['timezone'] = '+02:00';
+
+            return $site;
+        };
+        $state = $this->import([], [], false, $offset);
+
+        self::assertSame('Europe/Berlin', $settings->string('site.timezone'));
+        $notes = array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'setting');
+        self::assertSame(['+02:00'], array_column($notes, 'title'));
+    }
+
     public function testAKitThatDoesNotComeInStopsTheImportBeforeAnyContent(): void
     {
         $noEntry = static function (array $site): array {
@@ -592,7 +632,9 @@ final class ImportTest extends DatabaseTestCase
 
         return [
             'manifest' => [
-                'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
+                'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30,
+                    'favicon' => 30, 'timezone' => 'Europe/Warsaw',
+                ],
                 // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
                 'counts' => [
                     'page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 1, 'acf-field-group' => 2, 'cost-calc' => 2,
@@ -605,6 +647,10 @@ final class ImportTest extends DatabaseTestCase
                 ['id' => 49, 'status' => 'publish', 'title' => 'Kit', 'elementor' => [
                     'mode' => 'builder', 'type' => 'kit', 'data' => [], 'settings' => [
                         'system_colors' => [['_id' => 'primary', 'title' => 'Główny', 'color' => '#B4610E']],
+                        // Its Theme Style: one value Lumos cannot draw, and a font no page uses.
+                        '__globals__' => ['body_color' => 'globals/colors?id=primary'],
+                        'body_typography_typography' => 'custom', 'body_typography_font_family' => 'Lato', 'h1_color' => 'red;}',
+                        'container_width' => ['unit' => 'px', 'size' => 1200],
                     ]],
                 ],
                 [
