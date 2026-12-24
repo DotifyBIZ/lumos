@@ -149,8 +149,9 @@ final class MenusTest extends DatabaseTestCase
         $page = $this->get('/start')->body;
         $nav = '<nav class="l-menu__nav l-menu__nav--vertical l-menu__nav--fold-mobile" aria-label="Menu w nagłówku">';
         self::assertStringContainsString($nav, $page);
-        self::assertStringContainsString('<li class="l-menu__item l-menu__item--parent"><a class="l-menu__link" href="/oferta">Oferta</a>', $page);
-        self::assertStringContainsString('<li class="l-menu__item"><a class="l-menu__link" href="/cennik">Cennik</a>', $page, 'Marked: it opens a submenu.');
+        $parent = '<li class="l-menu__item l-menu__item--parent"><a class="l-menu__link" href="/oferta">Oferta</a>';
+        self::assertStringContainsString($parent, $page, 'Marked: it opens a submenu.');
+        self::assertStringContainsString('<li class="l-menu__item"><a class="l-menu__link" href="/cennik">Cennik</a>', $page);
         self::assertStringContainsString('class="l-menu__toggle" type="button" aria-expanded="false"', $page);
         self::assertStringContainsString('/assets/blocks/menu.js', $page, 'Its script folds it on phones.');
 
