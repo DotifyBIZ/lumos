@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Tests\Unit;
 
 use Dotify\Lumos\Content\Icons;
 use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\SiteStyle;
 use Dotify\Lumos\Import\Elementor;
 use PHPUnit\Framework\TestCase;
 
@@ -23,6 +24,96 @@ final class ElementorTest extends TestCase
             ['key' => 'primary', 'name' => 'Primary', 'value' => '#6EC1E4'],
             ['key' => 'a1b2c3d', 'name' => 'a1b2c3d', 'value' => '#00000080'],
         ], Elementor::palette($settings));
+    }
+
+    public function testTheKitsThemeStyleBecomesTheSitesOwnStyle(): void
+    {
+        $style = Elementor::theme(self::kit());
+        self::assertSame([
+            'desktop' => [
+                'body.background-color' => '#FAFAFA', 'body.color' => 'var(--l-c-primary)', 'body.font-family' => '"Roboto"',
+                'body.font-weight' => '400',
+                'button.background-color' => 'var(--l-c-accent)', 'button.border-radius' => '4px 4px 4px 4px', 'button.color' => '#111111',
+                'button.font-family' => '"Roboto Slab"', 'button.padding' => '10px 20px 10px 20px', 'button.text-transform' => 'uppercase',
+                'field.border-color' => '#cccccc', 'field.border-style' => 'solid', 'field.border-width' => '1px 1px 1px 1px',
+                'h2.font-size' => '36px', 'h2.font-weight' => '700',
+                'layout.gap' => '24px', 'layout.max-width' => '1200px',
+                'link.color' => '#0000EE', 'link:hover.color' => 'var(--l-c-accent)',
+            ],
+            'mobile' => ['h2.font-size' => '28px'],
+        ], $style, 'Global colours and fonts resolved; a colour or font Lumos cannot draw, and the custom CSS, left out.');
+
+        $any = ':where(body) ';
+        self::assertSame(
+            'body{background-color:#FAFAFA;color:var(--l-c-primary);font-family:"Roboto";font-weight:400}'
+            . $any . 'button,' . $any . 'input:where([type=button],[type=submit]),' . $any . '.l-form__button{'
+            . 'background-color:var(--l-c-accent);border-radius:4px 4px 4px 4px;color:#111111;font-family:"Roboto Slab";'
+            . 'padding:10px 20px 10px 20px;text-transform:uppercase}'
+            . $any . 'input:where(:not([type=button],[type=submit],[type=checkbox],[type=radio])),' . $any . 'textarea,' . $any . 'select,'
+            . $any . '.l-form__input{border-color:#cccccc;border-style:solid;border-width:1px 1px 1px 1px}'
+            . $any . 'h2{font-size:36px;font-weight:700}'
+            . ':root{--l-space:24px;--l-width:1200px}'
+            . $any . 'a{color:#0000EE}' . $any . 'a:hover{color:var(--l-c-accent)}'
+            . '@media(max-width:767px){' . $any . 'h2{font-size:28px}}',
+            SiteStyle::css($style),
+        );
+        self::assertSame('', SiteStyle::css(['desktop' => ['h1.color' => 'red;}body{']]), 'A stored value it would not keep: nothing.');
+        self::assertSame('', SiteStyle::css('body{}'));
+        self::assertSame('', SiteStyle::css(null));
+    }
+
+    public function testAButtonThatSetsNoStyleOfItsOwnTakesTheKits(): void
+    {
+        $converter = new Elementor(static fn (int $id): ?array => null, ['accent' => '#F07E2E'], [], theme: self::kit());
+        $layout = $converter->layout([['id' => 's1', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c1', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'b1', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => ['text' => 'Kit']],
+                ['id' => 'b2', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                    'text' => 'Own', 'background_color' => '#00ff00', 'text_padding_mobile' => ['unit' => 'px', 'top' => '5'],
+                    'typography_typography' => 'custom', 'typography_font_weight' => '700',
+                ]],
+            ]],
+        ]]]);
+        [$kit, $own] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame([
+            'link.background-color' => 'var(--l-c-accent)', 'link.border-radius' => '4px 4px 4px 4px', 'link.color' => '#111111',
+            'link.font-family' => '"Roboto Slab"', 'link.font-size' => '15px', 'link.padding' => '10px 20px 10px 20px',
+            'link.text-transform' => 'uppercase',
+        ], $kit['style']['desktop'], 'The kit\'s button style, as Elementor\'s Theme Style draws it.');
+        self::assertSame('#00ff00', $own['style']['desktop']['link.background-color'], 'Its own colour.');
+        $desktop = $own['style']['desktop'];
+        self::assertSame(['700', 'uppercase'], [$desktop['link.font-weight'], $desktop['link.text-transform']], 'Own weight, kit case.');
+        self::assertSame('12px 24px', $own['style']['desktop']['link.padding'], 'Its own padding on one device: none of the kit\'s.');
+    }
+
+    /** @return array<string, mixed> an Elementor kit's settings with its Theme Style */
+    private static function kit(): array
+    {
+        $box = static fn (string $side): array => ['unit' => 'px', 'top' => $side, 'right' => $side, 'bottom' => $side, 'left' => $side];
+
+        return [
+            'system_colors' => [['_id' => 'primary', 'color' => '#151D39'], ['_id' => 'accent', 'color' => '#F07E2E']],
+            'system_typography' => [['_id' => 'text', 'typography_typography' => 'custom', 'typography_font_family' => 'Roboto',
+                'typography_font_weight' => '400']],
+            '__globals__' => [
+                'body_color' => 'globals/colors?id=primary', 'body_typography_typography' => 'globals/typography?id=text',
+                'link_hover_color' => 'globals/colors?id=accent', 'button_background_color' => 'globals/colors?id=accent',
+            ],
+            'body_background_background' => 'classic', 'body_background_color' => '#FAFAFA',
+            'link_normal_color' => '#0000EE',
+            'h1_color' => 'red;}body{',
+            'h2_typography_typography' => 'custom', 'h2_typography_font_size' => ['unit' => 'px', 'size' => 36],
+            'h2_typography_font_size_mobile' => ['unit' => 'px', 'size' => 28], 'h2_typography_font_weight' => '700',
+            'h3_typography_typography' => 'custom', 'h3_typography_font_family' => 'Bad"; } body {',
+            'button_text_color' => '#111111', 'button_border_radius' => $box('4'),
+            'button_padding' => ['unit' => 'px', 'top' => '10', 'right' => '20', 'bottom' => '10', 'left' => '20'],
+            'button_typography_typography' => 'custom', 'button_typography_font_family' => 'Roboto Slab',
+            'button_typography_text_transform' => 'uppercase',
+            'form_field_border_border' => 'solid', 'form_field_border_width' => $box('1'), 'form_field_border_color' => '#cccccc',
+            'container_width' => ['unit' => 'px', 'size' => 1200],
+            'space_between_widgets' => ['column' => '24', 'row' => '24', 'isLinked' => true, 'unit' => 'px'],
+            'custom_css' => 'selector { display: none }',
+        ];
     }
 
     public function testASectionOfColumnsAndWidgetsComesAcrossWithItsStyles(): void
