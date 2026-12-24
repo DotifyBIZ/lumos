@@ -95,6 +95,8 @@ final class ImportTest extends DatabaseTestCase
         self::assertStringContainsString('alt=\\"Logo\\"', $text, 'An image in its text, found by the address of its resized copy.');
         self::assertStringContainsString('data-media=\\"' . $logo . '\\"', $text);
         self::assertStringNotContainsString('gone.png', $text);
+        self::assertStringContainsString('https://old.example.com/o-nas/cennik.pdf', $text, 'Only whole addresses are rewritten.');
+        self::assertStringContainsString('href=\\"/o-nas#kontakt\\"', $text, 'A fragment stays after the new address.');
         $html = json_encode($about->body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         self::assertStringContainsString('href=\"/o-nas/zespol\"', (string) $html, 'A link to another page points here.');
         self::assertStringNotContainsString('old.example.com', (string) $html);
@@ -679,7 +681,9 @@ final class ImportTest extends DatabaseTestCase
                     'id' => 11, 'status' => 'draft', 'slug' => 'zespol', 'parent' => 10, 'title' => 'Zespół',
                     'address' => $old . '/o-nas/zespol/',
                     'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo-300x120.png" alt="Logo" class="wp-image-99">'
-                        . '<img src="' . $old . '/wp-content/uploads/2025/03/gone.png"></p>',
+                        . '<img src="' . $old . '/wp-content/uploads/2025/03/gone.png"></p>'
+                        // A file beside a page is not the page; a page with a fragment is.
+                        . '<p><a href="' . $old . '/o-nas/cennik.pdf">Cennik</a> <a href="' . $old . '/o-nas/#kontakt">Kontakt</a></p>',
                 ],
             ]],
             // dotify.biz's, cut down, and one of the plugin's demos, a draft.
