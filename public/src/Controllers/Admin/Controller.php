@@ -69,6 +69,28 @@ abstract class Controller
         return $userId === null ? null : $this->app->users()->find($userId)?->name;
     }
 
+    /** A UTC time as the form shows it, in the site's time zone; empty when there is none. */
+    protected function zoned(?string $utc): string
+    {
+        return $utc === null ? '' : (new \DateTimeImmutable($utc, new \DateTimeZone('UTC')))
+            ->setTimezone(new \DateTimeZone($this->app->settings()->string('site.timezone', 'UTC')))->format('Y-m-d\TH:i');
+    }
+
+    /** A date and time from the form, in the site's time zone, as UTC for the database; null when empty. */
+    protected function utc(string $local, string $field = 'published_at'): ?string
+    {
+        if (trim($local) === '') {
+            return null;
+        }
+        $zone = new \DateTimeZone($this->app->settings()->string('site.timezone', 'UTC'));
+        $time = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $local, $zone);
+        if ($time === false || $time->format('Y-m-d\TH:i') !== $local) {
+            throw new ValidationException([$field => 'Enter a valid date and time.']);
+        }
+
+        return $time->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+
     /** Whether changes by those who may not publish wait for a reviewer, as the site chooses. */
     protected function reviewing(): bool
     {
