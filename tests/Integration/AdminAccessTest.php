@@ -128,10 +128,11 @@ final class AdminAccessTest extends DatabaseTestCase
 
         $this->post('/admin/packages/check', []);
         self::assertStringContainsString('99.0.0', $this->get('/admin/packages')->body, 'It offers the newer release.');
-        self::assertSame('/admin/packages', $this->post('/admin/packages/update', [])->header('Location'));
+        $download = $this->post('/admin/update/download', []);
+        self::assertSame(422, $download->status);
+        self::assertStringContainsString('The release cannot be downloaded now.', $download->body);
         self::assertSame($index, file_get_contents(LUMOS_ROOT . '/index.php'));
-        self::assertSame([], glob(LUMOS_ROOT . '/storage/packages/download-*') ?: [], 'Nothing is left behind.');
-        self::assertStringContainsString('The release cannot be downloaded now.', $this->get('/admin/packages')->body);
+        self::assertFileDoesNotExist(LUMOS_ROOT . '/storage/packages/update.zip', 'Nothing is left behind.');
         $this->post('/admin/packages/back', []);
         self::assertStringContainsString('There is no earlier release to go back to.', $this->get('/admin/packages')->body);
     }
