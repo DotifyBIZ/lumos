@@ -815,6 +815,22 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testPostCommentsAndTheAuthorBoxComeAcrossAsLumossOwn(): void
+    {
+        $widget = static fn (string $id, string $type): array
+            => ['id' => $id, 'elType' => 'widget', 'widgetType' => $type, 'settings' => []];
+        $converter = self::converter();
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', 'post-comments'), $widget('b', 'author-box'),
+            ]],
+        ]]]);
+
+        $blocks = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['post-comments', 'post-author'], array_column($blocks, 'type'));
+        self::assertSame([], $converter->missing);
+    }
+
     public function testMediaCarouselsComeAcrossAsCarouselsWithoutVideoSlides(): void
     {
         $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [

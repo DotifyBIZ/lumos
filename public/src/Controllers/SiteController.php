@@ -1011,9 +1011,24 @@ final class SiteController
             $view->share('frame', $data['entry']->frame);
             $design = $data['design'] ?? null;
             $text = null;
+            $placed = false;
             if ($design instanceof Entry) {
                 // The post template draws the post: its post blocks show the post the view shares.
                 $view->share('post', $data['entry']);
+                // Its comments block draws the comments where the template puts it, and they are not drawn below the text too.
+                $entry = $data['entry'];
+                $view->share('comments', function () use ($view, $entry, &$placed, $editor): string {
+                    // The editor shows where they will be, not the comments.
+                    if ($editor && $this->editing === 0) {
+                        return '<p class="l-comments__title">' . $view->e($view->t('Comments')) . '</p>';
+                    }
+                    if (!$this->commentsOpen($entry)) {
+                        return '';
+                    }
+                    $placed = true;
+
+                    return $this->comments($view, $entry);
+                });
                 $template = 'post-template';
             } elseif ($data['entry']->type !== 'page') {
                 // A theme draws posts, and other types' entries, with its own template if it has one.
@@ -1035,7 +1050,7 @@ final class SiteController
             // The editor finds the layout and its CSS by these attributes, and replaces both as the page changes.
             $data['body'] = $marked ? '<div data-l-body>' . $page['html'] . '</div>' : $page['html'];
             if (!$marked && $this->commentsOpen($data['entry'])) {
-                $data['body'] .= $this->comments($view, $data['entry']);
+                $data['body'] .= $placed ? '' : $this->comments($view, $data['entry']);
                 $page['css'] .= Layout::baseCss('comments');
             }
         } elseif ($template === 'archive' || $template === 'search') {

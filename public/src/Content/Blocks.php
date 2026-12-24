@@ -61,7 +61,9 @@ use Dotify\Lumos\Modules;
  *
  * A post template (see SiteController) also holds the post's own parts,
  * drawn from the post the view shares: post-title (tag), post-content,
- * post-image, post-excerpt, post-date, post-terms, post-info (items: at most 20, each a
+ * post-image, post-excerpt, post-date, post-terms, post-author (the author's initials and name),
+ * post-comments (where the post's comments and their form show; below the text when the template has none),
+ * post-info (items: at most 20, each a
  * type of FACTS, an icon, before: a text before it, taxonomy: category or
  * tag, for terms, and text, for custom; layout: horizontal or vertical) and
  * post-navigation (previous and next: the links' labels; titles, arrows:
@@ -117,6 +119,8 @@ final class Blocks
         'post-excerpt' => [],
         'post-date' => [],
         'post-terms' => ['link'],
+        'post-author' => ['avatar', 'name'],
+        'post-comments' => [],
         'post-info' => ['list', 'item', 'icon', 'text'],
         'post-navigation' => ['link', 'label', 'title', 'arrow', 'separator'],
         'module' => [],
@@ -228,6 +232,8 @@ final class Blocks
         'post-excerpt' => [],
         'post-date' => [],
         'post-terms' => [],
+        'post-author' => [],
+        'post-comments' => [],
         'post-info' => ['items' => ['array'], 'layout' => ['string']],
         'post-navigation' => [
             'previous' => ['string'], 'next' => ['string'], 'titles' => ['bool'], 'arrows' => ['bool'], 'category' => ['bool'],
@@ -408,7 +414,7 @@ final class Blocks
                 'category' => ($content['category'] ?? false) === true,
             ],
             'spacer', 'divider', 'site-logo', 'languages', 'account',
-            'post-content', 'post-image', 'post-excerpt', 'post-date', 'post-terms' => [],
+            'post-content', 'post-image', 'post-excerpt', 'post-date', 'post-terms', 'post-author', 'post-comments' => [],
             'module' => [
                 'module' => is_string($content['module'] ?? null) && preg_match(Modules::KEY, $content['module']) === 1
                     ? $content['module'] : '',
