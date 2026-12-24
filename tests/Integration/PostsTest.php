@@ -247,6 +247,30 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame(['Alfa', 'Beta', 'Gamma'], $titles('whatever'), 'An unknown order is newest first.');
     }
 
+    public function testACategoryListHasThePostsOfItsSubcategories(): void
+    {
+        $entries = $this->app->entries();
+        $db = $this->app->db();
+        $live = ['status' => Entries::PUBLISHED, 'published_at' => '2026-02-01 10:00:00'];
+        $old = $entries->create('post', 'pl', ['title' => 'Stary'] + $live, null);
+        $new = $entries->create('post', 'pl', ['title' => 'Nowy'] + $live, null);
+        $deep = $entries->create('post', 'pl', ['title' => 'Głęboki'] + $live, null);
+        $other = $entries->create('post', 'pl', ['title' => 'Inny'] + $live, null);
+        $terms = $this->app->terms();
+        foreach ([[$old, 'Recenzje'], [$new, 'Kuba'], [$deep, 'Hawana'], [$other, 'Porady']] as [$entry, $name]) {
+            $terms->file($entry->id, 'pl', 'category', ['ids' => [], 'names' => [$name]]);
+        }
+        $id = static fn (string $slug): int => $terms->find('category', 'pl', $slug)['id'] ?? 0;
+        $db->run('UPDATE terms SET parent_id = ? WHERE id = ?', [$id('recenzje'), $id('kuba')]);
+        $db->run('UPDATE terms SET parent_id = ? WHERE id = ?', [$id('kuba'), $id('hawana')]);
+        $titles = fn (string $slug): array => array_column($entries->latest('post', 'pl', 10, $id($slug)), 'title');
+
+        self::assertEqualsCanonicalizing(['Stary', 'Nowy', 'Głęboki'], $titles('recenzje'));
+        self::assertEqualsCanonicalizing(['Nowy', 'Głęboki'], $titles('kuba'));
+        self::assertSame(['Głęboki'], $titles('hawana'));
+        self::assertSame(['Inny'], $titles('porady'));
+    }
+
     public function testPostCardsCanListOneCategoryAndLeaveOutTheirDateAndSummary(): void
     {
         $entries = $this->app->entries();

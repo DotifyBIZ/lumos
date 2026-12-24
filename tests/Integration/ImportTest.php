@@ -75,6 +75,10 @@ final class ImportTest extends DatabaseTestCase
 
         self::assertNotNull($state['finished_at']);
         self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['media']);
+        $child = $this->app->terms()->find('category', 'pl', 'aktualnosci')['id'] ?? 0;
+        $root = $this->app->terms()->find('category', 'pl', 'wszystko')['id'] ?? 0;
+        $parent = $this->app->db()->value('SELECT parent_id FROM terms WHERE id = ?', [$child]);
+        self::assertSame($root, (int) $parent, 'A category keeps its parent.');
         self::assertSame('This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.', $state['problems'][0]['reason']);
 
         $entries = $this->app->entries();
@@ -798,7 +802,10 @@ final class ImportTest extends DatabaseTestCase
                     'elementor' => ['mode' => 'builder', 'type' => 'error-404', 'data' => []],
                 ],
             ]],
-            'terms:category' => ['items' => [['id' => 5, 'name' => 'Aktualności', 'slug' => 'aktualnosci', 'language' => null]]],
+            'terms:category' => ['items' => [
+                ['id' => 5, 'name' => 'Aktualności', 'slug' => 'aktualnosci', 'language' => null, 'parent' => 7],
+                ['id' => 7, 'name' => 'Wszystko', 'slug' => 'wszystko', 'language' => null, 'parent' => 0],
+            ]],
             'terms:post_tag' => ['items' => [['id' => 6, 'name' => 'kawa', 'slug' => 'kawa', 'language' => null]]],
             'media' => ['items' => [
                 ['id' => 30, 'address' => $old . '/wp-content/uploads/2025/03/logo.png', 'alt' => 'Logo', 'title' => 'Logo'],

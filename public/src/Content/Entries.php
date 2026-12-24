@@ -240,14 +240,22 @@ final class Entries
     public function latest(string $type, string $locale, int $count, ?int $termId = null, int $offset = 0, string $order = 'newest'): array
     {
         $params = ['type' => $type, 'locale' => $locale, 'status' => self::PUBLISHED, 'now' => Database::now()];
+        $in = '';
         if ($termId !== null) {
-            $params['term'] = $termId;
+            $ids = [$termId];
+            // The categories below it, as far down as they go: a list of a category has its subcategories' posts too.
+            for ($level = [$termId], $hops = 0; $level !== [] && $hops < 20; $hops++) {
+                $rows = $this->db->all('SELECT id FROM terms WHERE parent_id IN (' . implode(', ', $level) . ')');
+                $level = array_values(array_diff(array_map(static fn (array $row): int => (int) $row['id'], $rows), $ids));
+                $ids = [...$ids, ...$level];
+            }
+            $in = ' AND c.id IN (SELECT content_id FROM content_terms WHERE term_id IN (' . implode(', ', $ids) . '))';
         }
         $rows = $this->db->all(
             'SELECT c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.width, m.height, ' . self::CARD . '
              FROM content c LEFT JOIN media m ON m.id = c.image_id LEFT JOIN users u ON u.id = c.author_id
              WHERE c.type = :type AND c.locale = :locale AND c.status = :status AND c.published_at <= :now'
-            . ($termId === null ? '' : ' AND c.id IN (SELECT content_id FROM content_terms WHERE term_id = :term)')
+            . $in
             . ' ORDER BY ' . match ($order) {
                 'oldest' => 'c.published_at, c.id',
                 'title' => 'c.title, c.id',
