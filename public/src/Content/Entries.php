@@ -55,6 +55,9 @@ final class Entries
     /** The largest layout an entry may store, in bytes of JSON. */
     public const MAX_BODY = 1_000_000;
 
+    /** Said when another entry has the address. */
+    public const ADDRESS_TAKEN = 'Something else in this language already uses this address.';
+
     /** First path segments that belong to Lumos itself, so no top-level entry can take them. */
     public const RESERVED = [
         'admin', 'api', 'install', 'assets', 'uploads', 'modules', 'themes', 'config', 'storage', 'src', 'views', 'lang', 'database',
@@ -727,7 +730,7 @@ final class Entries
         }
         $taken = $this->db->value('SELECT id FROM content WHERE locale = :locale AND path = :path', ['locale' => $locale, 'path' => $path]);
         if ($taken !== null && (int) $taken !== $current?->id) {
-            throw new ValidationException(['slug' => 'Something else in this language already uses this address.']);
+            throw new ValidationException(['slug' => self::ADDRESS_TAKEN]);
         }
 
         $status = $input['status'] ?? $current->status ?? self::DRAFT;
