@@ -767,7 +767,48 @@ final class Elementor
         $this->typography($settings, 'typography', 'title.', $style, 'heading', 'primary');
         $this->align($settings, 'align', $style, 'heading');
 
-        return ['heading', ['html' => $html, 'tag' => self::tag($settings['header_size'] ?? 'h2')]];
+        $content = ['html' => $html, 'tag' => self::tag($settings['header_size'] ?? 'h2')];
+
+        return ['heading', $content + $this->source($settings, 'title', 'heading')];
+    }
+
+    /** A custom field's name as the import keys it (Importer::fields()), so a binding finds the field. */
+    private static function fieldKey(string $name): string
+    {
+        $key = substr((string) preg_replace('/[^a-z0-9_]+/', '_', strtolower($name)), 0, 40);
+
+        return $key === '' ? '' : (preg_match('/^[a-z]/', $key) === 1 ? $key : 'field_' . substr($key, 0, 34));
+    }
+
+    /**
+     * Where a text comes from when Elementor fills it from the entry (title, excerpt or an ACF text field): the block's
+     * source; any other tag is reported as missing, and the static text stays.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{source?: string}
+     */
+    private function source(array $settings, string $key, string $widget): array
+    {
+        $tag = $settings['__dynamic__'][$key] ?? null;
+        if (!is_string($tag) || preg_match('/name="([a-z0-9-]+)" settings="([^"]*)"/', $tag, $match) !== 1) {
+            return [];
+        }
+        $options = json_decode(rawurldecode($match[2]), true);
+        $key = is_array($options) && is_string($options['key'] ?? null) ? $options['key'] : '';
+        $field = self::fieldKey(substr((string) strrchr(':' . $key, ':'), 1));
+        $source = match ($match[1]) {
+            'post-title' => 'title',
+            'post-excerpt' => 'excerpt',
+            'acf-text', 'acf-textarea', 'acf-number' => $field === '' ? '' : 'field:' . $field,
+            default => '',
+        };
+        if ($source === '') {
+            $this->missing[$widget . ': ' . $match[1]] = ($this->missing[$widget . ': ' . $match[1]] ?? 0) + 1;
+
+            return [];
+        }
+
+        return ['source' => $source];
     }
 
     /**
@@ -791,7 +832,7 @@ final class Elementor
             $this->put($style, 'desktop', 'text-align', count($aligns) === 1 && $aligns[0] !== 'left' ? $aligns[0] : null, 'text');
         }
 
-        return ['text', ['html' => $html]];
+        return ['text', ['html' => $html] + $this->source($settings, 'editor', 'text-editor')];
     }
 
     /**
