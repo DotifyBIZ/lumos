@@ -62,6 +62,37 @@ final class PageCacheTest extends DatabaseTestCase
         self::assertStringContainsString('Kim jesteśmy', $this->get('/o-nas')->body);
     }
 
+    public function testWhileTheDatabaseIsDownAnOldPageIsSentAndOthersSay503(): void
+    {
+        $this->page();
+        $this->get('/o-nas');
+        $files = glob($this->directory . '/*.json') ?: [];
+        self::assertCount(1, $files);
+        // The kept page's time is past, as it is an hour after it was made.
+        $stored = json_decode((string) file_get_contents($files[0]), true);
+        $stored['until'] = time() - 60;
+        file_put_contents($files[0], json_encode($stored));
+
+        $broken = $this->app(Config::fromArray([
+            'db' => ['password' => 'wrong'] + self::databaseConfig(),
+            'app_key' => 'base64:' . base64_encode(str_repeat('k', 32)),
+            'token_pepper' => 'base64:' . base64_encode(str_repeat('p', 32)),
+        ]));
+        $old = $broken->handle(new Request('GET', '/o-nas', ''));
+        self::assertSame(200, $old->status, 'the last kept version');
+        self::assertStringContainsString('O nas', $old->body);
+        self::assertSame('no-store', $old->header('Cache-Control'));
+
+        $none = $broken->handle(new Request('GET', '/kontakt', ''));
+        self::assertSame(503, $none->status, 'a short outage, not a broken site');
+        self::assertSame('60', $none->header('Retry-After'));
+        self::assertStringContainsString('Try again in a minute.', $none->body);
+
+        // With the database back, the old page is made again rather than sent.
+        self::assertStringContainsString('O nas', $this->get('/o-nas')->body);
+        $stored = json_decode((string) file_get_contents($files[0]), true);
+        self::assertGreaterThan(time(), $stored['until']);
+    }
     public function testTheEditorsHeartbeatKeepsThePages(): void
     {
         $entry = $this->page();
@@ -116,12 +147,16 @@ final class PageCacheTest extends DatabaseTestCase
         self::assertSame($key(null), $key('gopher'), 'only what a proxy can say counts');
     }
 
-    public function testAnOldPageIsDeletedWhenAskedFor(): void
+    public function testAnOldPageIsKeptADayForOutagesThenDeletedWhenAskedFor(): void
     {
         $cache = new PageCache($this->directory);
         $key = $cache->key(new Request('GET', '/o-nas', '')) ?? self::fail();
         @mkdir($this->directory, 0775, true);
         file_put_contents($key, (string) json_encode(['until' => time() - 1, 'headers' => [], 'body' => 'x']));
+        self::assertNull($cache->get($key, time()));
+        self::assertNotNull($cache->stale($key, time()), 'kept, for while the database cannot be opened');
+
+        file_put_contents($key, (string) json_encode(['until' => time() - PageCache::STALE_SECONDS - 1, 'headers' => [], 'body' => 'x']));
         self::assertNull($cache->get($key, time()));
         self::assertFileDoesNotExist($key);
     }

@@ -802,6 +802,8 @@ return [
     'Someone' => 'Ktoś',
     'Updated the database' => 'Aktualizacja bazy danych',
     'Updating' => 'Aktualizacja',
+    'Back in a moment' => 'Zaraz wracamy',
+    'The site cannot be reached right now. Try again in a minute.' => 'Strona jest teraz niedostępna. Spróbuj ponownie za minutę.',
     'The site is being updated. It is back in a moment.' => 'Strona jest aktualizowana. Za chwilę wróci.',
     'Update Lumos' => 'Aktualizacja Lumos',
     'Backing up the site' => 'Kopia zapasowa strony',
