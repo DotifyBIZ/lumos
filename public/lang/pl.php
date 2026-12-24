@@ -1651,6 +1651,7 @@ return [
     '%d days ago' => '%d dni temu',
     'Unknown' => 'Nieznane',
     '%s MB' => '%s MB',
+    '%s GB' => '%s GB',
     '%d pages' => '%d stron',
     'Connected' => 'Połączono',
     'Not connected' => 'Nie połączono',
