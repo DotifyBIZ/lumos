@@ -197,6 +197,15 @@ from the backup if the update changed it, which also takes back anything
 saved since. Later, restore the backup under System › Backups. Both are
 logged under Activity.
 
+`GET /api/nox/v1/backups` lists the backups kept here, newest first, as
+`{"backups":[{"name","size","created"}]}`.
+
+`POST /api/nox/v1/restore?backup=lumos-….zip&change=CHG-123` backs the site
+up, then restores that backup, as System › Backups does, and answers
+`{"restored","before","change"}`, `before` being the backup made first. It
+holds the same lock as an update. Errors: 400 `change_required`, 404
+`not_found`, 409 `busy`, 500 `restore_failed`. It is logged under Activity.
+
 ### Support sign-in
 
 Nox signs Dotify support in with a link:
