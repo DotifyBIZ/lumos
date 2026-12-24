@@ -104,6 +104,38 @@ final class NoxTest extends DatabaseTestCase
         self::assertSame(404, $this->push($key, '', 'CHG-1', '/api/nox/v1/rollback')->status, 'Once.');
     }
 
+    public function testBackupsAreListedAndRestored(): void
+    {
+        $key = $this->app->nox()->connect(time());
+        $backups = $this->app->backups();
+        $name = $backups->create(time());
+        $list = $this->push($key, '', '', '/api/nox/v1/backups', 'GET');
+        self::assertSame(200, $list->status, $list->body);
+        $first = json_decode($list->body, true)['backups'][0];
+        self::assertSame($name, $first['name']);
+        self::assertIsInt($first['size']);
+        self::assertIsInt($first['created']);
+
+        $restore = fn (string $backup, string $change): Response => $this->push(
+            $key,
+            '',
+            $change,
+            '/api/nox/v1/restore',
+            'POST',
+            ['backup' => $backup],
+        );
+        self::assertSame(400, $restore($name, '')->status);
+        self::assertSame(404, $restore('nope.zip', 'CHG-1')->status);
+        self::assertSame(404, $restore('not-a-backup.txt', 'CHG-1')->status);
+
+        $done = $restore($name, 'CHG-2');
+        self::assertSame(200, $done->status, $done->body);
+        $body = json_decode($done->body, true);
+        self::assertSame([$name, 'CHG-2'], [$body['restored'], $body['change']]);
+        self::assertNotNull($backups->file($body['before']));
+        self::assertSame('backup.restored', $this->app->audit()->recent(1)[0]['action']);
+    }
+
     public function testAPushedUpdateThatFailsIsTakenBack(): void
     {
         $key = $this->withHello();
@@ -216,17 +248,24 @@ final class NoxTest extends DatabaseTestCase
         return (string) file_get_contents($file);
     }
 
-    private function push(string $key, string $zip, string $change, string $path = '/api/nox/v1/update'): Response
-    {
+    /** @param array<string, string> $more */
+    private function push(
+        string $key,
+        string $zip,
+        string $change,
+        string $path = '/api/nox/v1/update',
+        string $method = 'POST',
+        array $more = [],
+    ): Response {
         $time = time();
         $nonce = bin2hex(random_bytes(12));
-        $query = $change === '' ? [] : ['change' => $change];
+        $query = ($change === '' ? [] : ['change' => $change]) + $more;
         $target = $path . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
 
-        return $this->app->handle(new Request('POST', $path, '', query: $query, headers: [
+        return $this->app->handle(new Request($method, $path, '', query: $query, headers: [
             'x-nox-time' => (string) $time,
             'x-nox-nonce' => $nonce,
-            'x-nox-signature' => Nox::sign($key, $time, $nonce, 'POST', $target, $zip),
+            'x-nox-signature' => Nox::sign($key, $time, $nonce, $method, $target, $zip),
         ], rawBody: $zip));
     }
 

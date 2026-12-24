@@ -825,6 +825,8 @@ final class App
         $r->get('/api/nox/v1/site', [NoxController::class, 'site'], ['area' => 'api', 'nox' => true]);
         $r->post('/api/nox/v1/update', [NoxController::class, 'update'], ['area' => 'api', 'nox' => true]);
         $r->post('/api/nox/v1/rollback', [NoxController::class, 'rollback'], ['area' => 'api', 'nox' => true]);
+        $r->get('/api/nox/v1/backups', [NoxController::class, 'backups'], ['area' => 'api', 'nox' => true]);
+        $r->post('/api/nox/v1/restore', [NoxController::class, 'restore'], ['area' => 'api', 'nox' => true]);
 
         // Signing in. These are the only admin routes open to visitors.
         $open = ['area' => 'admin', 'auth' => false];
