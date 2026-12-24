@@ -11,7 +11,6 @@ use Dotify\Lumos\Backups;
 use Dotify\Lumos\Config;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Database\Migrator;
-use Dotify\Lumos\Exceptions\LumosException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -215,13 +214,18 @@ final class BackupsTest extends DatabaseTestCase
 
     public function testACopyGoesToS3OrWebDav(): void
     {
-        $sent = [];
+        $url = '';
+        $first = '';
         $status = 200;
         $app = $this->app('k');
-        $app->sendBackup = function (string $url, array $headers, string $file) use (&$sent, &$status): int {
-            $sent = ['url' => $url, 'headers' => $headers, 'file' => $file];
+        $app->sendBackup = function (string $method, string $address, array $headers, ?string $file) use (&$url, &$first, &$status): array {
+            if ($method === 'GET') {
+                return [200, '<ListBucketResult></ListBucketResult>'];
+            }
+            $url = $address;
+            $first = (string) ($headers[0] ?? '');
 
-            return $status;
+            return [$status, ''];
         };
         $file = $this->zip(['a.txt' => 'a']);
 
@@ -229,31 +233,26 @@ final class BackupsTest extends DatabaseTestCase
             'target' => 's3', 's3_endpoint' => 'https://s3.eu-central-1.example.com', 's3_region' => 'eu-central-1',
             's3_bucket' => 'kopie', 's3_prefix' => '/strona/', 's3_key' => 'AKIA', 's3_secret' => 'sekret',
         ]);
-        $app->remoteCopy()->copy($file, 'lumos-1.zip', 1_800_000_000);
-        self::assertSame('https://s3.eu-central-1.example.com/kopie/strona/lumos-1.zip', $sent['url']);
+        self::assertNull($app->remoteCopy()->copy($file, 'lumos-1.zip', 1_800_000_000));
+        self::assertSame('https://s3.eu-central-1.example.com/kopie/strona/lumos-1.zip', $url);
         $credential = 'Authorization: AWS4-HMAC-SHA256 Credential=AKIA/20270115/eu-central-1/s3/aws4_request,';
-        self::assertStringStartsWith($credential, $sent['headers'][0]);
+        self::assertStringStartsWith($credential, $first);
 
         $app->remoteCopy()->save([
             'target' => 'webdav', 'webdav_url' => 'https://dav.example.com/kopie/', 'webdav_user' => 'jan', 'webdav_password' => 'hasło',
         ]);
-        $app->remoteCopy()->copy($file, 'lumos-2.zip', 1_800_000_000);
-        self::assertSame('https://dav.example.com/kopie/lumos-2.zip', $sent['url']);
-        self::assertSame('Authorization: Basic ' . base64_encode('jan:hasło'), $sent['headers'][0]);
+        self::assertNull($app->remoteCopy()->copy($file, 'lumos-2.zip', 1_800_000_000));
+        self::assertSame('https://dav.example.com/kopie/lumos-2.zip', $url);
+        self::assertSame('Authorization: Basic ' . base64_encode('jan:hasło'), $first);
         self::assertSame('sekret', $app->settings()->secret('backups.s3_secret'), 'a secret left empty is kept');
 
         $status = 403;
-        try {
-            $app->remoteCopy()->copy($file, 'lumos-3.zip', 1_800_000_000);
-            self::fail('A refused copy passed');
-        } catch (LumosException $exception) {
-            self::assertSame(403, $exception->getCode());
-        }
+        self::assertSame('The server refused the copy.', $app->remoteCopy()->copy($file, 'lumos-3.zip', 1_800_000_000));
+        self::assertSame(403, $app->remoteCopy()->result()['code'] ?? null, 'a refused copy is recorded, not thrown');
 
         $this->expectException(ValidationException::class);
         $app->remoteCopy()->save(['target' => 'webdav', 'webdav_url' => 'http://dav.example.com/', 'webdav_user' => 'jan']);
     }
-
     private function app(string $key): App
     {
         $app = new App(LUMOS_ROOT, Config::fromArray([

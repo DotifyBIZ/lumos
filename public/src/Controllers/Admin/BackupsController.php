@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Controllers\Admin;
 
 use Dotify\Lumos\Exceptions\HttpException;
-use Dotify\Lumos\Exceptions\LumosException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\RemoteCopy;
+use Dotify\Lumos\SftpStore;
 
 /**
  * Backups (Backups): made daily and on request, downloaded, uploaded, restored, and copied off the host (RemoteCopy).
@@ -31,12 +31,9 @@ final class BackupsController extends Controller
             return $this->redirectWith('/admin/backups', 'danger', $this->t($exception->first()));
         }
         $this->audit('backup.created', 'backup:' . $name);
-        try {
-            $this->app->remoteCopy()->copy((string) $backups->file($name), $name, time());
-        } catch (LumosException $exception) {
-            $reason = $this->reason($exception);
-
-            return $this->redirectWith('/admin/backups', 'warning', $this->t('The backup is made but not copied: %s', $reason));
+        $error = $this->app->remoteCopy()->copy((string) $backups->file($name), $name, time());
+        if ($error !== null) {
+            return $this->redirectWith('/admin/backups', 'warning', $this->t('The backup is made but not copied: %s', $this->t($error)));
         }
 
         return $this->redirectWith('/admin/backups', 'success', $this->t('The backup is made.'));
@@ -123,16 +120,9 @@ final class BackupsController extends Controller
             return $this->show($this->translateErrors($exception->errors), $request->body, 422);
         }
         $this->app->settings()->set('backups.daily', $request->input('daily') === '1');
-        $this->audit('backup.settings', 'backups', ['target' => $input['target']]);
+        $this->audit('backup.settings', 'backups', ['target' => $request->input('target')]);
 
         return $this->redirectWith('/admin/backups', 'success', $this->t('Settings saved.'));
-    }
-
-    private function reason(LumosException $exception): string
-    {
-        return $exception->getCode() > 0
-            ? $this->t('The server refused the copy (HTTP %d).', $exception->getCode())
-            : $this->t($exception->getMessage());
     }
 
     /**
@@ -146,6 +136,8 @@ final class BackupsController extends Controller
         foreach (RemoteCopy::FIELDS as $field) {
             $values[$field] = $settings->string('backups.' . $field);
         }
+        $values['keep'] = (string) $this->app->remoteCopy()->keep();
+        $values['sftp_port'] = (string) $settings->int('backups.sftp_port', 22);
 
         return $this->page('admin/backups', [
             'backups' => $this->app->backups()->all(),
@@ -157,6 +149,8 @@ final class BackupsController extends Controller
                 RemoteCopy::SECRETS,
             )),
             'run' => $this->app->tasks()->report()['backup'] ?? null,
+            'copy' => $this->app->remoteCopy()->result(),
+            'sftp' => SftpStore::available(),
         ], $status);
     }
 }
