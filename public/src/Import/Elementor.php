@@ -395,6 +395,7 @@ final class Elementor
             'html' => ['html', ['html' => self::string($settings['html'] ?? '')]],
             'shortcode' => $this->shortcode($settings),
             'posts' => $this->posts($settings, $style),
+            'eael-post-grid' => $this->postGrid($settings, $style),
             'nav-menu' => $this->menu($settings, $style),
             'theme-site-logo' => $this->siteLogo($settings, $style),
             // Polylang's and WPML's language switchers: the site's languages, as Lumos lists them.
@@ -1678,6 +1679,50 @@ final class Elementor
             'more' => ($settings[$key('show_read_more')] ?? 'yes') === 'yes'
                 ? mb_substr(self::string($settings[$key('read_more_text')] ?? 'Read More »'), 0, 100) : '',
             'tag' => self::tag($settings[$key('title_tag')] ?? 'h3'),
+            'type' => $kind,
+        ]];
+    }
+
+    /**
+     * Essential Addons' post grid: how many posts of which type, in how many columns (three, two on a tablet, one on a
+     * phone unless it said otherwise), and which parts show. Its meta is the author and the date together. Its order,
+     * its filters and its hover effects have no setting in the posts block and are left out.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function postGrid(array $settings, array &$style): array
+    {
+        $type = 'posts';
+        $kind = $settings['post_type'] ?? 'post';
+        $kind = is_string($kind) && $kind !== '' && $kind !== 'post' ? Types::keyOf($kind) : 'post';
+        $columns = static fn (string $suffix): ?int
+            => preg_match('/(\d+)$/', self::string($settings['eael_post_grid_columns' . $suffix] ?? ''), $found) === 1
+                ? (int) $found[1] : null;
+        foreach (['' => 3, '_tablet' => 2, '_mobile' => 1] as $suffix => $default) {
+            $count = $columns($suffix) ?? $default;
+            if ($count >= 1 && $count <= 6) {
+                $device = $suffix === '' ? 'desktop' : substr($suffix, 1);
+                $this->put($style, $device, 'grid.grid-template-columns', 'repeat(' . $count . ',minmax(0,1fr))', $type);
+            }
+        }
+        $shown = static fn (string $key): bool => ($settings[$key] ?? 'yes') === 'yes';
+        $meta = $shown('eael_show_meta');
+
+        return [$type, [
+            'count' => max(1, min(12, is_numeric($settings['posts_per_page'] ?? null) ? (int) $settings['posts_per_page'] : 4)),
+            'category' => null,
+            'look' => 'card',
+            'image' => $shown('eael_show_image'),
+            'date' => $meta,
+            'excerpt' => $shown('eael_show_excerpt'),
+            'badge' => false,
+            'author' => $meta,
+            'format' => 'long',
+            'more' => $shown('eael_show_read_more_button')
+                ? mb_substr(self::string($settings['read_more_button_text'] ?? 'Read More'), 0, 100) : '',
+            'tag' => self::tag($settings['title_tag'] ?? 'h2'),
             'type' => $kind,
         ]];
     }
