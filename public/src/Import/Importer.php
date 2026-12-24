@@ -564,7 +564,7 @@ final class Importer
      * list, as a repeater keeps it, does not come in, nor do the settings of plugins. The old site's field groups do
      * not say what a field holds (ACF's fields are not exported), so a new field's kind is read from its first value:
      * a date as ACF keeps it (20260627) is a date, a web address a link, a plain number a number, else text. A later
-     * value the kind does not take is left out and reported.
+     * value the kind does not take widens the field to text, which takes every value: nothing is lost.
      *
      * @param State                $state
      * @param array<string, mixed> $item
@@ -578,6 +578,7 @@ final class Importer
         $kinds = array_column($type['fields'], 'kind', 'key');
         $values = [];
         $added = [];
+        $widened = [];
         foreach ($fields as $name => $value) {
             $name = (string) $name;
             $internal = preg_match('/^(_|ppma_|rank_math_|yoast|footnotes$|eael_|elementor_)/i', $name) === 1;
@@ -597,14 +598,18 @@ final class Importer
                 $raw = mb_substr(trim((string) $value), 0, 1000);
                 $converted = self::convert($kinds[$key] ?? 'text', $raw);
                 if ($converted === null) {
-                    $this->note($state, 'entry', $item, 'A custom field\'s value did not fit its kind, and was left out.');
-                } else {
-                    $values[$key] = $converted;
+                    $kinds[$key] = 'text';
+                    $widened[$key] = true;
                 }
+                $values[$key] = $converted ?? $raw;
             }
         }
-        if ($added !== [] && !$this->dry) {
-            $rows = Fields::rows($type['fields']);
+        $added = array_map(static fn (array $field): array => ['kind' => $kinds[$field['key']]] + $field, $added);
+        if ($added + $widened !== [] && !$this->dry) {
+            $rows = array_map(
+                static fn (array $row): array => isset($widened[$row['key']]) ? ['kind' => 'text', 'options' => ''] + $row : $row,
+                Fields::rows($type['fields']),
+            );
             $type = Types::save($this->app->settings(), $type['key'], [
                 'name' => $type['name'], 'plural' => $type['plural'], 'base' => $type['base'], 'public' => $type['public'],
                 'fields' => [...$rows, ...$added],

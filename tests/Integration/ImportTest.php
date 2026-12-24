@@ -374,22 +374,22 @@ final class ImportTest extends DatabaseTestCase
         $state = $this->import();
 
         self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0], $state['counts']['type']);
-        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0], $state['counts']['entry']);
+        self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 0], $state['counts']['entry']);
         $type = Types::find($this->app->settings(), 'wydarzenie') ?? self::fail('No content type.');
         self::assertSame(['Wydarzenie', 'wydarzenie', true], [$type['name'], $type['base'], $type['public']]);
         self::assertSame(
             [
                 ['data_wydarzenia', 'data_wydarzenia', 'date'], ['miejsce', 'Miejsce', 'text'],
-                ['link_do_wydarzenia', 'link_do_wydarzenia', 'link'],
+                ['link_do_wydarzenia', 'link_do_wydarzenia', 'link'], ['miejsc', 'miejsc', 'text'],
             ],
             array_map(static fn (array $field): array => [$field['key'], $field['label'], $field['kind']], $type['fields']),
-            'Its custom fields, by their values; a list and a plugin\'s own fields do not come in.',
+            'Its custom fields, by their values; a number that meets text becomes text; a list and a plugin\'s own fields do not come in.',
         );
         $entries = $this->app->entries();
         $event = $entries->findByPath('pl', '/wydarzenie/zlot') ?? self::fail('The event is not at its old address.');
         self::assertSame(['wydarzenie', '2026-05-01 12:00:00'], [$event->type, $event->publishedAt]);
         self::assertSame(
-            ['data_wydarzenia' => '2026-06-21', 'miejsce' => 'Kraków', 'link_do_wydarzenia' => 'https://fb.me/e/abc'],
+            ['data_wydarzenia' => '2026-06-21', 'miejsce' => 'Kraków', 'link_do_wydarzenia' => 'https://fb.me/e/abc', 'miejsc' => '40'],
             $event->fields,
         );
 
@@ -401,9 +401,12 @@ final class ImportTest extends DatabaseTestCase
 
         Importer::clear($this->app);
         $state = $this->import();
-        self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $state['counts']['entry']);
+        self::assertSame(['created' => 0, 'updated' => 2, 'skipped' => 0], $state['counts']['entry']);
         self::assertArrayNotHasKey('type', $state['counts'], 'The type made before is used again.');
-        self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'wydarzenie'"));
+        self::assertSame(2, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'wydarzenie'"));
+        $first = $this->app->entries()->findByPath('pl', '/wydarzenie/zlot') ?? self::fail('No event.');
+        $second = $this->app->entries()->findByPath('pl', '/wydarzenie/zlot-2') ?? self::fail('No second event.');
+        self::assertSame(['40', 'brak'], [$first->fields['miejsc'] ?? null, $second->fields['miejsc'] ?? null], 'Both values kept.');
         self::assertSame(['wydarzenie'], array_keys(Types::all($this->app->settings())), 'The plugin\'s type stays out.');
     }
 
@@ -577,7 +580,7 @@ final class ImportTest extends DatabaseTestCase
                 'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
                 // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
                 'counts' => [
-                    'page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 1, 'acf-field-group' => 2, 'cost-calc' => 2,
+                    'page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 2, 'acf-field-group' => 2, 'cost-calc' => 2,
                     'cost-calc-templates' => 3,
                 ],
                 'media' => 2,
@@ -778,7 +781,12 @@ final class ImportTest extends DatabaseTestCase
                 'fields' => [
                     'data_wydarzenia' => '20260621', 'Miejsce' => 'Kraków', 'galeria' => [1, 2],
                     'link_do_wydarzenia' => 'https://fb.me/e/abc', 'ppma_authors_name' => 'Anna', 'ppma_disable_author_box' => '0',
+                    'miejsc' => '40',
                 ],
+            ], [
+                'id' => 61, 'status' => 'publish', 'slug' => 'zlot-2', 'title' => 'Zlot 2', 'date' => '2026-05-02 12:00:00',
+                'address' => $old . '/wydarzenie/zlot-2/', 'content' => 'Znowu.',
+                'fields' => ['miejsc' => 'brak'],
             ]]],
             'entries:post' => ['items' => [[
                 'id' => 20, 'status' => 'publish', 'slug' => 'witaj', 'title' => $renamed['Witaj'] ?? 'Witaj',
