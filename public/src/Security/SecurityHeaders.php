@@ -31,6 +31,14 @@ final class SecurityHeaders
             'site' => self::sitePolicy($extraSources),
             default => self::adminPolicy(),
         };
+        // A screen of the admin may show one other site in a frame (the import's comparison): no other directive.
+        if ($area === 'admin' && is_array($extraSources['frame-src'] ?? null)) {
+            foreach ($extraSources['frame-src'] as $source) {
+                if (is_string($source) && self::isAllowedSource($source)) {
+                    $policy['frame-src'][] = $source;
+                }
+            }
+        }
         if ($https && $area === 'site') {
             $policy['upgrade-insecure-requests'] = [];
         }
