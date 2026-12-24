@@ -502,6 +502,7 @@ return [
     'Cost calculators need the Calculator module. Turn it on under Modules and import again.' => 'Kalkulatory kosztów wymagają modułu Kalkulator. Włącz go w Modułach i zaimportuj ponownie.',
     'Set its currency: the plugin kept it in its own settings.' => 'Ustaw walutę: wtyczka trzymała ją we własnych ustawieniach.',
     'This field could not come in.' => 'Tego pola nie udało się przenieść.',
+    'A custom field\'s value did not fit its kind, and was left out.' => 'Wartość pola własnego nie pasowała do jego rodzaju i została pominięta.',
     'Show the summary' => 'Pokaż streszczenie',
     'Read more label' => 'Etykieta „Czytaj dalej”',
     'Pricing table' => 'Tabela cen',

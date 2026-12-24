@@ -378,14 +378,20 @@ final class ImportTest extends DatabaseTestCase
         $type = Types::find($this->app->settings(), 'wydarzenie') ?? self::fail('No content type.');
         self::assertSame(['Wydarzenie', 'wydarzenie', true], [$type['name'], $type['base'], $type['public']]);
         self::assertSame(
-            [['data_wydarzenia', 'data_wydarzenia', 'text'], ['miejsce', 'Miejsce', 'text']],
+            [
+                ['data_wydarzenia', 'data_wydarzenia', 'date'], ['miejsce', 'Miejsce', 'text'],
+                ['link_do_wydarzenia', 'link_do_wydarzenia', 'link'],
+            ],
             array_map(static fn (array $field): array => [$field['key'], $field['label'], $field['kind']], $type['fields']),
-            'Its custom fields, as text; a list does not come in.',
+            'Its custom fields, by their values; a list and a plugin\'s own fields do not come in.',
         );
         $entries = $this->app->entries();
         $event = $entries->findByPath('pl', '/wydarzenie/zlot') ?? self::fail('The event is not at its old address.');
         self::assertSame(['wydarzenie', '2026-05-01 12:00:00'], [$event->type, $event->publishedAt]);
-        self::assertSame(['data_wydarzenia' => '20260621', 'miejsce' => 'Kraków'], $event->fields);
+        self::assertSame(
+            ['data_wydarzenia' => '2026-06-21', 'miejsce' => 'Kraków', 'link_do_wydarzenia' => 'https://fb.me/e/abc'],
+            $event->fields,
+        );
 
         $calendar = $entries->findByPath('pl', '/kalendarz') ?? self::fail('No calendar.');
         self::assertSame('wydarzenie', $calendar->body['sections'][0]['children'][0]['children'][0]['content']['type']);
@@ -769,7 +775,10 @@ final class ImportTest extends DatabaseTestCase
             'entries:wydarzenie' => ['items' => [[
                 'id' => 60, 'status' => 'publish', 'slug' => 'zlot', 'title' => 'Zlot', 'date' => '2026-05-01 12:00:00',
                 'address' => $old . '/wydarzenie/zlot/', 'content' => 'Zapraszamy.',
-                'fields' => ['data_wydarzenia' => '20260621', 'Miejsce' => 'Kraków', 'galeria' => [1, 2]],
+                'fields' => [
+                    'data_wydarzenia' => '20260621', 'Miejsce' => 'Kraków', 'galeria' => [1, 2],
+                    'link_do_wydarzenia' => 'https://fb.me/e/abc', 'ppma_authors_name' => 'Anna', 'ppma_disable_author_box' => '0',
+                ],
             ]]],
             'entries:post' => ['items' => [[
                 'id' => 20, 'status' => 'publish', 'slug' => 'witaj', 'title' => $renamed['Witaj'] ?? 'Witaj',

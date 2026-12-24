@@ -9,6 +9,7 @@ use Dotify\Lumos\Calculator\Calculators;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Fields;
+use Dotify\Lumos\Content\Html;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Redirects;
@@ -32,8 +33,9 @@ use Dotify\Lumos\Utils\Slug;
  * the rest as their text. Elementor's templates and kit come in first, kept in
  * import_map, so the kit's global colours and fonts can be resolved. The
  * entries of the site's own post types come in as content types' (Types),
- * their custom fields as text fields; they are mapped as kind entry. Yoast's or Rank Math's search settings come
- * in with each entry, and the redirects of Redirection, Rank Math and Yoast Premium as the site's own.
+ * their custom fields as fields of the kind their values show (date, link, number, else text); they are mapped as
+ * kind entry. Yoast's or Rank Math's search settings come in with each entry, and the redirects of Redirection,
+ * Rank Math and Yoast Premium as the site's own.
  *
  * A dry run takes the same steps and writes nothing: it reads the site, converts the layouts and checks what it would
  * store, asks for each new media file without downloading it, and names what it counts. What it would map it keeps
@@ -468,7 +470,7 @@ final class Importer
                 $input['seo'] = $seo;
             }
             if ($kind !== null) {
-                [$kind, $input['fields']] = $this->fields($kind, is_array($item['fields'] ?? null) ? $item['fields'] : []);
+                [$kind, $input['fields']] = $this->fields($state, $item, $kind);
             }
             try {
                 $mapped = $this->mapped($state['site'], $type, $id);
@@ -558,32 +560,47 @@ final class Importer
     }
 
     /**
-     * An entry's custom fields as its type's text fields, added to the type when it first meets them, and their
-     * values: a list, as a repeater keeps it, does not come in.
+     * An entry's custom fields as its type's fields, added to the type when it first meets them, and their values: a
+     * list, as a repeater keeps it, does not come in, nor do the settings of plugins. The old site's field groups do
+     * not say what a field holds (ACF's fields are not exported), so a new field's kind is read from its first value:
+     * a date as ACF keeps it (20260627) is a date, a web address a link, a plain number a number, else text. A later
+     * value the kind does not take is left out and reported.
      *
-     * @param Type         $type
-     * @param array<mixed> $fields
+     * @param State                $state
+     * @param array<string, mixed> $item
+     * @param Type                 $type
      * @return array{0: Type, 1: array<string, string>}
      */
-    private function fields(array $type, array $fields): array
+    private function fields(array &$state, array $item, array $type): array
     {
+        $fields = is_array($item['fields'] ?? null) ? $item['fields'] : [];
         $keys = array_column($type['fields'], 'key', 'label');
+        $kinds = array_column($type['fields'], 'kind', 'key');
         $values = [];
         $added = [];
         foreach ($fields as $name => $value) {
-            if (!is_scalar($value) || trim((string) $value) === '' || mb_strlen((string) $name) > 60) {
+            $name = (string) $name;
+            $internal = preg_match('/^(_|ppma_|rank_math_|yoast|footnotes$|eael_|elementor_)/i', $name) === 1;
+            if ($internal || !is_scalar($value) || trim((string) $value) === '' || mb_strlen($name) > 60) {
                 continue;
             }
-            $name = (string) $name;
             $key = $keys[$name] ?? null;
             if ($key === null && count($type['fields']) + count($added) < Fields::MAX) {
                 $key = substr((string) preg_replace('/[^a-z0-9_]+/', '_', strtolower($name)), 0, 40);
                 $key = preg_match('/^[a-z]/', $key) === 1 ? $key : 'field_' . substr($key, 0, 34);
-                $added[] = ['key' => $key, 'label' => $name, 'kind' => 'text'];
+                $kind = self::kindOf(trim((string) $value));
+                $added[] = ['key' => $key, 'label' => $name, 'kind' => $kind];
                 $keys[$name] = $key;
+                $kinds[$key] = $kind;
             }
             if ($key !== null) {
-                $values[$key] = mb_substr(trim((string) $value), 0, 1000);
+                $raw = mb_substr(trim((string) $value), 0, 1000);
+                $converted = self::convert($kinds[$key] ?? 'text', $raw);
+                if ($converted === null) {
+                    $this->note($state, 'entry', $item, 'A custom field\'s value did not fit its kind, and was left out.');
+                } else {
+                    $values[$key] = $converted;
+                }
             }
         }
         if ($added !== [] && !$this->dry) {
@@ -602,6 +619,31 @@ final class Importer
         }
 
         return [$type, array_intersect_key($values, array_flip(array_column($type['fields'], 'key')))];
+    }
+
+    /** The kind a custom field's first value shows. */
+    private static function kindOf(string $value): string
+    {
+        return match (true) {
+            self::convert('date', $value) !== null && preg_match('/^\d{8}$|^\d{4}-\d{2}-\d{2}/', $value) === 1 => 'date',
+            preg_match('#^https?://\S+$#i', $value) === 1 => 'link',
+            preg_match('/^-?(0|[1-9]\d{0,13})(\.\d+)?$/', $value) === 1 => 'number',
+            default => 'text',
+        };
+    }
+
+    /** A value as a field of the kind keeps it, or null when it is not one. */
+    private static function convert(string $kind, string $value): ?string
+    {
+        $date = preg_match('/^(\d{4})-?(\d{2})-?(\d{2})(?:[ T].*)?$/', $value, $part) === 1 ? "$part[1]-$part[2]-$part[3]" : '';
+        $day = $date === '' ? false : \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+
+        return match ($kind) {
+            'date' => $day !== false && $day->format('Y-m-d') === $date ? $date : null,
+            'link' => Html::url($value),
+            'number' => is_numeric($value) && abs((float) $value) < 1e15 ? $value : null,
+            default => $value,
+        };
     }
 
     /**
