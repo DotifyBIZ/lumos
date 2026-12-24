@@ -123,6 +123,11 @@ final class Layout
                 : self::draw($section, $view, $used, $rules, $index > 0, $base, $editor);
         }
 
+        // A table of contents lists the headings of the whole page, which only it knows once drawn.
+        if (isset($used['toc'])) {
+            $html = Toc::apply($html, $editor);
+        }
+
         // An entrance animation waits for motion.js to play it as it comes into view; the editor shows it still.
         $motion = !$editor && str_contains(implode('', $rules), 'animation-name:');
         if ($motion) {

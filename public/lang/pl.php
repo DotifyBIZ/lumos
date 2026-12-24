@@ -553,6 +553,8 @@ return [
     'Open images large on click' => 'Powiększaj obrazy po kliknięciu',
     'Previous image' => 'Poprzedni obraz',
     'Next image' => 'Następny obraz',
+    'Table of contents' => 'Spis treści',
+    'Heading levels' => 'Poziomy nagłówków',
     'Previous and next post' => 'Poprzedni i następny wpis',
     'Arrow size' => 'Rozmiar strzałki',
     'Arrow colour' => 'Kolor strzałki',

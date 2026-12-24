@@ -1,0 +1,10 @@
+/* The headings of the page, one below another; each level sits one step in from the one above. */
+.l-toc__title{margin:0 0 .5em;font-weight:700}
+.l-toc__list{margin:0;padding-left:1.5em}
+.l-toc__list:is(ul){list-style:disc}
+.l-toc__link{color:inherit}
+.l-toc__item--d2{margin-left:1em}
+.l-toc__item--d3{margin-left:2em}
+.l-toc__item--d4{margin-left:3em}
+.l-toc__item--d5{margin-left:4em}
+.l-toc__item--d6{margin-left:5em}

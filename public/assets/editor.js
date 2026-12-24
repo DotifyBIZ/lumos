@@ -192,6 +192,7 @@
     share: () => ({ networks: ['facebook', 'x', 'linkedin'], labels: true }),
     map: () => ({ address: '', zoom: 14 }),
     search: () => ({ placeholder: '', button: '', live: true }),
+    toc: () => ({ title: '', levels: [2, 3, 4], numbers: true }),
     pricing: () => ({
       title: S.newHeading, tag: 'h2', price: '99', sale: '', currency: '$', after: false, period: '/mo', features: [{ text: S.newItem, off: false }],
       button: S.newButton, url: '', ribbon: '',
@@ -251,6 +252,7 @@
     if (node.type === 'headline') return [content.before, ...(content.words || []), content.after].join(' ').trim();
     if (node.type === 'pricing' || node.type === 'form') return node.type === 'form' ? content.name : content.title;
     if (node.type === 'search') return content.placeholder;
+    if (node.type === 'toc') return content.title;
     if (node.type === 'calendar') return (content.events || []).map((event) => event.title).join(', ');
     if (node.type === 'accordion' || node.type === 'tabs') return (content.items || []).map((item) => item.title).join(', ');
     if (node.type === 'synced') return config.sections.find((item) => item.id === content.entry)?.title ?? '';
@@ -791,6 +793,12 @@
       ['buttonColor', 'button.background-color', 'color'],
       ['buttonTextColor', 'button.color', 'color'],
     ],
+    toc: [
+      ['titleColor', 'title.color', 'color'],
+      ['titleSize', 'title.font-size', 'length'],
+      ['textColor', 'link.color', 'color'],
+      ['fontSize', 'link.font-size', 'length'],
+    ],
     search: [
       ['textColor', 'input.color', 'color'],
       ['backgroundColor', 'input.background-color', 'color'],
@@ -1085,7 +1093,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'], ['account', 'user-circle'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['calendar', 'calendar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'],
+    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['calendar', 'calendar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'], ['toc', 'queue-list'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'], ['container', 'rectangle-group'],
     ['html', 'puzzle-piece']];
@@ -1402,6 +1410,18 @@
             type: 'button', class: 'button button--secondary button--small',
             onclick: () => edit(() => events.push({ title: S.newEvent, start: today, end: '', all: true, url: '', text: '' })),
           }, icon('plus'), S.addEvent) : null,
+        ];
+      }
+      case 'toc': {
+        const check = (text, checked, apply) => h('label', { class: 'check' }, h('input', {
+          class: 'checkbox', type: 'checkbox', checked, onchange: (event) => apply(event.target.checked),
+        }), text);
+        return [
+          textInput(S.title, content.title, set('title')),
+          h('p', { class: 'field__label ed__label' }, S.headingLevels),
+          ...[1, 2, 3, 4, 5, 6].map((level) => check(`H${level}`, content.levels.includes(level), (on) => set('levels')(
+            [1, 2, 3, 4, 5, 6].filter((each) => (each === level ? on : content.levels.includes(each)))))),
+          check(S.numberList, content.numbers, set('numbers')),
         ];
       }
       case 'search':

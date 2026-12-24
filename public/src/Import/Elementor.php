@@ -418,6 +418,7 @@ final class Elementor
             'share-buttons' => $this->share($settings, $style),
             'google_maps' => $this->map($settings, $style),
             'eael-pricing-table' => $this->pricing($settings, $style),
+            'table-of-contents' => $this->contents($settings),
             'eael-event-calendar' => $this->calendar($settings),
             'form' => $this->form($settings, $style),
             'search-form', 'eael-advanced-search' => $this->search($settings, $style, $widget === 'eael-advanced-search'),
@@ -1724,6 +1725,33 @@ final class Elementor
                 ? mb_substr(self::string($settings['read_more_button_text'] ?? 'Read More'), 0, 100) : '',
             'tag' => self::tag($settings['title_tag'] ?? 'h2'),
             'type' => $kind,
+        ]];
+    }
+
+    /**
+     * Elementor Pro's table of contents: its title, the heading levels it lists (h2 to h6 unless it said which) and
+     * whether they are numbered or bulleted. Its looks, its excluded headings and its collapsing have no setting in the
+     * block and are left out.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{string, array<string, mixed>}
+     */
+    private function contents(array $settings): array
+    {
+        $tags = is_array($settings['headings_by_tags'] ?? null) ? $settings['headings_by_tags'] : ['h2', 'h3', 'h4', 'h5', 'h6'];
+        $levels = [];
+        foreach ($tags as $tag) {
+            if (is_string($tag) && preg_match('/^h([1-6])$/', $tag, $found) === 1) {
+                $levels[] = (int) $found[1];
+            }
+        }
+        $levels = array_values(array_unique($levels));
+        sort($levels);
+
+        return ['toc', [
+            'title' => mb_substr(trim(strip_tags(self::string($settings['title'] ?? 'Table of Contents'))), 0, 200),
+            'levels' => $levels,
+            'numbers' => ($settings['marker_view'] ?? 'numbers') === 'numbers',
         ]];
     }
 
