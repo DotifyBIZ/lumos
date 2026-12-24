@@ -85,6 +85,9 @@ final class Importer
     /** Media files downloaded in one step. */
     private const FILES_PER_STEP = 5;
 
+    /** Seconds a media step takes new files for; the rest wait for the next step, so a slow site never runs one into the limit. */
+    private const STEP_SECONDS = 20;
+
     /** Elementor's single templates; one shown on posts becomes the post template. */
     private const SINGLE = ['single', 'single-post'];
 
@@ -106,6 +109,7 @@ final class Importer
         private readonly App $app,
         private readonly Client $client,
         private readonly ?int $userId,
+        private readonly ?\Closure $clock = null,
     ) {
     }
 
@@ -263,10 +267,16 @@ final class Importer
     /** @param State $state */
     private function media(array &$state): bool
     {
+        $clock = $this->clock ?? static fn (): float => microtime(true);
+        $began = $clock();
+        $taken = 0;
         $list = $this->client->get('media', ['page' => $state['page']]);
         $items = self::items($list);
         $media = $this->app->media();
         foreach (array_slice($items, $state['offset'], self::FILES_PER_STEP) as $item) {
+            if ($taken++ > 0 && $clock() - $began >= self::STEP_SECONDS) {
+                break; // the offset says where the next step goes on
+            }
             $state['offset']++;
             $id = (int) ($item['id'] ?? 0);
             $alt = (string) ($item['alt'] ?? '');
