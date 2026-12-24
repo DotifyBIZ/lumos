@@ -11,6 +11,7 @@ use Dotify\Lumos\Auth\TwoFactor;
 use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Http\Request;
@@ -180,5 +181,40 @@ abstract class Controller
     protected static function safeAdminPath(mixed $path, string $fallback = '/admin'): string
     {
         return is_string($path) && preg_match('#^/admin(/[A-Za-z0-9/_-]*)?$#', $path) === 1 ? $path : $fallback;
+    }
+
+    /**
+     * Entries as places to open, as a delete screen lists where something is used: kind, title and admin address.
+     *
+     * @param list<array{id: int, type: string, path: string, title: string}> $entries
+     * @return list<array{string, string, string}>
+     */
+    protected function entryLinks(array $entries): array
+    {
+        $types = Types::all($this->app->settings());
+        $found = [];
+        foreach ($entries as $entry) {
+            if ($entry['type'] === 'template') {
+                $found[] = [$this->t('Theme parts'), $entry['title'], match ($entry['path']) {
+                    Entries::NOT_FOUND => '/admin/pages/not-found',
+                    Entries::POST_TEMPLATE => '/admin/posts/template',
+                    default => '/admin/theme-parts/' . $entry['id'],
+                }];
+                continue;
+            }
+            $base = match ($entry['type']) {
+                'page' => '/admin/pages',
+                'post' => '/admin/posts',
+                default => '/admin/content/' . $entry['type'],
+            };
+            $kind = match ($entry['type']) {
+                'page' => $this->t('Page'),
+                'post' => $this->t('Post'),
+                default => $types[$entry['type']]['name'] ?? $entry['type'],
+            };
+            $found[] = [$kind, $entry['title'], $base . '/' . $entry['id']];
+        }
+
+        return $found;
     }
 }

@@ -172,6 +172,87 @@ final class ThemePartsTest extends DatabaseTestCase
         self::assertStringNotContainsString('Zapisy otwarte', $this->get('/kontakt')->body, 'A draft shows nowhere.');
     }
 
+    public function testASyncedSectionCanBeDetachedIntoAPlainCopy(): void
+    {
+        $about = $this->page('O nas');
+        $this->signIn('admin');
+        $saved = $this->saveSection('Zapisy', 'Newsletter');
+        $id = (int) ($saved['id'] ?? 0);
+        self::assertSame(self::layout('Newsletter')['sections'], $saved['sections'] ?? null, 'The editor can detach it at once.');
+        $this->app->entries()->update($about, ['body' => self::placed($id)]);
+
+        $editor = $this->get('/admin/pages/' . $about->id)->body;
+        preg_match('#<script type="application/json" id="ed-config">(.*?)</script>#s', $editor, $match);
+        $offered = json_decode($match[1] ?? '', true)['sections'] ?? [];
+        self::assertSame([['id' => $id, 'title' => 'Zapisy', 'sections' => self::layout('Newsletter')['sections']]], $offered);
+
+        // What the editor saves once it is detached: the copy in its place, with ids of its own.
+        $copy = self::layout('Newsletter');
+        $copy['sections'][0]['id'] = 'x1';
+        $copy['sections'][0]['children'][0]['id'] = 'x2';
+        $copy['sections'][0]['children'][0]['children'][0]['id'] = 'x3';
+        $this->app->entries()->update($about, ['body' => $copy]);
+        $section = $this->app->entries()->find($id) ?? self::fail('Not created.');
+        $this->app->entries()->update($section, ['body' => self::layout('Zapisy otwarte')]);
+
+        $html = $this->get('/o-nas')->body;
+        self::assertStringContainsString('Newsletter', $html);
+        self::assertStringNotContainsString('Zapisy otwarte', $html, 'It no longer changes with the synced section.');
+        self::assertSame([], $this->app->themeParts()->uses($id));
+    }
+
+    public function testDeletingASyncedSectionShowsWhereItIsPlaced(): void
+    {
+        $about = $this->page('O nas');
+        $contact = $this->page('Kontakt');
+        $this->signIn('admin');
+        $id = (int) ($this->saveSection('Zapisy', 'Newsletter')['id'] ?? 0);
+        $other = (int) ($this->saveSection('Inna', 'Inna')['id'] ?? 0);
+        $this->app->entries()->update($about, ['body' => self::placed($id)]);
+        // A longer id that starts with this one is another section.
+        $this->app->entries()->update($contact, ['body' => self::placed((int) ($id . '0'))]);
+
+        $page = $this->get('/admin/theme-parts/' . $id . '/delete');
+        self::assertSame(200, $page->status);
+        self::assertStringContainsString('<a href="/admin/pages/' . $about->id . '">O nas</a>', $page->body);
+        self::assertStringNotContainsString('Kontakt', $page->body);
+        self::assertStringNotContainsString('<h2', $this->get('/admin/theme-parts/' . $other . '/delete')->body, 'Placed nowhere.');
+
+        self::assertSame('/admin/theme-parts', $this->post('/admin/theme-parts/' . $id . '/delete', [])->header('Location'));
+        self::assertNull($this->app->entries()->find($id));
+        $html = $this->get('/o-nas');
+        self::assertSame(200, $html->status, 'A page placing a section that is gone still shows.');
+        self::assertStringNotContainsString('Newsletter', $html->body);
+    }
+
+    public function testASyncedSectionPlacedInItselfIsDrawnOnce(): void
+    {
+        $about = $this->page('O nas');
+        $this->signIn('admin');
+        $id = (int) ($this->saveSection('Zapisy', 'Newsletter')['id'] ?? 0);
+        $section = $this->app->entries()->find($id) ?? self::fail('Not created.');
+        $itself = ['v' => 1, 'sections' => [...self::placed($id)['sections'], ...self::layout('Newsletter')['sections']]];
+        $this->app->entries()->update($section, ['body' => $itself]);
+        $this->app->entries()->update($about, ['body' => self::placed($id)]);
+
+        self::assertSame(1, substr_count($this->get('/o-nas')->body, 'Newsletter'));
+    }
+
+    /** @return array<mixed> the editor's answer: id, title and sections */
+    private function saveSection(string $title, string $heading): array
+    {
+        $sent = ['title' => $title, 'section' => self::layout($heading)['sections'][0]];
+        $saved = json_decode($this->post('/admin/pages/sections', $sent)->body, true);
+
+        return is_array($saved) ? $saved : [];
+    }
+
+    /** @return array<string, mixed> a layout that places a synced section */
+    private static function placed(int $id): array
+    {
+        return ['v' => 1, 'sections' => [['id' => 'p1', 'type' => 'synced', 'content' => ['entry' => $id]]]];
+    }
+
     private function page(string $title): Entry
     {
         return $this->app->entries()->create('page', 'pl', ['title' => $title, 'status' => Entries::PUBLISHED], null);
