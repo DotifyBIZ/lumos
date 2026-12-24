@@ -291,7 +291,7 @@ final class Blocks
             'heading' => [
                 'html' => Html::clean(self::raw($content['html'] ?? '')),
                 'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h2',
-            ],
+            ] + self::source($content),
             'headline' => [
                 'before' => self::text($content['before'] ?? ''),
                 // ponytail: ten words of 100 letters at most, enough for any headline.
@@ -304,7 +304,7 @@ final class Blocks
                 'effect' => in_array($content['effect'] ?? null, self::EFFECTS, true) ? $content['effect'] : 'typing',
                 'delay' => is_int($content['delay'] ?? null) ? max(500, min(20000, $content['delay'])) : 2500,
             ],
-            'text' => ['html' => Html::rich(self::raw($content['html'] ?? ''), $image)],
+            'text' => ['html' => Html::rich(self::raw($content['html'] ?? ''), $image)] + self::source($content),
             'image' => self::image($content, $image),
             'button' => [
                 'label' => self::text($content['label'] ?? ''), 'url' => self::link($content['url'] ?? ''),
@@ -427,6 +427,37 @@ final class Blocks
             'missing' => ['widget' => self::widget($content['widget'] ?? '')],
             default => throw new \LogicException('Unknown block type: ' . $type),
         };
+    }
+
+    /**
+     * Where a heading or text takes its words from, in the entry that is drawn: its title, its excerpt or one of its
+     * fields ("field:name"). The block's own text stays for where there is no entry or the source is empty.
+     *
+     * @param array<string, mixed> $content
+     * @return array{source?: string}
+     */
+    private static function source(array $content): array
+    {
+        $source = $content['source'] ?? null;
+
+        $valid = is_string($source) && preg_match('/^(?:title|excerpt|field:[a-z][a-z0-9_]{0,39})$/D', $source) === 1;
+
+        return $valid ? ['source' => $source] : [];
+    }
+
+    /** The text a block's source names in the entry, or '' when it has none or there is no entry. */
+    public static function sourceText(mixed $block, mixed $entry): string
+    {
+        $source = is_array($block) && is_string($block['source'] ?? null) ? $block['source'] : '';
+        if (!$entry instanceof Entry || $source === '') {
+            return '';
+        }
+
+        return trim(match ($source) {
+            'title' => $entry->title,
+            'excerpt' => $entry->excerpt,
+            default => $entry->fields[substr($source, 6)] ?? '',
+        });
     }
 
     /**

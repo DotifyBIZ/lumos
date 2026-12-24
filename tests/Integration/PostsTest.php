@@ -779,6 +779,28 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('background-color:#123456', $page, 'With its own styles.');
     }
 
+    public function testAHeadingInThePostTemplateTakesItsWordsFromThePost(): void
+    {
+        $this->signIn('admin');
+        $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        $heading = static fn (string $id, string $source): array
+            => ['id' => $id, 'type' => 'heading', 'content' => ['html' => 'Dodaj tu tekst', 'tag' => 'h3', 'source' => $source]];
+        $body = Layout::clean(['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [
+                $heading('first', 'title'), $heading('second', 'excerpt'), $heading('third', 'field:subtitle'),
+            ]],
+        ]]]], null, true, true, static fn (int $id): ?array => null);
+        $this->app->entries()->update($template, ['body' => $body, 'status' => Entries::PUBLISHED]);
+        $post = $this->app->entries()->create('post', 'pl', ['title' => 'Kawa & ciasto', 'status' => Entries::PUBLISHED], null);
+        $this->app->entries()->update($post, ['excerpt' => 'Krótko']);
+
+        $page = $this->get('/kawa-ciasto')->body;
+        self::assertStringContainsString('>Kawa &amp; ciasto</h3>', $page);
+        self::assertStringContainsString('>Krótko</h3>', $page);
+        self::assertStringContainsString('>Dodaj tu tekst</h3>', $page, 'A field the post lacks leaves the static text.');
+    }
+
     public function testAPostTemplateTellsWhoWroteThePostAndLinksTheNextOne(): void
     {
         $this->signIn('admin');

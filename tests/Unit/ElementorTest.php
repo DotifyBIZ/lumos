@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Tests\Unit;
 
+use Dotify\Lumos\Content\Blocks;
+use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Icons;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\SiteStyle;
@@ -1465,6 +1467,78 @@ final class ElementorTest extends TestCase
                 $cover['style']['desktop']['overlay.background-color']],
             'A cover has no side; only zoom-in grows the image.',
         );
+    }
+
+    public function testATextFilledFromTheEntryKeepsItsSource(): void
+    {
+        $tag = static fn (string $name, array $options = []): string
+            => '[elementor-tag id="a1" name="' . $name . '" settings="' . rawurlencode((string) json_encode($options)) . '"]';
+        $widget = static fn (string $type, string $key, string $tag): array => [
+            'id' => 'w', 'elType' => 'widget', 'widgetType' => $type,
+            'settings' => [$key => 'Dodaj tu swój tekst nagłówka', '__dynamic__' => [$key => $tag]],
+        ];
+        $converter = self::converter();
+        $source = static function (array $widget) use ($converter): array {
+            $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'elements' => [
+                ['id' => 'c', 'elType' => 'column', 'settings' => ['_column_size' => 100], 'elements' => [$widget]],
+            ]]]);
+            $layout = Layout::clean($layout, null, true, true, self::images(...));
+
+            return $layout['sections'][0]['children'][0]['children'][0]['content'];
+        };
+
+        $heading = $source($widget('heading', 'title', $tag('acf-text', ['key' => 'group_1:article-subtitle'])));
+        self::assertSame('Dodaj tu swój tekst nagłówka', $heading['html'], 'The static text stays as the fallback.');
+        self::assertSame('field:article_subtitle', $heading['source'], 'A name is keyed as the import keys a field.');
+
+        self::assertSame('field:subtitle', $source($widget('heading', 'title', $tag('acf-text', ['key' => 'field_5:subtitle'])))['source']);
+        self::assertSame('field:subtitle', $source($widget('heading', 'title', $tag('acf-text', ['key' => 'subtitle'])))['source']);
+        self::assertSame('title', $source($widget('heading', 'title', $tag('post-title')))['source']);
+        self::assertSame('excerpt', $source($widget('text-editor', 'editor', $tag('post-excerpt')))['source']);
+
+        $converter->layout([['id' => 's', 'elType' => 'section', 'elements' => [['id' => 'c', 'elType' => 'column', 'elements' => [
+            $widget('heading', 'title', $tag('post-custom-field', ['key' => 'x'])),
+        ]]]]]);
+        self::assertArrayHasKey('heading: post-custom-field', $converter->missing, 'A source Lumos cannot read is reported.');
+    }
+
+    public function testATextTakesItsWordsFromTheEntryWhenItHasThem(): void
+    {
+        $entry = new Entry(
+            id: 1,
+            type: 'post',
+            locale: 'pl',
+            translationGroup: null,
+            parentId: null,
+            slug: 'a',
+            path: '/a',
+            title: 'Tytuł',
+            body: [],
+            status: 'published',
+            authorId: null,
+            publishedAt: null,
+            createdAt: '',
+            updatedAt: '',
+            excerpt: ' Skrót <b> ',
+            fields: ['subtitle' => 'Podtytuł'],
+        );
+        $read = static fn (string $source, mixed $entry): string => Blocks::sourceText(['source' => $source], $entry);
+
+        self::assertSame('Tytuł', $read('title', $entry));
+        self::assertSame('Skrót <b>', $read('excerpt', $entry));
+        self::assertSame('Podtytuł', $read('field:subtitle', $entry));
+        self::assertSame('', $read('field:other', $entry), 'A field the entry lacks leaves the static text.');
+        self::assertSame('', $read('title', null), 'And so does no entry.');
+        $kept = static function (string $source): array {
+            $heading = ['id' => 'h', 'type' => 'heading', 'content' => ['html' => 'x', 'source' => $source]];
+            $layout = ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+                ['id' => 'c', 'type' => 'column', 'children' => [$heading]],
+            ]]]];
+
+            return Layout::clean($layout, null, true, true, self::images(...))['sections'][0]['children'][0]['children'][0]['content'];
+        };
+        self::assertSame('field:a_b', $kept('field:a_b')['source']);
+        self::assertArrayNotHasKey('source', $kept('field:A b; drop'), 'A source that names no field is dropped.');
     }
 
     private static function converter(): Elementor
