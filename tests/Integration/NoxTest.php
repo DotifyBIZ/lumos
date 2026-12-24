@@ -7,9 +7,11 @@ namespace Dotify\Lumos\Tests\Integration;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Import\Compare;
 use Dotify\Lumos\Nox;
 use Dotify\Lumos\Security\Csrf;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -68,6 +70,22 @@ final class NoxTest extends DatabaseTestCase
         self::assertSame(['good', PHP_VERSION], [$data['health']['checks']['php']['state'], $data['health']['checks']['php']['value']]);
         self::assertSame('problem', $data['health']['checks']['backup']['state'], 'No backup was made.');
         self::assertSame(0, $data['health']['checks']['migrations']['value']);
+        self::assertSame(['pages_total' => 0, 'pages_signed_off' => 0, 'needs_work' => 0], $data['migration']);
+
+        // Pages the import brought in, one of them signed off: what the migration checklist reads.
+        foreach ([1, 2] as $source) {
+            $page = $this->app->entries()->create('page', $this->app->contentLocales()[0], ['title' => 'Strona ' . $source], null);
+            self::$db->run(
+                "INSERT INTO import_map (site, kind, source_id, target_id, data, imported_at)
+                 VALUES ('old.example.com', 'page', ?, ?, '{}', ?)",
+                [$source, $page->id, Database::now()],
+            );
+            if ($source === 1) {
+                (new Compare(self::$db))->set($page->id, Compare::MATCHES, '', (int) self::$db->value('SELECT MIN(id) FROM users'));
+            }
+        }
+        $again = json_decode($this->signed($key, 'n0nce-0000000009')->body, true);
+        self::assertSame(['pages_total' => 2, 'pages_signed_off' => 1, 'needs_work' => 0], $again['migration']);
     }
 
     public function testOnlyAFreshSignedRequestIsAnswered(): void

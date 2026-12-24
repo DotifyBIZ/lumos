@@ -48,6 +48,9 @@ $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => 
     <div>
         <h1 class="page__title"><?= $this->t('Import') ?></h1>
     </div>
+    <div class="page__actions">
+        <a class="button button--secondary" href="<?= $this->url('/admin/import/compare') ?>"><?= $this->icon('clipboard-document-check') ?> <?= $this->t('Compare pages') ?></a>
+    </div>
 </header>
 <div class="page__body stack">
     <?php if (isset($errors['import'])) : ?>

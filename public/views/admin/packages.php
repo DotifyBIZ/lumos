@@ -34,11 +34,7 @@ if (is_array($files)) {
             <div class="cluster">
                 <p><?= $this->t('Lumos %s', $version) ?></p>
                 <?php if ($latest !== null) : ?>
-                <form method="post" action="<?= $this->url('/admin/packages/update') ?>"
-                    data-confirm="<?= $this->t('Update to Lumos %s? The site is backed up first.', $latest) ?>">
-                    <?= $this->insert('partials/csrf') ?>
-                    <button class="button button--primary" type="submit"><?= $this->t('Update to %s', $latest) ?></button>
-                </form>
+                <a class="button button--primary" href="<?= $this->url('/admin/update') ?>"><?= $this->t('Update to %s', $latest) ?></a>
                 <?php else : ?>
                 <form method="post" action="<?= $this->url('/admin/packages/check') ?>">
                     <?= $this->insert('partials/csrf') ?>

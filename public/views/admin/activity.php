@@ -55,6 +55,7 @@ $labels = [
     'comment.approved' => $t->t('Approved a comment'),
     'comment.deleted' => $t->t('Deleted a comment'),
     'submission.deleted' => $t->t('Deleted a form submission'),
+    'import.compared' => $t->t('Compared an imported page'),
     'redirect.added' => $t->t('Added a redirect'),
     'token.created' => $t->t('Made an API token'),
     'token.revoked' => $t->t('Revoked an API token'),
