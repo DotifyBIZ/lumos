@@ -245,13 +245,13 @@ final class Blocks
     ];
 
     /**
-     * The parts a node's styles may name: a block's, or a section's overlay over its background.
+     * The parts a node's styles may name: a block's, or the overlay over a section's, column's or container's background.
      *
      * @return list<string>
      */
     public static function parts(string $type): array
     {
-        return self::TYPES[$type] ?? ($type === 'section' || $type === 'container' ? ['overlay'] : []);
+        return self::TYPES[$type] ?? (in_array($type, ['section', 'column', 'container'], true) ? ['overlay'] : []);
     }
 
     /**

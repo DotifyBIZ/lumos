@@ -1170,7 +1170,7 @@ final class Elementor
         $image = is_numeric($source['id'] ?? null) ? ($this->media)((int) $source['id']) : null;
         $found = $image === null ? [] : ['src' => $image['src'], 'width' => $image['width'], 'height' => $image['height']];
         $alt = is_string($source['alt'] ?? null) && $source['alt'] !== '' ? $source['alt'] : ($image['alt'] ?? '');
-        $cover = ($settings['_skin'] ?? '') === 'cover';
+        $cover = ($settings['skin'] ?? '') === 'cover';
         $slider = fn (mixed $value): ?string => self::slider($value);
         $below = static fn (mixed $value): ?string => ($space = self::slider($value)) === null ? null : '0 0 ' . $space;
         $vertical = ['top' => 'flex-start', 'middle' => 'center', 'bottom' => 'flex-end'];
@@ -1466,8 +1466,8 @@ final class Elementor
                 }
             }
         }
-        if ($type === 'section') {
-            $this->overlay($settings, $style);
+        if (in_array($type, ['section', 'column', 'container'], true)) {
+            $this->overlay($settings, $style, $type);
         }
         $this->put($style, 'desktop', 'border-style', self::border($settings[$prefix . 'border_border'] ?? null), $type);
         $this->put($style, 'desktop', 'border-width', self::dimensions($settings[$prefix . 'border_width'] ?? null), $type);
@@ -2006,12 +2006,13 @@ final class Elementor
     }
 
     /**
-     * A section's overlay over its background: a colour or a gradient, at Elementor's opacity (half by default).
+     * A section's, column's or container's overlay over its background: a colour or a gradient, at Elementor's opacity
+     * (half by default).
      *
      * @param array<string, mixed>                 $settings
      * @param array<string, array<string, string>> $style
      */
-    private function overlay(array $settings, array &$style): void
+    private function overlay(array $settings, array &$style, string $type): void
     {
         [$key, $value] = match ($settings['background_overlay_background'] ?? '') {
             'classic' => ['overlay.background-color', $this->color($settings, 'background_overlay_color')],
@@ -2021,9 +2022,9 @@ final class Elementor
         if ($value === null) {
             return;
         }
-        $this->put($style, 'desktop', $key, $value, 'section');
+        $this->put($style, 'desktop', $key, $value, $type);
         $opacity = $settings['background_overlay_opacity']['size'] ?? 0.5;
-        $this->put($style, 'desktop', 'overlay.opacity', is_numeric($opacity) ? self::number((float) $opacity) : null, 'section');
+        $this->put($style, 'desktop', 'overlay.opacity', is_numeric($opacity) ? self::number((float) $opacity) : null, $type);
     }
 
     /**

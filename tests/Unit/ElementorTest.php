@@ -337,6 +337,23 @@ final class ElementorTest extends TestCase
         self::assertSame('linear-gradient(180deg, #8A49A1 0%, #8A49A1 100%)', $button);
     }
 
+    public function testAColumnKeepsTheOverlayOverItsBackground(): void
+    {
+        $layout = self::converter()->layout([['id' => 'a', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [
+                'background_background' => 'classic', 'background_overlay_background' => 'classic',
+                'background_overlay_opacity' => ['unit' => 'px', 'size' => 0.63],
+                '__globals__' => ['background_overlay_color' => 'globals/colors?id=secondary'],
+            ], 'elements' => []],
+        ]]]);
+
+        $style = $layout['sections'][0]['children'][0]['style']['desktop'];
+        self::assertSame(
+            ['var(--l-c-secondary)', '0.63'],
+            [$style['overlay.background-color'] ?? null, $style['overlay.opacity'] ?? null],
+        );
+    }
+
     public function testAJustifiedButtonFillsItsColumnOnThatDevice(): void
     {
         $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
@@ -1388,7 +1405,7 @@ final class ElementorTest extends TestCase
                     ],
                 ]),
                 $widget('v', [
-                    '_skin' => 'cover', 'title' => 'Dołącz', 'layout' => 'left', 'title_tag' => 'h3', 'transformation' => 'zoom-out',
+                    'skin' => 'cover', 'title' => 'Dołącz', 'layout' => 'left', 'title_tag' => 'h3', 'transformation' => 'zoom-out',
                     'overlay_color' => 'rgba(0,0,0,0.3)',
                 ]),
             ]],

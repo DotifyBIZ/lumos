@@ -6,7 +6,8 @@ namespace Dotify\Lumos\Content;
 
 /**
  * Formatting people may write in text: bold, italic, code, links and line
- * breaks, and in rich text also paragraphs, lists, quotes and headings.
+ * breaks, and in rich text also paragraphs, lists, quotes, headings and tables
+ * (cells keep only their colspan and rowspan).
  * Everything else is reduced to its text, so pasted markup cannot bring
  * scripts, styles or event handlers onto a page.
  */
@@ -16,6 +17,12 @@ final class Html
 
     /** Elements rich text keeps as they are, without attributes. */
     private const RICH = ['p', 'ul', 'ol', 'li', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
+
+    /** Table parts rich text keeps; empty cells stay so rows stay aligned. */
+    private const TABLE = ['table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'];
+
+    /** Table parts that hold rows or cells, not text. */
+    private const TABLE_GROUP = ['table', 'thead', 'tbody', 'tfoot', 'tr'];
 
     /** Elements whose content is not text a reader should see. */
     private const DROP = ['script', 'style', 'template', 'iframe', 'object', 'embed', 'noscript', 'textarea', 'title', 'svg', 'math'];
@@ -99,6 +106,9 @@ final class Html
         if ($tag === 'img') {
             return $rich && $image !== null ? self::image($element, $image) : '';
         }
+        if ($rich && in_array($tag, self::TABLE, true)) {
+            return self::table($element, $tag, $image);
+        }
         $inner = self::children($element, $rich, $image);
         if ($rich && in_array($tag, self::RICH, true)) {
             return trim($inner) === '' ? '' : "<$tag>$inner</$tag>";
@@ -121,6 +131,32 @@ final class Html
         }
 
         return $inner === '' ? '' : "<$keep>$inner</$keep>";
+    }
+
+    private static function table(\DOMElement $element, string $tag, ?\Closure $image): string
+    {
+        $inner = '';
+        foreach ($element->childNodes as $child) {
+            if ($child instanceof \DOMText) {
+                // Spaces between rows and cells are layout, not content.
+                if (!in_array($tag, self::TABLE_GROUP, true)) {
+                    $inner .= htmlspecialchars($child->data, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
+                }
+            } elseif ($child instanceof \DOMElement) {
+                $inner .= self::element($child, true, $image);
+            }
+        }
+        $span = '';
+        if ($tag === 'th' || $tag === 'td') {
+            foreach (['colspan', 'rowspan'] as $name) {
+                $value = $element->getAttribute($name);
+                if (preg_match('/^[1-9][0-9]{0,2}$/', $value) === 1 && (int) $value <= 100) {
+                    $span .= " $name=\"$value\"";
+                }
+            }
+        }
+
+        return "<$tag$span>$inner</$tag>";
     }
 
     /**
