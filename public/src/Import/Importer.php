@@ -49,6 +49,7 @@ use Dotify\Lumos\Utils\Slug;
  *                           front: array{shows: string, page: int}, logo?: int, kit?: int, kit_read?: bool, types?: list<string>,
  *                           identity?: array{name: string, favicon: int, timezone: string},
  *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>, language?: string,
+ *                           fonts?: list<string>,
  *                           items?: list<array{kind: string, id: int, title: string, what: string}>,
  *                           started_at: string, finished_at: string|null}
  */
@@ -273,14 +274,13 @@ final class Importer
     /** @param State $state */
     private function media(array &$state): bool
     {
-        $clock = $this->clock ?? static fn (): float => microtime(true);
-        $began = $clock();
+        $began = $this->now();
         $taken = 0;
         $list = $this->client->get('media', ['page' => $state['page']]);
         $items = self::items($list);
         $media = $this->app->media();
         foreach (array_slice($items, $state['offset'], self::FILES_PER_STEP) as $item) {
-            if ($taken++ > 0 && $clock() - $began >= self::STEP_SECONDS) {
+            if ($taken++ > 0 && $this->now() - $began >= self::STEP_SECONDS) {
                 break; // the offset says where the next step goes on
             }
             $state['offset']++;
@@ -1278,6 +1278,12 @@ final class Importer
         return $this->next($state, $list);
     }
 
+    /** Seconds by the importer's clock: a test gives its own. */
+    private function now(): float
+    {
+        return ($this->clock ?? static fn (): float => microtime(true))();
+    }
+
     /**
      * The approved comments of posts that came in, in the order they were written. Lumos shows its comments in one
      * list, so a reply comes in after the comment it answers, not under it. Their status here is approved, whatever
@@ -1341,10 +1347,14 @@ final class Importer
 
             return false;
         }
+        $began = $this->now();
         $rows = $this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing'], $state['offset'], 50);
         $replace = $this->linkMap($state);
         $entries = $this->app->entries();
-        foreach ($rows as $row) {
+        foreach ($rows as $taken => $row) {
+            if ($taken > 0 && $this->now() - $began >= self::STEP_SECONDS) {
+                return true; // the offset says where the next step goes on
+            }
             $state['offset']++;
             $entry = $entries->find($row['target']);
             if ($entry === null) {
@@ -1427,34 +1437,44 @@ final class Importer
         if ($this->dry) {
             return false;
         }
-        $families = [];
-        $bodies = [$this->app->settings()->get(SiteStyle::SETTING)];
-        foreach ($this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing']) as $row) {
-            $bodies[] = $this->app->entries()->find($row['target'])?->body;
+        // The families are read from every imported layout once, on the first step, and kept in the state.
+        if (!isset($state['fonts'])) {
+            $families = [];
+            $bodies = [$this->app->settings()->get(SiteStyle::SETTING)];
+            foreach ($this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing']) as $row) {
+                $bodies[] = $this->app->entries()->find($row['target'])?->body;
+            }
+            foreach ($bodies as $body) {
+                $json = $body === null ? '' : (string) json_encode($body, self::JSON);
+                preg_match_all('/font-family":"\\\\"([A-Za-z0-9 ]{1,60})\\\\"/', $json, $match);
+                foreach ($match[1] as $family) {
+                    $families[$family] = true;
+                }
+            }
+            $families = array_map(strval(...), array_keys($families));
+            sort($families);
+            $state['fonts'] = $families;
+
+            return $families !== [];
         }
-        foreach ($bodies as $body) {
-            preg_match_all('/font-family":"\\\\"([A-Za-z0-9 ]{1,60})\\\\"/', $body === null ? '' : json_encode($body, self::JSON), $match);
-            foreach ($match[1] as $family) {
-                $families[$family] = true;
+        $began = $this->now();
+        $taken = 0;
+        $fonts = $this->app->fonts();
+        while (($family = $state['fonts'][$state['offset']] ?? null) !== null) {
+            if ($taken++ > 0 && $this->now() - $began >= self::STEP_SECONDS) {
+                return true;
+            }
+            $state['offset']++;
+            try {
+                $had = $fonts->has($family);
+                $fonts->add($family);
+                $this->count($state, 'font', $had ? 'updated' : 'created');
+            } catch (ValidationException $exception) {
+                $this->problem($state, 'font', ['name' => $family], $exception->first());
             }
         }
-        $families = array_map(strval(...), array_keys($families));
-        sort($families);
-        $family = $families[$state['offset']] ?? null;
-        if ($family === null) {
-            return false;
-        }
-        $state['offset']++;
-        $fonts = $this->app->fonts();
-        try {
-            $had = $fonts->has($family);
-            $fonts->add($family);
-            $this->count($state, 'font', $had ? 'updated' : 'created');
-        } catch (ValidationException $exception) {
-            $this->problem($state, 'font', ['name' => $family], $exception->first());
-        }
 
-        return $state['offset'] < count($families);
+        return false;
     }
 
     /**
