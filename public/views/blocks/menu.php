@@ -18,7 +18,9 @@ if (!is_array($menu) || ($menu['items'] ?? []) === []) {
 $list = function (array $items, string $class) use (&$list): string {
     $html = '<ul class="' . $class . '">';
     foreach ($items as $item) {
-        $html .= '<li class="l-menu__item"><a class="l-menu__link" href="' . $this->e($item['href']) . '"'
+        // An item that opens a submenu is marked, and menu.css draws its chevron.
+        $parent = $item['children'] === [] ? '' : ' l-menu__item--parent';
+        $html .= '<li class="l-menu__item' . $parent . '"><a class="l-menu__link" href="' . $this->e($item['href']) . '"'
             . ($item['current'] ? ' aria-current="page"' : '') . '>' . $this->e($item['label']) . '</a>'
             . ($item['children'] === [] ? '' : $list($item['children'], 'l-menu__dropdown')) . '</li>';
     }
