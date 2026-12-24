@@ -39,12 +39,14 @@ final class DashboardController extends Controller
         // Backups are the owner's; health is for those who change the settings.
         $problems = 0;
         $noBackup = false;
+        $lastBackup = null;
         if ($user->can('settings.manage') || $user->isOwner()) {
             $checks = (new SiteHealth($this->app))->checks($now);
             $problems = $user->can('settings.manage')
-                ? count(array_filter($checks, static fn (array $check): bool => $check['state'] !== SiteHealth::GOOD))
+                ? count(array_filter($checks, static fn (array $check): bool => $check['state'] === SiteHealth::PROBLEM))
                 : 0;
             $noBackup = $user->isOwner() && $checks['backup']['state'] === SiteHealth::PROBLEM;
+            $lastBackup = $checks['backup']['value'];
         }
 
         return $this->page('admin/dashboard', [
@@ -56,6 +58,7 @@ final class DashboardController extends Controller
             'visits' => $user->can('content.view') ? $this->app->statistics()->summary(7, $now)['views'] : 0,
             'problems' => $problems,
             'noBackup' => $noBackup,
+            'lastBackup' => is_int($lastBackup) ? gmdate('Y-m-d H:i:s', $lastBackup) : null,
             'activity' => $user->can('audit.view') ? $this->app->audit()->recent(5) : [],
         ]);
     }

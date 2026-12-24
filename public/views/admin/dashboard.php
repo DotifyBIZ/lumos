@@ -10,8 +10,9 @@ declare(strict_types=1);
  * @var int $comments comments waiting for approval
  * @var int $submissions form submissions of the last 7 days
  * @var int $visits page views of the last 7 days
- * @var int $problems health checks that are not good
+ * @var int $problems health checks in a failing state
  * @var bool $noBackup whether there is no backup from the last 7 days
+ * @var string|null $lastBackup the UTC time of the last backup, if any
  * @var list<array{id: int, created_at: string, action: string, subject: string, ip: string, user: string|null, details: array<string, mixed>}> $activity
  */
 /** @var \Dotify\Lumos\App $app */
@@ -51,6 +52,9 @@ $t = $this->translator();
         <?= $this->icon('archive-box') ?>
         <div>
             <p class="alert__title"><?= $this->t('There is no backup from the last 7 days.') ?></p>
+            <?php if ($lastBackup !== null) : ?>
+            <p class="alert__text"><?= $this->t('Last backup: %s', $this->date($lastBackup)) ?></p>
+            <?php endif; ?>
         </div>
         <a class="button button--secondary button--small" href="<?= $this->url('/admin/backups') ?>"><?= $this->t('Backups') ?></a>
     </div>

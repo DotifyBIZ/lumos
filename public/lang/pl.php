@@ -1802,4 +1802,5 @@ return [
     'All caught up.' => 'Wszystko załatwione.',
     'There is no backup from the last 7 days.' => 'Brak kopii zapasowej z ostatnich 7 dni.',
     '%d site health check needs a look.' => ['%d kontrola kondycji witryny wymaga uwagi.', '%d kontrole kondycji witryny wymagają uwagi.', '%d kontroli kondycji witryny wymaga uwagi.'],
+    'Last backup: %s' => 'Ostatnia kopia: %s',
 ];
