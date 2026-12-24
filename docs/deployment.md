@@ -93,7 +93,8 @@ checks the zip, backs up the site, and replaces its own files and the
 modules and themes the release ships. It never touches the config, storage
 or uploads. If any file cannot be written, the files already replaced are
 put back. "Check for updates" on the same screen finds the newest release on
-GitHub and installs it the same way. The files a release replaced are kept,
+GitHub; updating to it runs as steps on one screen: backup, download,
+install, database. The files a release replaced are kept,
 so "Go back" returns to the release before, as long as the database has not
 changed since. Once it has, restore the backup made before the update first.
 Each release carries a list of its files' checksums, and "Check the files" on
@@ -107,9 +108,11 @@ By hand:
 1. Back up the database.
 2. Upload the new `public/` folder over the old one, but do not mirror it:
    leave the files that exist only on the host, listed above, where they are.
-3. Sign in to the admin. If the update changes the database, the admin opens
-   on "Update the database", which says what will change; apply the changes
-   with its button. Until then, the rest of the admin stays closed.
+3. Open the site. The first request after new code makes its database
+   changes on its own; while they run, for a few seconds, the site answers
+   503 with Retry-After. If a change fails, the site and the admin keep
+   working, the dashboard and Health say so, and Lumos tries again every five
+   minutes.
 
 ## Check after every upload
 

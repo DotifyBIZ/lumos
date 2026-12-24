@@ -74,7 +74,8 @@ final class SiteHealth
 
     /**
      * Each check: its state and its value. A time is a Unix time, null when it never happened; the disk is bytes,
-     * null when the host does not say; the page cache is the pages kept, null when it is off.
+     * null when the host does not say; the page cache is the pages kept, null when it is off; the migrations are those
+     * pending, or the error of a database change that failed (App::migrate).
      *
      * @return array<string, array{state: string, value: int|string|null}>
      */
@@ -100,6 +101,7 @@ final class SiteHealth
             [gmdate('Y-m-d H:i:s', $now - 86400)],
         );
         $pending = count($app->pendingMigrations());
+        $failed = $app->settings()->get(App::MIGRATION_FAILED);
         $folder = $app->root . '/storage/cache/pages';
         $pages = $app->pageCache === null ? null : count(glob($folder . '/*.json') ?: []);
 
@@ -130,7 +132,10 @@ final class SiteHealth
                 'value' => $pages,
             ],
             'sign_ins' => ['state' => self::ageState($signIns, self::SIGN_INS_WARNING, self::SIGN_INS_PROBLEM), 'value' => $signIns],
-            'migrations' => ['state' => $pending === 0 ? self::GOOD : self::PROBLEM, 'value' => $pending],
+            'migrations' => [
+                'state' => $pending === 0 && !is_array($failed) ? self::GOOD : self::PROBLEM,
+                'value' => is_array($failed) ? (string) ($failed['message'] ?? '') : $pending,
+            ],
         ];
     }
 }

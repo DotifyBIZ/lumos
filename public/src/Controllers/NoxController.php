@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Controllers;
 
 use Dotify\Lumos\App;
-use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
@@ -237,7 +236,10 @@ final class NoxController
     private function settle(array $package): ?string
     {
         try {
-            (new Migrator($this->app->db()))->migrate($this->app->migrationSources());
+            // A visitor's request may have started the run on the new code already (App::handle): it waits for it.
+            if (!$this->app->migrate(300)) {
+                return self::DATABASE_FAILED;
+            }
         } catch (\Throwable $exception) {
             $this->app->log->error('A database change of a pushed update failed', ['message' => $exception->getMessage()]);
 
