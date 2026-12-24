@@ -1,0 +1,5 @@
+.l-post-author{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.l-post-author__avatar{display:flex;flex:none;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;background:#e5e7eb;font-weight:600}
+.l-post-author__picture{object-fit:cover}
+.l-post-author__name{font-weight:600}
+.l-post-author__bio{flex-basis:100%;margin:0}

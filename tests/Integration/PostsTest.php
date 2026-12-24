@@ -232,6 +232,21 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('No posts yet', $drawn->body, 'In the page\'s language.');
     }
 
+    public function testPostsCanBeListedOldestFirstByTitleOrAtRandom(): void
+    {
+        $entries = $this->app->entries();
+        foreach (['Beta' => '2026-02-01 10:00:00', 'Gamma' => '2026-01-01 10:00:00', 'Alfa' => '2026-03-01 10:00:00'] as $title => $when) {
+            $entries->create('post', 'pl', ['title' => $title, 'status' => Entries::PUBLISHED, 'published_at' => $when], null);
+        }
+        $titles = fn (string $order): array => array_column($entries->latest('post', 'pl', 10, null, 0, $order), 'title');
+
+        self::assertSame(['Alfa', 'Beta', 'Gamma'], $titles('newest'));
+        self::assertSame(['Gamma', 'Beta', 'Alfa'], $titles('oldest'));
+        self::assertSame(['Alfa', 'Beta', 'Gamma'], $titles('title'));
+        self::assertEqualsCanonicalizing(['Alfa', 'Beta', 'Gamma'], $titles('random'));
+        self::assertSame(['Alfa', 'Beta', 'Gamma'], $titles('whatever'), 'An unknown order is newest first.');
+    }
+
     public function testPostCardsCanListOneCategoryAndLeaveOutTheirDateAndSummary(): void
     {
         $entries = $this->app->entries();
@@ -780,6 +795,39 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('href="/trzeci" rel="next"', $second);
     }
 
+    public function testATemplateDrawsTheCommentsWhereItPutsThemAndTheAuthor(): void
+    {
+        $this->signIn('admin');
+        $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        $blocks = [
+            ['id' => 'who', 'type' => 'post-author'],
+            ['id' => 'talk', 'type' => 'post-comments'],
+            ['id' => 'summary', 'type' => 'post-excerpt'],
+        ];
+        $body = Layout::clean(['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => $blocks],
+        ]]]], null, true, true, static fn (int $id): ?array => null);
+        $this->app->entries()->update($template, ['body' => $body, 'status' => Entries::PUBLISHED]);
+        $post = $this->app->entries()->create('post', 'pl', [
+            'title' => 'Kawa', 'status' => Entries::PUBLISHED, 'author_name' => 'Anna Vrede Jezienicka', 'excerpt' => 'Krótko',
+        ], null);
+
+        $html = (string) preg_replace('/>\s+</', '><', $this->get('/kawa')->body);
+        self::assertStringContainsString(
+            '<span class="l-post-author__avatar" aria-hidden="true">AV</span>'
+            . '<span class="l-post-author__name">Anna Vrede Jezienicka</span>',
+            $html,
+        );
+        self::assertStringNotContainsString('id="comments"', $html, 'Off until the site takes comments.');
+
+        $this->app->settings()->set('comments.enabled', true);
+        $html = $this->get('/kawa')->body;
+        self::assertSame(1, substr_count($html, 'id="comments"'), 'Where the template put them, not below the text too.');
+        self::assertLessThan(strpos($html, 'l-post-excerpt'), strpos($html, 'id="comments"'));
+        self::assertStringContainsString('name="entry" value="' . $post->id . '"', $html);
+    }
+
     /** @return array<string, mixed> */
     private function json(Response $response): array
     {
@@ -796,6 +844,47 @@ final class PostsTest extends DatabaseTestCase
         return ['v' => 1, 'sections' => [['id' => 'post', 'type' => 'section', 'children' => [
             ['id' => 'column', 'type' => 'column', 'children' => [['id' => 'text', 'type' => 'text', 'content' => ['html' => $html]]]],
         ]]]];
+    }
+
+    public function testAPersonsBioAndPictureShowInTheAuthorBlock(): void
+    {
+        $this->signIn('admin');
+        $user = $this->app->auth()->user() ?? self::fail('Not signed in');
+        $image = $this->image();
+        $profile = ['name' => $user->name, 'email' => $user->email, 'locale' => ''];
+
+        $refused = $this->post('/admin/account', $profile + ['bio' => str_repeat('a', 501), 'picture' => '']);
+        self::assertSame(422, $refused->status);
+        $elsewhere = $this->post('/admin/account', $profile + ['bio' => 'x', 'picture' => '9999']);
+        self::assertSame(422, $elsewhere->status, 'An image of the library.');
+        self::assertSame('', $this->app->users()->find($user->id)?->bio);
+
+        $bio = "  Pisze o <kawie>.\r\nI o herbacie.  ";
+        $saved = $this->post('/admin/account', $profile + ['bio' => $bio, 'picture' => (string) $image]);
+        self::assertSame(302, $saved->status);
+        $person = $this->app->users()->find($user->id);
+        self::assertSame(["Pisze o <kawie>.\nI o herbacie.", $image], [$person?->bio, $person?->pictureId]);
+
+        $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        $body = Layout::clean(['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [['id' => 'who', 'type' => 'post-author']]],
+        ]]]], null, true, true, static fn (int $id): ?array => null);
+        $this->app->entries()->update($template, ['body' => $body, 'status' => Entries::PUBLISHED]);
+        $this->app->entries()->create('post', 'pl', ['title' => 'Kawa', 'status' => Entries::PUBLISHED], $user->id);
+
+        $html = (string) preg_replace('/>\s+</', '><', $this->get('/kawa')->body);
+        self::assertStringContainsString(
+            '<img class="l-post-author__avatar l-post-author__picture" src="/uploads/2026/12/kawa.jpg"',
+            $html,
+        );
+        self::assertStringContainsString('<p class="l-post-author__bio">Pisze o &lt;kawie&gt;.<br />', $html);
+        self::assertStringNotContainsString('aria-hidden="true">', $html, 'The picture takes the initials\' place.');
+
+        $this->post('/admin/account', $profile + ['bio' => '', 'picture' => '']);
+        $html = (string) preg_replace('/>\s+</', '><', $this->get('/kawa')->body);
+        self::assertStringContainsString('class="l-post-author__avatar" aria-hidden="true"', $html, 'Initials again.');
+        self::assertStringNotContainsString('class="l-post-author__bio"', $html);
     }
 
     private function image(): int

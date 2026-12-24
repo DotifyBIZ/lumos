@@ -395,6 +395,7 @@ final class Elementor
             'html' => ['html', ['html' => self::string($settings['html'] ?? '')]],
             'shortcode' => $this->shortcode($settings),
             'posts' => $this->posts($settings, $style),
+            'eael-post-grid' => $this->postGrid($settings, $style),
             'nav-menu' => $this->menu($settings, $style),
             'theme-site-logo' => $this->siteLogo($settings, $style),
             // Polylang's and WPML's language switchers: the site's languages, as Lumos lists them.
@@ -410,18 +411,23 @@ final class Elementor
             'call-to-action' => $this->callToAction($settings, $style),
             'gallery', 'image-gallery' => $this->gallery($settings, $style, $widget === 'gallery'),
             'image-carousel' => $this->carousel($settings, $style),
+            'media-carousel' => $this->carousel($this->mediaCarousel($settings), $style),
             'accordion', 'toggle' => $this->accordion($settings, $style, $widget === 'toggle'),
             'tabs' => $this->tabs($settings, $style),
             'video' => $this->player($settings, $style),
             'share-buttons' => $this->share($settings, $style),
             'google_maps' => $this->map($settings, $style),
             'eael-pricing-table' => $this->pricing($settings, $style),
+            'table-of-contents' => $this->contents($settings),
             'eael-event-calendar' => $this->calendar($settings),
             'form' => $this->form($settings, $style),
             'search-form', 'eael-advanced-search' => $this->search($settings, $style, $widget === 'eael-advanced-search'),
             'post-info' => $this->postInfo($settings, $style),
             'post-navigation' => $this->postNavigation($settings, $style),
             'theme-post-title' => ['post-title', ['tag' => self::tag($settings['header_size'] ?? 'h1')]],
+            // Elementor Pro's comments and author box: Lumos's own, where the template puts them.
+            'post-comments' => ['post-comments', []],
+            'author-box' => ['post-author', []],
             'theme-post-content' => ['post-content', []],
             'theme-post-featured-image' => ['post-image', []],
             'theme-post-excerpt' => $this->postExcerpt($settings, $style),
@@ -530,7 +536,8 @@ final class Elementor
         foreach (array_filter(is_array($settings['carousel'] ?? null) ? $settings['carousel'] : [], 'is_array') as $item) {
             $found = is_numeric($item['id'] ?? null) ? ($this->media)((int) $item['id']) : null;
             if ($found !== null && count($images) < 300) {
-                $images[] = ['media' => $found['id'], 'alt' => mb_substr($found['alt'], 0, 300)];
+                $url = is_string($item['url'] ?? null) ? $item['url'] : '';
+                $images[] = ['media' => $found['id'], 'alt' => mb_substr($found['alt'], 0, 300)] + ($url === '' ? [] : ['url' => $url]);
             }
         }
         if (is_numeric($settings['slides_to_show'] ?? null)) {
@@ -558,6 +565,41 @@ final class Elementor
             'delay' => is_numeric($settings['autoplay_speed'] ?? null) ? max(1000, min(20000, (int) $settings['autoplay_speed'])) : 5000,
             'loop' => ($settings['infinite'] ?? 'yes') === 'yes',
         ]];
+    }
+
+    /**
+     * Elementor Pro's media carousel in the image carousel's terms: the images of its slides (a video slide has none to
+     * carry), the address each links to, its arrows, bullets, spacing, autoplay and loop. Its captions (they come from the old
+     * library's item, which the import does not read) and overlays, and its slideshow and
+     * coverflow skins, have no place in Lumos's carousel: the images come across as a plain carousel.
+     *
+     * @param array<string, mixed> $settings
+     * @return array<string, mixed>
+     */
+    private function mediaCarousel(array $settings): array
+    {
+        $slides = [];
+        foreach (array_filter(is_array($settings['slides'] ?? null) ? $settings['slides'] : [], 'is_array') as $slide) {
+            if (($slide['type'] ?? 'image') === 'image' && is_array($slide['image'] ?? null)) {
+                $slides[] = ['id' => $slide['image']['id'] ?? null]
+                    + (($slide['image_link_to_type'] ?? '') === 'custom' ? ['url' => $this->link($slide, 'image_link_to')] : []);
+            }
+        }
+        $arrows = ($settings['show_arrows'] ?? 'yes') === 'yes';
+        $dots = ($settings['pagination'] ?? 'bullets') === 'bullets';
+        $space = $settings['space_between']['size'] ?? 10;
+        $unit = $settings['space_between']['unit'] ?? 'px';
+
+        return [
+            'carousel' => $slides,
+            'slides_to_show' => $settings['slides_per_view'] ?? 3,
+            'navigation' => $arrows ? ($dots ? 'both' : 'arrows') : ($dots ? 'dots' : 'none'),
+            'autoplay' => $settings['autoplay'] ?? 'yes',
+            'autoplay_speed' => $settings['autoplay_speed'] ?? 5000,
+            'infinite' => $settings['loop'] ?? 'yes',
+            'image_spacing' => 'custom',
+            'image_spacing_custom' => ['unit' => $unit, 'size' => $space],
+        ] + $settings;
     }
 
     /**
@@ -1645,6 +1687,90 @@ final class Elementor
                 ? mb_substr(self::string($settings[$key('read_more_text')] ?? 'Read More »'), 0, 100) : '',
             'tag' => self::tag($settings[$key('title_tag')] ?? 'h3'),
             'type' => $kind,
+            'order' => self::order($settings['posts_orderby'] ?? null, $settings['posts_order'] ?? null),
+        ]];
+    }
+
+    /** The order of a list of posts as WordPress names it, as the posts block has it: newest, oldest, title or random. */
+    private static function order(mixed $by, mixed $direction): string
+    {
+        return match (strtolower(self::string($by))) {
+            'rand' => 'random',
+            'title', 'post_title' => 'title',
+            'date', 'post_date' => strtolower(self::string($direction)) === 'asc' ? 'oldest' : 'newest',
+            default => 'newest',
+        };
+    }
+
+    /**
+     * Essential Addons' post grid: how many posts of which type, in how many columns (three, two on a tablet, one on a
+     * phone unless it said otherwise), in which order, and which parts show. Its meta is the author and the date together. Its
+     * filters and its hover effects have no setting in the posts block and are left out.
+     *
+     * @param array<string, mixed>                 $settings
+     * @param array<string, array<string, string>> $style
+     * @return array{string, array<string, mixed>}
+     */
+    private function postGrid(array $settings, array &$style): array
+    {
+        $type = 'posts';
+        $kind = $settings['post_type'] ?? 'post';
+        $kind = is_string($kind) && $kind !== '' && $kind !== 'post' ? Types::keyOf($kind) : 'post';
+        $columns = static fn (string $suffix): ?int
+            => preg_match('/(\d+)$/', self::string($settings['eael_post_grid_columns' . $suffix] ?? ''), $found) === 1
+                ? (int) $found[1] : null;
+        foreach (['' => 3, '_tablet' => 2, '_mobile' => 1] as $suffix => $default) {
+            $count = $columns($suffix) ?? $default;
+            if ($count >= 1 && $count <= 6) {
+                $device = $suffix === '' ? 'desktop' : substr($suffix, 1);
+                $this->put($style, $device, 'grid.grid-template-columns', 'repeat(' . $count . ',minmax(0,1fr))', $type);
+            }
+        }
+        $shown = static fn (string $key): bool => ($settings[$key] ?? 'yes') === 'yes';
+        $meta = $shown('eael_show_meta');
+
+        return [$type, [
+            'count' => max(1, min(12, is_numeric($settings['posts_per_page'] ?? null) ? (int) $settings['posts_per_page'] : 4)),
+            'category' => null,
+            'look' => 'card',
+            'image' => $shown('eael_show_image'),
+            'date' => $meta,
+            'excerpt' => $shown('eael_show_excerpt'),
+            'badge' => false,
+            'author' => $meta,
+            'format' => 'long',
+            'more' => $shown('eael_show_read_more_button')
+                ? mb_substr(self::string($settings['read_more_button_text'] ?? 'Read More'), 0, 100) : '',
+            'tag' => self::tag($settings['title_tag'] ?? 'h2'),
+            'type' => $kind,
+            'order' => self::order($settings['orderby'] ?? null, $settings['order'] ?? null),
+        ]];
+    }
+
+    /**
+     * Elementor Pro's table of contents: its title, the heading levels it lists (h2 to h6 unless it said which) and
+     * whether they are numbered or bulleted. Its looks, its excluded headings and its collapsing have no setting in the
+     * block and are left out.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{string, array<string, mixed>}
+     */
+    private function contents(array $settings): array
+    {
+        $tags = is_array($settings['headings_by_tags'] ?? null) ? $settings['headings_by_tags'] : ['h2', 'h3', 'h4', 'h5', 'h6'];
+        $levels = [];
+        foreach ($tags as $tag) {
+            if (is_string($tag) && preg_match('/^h([1-6])$/', $tag, $found) === 1) {
+                $levels[] = (int) $found[1];
+            }
+        }
+        $levels = array_values(array_unique($levels));
+        sort($levels);
+
+        return ['toc', [
+            'title' => mb_substr(trim(strip_tags(self::string($settings['title'] ?? 'Table of Contents'))), 0, 200),
+            'levels' => $levels,
+            'numbers' => ($settings['marker_view'] ?? 'numbers') === 'numbers',
         ]];
     }
 

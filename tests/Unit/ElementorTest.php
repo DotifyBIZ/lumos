@@ -362,7 +362,7 @@ final class ElementorTest extends TestCase
                 ]),
                 $posts('b', [
                     'classic_show_read_more' => '', 'classic_thumbnail' => 'none', 'posts_include' => ['terms'],
-                    'posts_include_term_ids' => ['9'], 'posts_post_type' => 'wydarzenie',
+                    'posts_include_term_ids' => ['9'], 'posts_post_type' => 'wydarzenie', 'posts_orderby' => 'rand',
                 ]),
             ]],
         ]]]);
@@ -370,7 +370,7 @@ final class ElementorTest extends TestCase
         [$cards, $classic] = $layout['sections'][0]['children'][0]['children'];
         self::assertSame([
             'count' => 4, 'category' => 31, 'look' => 'card', 'image' => true, 'date' => false, 'excerpt' => false, 'badge' => true,
-            'author' => false, 'format' => 'long', 'more' => 'Sprawdź »', 'tag' => 'h3', 'type' => 'post',
+            'author' => false, 'format' => 'long', 'more' => 'Sprawdź »', 'tag' => 'h3', 'type' => 'post', 'order' => 'newest',
         ], $cards['content']);
         $badge = [$cards['style']['desktop']['badge.background-color'] ?? null, $cards['style']['desktop']['badge.border-radius'] ?? null];
         self::assertSame(['#B41618', '15px'], $badge, 'Elementor shows the category badge on cards unless turned off.');
@@ -383,6 +383,7 @@ final class ElementorTest extends TestCase
             $classic['content']['excerpt'], $classic['content']['more'], $classic['content']['badge'],
         ], 'A category that did not come in lists all posts.');
         self::assertSame('wydarzenie', $classic['content']['type'], 'Events, as their content type.');
+        self::assertSame('random', $classic['content']['order']);
         self::assertSame([], $converter->missing);
     }
 
@@ -759,6 +760,102 @@ final class ElementorTest extends TestCase
         );
         self::assertSame([false, true, false], [$second['content']['arrows'], $second['content']['dots'], $second['content']['autoplay']]);
         self::assertArrayNotHasKey('style', $second, 'Three to a row, as the base style draws it.');
+    }
+
+    public function testEssentialAddonsPostGridsComeAcrossAsPosts(): void
+    {
+        $widget = static fn (string $id, array $settings): array
+            => ['id' => $id, 'elType' => 'widget', 'widgetType' => 'eael-post-grid', 'settings' => $settings];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', [
+                    'post_type' => 'wydarzenie', 'posts_per_page' => '8', 'eael_post_grid_columns' => 'eael-col-4',
+                    'eael_post_grid_columns_tablet' => '3', 'eael_show_image' => '', 'eael_show_excerpt' => '',
+                    'read_more_button_text' => 'Czytaj', 'title_tag' => 'h4', 'orderby' => 'date', 'order' => 'asc',
+                ]),
+                $widget('b', ['eael_show_meta' => '', 'eael_show_read_more_button' => '']),
+            ]],
+        ]]]);
+
+        [$first, $second] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame([
+            'count' => 8, 'category' => null, 'look' => 'card', 'image' => false, 'date' => true, 'excerpt' => false, 'badge' => false,
+            'author' => true, 'format' => 'long', 'more' => 'Czytaj', 'tag' => 'h4', 'type' => 'wydarzenie', 'order' => 'oldest',
+        ], $first['content']);
+        self::assertSame(
+            ['repeat(4,minmax(0,1fr))', 'repeat(3,minmax(0,1fr))', 'repeat(1,minmax(0,1fr))'],
+            array_map(
+                static fn (string $device): string => $first['style'][$device]['grid.grid-template-columns'],
+                ['desktop', 'tablet', 'mobile'],
+            ),
+        );
+        self::assertSame(
+            [4, false, false, false, ''],
+            array_values(array_intersect_key($second['content'], array_flip(['count', 'date', 'author', 'badge', 'more']))),
+        );
+        self::assertSame('repeat(2,minmax(0,1fr))', $second['style']['tablet']['grid.grid-template-columns'], 'Two on a tablet.');
+    }
+
+    public function testTablesOfContentsKeepTheirTitleLevelsAndMarkers(): void
+    {
+        $widget = static fn (string $id, array $settings): array
+            => ['id' => $id, 'elType' => 'widget', 'widgetType' => 'table-of-contents', 'settings' => $settings];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', ['title' => 'Spis treści', 'headings_by_tags' => ['h3', 'h2', 'h9'], 'marker_view' => 'bullets']),
+                $widget('b', []),
+            ]],
+        ]]]);
+
+        [$first, $second] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['toc', ['title' => 'Spis treści', 'levels' => [2, 3], 'numbers' => false]], [$first['type'], $first['content']]);
+        self::assertSame(
+            ['title' => 'Table of Contents', 'levels' => [2, 3, 4, 5, 6], 'numbers' => true],
+            $second['content'],
+            'Elementor\'s own title, h2 to h6 and numbers.',
+        );
+    }
+
+    public function testPostCommentsAndTheAuthorBoxComeAcrossAsLumossOwn(): void
+    {
+        $widget = static fn (string $id, string $type): array
+            => ['id' => $id, 'elType' => 'widget', 'widgetType' => $type, 'settings' => []];
+        $converter = self::converter();
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', 'post-comments'), $widget('b', 'author-box'),
+            ]],
+        ]]]);
+
+        $blocks = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['post-comments', 'post-author'], array_column($blocks, 'type'));
+        self::assertSame([], $converter->missing);
+    }
+
+    public function testMediaCarouselsComeAcrossAsCarouselsWithoutVideoSlides(): void
+    {
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'm', 'elType' => 'widget', 'widgetType' => 'media-carousel', 'settings' => [
+                    'slides' => [
+                        ['type' => 'image', 'image' => ['id' => 7], 'image_link_to_type' => 'custom',
+                            'image_link_to' => ['url' => '/oferta']],
+                        ['type' => 'video', 'image' => ['id' => 9]],
+                        ['type' => 'image', 'image' => ['id' => 99]],
+                        ['type' => 'image', 'image' => ['id' => 9]],
+                    ],
+                    'slides_per_view' => '2', 'show_arrows' => '', 'autoplay_speed' => 4000, 'loop' => '',
+                    'space_between' => ['unit' => 'px', 'size' => 20],
+                ]],
+            ]],
+        ]]]);
+
+        $block = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame(['carousel', [
+            'images' => [['media' => 3, 'alt' => 'Biuro', 'url' => '/oferta'], ['media' => 4, 'alt' => '']], 'arrows' => false,
+            'dots' => true, 'autoplay' => true, 'delay' => 4000, 'loop' => false,
+        ]], [$block['type'], $block['content']]);
+        self::assertSame(['slide.padding' => '0 10px', 'slide.width' => '50%', 'track.margin' => '0 -10px'], $block['style']['desktop']);
     }
 
     public function testEntranceAnimationsComeAcrossAsTheNearestOfLumoss(): void

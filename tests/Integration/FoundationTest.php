@@ -127,4 +127,20 @@ final class FoundationTest extends DatabaseTestCase
         self::assertSame('not_found', json_decode($response->body, true)['error']['code'] ?? null);
         self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/', (string) $response->header('X-Request-Id'));
     }
+
+    public function testAFailedReadIsNeverTakenForEmptySettings(): void
+    {
+        self::dropAllTables();
+        $settings = new Settings(self::$db, new Crypto(str_repeat('k', 32)));
+
+        // Twice: the second read must fail as the first did, not answer with the default.
+        foreach ([1, 2] as $try) {
+            try {
+                $settings->bool('security.hsts', true);
+                self::fail('Read ' . $try . ' answered without a settings table.');
+            } catch (\PDOException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
 }

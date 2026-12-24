@@ -55,7 +55,7 @@ use Dotify\Lumos\Utils\Ip;
  */
 final class App
 {
-    public const VERSION = '0.3.0';
+    public const VERSION = '0.4.0';
 
     /** The migration folders as the last run found them (migrationFingerprint()). */
     public const MIGRATED = 'migrations.fingerprint';

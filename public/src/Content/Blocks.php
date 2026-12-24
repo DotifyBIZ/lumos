@@ -21,7 +21,8 @@ use Dotify\Lumos\Modules;
  *   html     html, written only by people with content.html
  *   posts    count: how many of the newest posts it lists, 1 to 12; type: post, or the key of a content type (Types)
  *            whose entries it lists instead;
- *            layout: grid, or featured: the first large beside the others in a column
+ *            layout: grid, or featured: the first large beside the others in a column;
+ *            order: newest, oldest, title or random
  *   site-logo  nothing: it shows the logo of the site's settings, or its name
  *   menu     menu: the key of a menu (Menus), the theme's or the site's own; layout: horizontal or
  *            vertical; toggle: the width below which it folds behind a button, tablet, mobile or none
@@ -40,8 +41,9 @@ use Dotify\Lumos\Modules;
  *            zoom: whether the image grows under the pointer
  *   gallery  images: at most 300, each a media id copied from the library with its own alt text;
  *            lightbox: whether a click shows the image large, with the others a key or a swipe away
- *   carousel images as a gallery's, in a row that slides; arrows, dots: whether they show; autoplay: whether it
- *            slides on its own, every delay milliseconds, 1000-20000; loop: whether it starts again after the last
+ *   carousel images as a gallery's, each with a url and a caption, in a row that slides; arrows, dots: whether
+ *            they show; autoplay: whether it slides on its own, every delay milliseconds, 1000-20000; loop: whether it
+ *            starts again after the last
  *   calendar events: at most 200, each a title, start and end (a day, or a day and time, see moment(); the end
  *            may be empty), all: whether it lasts the day, url: a link, and text: a description in plain text
  *   accordion items: at most 50, each a title and its text, rich as a text block's; single: one open at a time;
@@ -49,6 +51,8 @@ use Dotify\Lumos\Modules;
  *            icon's, start or end; tag: the titles', h1-h6, or span
  *   tabs     items: at most 50, each a title and its text, as an accordion's; layout: the titles in a row,
  *            horizontal, or a column beside the text, vertical
+ *   toc      a table of contents: the page's headings of the levels in levels (1-6, at most six, each once), as links
+ *            to them (Toc), numbered or bulleted; title: its title, or the default when empty
  *   form     a form, its fields and what happens once it is sent: see Forms
  *   search   a box that searches the site; placeholder and button: their texts; live: whether the first
  *            results show as the visitor types
@@ -59,7 +63,9 @@ use Dotify\Lumos\Modules;
  *
  * A post template (see SiteController) also holds the post's own parts,
  * drawn from the post the view shares: post-title (tag), post-content,
- * post-image, post-excerpt, post-date, post-terms, post-info (items: at most 20, each a
+ * post-image, post-excerpt, post-date, post-terms, post-author (the author's picture or initials, name and bio),
+ * post-comments (where the post's comments and their form show; below the text when the template has none),
+ * post-info (items: at most 20, each a
  * type of FACTS, an icon, before: a text before it, taxonomy: category or
  * tag, for terms, and text, for custom; layout: horizontal or vertical) and
  * post-navigation (previous and next: the links' labels; titles, arrows:
@@ -106,6 +112,7 @@ final class Blocks
         'accordion' => ['list', 'item', 'title', 'icon', 'label', 'text'],
         // The titles are title, the chosen one current instead, so either's colour holds whatever order styles come in.
         'tabs' => ['box', 'bar', 'title', 'current', 'panel'],
+        'toc' => ['title', 'list', 'item', 'link'],
         'form' => ['form', 'field', 'label', 'input', 'button', 'message'],
         'search' => ['form', 'input', 'button', 'results'],
         'post-title' => ['title'],
@@ -114,6 +121,8 @@ final class Blocks
         'post-excerpt' => [],
         'post-date' => [],
         'post-terms' => ['link'],
+        'post-author' => ['avatar', 'name', 'bio'],
+        'post-comments' => [],
         'post-info' => ['list', 'item', 'icon', 'text'],
         'post-navigation' => ['link', 'label', 'title', 'arrow', 'separator'],
         'module' => [],
@@ -171,7 +180,7 @@ final class Blocks
             'count' => ['int'], 'category' => ['int', 'null'], 'look' => ['string', 'null'], 'image' => ['bool', 'null'],
             'date' => ['bool', 'null'], 'excerpt' => ['bool', 'null'], 'more' => ['string', 'null'], 'tag' => ['string', 'null'],
             'type' => ['string', 'null'], 'badge' => ['bool', 'null'], 'author' => ['bool', 'null'], 'format' => ['string', 'null'],
-            'layout' => ['string', 'null'],
+            'layout' => ['string', 'null'], 'order' => ['string', 'null'],
         ],
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'site-logo' => [],
@@ -218,12 +227,15 @@ final class Blocks
             'subject' => ['string'], 'labels' => ['bool'], 'redirect' => ['string'],
         ],
         'search' => ['placeholder' => ['string'], 'button' => ['string'], 'live' => ['bool']],
+        'toc' => ['title' => ['string'], 'levels' => ['array'], 'numbers' => ['bool']],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
         'post-excerpt' => [],
         'post-date' => [],
         'post-terms' => [],
+        'post-author' => [],
+        'post-comments' => [],
         'post-info' => ['items' => ['array'], 'layout' => ['string']],
         'post-navigation' => [
             'previous' => ['string'], 'next' => ['string'], 'titles' => ['bool'], 'arrows' => ['bool'], 'category' => ['bool'],
@@ -359,7 +371,7 @@ final class Blocks
                 'lightbox' => ($content['lightbox'] ?? true) === true,
             ],
             'carousel' => [
-                'images' => self::gallery($content['images'] ?? [], $image),
+                'images' => self::gallery($content['images'] ?? [], $image, true),
                 'arrows' => ($content['arrows'] ?? true) === true,
                 'dots' => ($content['dots'] ?? true) === true,
                 'autoplay' => ($content['autoplay'] ?? true) === true,
@@ -386,6 +398,11 @@ final class Blocks
                 'button' => mb_substr(self::text($content['button'] ?? ''), 0, 100),
                 'live' => ($content['live'] ?? true) === true,
             ],
+            'toc' => [
+                'title' => mb_substr(self::text($content['title'] ?? ''), 0, 200),
+                'levels' => self::levels($content['levels'] ?? [2, 3, 4]),
+                'numbers' => ($content['numbers'] ?? true) === true,
+            ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'post-info' => [
                 'items' => self::facts($content['items'] ?? [], $image),
@@ -399,7 +416,7 @@ final class Blocks
                 'category' => ($content['category'] ?? false) === true,
             ],
             'spacer', 'divider', 'site-logo', 'languages', 'account',
-            'post-content', 'post-image', 'post-excerpt', 'post-date', 'post-terms' => [],
+            'post-content', 'post-image', 'post-excerpt', 'post-date', 'post-terms', 'post-author', 'post-comments' => [],
             'module' => [
                 'module' => is_string($content['module'] ?? null) && preg_match(Modules::KEY, $content['module']) === 1
                     ? $content['module'] : '',
@@ -479,7 +496,7 @@ final class Blocks
     /**
      * @param array<mixed> $content
      * @return array{count: int, category: int|null, look: string, image: bool, date: bool, excerpt: bool, more: string, tag: string,
-     *   layout: string}
+     *   layout: string, order: string}
      */
     private static function posts(array $content): array
     {
@@ -502,12 +519,30 @@ final class Blocks
             'author' => ($content['author'] ?? false) === true,
             'format' => ($content['format'] ?? 'short') === 'long' ? 'long' : 'short',
             'layout' => ($content['layout'] ?? 'grid') === 'featured' ? 'featured' : 'grid',
+            'order' => in_array($content['order'] ?? null, Entries::ORDERS, true) ? $content['order'] : 'newest',
             'more' => mb_substr(self::text($content['more'] ?? ''), 0, 100),
             'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h3',
             // A type that is gone, or not made yet while a site comes in, lists nothing.
             'type' => is_string($content['type'] ?? null) && preg_match('/^[a-z][a-z0-9_-]{0,39}$/D', $content['type']) === 1
                 && !in_array($content['type'], ['page', 'template'], true) ? $content['type'] : 'post',
         ];
+    }
+
+    /** @return list<int> the heading levels, 1-6, each once, highest first */
+    private static function levels(mixed $levels): array
+    {
+        if (!is_array($levels) || !array_is_list($levels) || count($levels) > 6) {
+            throw Layout::unreadable();
+        }
+        foreach ($levels as $level) {
+            if (!is_int($level) || $level < 1 || $level > 6) {
+                throw Layout::unreadable();
+            }
+        }
+        $levels = array_values(array_unique($levels));
+        sort($levels);
+
+        return $levels;
     }
 
     /** A name of the icon set, media:<id>, an SVG of the library, or none; a name the set no longer has falls back. */
@@ -583,7 +618,7 @@ final class Blocks
      *
      * @return list<array<string, mixed>>
      */
-    private static function gallery(mixed $images, \Closure $image): array
+    private static function gallery(mixed $images, \Closure $image, bool $slides = false): array
     {
         if (!is_array($images) || !array_is_list($images) || count($images) > 300) {
             throw Layout::unreadable();
@@ -593,7 +628,13 @@ final class Blocks
             if (!is_array($item) || !is_int($item['media'] ?? null)) {
                 throw Layout::unreadable();
             }
-            $kept[] = array_diff_key(self::image(['media' => $item['media'], 'alt' => $item['alt'] ?? ''], $image), ['url' => true]);
+            $found = self::image(
+                ['media' => $item['media'], 'alt' => $item['alt'] ?? '', 'url' => $slides ? $item['url'] ?? '' : ''],
+                $image,
+            );
+            // A slide may link, and say something under its image; a gallery's image does neither.
+            $kept[] = $slides ? $found + ['caption' => mb_substr(self::text($item['caption'] ?? ''), 0, 300)]
+                : array_diff_key($found, ['url' => true]);
         }
 
         return $kept;

@@ -232,6 +232,34 @@ final class LayoutTest extends TestCase
         self::assertSame([], $page['scripts']);
     }
 
+    public function testATableOfContentsLinksTheHeadingsOfThePageAndGivesThemIds(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 't1', 'type' => 'toc', 'content' => ['title' => 'Spis', 'levels' => [2, 3]]],
+            ['id' => 'h1', 'type' => 'heading', 'content' => ['html' => 'Wstęp', 'tag' => 'h1']],
+            ['id' => 'h2', 'type' => 'heading', 'content' => ['html' => 'Zażółć <em>gęślą</em>', 'tag' => 'h2']],
+            ['id' => 'h3', 'type' => 'heading', 'content' => ['html' => 'Zażółć gęślą', 'tag' => 'h3']],
+            ['id' => 'x1', 'type' => 'html', 'content' => ['html' => '<h2 id="mine">Własny</h2><h4>Pominięty</h4>']],
+            ['id' => 't2', 'type' => 'toc', 'content' => ['levels' => [5], 'numbers' => false]],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', $page['html']);
+
+        self::assertStringContainsString('<h2 class="l-heading__title" id="zazolc-gesla">', $html);
+        self::assertStringContainsString('<h3 class="l-heading__title" id="zazolc-gesla-2">', $html, 'A second one is told apart.');
+        self::assertStringContainsString(
+            '<ol class="l-toc__list">'
+            . '<li class="l-toc__item l-toc__item--d1"><a class="l-toc__link" href="#zazolc-gesla">Zażółć gęślą</a></li>'
+            . '<li class="l-toc__item l-toc__item--d2"><a class="l-toc__link" href="#zazolc-gesla-2">Zażółć gęślą</a></li>'
+            . '<li class="l-toc__item l-toc__item--d1"><a class="l-toc__link" href="#mine">Własny</a></li></ol>',
+            $html,
+            'The levels chosen, headings with an id keep it, and it works without a script.',
+        );
+        self::assertStringContainsString('<p class="l-toc__title">Spis</p>', $html);
+        self::assertStringNotContainsString('Pominięty</a>', $html);
+        self::assertSame(1, substr_count($html, '<nav class="l-toc__nav"'), 'One with nothing to list is left out.');
+        self::assertSame([], $page['scripts']);
+    }
+
     public function testBoxesDrawTheirIconOrImageBesideTheText(): void
     {
         $page = Layout::render(Layout::clean(self::page([
@@ -454,6 +482,20 @@ final class LayoutTest extends TestCase
         self::assertStringNotContainsString('<iframe', $html);
         self::assertStringContainsString('.l-n-v1 .l-video__frame{aspect-ratio:4 / 3}', $page['css']);
         self::assertContains('assets/blocks/video.js', $page['scripts']);
+    }
+
+    public function testACarouselSlideCanLinkAndHaveACaption(): void
+    {
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'ca1', 'type' => 'carousel', 'content' => ['images' => [
+                ['media' => 7, 'url' => '/oferta', 'caption' => 'Biuro <b>x</b>'], ['media' => 7],
+            ]]],
+        ]), null, true, true, self::images()), self::view());
+        $html = (string) preg_replace('/\s+/', ' ', $page['html']);
+
+        self::assertStringContainsString('<a class="l-carousel__link" href="/oferta"><img', $html);
+        self::assertStringContainsString('<p class="l-carousel__caption">Biuro &lt;b&gt;x&lt;/b&gt;</p>', $html);
+        self::assertSame(1, substr_count($html, 'l-carousel__link"'), 'Only the slide with an address links.');
     }
 
     public function testACarouselSlidesItsImagesWithItsScript(): void

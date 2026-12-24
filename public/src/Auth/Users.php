@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Auth;
 
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Crypto;
 
 /** Users, their passwords and their TOTP secrets. */
@@ -16,6 +17,7 @@ final class Users
 
     public const MIN_PASSWORD = 12;
     private const MAX_PASSWORD = 200;
+    private const MAX_BIO = 500;
 
     public function __construct(private readonly Database $db, private readonly Crypto $crypto)
     {
@@ -77,6 +79,19 @@ final class Users
             'locale' => $locale,
             'updated_at' => Database::now(),
         ], ['id' => $id]);
+    }
+
+    /** A short bio in plain text, and a picture from the media library (its id; null for none). */
+    public function updateAbout(int $id, string $bio, ?int $pictureId, Media $media): void
+    {
+        $bio = trim(str_replace(["\r\n", "\r"], "\n", $bio));
+        if (mb_strlen($bio) > self::MAX_BIO || preg_match('/[\x00-\x09\x0B-\x1F\x7F]/', $bio) === 1) {
+            throw new ValidationException(['bio' => 'Enter a bio of up to 500 characters, in plain text.']);
+        }
+        if ($pictureId !== null && $media->image($pictureId) === null) {
+            throw new ValidationException(['picture' => 'Choose an image from the media library.']);
+        }
+        $this->db->update('users', ['bio' => $bio, 'picture_id' => $pictureId, 'updated_at' => Database::now()], ['id' => $id]);
     }
 
     public function setRoleAndStatus(int $id, int $roleId, bool $active): void

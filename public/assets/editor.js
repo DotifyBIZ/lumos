@@ -167,7 +167,7 @@
     counter: () => ({ start: 0, end: 100, prefix: '', suffix: '', duration: 2000, separator: '', title: S.newCounter }),
     html: () => ({ html: '' }),
     posts: () => ({
-      count: 3, category: null, look: 'card', image: true, date: true, excerpt: true, more: '', tag: 'h3', badge: false, author: false, format: 'short',
+      count: 3, category: null, look: 'card', image: true, date: true, excerpt: true, more: '', tag: 'h3', badge: false, author: false, format: 'short', order: 'newest',
     }),
     menu: () => ({ menu: Object.keys(config.menus)[0] || '', layout: 'horizontal', toggle: 'tablet' }),
     'site-logo': () => ({}),
@@ -192,6 +192,7 @@
     share: () => ({ networks: ['facebook', 'x', 'linkedin'], labels: true }),
     map: () => ({ address: '', zoom: 14 }),
     search: () => ({ placeholder: '', button: '', live: true }),
+    toc: () => ({ title: '', levels: [2, 3, 4], numbers: true }),
     pricing: () => ({
       title: S.newHeading, tag: 'h2', price: '99', sale: '', currency: '$', after: false, period: '/mo', features: [{ text: S.newItem, off: false }],
       button: S.newButton, url: '', ribbon: '',
@@ -218,6 +219,8 @@
     'post-excerpt': () => ({}),
     'post-date': () => ({}),
     'post-terms': () => ({}),
+    'post-author': () => ({}),
+    'post-comments': () => ({}),
     'post-info': () => ({ layout: 'horizontal', items: [{ type: 'author', icon: 'user-circle', before: '', taxonomy: 'category', text: '' },
       { type: 'date', icon: 'calendar', before: '', taxonomy: 'category', text: '' }] }),
     'post-navigation': () => ({ previous: S.previousPost, next: S.nextPost, titles: true, arrows: true, category: false }),
@@ -251,6 +254,7 @@
     if (node.type === 'headline') return [content.before, ...(content.words || []), content.after].join(' ').trim();
     if (node.type === 'pricing' || node.type === 'form') return node.type === 'form' ? content.name : content.title;
     if (node.type === 'search') return content.placeholder;
+    if (node.type === 'toc') return content.title;
     if (node.type === 'calendar') return (content.events || []).map((event) => event.title).join(', ');
     if (node.type === 'accordion' || node.type === 'tabs') return (content.items || []).map((item) => item.title).join(', ');
     if (node.type === 'synced') return config.sections.find((item) => item.id === content.entry)?.title ?? '';
@@ -791,6 +795,12 @@
       ['buttonColor', 'button.background-color', 'color'],
       ['buttonTextColor', 'button.color', 'color'],
     ],
+    toc: [
+      ['titleColor', 'title.color', 'color'],
+      ['titleSize', 'title.font-size', 'length'],
+      ['textColor', 'link.color', 'color'],
+      ['fontSize', 'link.font-size', 'length'],
+    ],
     search: [
       ['textColor', 'input.color', 'color'],
       ['backgroundColor', 'input.background-color', 'color'],
@@ -831,6 +841,13 @@
       ['color', 'color', 'color'],
       ['fontSize', 'font-size', 'length'],
     ],
+    'post-author': [
+      ['textColor', 'name.color', 'color'],
+      ['fontSize', 'name.font-size', 'length'],
+      ['backgroundColor', 'avatar.background-color', 'color'],
+      ['bioColor', 'bio.color', 'color'],
+    ],
+    'post-comments': [],
     'post-terms': [
       ['textColor', 'link.color', 'color'],
       ['fontSize', 'link.font-size', 'length'],
@@ -1085,14 +1102,14 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'], ['account', 'user-circle'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['calendar', 'calendar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'],
+    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['calendar', 'calendar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'], ['toc', 'queue-list'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'], ['container', 'rectangle-group'],
     ['html', 'puzzle-piece']];
   // A post template also places the parts of the post it draws.
   if (config.template) {
     WIDGETS.unshift(['post-title', 'document-text'], ['post-content', 'bars-3'], ['post-image', 'photo'], ['post-excerpt', 'queue-list'],
-      ['post-date', 'calendar'], ['post-terms', 'tag'], ['post-info', 'information-circle'], ['post-navigation', 'arrow-right']);
+      ['post-date', 'calendar'], ['post-terms', 'tag'], ['post-author', 'user-circle'], ['post-comments', 'chat-bubble-left-right'], ['post-info', 'information-circle'], ['post-navigation', 'arrow-right']);
   }
   const widgetsPanel = () => h('div', { class: 'ed__section' },
     h('p', { class: 'ed__heading' }, S.addSection),
@@ -1404,6 +1421,18 @@
           }, icon('plus'), S.addEvent) : null,
         ];
       }
+      case 'toc': {
+        const check = (text, checked, apply) => h('label', { class: 'check' }, h('input', {
+          class: 'checkbox', type: 'checkbox', checked, onchange: (event) => apply(event.target.checked),
+        }), text);
+        return [
+          textInput(S.title, content.title, set('title')),
+          h('p', { class: 'field__label ed__label' }, S.headingLevels),
+          ...[1, 2, 3, 4, 5, 6].map((level) => check(`H${level}`, content.levels.includes(level), (on) => set('levels')(
+            [1, 2, 3, 4, 5, 6].filter((each) => (each === level ? on : content.levels.includes(each)))))),
+          check(S.numberList, content.numbers, set('numbers')),
+        ];
+      }
       case 'search':
         return [
           textInput(S.placeholder, content.placeholder, set('placeholder')),
@@ -1476,6 +1505,7 @@
           type === 'post' ? field(S.postCategory, category, category) : null,
           choose('look', Object.entries(S.looks), S.look),
           choose('layout', Object.entries(S.postLayouts), S.layout),
+          choose('order', Object.entries(S.postOrders), S.postOrder),
           check('image', S.showImage),
           check('date', S.showDate),
           content.date !== false ? choose('format', Object.entries(S.dateFormats), S.dateFormat) : null,
@@ -1629,14 +1659,21 @@
       case 'gallery':
       case 'carousel': {
         const images = content.images;
-        const edit = (apply) => { remember(); apply(); changed(true); };
+        const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
         const check = (key, text) => h('label', { class: 'check' }, h('input', {
           class: 'checkbox', type: 'checkbox', checked: content[key], onchange: (event) => set(key)(event.target.checked),
         }), text);
         return [
           images.length ? h('div', { class: 'ed__gallery' }, images.map((image, index) => h('div', { class: 'ed__gallery-item' },
             h('img', { src: config.base + image.src, alt: '' }),
-            tool('trash', S.remove, () => edit(() => images.splice(index, 1)))))) : null,
+            tool('trash', S.remove, () => edit(() => images.splice(index, 1))),
+            ...(node.type === 'carousel' ? ['url', 'caption'].map((key) => {
+              const input = h('input', {
+                class: 'input', value: image[key] ?? '', 'aria-label': key === 'url' ? S.link : S.caption,
+                oninput: () => edit(() => { image[key] = input.value; }, `${node.id}:${key}:${index}`),
+              });
+              return input;
+            }) : [])))) : null,
           images.length < 300 ? h('button', {
             type: 'button', class: 'button button--secondary button--small',
             onclick: async () => {

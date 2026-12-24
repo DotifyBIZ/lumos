@@ -9,8 +9,8 @@ use Dotify\Lumos\Content\Icons;
  * on its own every so often, unless the visitor asks for less motion.
  *
  * @var \Dotify\Lumos\View $this
- * @var array{images: list<array{media: int, src: string, width: int|null, height: int|null, alt: string}>, arrows: bool,
- *            dots: bool, autoplay: bool, delay: int, loop: bool} $block cleaned when saved
+ * @var array{images: list<array{media: int, src: string, width: int|null, height: int|null, alt: string, url: string, caption: string}>, arrows: bool,
+ *            dots: bool, autoplay: bool, delay: int, loop: bool} $block cleaned when saved; slides saved before they had a link or a caption lack them
  * @var bool $lazy below the first section: the browser loads it when it comes near
  */
 if ($block['images'] === []) {
@@ -21,9 +21,11 @@ $options = ['autoplay' => $block['autoplay'], 'delay' => $block['delay'], 'loop'
 <div class="l-carousel__box" data-l-carousel="<?= $this->e((string) json_encode($options)) ?>">
     <div class="l-carousel__track" tabindex="0">
         <?php foreach ($block['images'] as $image) : ?>
-        <div class="l-carousel__slide"><img class="l-carousel__img" src="<?= $this->url($image['src']) ?>" alt="<?= $this->e($image['alt']) ?>"
+        <?php $link = $image['url'] ?? ''; ?>
+        <div class="l-carousel__slide"><?= $link === '' ? '' : '<a class="l-carousel__link" href="' . $this->e($link) . '">' ?><img class="l-carousel__img" src="<?= $this->url($image['src']) ?>" alt="<?= $this->e($image['alt']) ?>"
             <?= isset($image['width'], $image['height']) ? 'width="' . $image['width'] . '" height="' . $image['height'] . '"' : '' ?>
-            <?= $lazy ? 'loading="lazy"' : '' ?> decoding="async"></div>
+            <?= $lazy ? 'loading="lazy"' : '' ?> decoding="async"><?= $link === '' ? '' : '</a>' ?>
+            <?php if (($image['caption'] ?? '') !== '') : ?><p class="l-carousel__caption"><?= $this->e($image['caption']) ?></p><?php endif; ?></div>
         <?php endforeach; ?>
     </div>
     <?php if ($block['arrows']) : ?>
