@@ -403,6 +403,19 @@
       toast(error.message, 'danger');
     }
   };
+  // Detaching puts a plain copy of a synced section's sections in its place, no longer changed with it.
+  const detach = (node) => {
+    const entry = find(node.id);
+    const source = config.sections.find((item) => item.id === node.content.entry);
+    if (!entry || !source) return;
+    remember();
+    const taken = takenIds();
+    const copies = source.sections.filter((item) => ['section', 'container'].includes(item.type)).map((item) => copyOf(item, taken));
+    entry.list.splice(entry.index, 1, ...copies);
+    selected = copies[0]?.id ?? null;
+    if (!selected) view = 'widgets';
+    changed(true);
+  };
   const addColumn = (node) => {
     if (node.children.length >= 10) {
       toast(S.tooManyColumns, 'warning');
@@ -1779,7 +1792,9 @@
       case 'synced':
         return [h('a', {
           class: 'button button--secondary button--small', href: `${config.urls.pages}/${node.content.entry}`, target: '_blank', rel: 'noopener',
-        }, icon('pencil'), S.editSynced)];
+        }, icon('pencil'), S.editSynced), can.design ? h('button', {
+          type: 'button', class: 'button button--secondary button--small', title: S.detachHint, onclick: () => detach(node),
+        }, S.detach) : null];
       default:
         return [hint(S.columnHint)];
     }

@@ -106,7 +106,7 @@ final class PagesController extends Controller
         $this->app->themeParts()->save($entry->id, 'section', []);
         $this->audit('theme.part_created', 'content:' . $entry->id, ['part' => 'section']);
 
-        return Response::json(['id' => $entry->id, 'title' => $entry->title]);
+        return Response::json(['id' => $entry->id, 'title' => $entry->title, 'sections' => $entry->body['sections']]);
     }
 
     public function store(Request $request): Response
@@ -172,9 +172,14 @@ final class PagesController extends Controller
                 'template' => $postTemplate,
                 'palette' => $this->app->palette()->all(),
                 'ready' => ThemeParts::ready($this->app->root . '/themes/' . $this->app->theme(), $entry->locale),
-                // The synced sections it may place: not itself.
+                // The synced sections it may place: not itself. Each with its layout, which detaching copies.
+                // ponytail: every layout in the page, a request per detach if sites keep many large ones.
                 'sections' => array_values(array_map(
-                    static fn (array $part): array => ['id' => $part['id'], 'title' => $part['title']],
+                    fn (array $part): array => [
+                        'id' => $part['id'],
+                        'title' => $part['title'],
+                        'sections' => $this->app->entries()->find($part['id'])?->body['sections'] ?? [],
+                    ],
                     array_filter(
                         $this->app->themeParts()->all(),
                         static fn (array $part): bool => $part['part'] === 'section' && $part['id'] !== $entry->id,

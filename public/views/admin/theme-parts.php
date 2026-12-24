@@ -163,9 +163,6 @@ $where = static function (array $rules) use ($targets, $t): string {
             <?php endif; ?>
         </div>
     </section>
-    <form method="post" action="<?= $this->url('/admin/theme-parts/' . $entry->id . '/delete') ?>" data-confirm="<?= $this->t('Delete %s? This cannot be undone.', $entry->title) ?>">
-        <?= $this->insert('partials/csrf') ?>
-        <button class="button button--ghost button--small" type="submit"><?= $this->icon('trash', 'icon icon--sm') ?> <?= $this->t('Delete') ?></button>
-    </form>
+    <p><a class="button button--ghost button--small" href="<?= $this->url('/admin/theme-parts/' . $entry->id . '/delete') ?>"><?= $this->icon('trash', 'icon icon--sm') ?> <?= $this->t('Delete') ?></a></p>
     <?php endif; ?>
 </div>
