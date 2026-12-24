@@ -14,6 +14,7 @@ use Dotify\Lumos\Content\Forms;
 use Dotify\Lumos\Content\Contact;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Schema;
+use Dotify\Lumos\Content\SiteStyle;
 use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
@@ -993,8 +994,9 @@ final class SiteController
             $view->share('documentTitle', $entry->seo['title'] ?? null);
         }
         $head .= $this->schema($url === null ? null : $entry, $url, $site, $locale, $home);
-        // The brand's colours, and its own fonts, which the browser downloads only where a page uses them.
-        $brand = $this->app->palette()->css() . $this->app->fonts()->css(rtrim($view->url('/uploads'), '/'));
+        // The brand's colours, its own fonts, which the browser downloads only where a page uses them, and its style.
+        $brand = $this->app->palette()->css() . $this->app->fonts()->css(rtrim($view->url('/uploads'), '/'))
+            . SiteStyle::css($this->app->settings()->get(SiteStyle::SETTING));
         if ($brand !== '') {
             $head .= '<style>' . $brand . '</style>';
             $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $brand, true)) . "'";

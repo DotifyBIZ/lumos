@@ -12,6 +12,7 @@ use Dotify\Lumos\Content\Fields;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Redirects;
+use Dotify\Lumos\Content\SiteStyle;
 use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
@@ -298,7 +299,7 @@ final class Importer
 
     /**
      * Elementor's templates and kit, kept as the site sent them: the kit's colours and fonts for the pages that
-     * follow, the templates for the Theme Builder to place.
+     * follow, the templates for the Theme Builder to place. The kit's Theme Style becomes the site's (SiteStyle).
      *
      * @param State $state
      */
@@ -319,8 +320,10 @@ final class Importer
                     $colors[$color['key']] = $color;
                 }
                 try {
+                    $style = Elementor::theme($settings);
                     if (!$this->dry) {
                         $palette->save(array_values($colors));
+                        $this->app->settings()->set(SiteStyle::SETTING, $style);
                     }
                     $this->count($state, 'setting', 'updated', $item);
                 } catch (ValidationException $exception) {
@@ -673,10 +676,12 @@ final class Importer
     private function converter(array $state): Elementor
     {
         $kit = ['colors' => [], 'fonts' => []];
+        $theme = [];
         foreach ($this->maps($state['site'], 'template') as $row) {
             $settings = $row['item']['elementor']['settings'] ?? null;
             if ((int) ($row['item']['id'] ?? 0) === ($state['kit'] ?? 0) && is_array($settings)) {
                 $kit = Elementor::kit($settings);
+                $theme = $settings;
             }
         }
         $library = function (?int $id): ?array {
@@ -713,7 +718,7 @@ final class Importer
 
         $category = fn (int $sourceId): ?int => $this->mapped($state['site'], 'category', $sourceId);
 
-        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster, $category);
+        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster, $category, $theme);
     }
 
     /**
@@ -1261,8 +1266,8 @@ final class Importer
     }
 
     /**
-     * The fonts the imported layouts use, kept on this site (Fonts), one family a step. A family Google Fonts does not
-     * have is noted; its text shows in the theme's font.
+     * The fonts the imported layouts and the kit's style use, kept on this site (Fonts), one family a step. A family
+     * Google Fonts does not have is noted; its text shows in the theme's font.
      *
      * @param State $state
      */
@@ -1272,8 +1277,11 @@ final class Importer
             return false;
         }
         $families = [];
+        $bodies = [$this->app->settings()->get(SiteStyle::SETTING)];
         foreach ($this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing']) as $row) {
-            $body = $this->app->entries()->find($row['target'])?->body;
+            $bodies[] = $this->app->entries()->find($row['target'])?->body;
+        }
+        foreach ($bodies as $body) {
             preg_match_all('/font-family":"\\\\"([A-Za-z0-9 ]{1,60})\\\\"/', $body === null ? '' : json_encode($body, self::JSON), $match);
             foreach ($match[1] as $family) {
                 $families[$family] = true;

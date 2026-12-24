@@ -169,8 +169,14 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame([['key' => 'primary', 'name' => 'Główny', 'value' => '#B4610E']], $this->app->palette()->all());
         $heading = $about->body['sections'][0]['children'][0]['children'][0];
         self::assertSame('var(--l-c-primary)', $heading['style']['desktop']['title.color'] ?? null);
-        // Its fonts, kept here; one Google Fonts does not have is noted.
-        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['font']);
+        // The kit's Theme Style, as the site's own, under every page.
+        $html = $this->app->handle(new Request('GET', '/', ''))->body;
+        self::assertStringContainsString('body{color:var(--l-c-primary);font-family:"Lato"}:root{--l-width:1200px}</style>', $html);
+        self::assertStringNotContainsString('red;}', $html);
+        // Its fonts, the kit's too, kept here; those Google Fonts does not have are noted.
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 2], $state['counts']['font']);
+        $unknown = array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'font');
+        self::assertContains('Lato', array_column($unknown, 'title'));
         self::assertContains('Google Fonts has no font by this name.', array_column($state['problems'], 'reason'));
         $fonts = $this->app->fonts()->all();
         self::assertSame(['Montserrat'], array_column($fonts, 'family'));
@@ -524,6 +530,10 @@ final class ImportTest extends DatabaseTestCase
                 ['id' => 49, 'status' => 'publish', 'title' => 'Kit', 'elementor' => [
                     'mode' => 'builder', 'type' => 'kit', 'data' => [], 'settings' => [
                         'system_colors' => [['_id' => 'primary', 'title' => 'Główny', 'color' => '#B4610E']],
+                        // Its Theme Style: one value Lumos cannot draw, and a font no page uses.
+                        '__globals__' => ['body_color' => 'globals/colors?id=primary'],
+                        'body_typography_typography' => 'custom', 'body_typography_font_family' => 'Lato', 'h1_color' => 'red;}',
+                        'container_width' => ['unit' => 'px', 'size' => 1200],
                     ]],
                 ],
                 [
