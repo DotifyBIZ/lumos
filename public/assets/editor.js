@@ -167,7 +167,7 @@
     counter: () => ({ start: 0, end: 100, prefix: '', suffix: '', duration: 2000, separator: '', title: S.newCounter }),
     html: () => ({ html: '' }),
     posts: () => ({
-      count: 3, category: null, look: 'card', image: true, date: true, excerpt: true, more: '', tag: 'h3', badge: false, author: false, format: 'short',
+      count: 3, category: null, look: 'card', image: true, date: true, excerpt: true, more: '', tag: 'h3', badge: false, author: false, format: 'short', order: 'newest',
     }),
     menu: () => ({ menu: Object.keys(config.menus)[0] || '', layout: 'horizontal', toggle: 'tablet' }),
     'site-logo': () => ({}),
@@ -1504,6 +1504,7 @@
           type === 'post' ? field(S.postCategory, category, category) : null,
           choose('look', Object.entries(S.looks), S.look),
           choose('layout', Object.entries(S.postLayouts), S.layout),
+          choose('order', Object.entries(S.postOrders), S.postOrder),
           check('image', S.showImage),
           check('date', S.showDate),
           content.date !== false ? choose('format', Object.entries(S.dateFormats), S.dateFormat) : null,
@@ -1657,14 +1658,21 @@
       case 'gallery':
       case 'carousel': {
         const images = content.images;
-        const edit = (apply) => { remember(); apply(); changed(true); };
+        const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
         const check = (key, text) => h('label', { class: 'check' }, h('input', {
           class: 'checkbox', type: 'checkbox', checked: content[key], onchange: (event) => set(key)(event.target.checked),
         }), text);
         return [
           images.length ? h('div', { class: 'ed__gallery' }, images.map((image, index) => h('div', { class: 'ed__gallery-item' },
             h('img', { src: config.base + image.src, alt: '' }),
-            tool('trash', S.remove, () => edit(() => images.splice(index, 1)))))) : null,
+            tool('trash', S.remove, () => edit(() => images.splice(index, 1))),
+            ...(node.type === 'carousel' ? ['url', 'caption'].map((key) => {
+              const input = h('input', {
+                class: 'input', value: image[key] ?? '', 'aria-label': key === 'url' ? S.link : S.caption,
+                oninput: () => edit(() => { image[key] = input.value; }, `${node.id}:${key}:${index}`),
+              });
+              return input;
+            }) : [])))) : null,
           images.length < 300 ? h('button', {
             type: 'button', class: 'button button--secondary button--small',
             onclick: async () => {

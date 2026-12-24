@@ -22,6 +22,9 @@ use Dotify\Lumos\Utils\Slug;
  */
 final class Entries
 {
+    /** The orders a list of entries may take. */
+    public const ORDERS = ['newest', 'oldest', 'title', 'random'];
+
     /** Where a language's post template is kept: entries of type template are never shown on their own. */
     public const POST_TEMPLATE = '/lumos-post-template';
 
@@ -231,7 +234,7 @@ final class Entries
      * @return list<array{title: string, path: string, published_at: string, excerpt: string, author: string, category: string,
      *                    image: array{src: string, width: int|null, height: int|null}|null}>
      */
-    public function latest(string $type, string $locale, int $count, ?int $termId = null, int $offset = 0): array
+    public function latest(string $type, string $locale, int $count, ?int $termId = null, int $offset = 0, string $order = 'newest'): array
     {
         $params = ['type' => $type, 'locale' => $locale, 'status' => self::PUBLISHED, 'now' => Database::now()];
         if ($termId !== null) {
@@ -242,7 +245,12 @@ final class Entries
              FROM content c LEFT JOIN media m ON m.id = c.image_id LEFT JOIN users u ON u.id = c.author_id
              WHERE c.type = :type AND c.locale = :locale AND c.status = :status AND c.published_at <= :now'
             . ($termId === null ? '' : ' AND c.id IN (SELECT content_id FROM content_terms WHERE term_id = :term)')
-            . ' ORDER BY c.published_at DESC, c.id DESC LIMIT ' . max(0, $count) . ' OFFSET ' . max(0, $offset),
+            . ' ORDER BY ' . match ($order) {
+                'oldest' => 'c.published_at, c.id',
+                'title' => 'c.title, c.id',
+                'random' => 'RAND()',
+                default => 'c.published_at DESC, c.id DESC',
+            } . ' LIMIT ' . max(0, $count) . ' OFFSET ' . max(0, $offset),
             $params,
         );
 

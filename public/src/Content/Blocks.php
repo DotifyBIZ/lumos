@@ -21,7 +21,8 @@ use Dotify\Lumos\Modules;
  *   html     html, written only by people with content.html
  *   posts    count: how many of the newest posts it lists, 1 to 12; type: post, or the key of a content type (Types)
  *            whose entries it lists instead;
- *            layout: grid, or featured: the first large beside the others in a column
+ *            layout: grid, or featured: the first large beside the others in a column;
+ *            order: newest, oldest, title or random
  *   site-logo  nothing: it shows the logo of the site's settings, or its name
  *   menu     menu: the key of a menu (Menus), the theme's or the site's own; layout: horizontal or
  *            vertical; toggle: the width below which it folds behind a button, tablet, mobile or none
@@ -40,8 +41,9 @@ use Dotify\Lumos\Modules;
  *            zoom: whether the image grows under the pointer
  *   gallery  images: at most 300, each a media id copied from the library with its own alt text;
  *            lightbox: whether a click shows the image large, with the others a key or a swipe away
- *   carousel images as a gallery's, in a row that slides; arrows, dots: whether they show; autoplay: whether it
- *            slides on its own, every delay milliseconds, 1000-20000; loop: whether it starts again after the last
+ *   carousel images as a gallery's, each with a url and a caption, in a row that slides; arrows, dots: whether
+ *            they show; autoplay: whether it slides on its own, every delay milliseconds, 1000-20000; loop: whether it
+ *            starts again after the last
  *   calendar events: at most 200, each a title, start and end (a day, or a day and time, see moment(); the end
  *            may be empty), all: whether it lasts the day, url: a link, and text: a description in plain text
  *   accordion items: at most 50, each a title and its text, rich as a text block's; single: one open at a time;
@@ -178,7 +180,7 @@ final class Blocks
             'count' => ['int'], 'category' => ['int', 'null'], 'look' => ['string', 'null'], 'image' => ['bool', 'null'],
             'date' => ['bool', 'null'], 'excerpt' => ['bool', 'null'], 'more' => ['string', 'null'], 'tag' => ['string', 'null'],
             'type' => ['string', 'null'], 'badge' => ['bool', 'null'], 'author' => ['bool', 'null'], 'format' => ['string', 'null'],
-            'layout' => ['string', 'null'],
+            'layout' => ['string', 'null'], 'order' => ['string', 'null'],
         ],
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'site-logo' => [],
@@ -369,7 +371,7 @@ final class Blocks
                 'lightbox' => ($content['lightbox'] ?? true) === true,
             ],
             'carousel' => [
-                'images' => self::gallery($content['images'] ?? [], $image),
+                'images' => self::gallery($content['images'] ?? [], $image, true),
                 'arrows' => ($content['arrows'] ?? true) === true,
                 'dots' => ($content['dots'] ?? true) === true,
                 'autoplay' => ($content['autoplay'] ?? true) === true,
@@ -494,7 +496,7 @@ final class Blocks
     /**
      * @param array<mixed> $content
      * @return array{count: int, category: int|null, look: string, image: bool, date: bool, excerpt: bool, more: string, tag: string,
-     *   layout: string}
+     *   layout: string, order: string}
      */
     private static function posts(array $content): array
     {
@@ -517,6 +519,7 @@ final class Blocks
             'author' => ($content['author'] ?? false) === true,
             'format' => ($content['format'] ?? 'short') === 'long' ? 'long' : 'short',
             'layout' => ($content['layout'] ?? 'grid') === 'featured' ? 'featured' : 'grid',
+            'order' => in_array($content['order'] ?? null, Entries::ORDERS, true) ? $content['order'] : 'newest',
             'more' => mb_substr(self::text($content['more'] ?? ''), 0, 100),
             'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h3',
             // A type that is gone, or not made yet while a site comes in, lists nothing.
@@ -615,7 +618,7 @@ final class Blocks
      *
      * @return list<array<string, mixed>>
      */
-    private static function gallery(mixed $images, \Closure $image): array
+    private static function gallery(mixed $images, \Closure $image, bool $slides = false): array
     {
         if (!is_array($images) || !array_is_list($images) || count($images) > 300) {
             throw Layout::unreadable();
@@ -625,7 +628,13 @@ final class Blocks
             if (!is_array($item) || !is_int($item['media'] ?? null)) {
                 throw Layout::unreadable();
             }
-            $kept[] = array_diff_key(self::image(['media' => $item['media'], 'alt' => $item['alt'] ?? ''], $image), ['url' => true]);
+            $found = self::image(
+                ['media' => $item['media'], 'alt' => $item['alt'] ?? '', 'url' => $slides ? $item['url'] ?? '' : ''],
+                $image,
+            );
+            // A slide may link, and say something under its image; a gallery's image does neither.
+            $kept[] = $slides ? $found + ['caption' => mb_substr(self::text($item['caption'] ?? ''), 0, 300)]
+                : array_diff_key($found, ['url' => true]);
         }
 
         return $kept;
