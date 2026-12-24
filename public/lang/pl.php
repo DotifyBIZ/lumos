@@ -938,6 +938,8 @@ return [
     'Import a WordPress site' => 'Importowanie witryny WordPress',
     'Import' => 'Import',
     'An import is open already. Clear it to start another.' => 'Import jest już otwarty. Wyczyść go, aby zacząć kolejny.',
+    'The Elementor kit of the site could not be read. Update Lumos Exporter on the site to 1.1.1 or later.' =>
+        'Nie udało się odczytać zestawu Elementora tej witryny. Zaktualizuj Lumos Exporter na witrynie do wersji 1.1.1 lub nowszej.',
     'Another step is running. It goes on in a moment.' => 'Trwa inny krok. Import zaraz będzie kontynuowany.',
     'The import is cleared. What it brought in stays.' => 'Import został wyczyszczony. To, co wniósł, zostaje.',
     'Paste the token from Tools → Lumos export on the WordPress site.' => 'Wklej token z Narzędzia → Lumos export w witrynie WordPress.',
