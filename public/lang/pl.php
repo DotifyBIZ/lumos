@@ -1798,4 +1798,12 @@ return [
     'Fri' => 'pt',
     'Sat' => 'sob',
     'Sun' => 'niedz',
+    'Drafts' => 'Szkice',
+    'New submissions' => 'Nowe zgłoszenia',
+    'Page views in 7 days' => 'Wyświetlenia w 7 dni',
+    'Latest changes' => 'Ostatnie zmiany',
+    'All caught up.' => 'Wszystko załatwione.',
+    'There is no backup from the last 7 days.' => 'Brak kopii zapasowej z ostatnich 7 dni.',
+    '%d site health check needs a look.' => ['%d kontrola kondycji witryny wymaga uwagi.', '%d kontrole kondycji witryny wymagają uwagi.', '%d kontroli kondycji witryny wymaga uwagi.'],
+    'Last backup: %s' => 'Ostatnia kopia: %s',
 ];
