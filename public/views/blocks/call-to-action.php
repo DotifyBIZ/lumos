@@ -20,7 +20,7 @@ $classes = 'l-call-to-action__box l-call-to-action__box--' . $block['skin'] . ' 
     <?php if (isset($block['src']) || $block['skin'] === 'cover') : ?>
     <div class="l-call-to-action__media">
         <?php if (isset($block['src'])) : ?>
-        <img class="l-call-to-action__img" src="<?= $this->url($block['src']) ?>" alt="<?= $this->e($block['alt']) ?>"<?=
+        <img class="l-call-to-action__img" src="<?= $this->url($block['src']) ?>"<?= $this->srcset($block['media']) ?> alt="<?= $this->e($block['alt']) ?>"<?=
             isset($block['width'], $block['height']) ? ' width="' . $block['width'] . '" height="' . $block['height'] . '"' : '' ?> loading="lazy" decoding="async">
         <?php endif; ?>
         <?php if ($block['skin'] === 'cover') : ?>

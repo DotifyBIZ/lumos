@@ -10,7 +10,8 @@ declare(strict_types=1);
 if (!isset($block['src'])) {
     return;
 }
-$image = '<img class="l-image__img" src="' . $this->url($block['src']) . '" alt="' . $this->e($block['alt']) . '"'
+$image = '<img class="l-image__img" src="' . $this->url($block['src']) . '"' . $this->srcset($block['media'])
+    . ' alt="' . $this->e($block['alt']) . '"'
     . (isset($block['width'], $block['height']) ? ' width="' . $block['width'] . '" height="' . $block['height'] . '"' : '')
     . ($lazy ? ' loading="lazy"' : '') . ' decoding="async">';
 ?>

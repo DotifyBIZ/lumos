@@ -8,7 +8,7 @@ declare(strict_types=1);
  *
  * @var \Dotify\Lumos\View $this
  * @var list<array{title: string, path: string, published_at: string, excerpt: string, author: string, category: string,
- *                 image: array{src: string, width: int|null, height: int|null}|null}> $posts
+ *                 image: array{src: string, media?: int, width: int|null, height: int|null}|null}> $posts
  * @var string $home the language's home address, / or /en
  * @var bool $lazy
  * @var array{look: string, image: bool, date: bool, excerpt: bool, more: string, tag: string, badge?: bool, author?: bool,
@@ -29,7 +29,10 @@ $tag = in_array($show['tag'], \Dotify\Lumos\Content\Blocks::TAGS, true) ? $show[
         <span class="l-posts__badge"><?= $this->e($post['category']) ?></span>
         <?php endif; ?>
         <?php if ($show['image'] && $post['image'] !== null) : ?>
-        <img class="l-posts__image" src="<?= $this->url($post['image']['src']) ?>" alt=""<?= $post['image']['width'] !== null
+        <img class="l-posts__image" src="<?= $this->url($post['image']['src']) ?>"<?= $this->srcset(
+            $post['image']['media'] ?? null,
+            $featured && $index === 0 ? '(min-width: 1140px) 1140px, 100vw' : '(min-width: 768px) 33vw, 100vw',
+        ) ?> alt=""<?= $post['image']['width'] !== null
             ? ' width="' . $post['image']['width'] . '" height="' . $post['image']['height'] . '"' : '' ?><?= $lazy ? ' loading="lazy"' : '' ?>>
         <?php endif; ?>
         <div class="l-posts__text">
