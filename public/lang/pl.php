@@ -1863,4 +1863,11 @@ return [
     'Let the first Microsoft sign-in with %s take over this account?' => 'Pozwolić, by pierwsze logowanie przez Microsoft jako %s przejęło to konto?',
     'Allow' => 'Pozwól',
     'Only someone who has never signed in can be connected this way.' => 'Tak można połączyć tylko kogoś, kto jeszcze się nie logował.',
+    // Each editor's copy of unsaved changes (Drafts).
+    'You have unsaved changes from %s.' => 'Masz niezapisane zmiany z %s.',
+    'Saved again since then: restoring merges your changes in.' => 'Od tego czasu zapisano nowszą wersję: przywrócenie połączy ją z Twoimi zmianami.',
+    'Your unsaved changes are back. Save to keep them.' => 'Niezapisane zmiany wróciły. Zapisz, aby je zachować.',
+    'Discard' => 'Odrzuć',
+    'The editors keep a private copy of unsaved changes and offer it again when the entry is reopened.' =>
+        'Edytory zachowują prywatną kopię niezapisanych zmian i proponują ją ponownie, gdy wpis zostanie otwarty.',
 ];

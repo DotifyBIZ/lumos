@@ -14,6 +14,7 @@ use Dotify\Lumos\Content\Redirects;
 use Dotify\Lumos\Content\Schedule;
 use Dotify\Lumos\Content\Search;
 use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Drafts;
 use Dotify\Lumos\Content\Forms;
 use Dotify\Lumos\Content\Live;
 use Dotify\Lumos\Content\Menus;
@@ -537,6 +538,11 @@ final class App
     public function live(): Live
     {
         return new Live($this->db());
+    }
+
+    public function drafts(): Drafts
+    {
+        return new Drafts($this->db());
     }
 
     public function nox(): Nox
@@ -1072,6 +1078,7 @@ final class App
         $r->get('/admin/pages/{id:\d+}/revisions/{revision:\d+}/compare', [Admin\PagesController::class, 'compare'], $pages);
         $r->post('/admin/pages/{id:\d+}/editing', [Admin\PagesController::class, 'editing'], $pages + ['clears' => false]);
         $r->post('/admin/pages/{id:\d+}/live', [Admin\PagesController::class, 'live'], $pages + ['clears' => false]);
+        $r->post('/admin/pages/{id:\d+}/draft', [Admin\PagesController::class, 'draft'], $pages + ['clears' => false]);
         $r->post('/admin/pages/{id:\d+}/translations', [Admin\PagesController::class, 'translate'], $pages);
         $r->post('/admin/pages/{id:\d+}/review', [Admin\PagesController::class, 'review'], $pages);
         $r->get('/admin/posts/template', [Admin\PostsController::class, 'template'], $admin + ['permission' => 'content.design']);
@@ -1086,6 +1093,7 @@ final class App
             $r->post($entries . '/{id:\d+}/review', [Admin\PostsController::class, 'review'], $pages);
             $r->post($entries . '/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages + ['clears' => false]);
             $r->post($entries . '/{id:\d+}/live', [Admin\PostsController::class, 'live'], $pages + ['clears' => false]);
+            $r->post($entries . '/{id:\d+}/draft', [Admin\PostsController::class, 'draft'], $pages + ['clears' => false]);
             $r->post(
                 $entries . '/{id:\d+}/delete',
                 [Admin\PostsController::class, 'delete'],

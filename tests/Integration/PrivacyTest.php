@@ -46,6 +46,15 @@ final class PrivacyTest extends DatabaseTestCase
         $stale = $logs . '/lumos-' . gmdate('Y-m-d', $now - 100 * 86400) . '.log';
         file_put_contents($stale, "{}\n");
 
+        $editor = (int) (new Roles(self::$db))->idOf('editor');
+        $user = $this->app->users()->create('anna@example.com', 'Anna', $editor, 'correct horse battery staple');
+        $old = $this->app->entries()->create('page', 'pl', ['title' => 'Kawa'], null)->id;
+        $fresh = $this->app->entries()->create('page', 'pl', ['title' => 'Herbata'], null)->id;
+        $this->app->drafts()->keep($old, $user, ['page' => 'old']);
+        $this->app->drafts()->keep($fresh, $user, ['page' => 'fresh']);
+        self::$db->run('UPDATE content_drafts SET saved_at = ? WHERE content_id = ?', [$ago(31), $old]);
+        self::assertNull($this->app->drafts()->find($old, $user), 'An unsaved copy is kept for 30 days.');
+
         $this->app->privacy()->prune($now);
 
         self::assertSame(['nowa@example.com'], array_map(
@@ -54,6 +63,7 @@ final class PrivacyTest extends DatabaseTestCase
         ));
         self::assertSame(['', '203.0.113.8'], array_column(self::$db->all('SELECT ip FROM audit_log ORDER BY id'), 'ip'));
         self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM login_attempts'));
+        self::assertSame((string) $fresh, (string) self::$db->value('SELECT GROUP_CONCAT(content_id) FROM content_drafts'));
         self::assertSame(['swiezy@example.com'], array_column(self::$db->all('SELECT email FROM members'), 'email'));
         self::assertFileDoesNotExist($stale);
 

@@ -151,9 +151,53 @@ final class PostsController extends Controller
     public function edit(Request $request, array $params): Response
     {
         $entry = $this->entry($params);
+        // This person's unsaved changes from before (draft()): offered back, or with ?restore in the form, unsaved.
+        $copy = $this->app->drafts()->find($entry->id, $this->user()->id);
+        $form = $copy['state']['form'] ?? null;
+        if (!is_array($form) || $this->comparable($form) === $this->values($entry)) {
+            $copy = null;
+        }
+        if ($copy !== null && isset($request->query['restore'])) {
+            return $this->form($entry, $copy['state']['form'], [], 200, [], $copy + ['restored' => true]);
+        }
 
         // A change waiting for review is the form as its author sent it.
-        return $this->form($entry, $entry->pending ?? [], []);
+        return $this->form($entry, $entry->pending ?? [], [], 200, [], $copy);
+    }
+
+    /**
+     * This editor's unsaved changes, kept every half minute as a copy only they see (Drafts): JSON {form, live}, the
+     * form as saving sends it, URL-encoded, and the post it was edited from as editing together shares it (LIVE).
+     * A form with discard removes the copy. The post, its history and the site do not change.
+     *
+     * @param array<string, string> $params
+     */
+    public function draft(Request $request, array $params): Response
+    {
+        $entry = $this->entry($params);
+        $userId = $this->user()->id;
+        if (isset($request->body['discard'])) {
+            $this->app->drafts()->forget($entry->id, $userId);
+
+            return $this->app->redirect($this->base . '/' . $entry->id);
+        }
+        $sent = $request->body['form'] ?? null;
+        $live = $this->liveState($request->body['live'] ?? null);
+        $unreadable = Response::jsonError(422, 'invalid', $this->t('The content could not be read. Reload the page and try again.'));
+        if (!is_string($sent) || strlen($sent) > 2 * Entries::MAX_BODY + 100_000 || $live === null) {
+            return $unreadable;
+        }
+        parse_str($sent, $form);
+        // What saving reads, the text cleaned as it is stored; nothing ticked is no categories.
+        $form = array_intersect_key($form, array_flip([...self::PENDING, 'updated_at', 'base'])) + ['categories' => []];
+        try {
+            $form['body'] = Layout::onlyText($this->body(self::text($form, 'body'))) ?? '';
+        } catch (ValidationException) {
+            return $unreadable;
+        }
+        $this->app->drafts()->keep($entry->id, $userId, ['form' => $form, 'live' => $live]);
+
+        return Response::json(['kept' => true]);
     }
 
     /** @param array<string, string> $params */
@@ -224,6 +268,7 @@ final class PostsController extends Controller
 
             return $this->form($clash['entry'], $form, $errors, 409, $this->yours($clash['entry'], $clash['mine']));
         }
+        $this->app->drafts()->forget($saved->id, $user->id);
         if ($sent) {
             $this->audit($this->action('submitted'), 'content:' . $saved->id, ['path' => $saved->path]);
 
@@ -751,9 +796,13 @@ final class PostsController extends Controller
      * @param array<mixed>          $old what was sent, shown again after a refused save
      * @param array<string, string> $errors already translated
      * @param array<string, string> $yours what this person had in fields that clashed with someone else's save
+     * @param array{state: array<string, mixed>, saved_at: string, restored?: bool}|null $copy their unsaved changes
+     *        from before (draft()): offered back, or restored in $old, saved as if from the post they were made on
      */
-    private function form(?Entry $entry, array $old, array $errors, int $status = 200, array $yours = []): Response
+    private function form(?Entry $entry, array $old, array $errors, int $status = 200, array $yours = [], ?array $copy = null): Response
     {
+        $restored = $copy['restored'] ?? false;
+        $copyBase = $restored ? json_decode(self::text($old, 'base'), true) : null;
         $zone = new \DateTimeZone($this->app->settings()->string('site.timezone', 'UTC'));
         $date = $entry?->publishedAt === null
             ? ''
@@ -808,13 +857,20 @@ final class PostsController extends Controller
             'translations' => $entry === null ? [] : $this->translationChoices($entry),
             'chosen' => $chosen,
             'image' => $image === null ? null : $image + ['id' => $imageId],
-            'updatedAt' => $entry?->proposed()->updatedAt ?? '',
+            'updatedAt' => $restored ? self::text($old, 'updated_at') : $entry?->proposed()->updatedAt ?? '',
             'review' => [
                 'on' => $this->reviewing(),
                 'at' => $entry?->pendingAt,
                 'by' => $this->nameOf($entry?->pendingBy),
             ],
-            'saved' => $entry === null ? null : $this->values($entry),
+            'saved' => $entry === null ? null : (is_array($copyBase) ? $copyBase : $this->values($entry)),
+            'copy' => $copy === null ? null : [
+                'at' => $copy['saved_at'],
+                'changed' => self::text(is_array($copy['state']['form'] ?? null) ? $copy['state']['form'] : [], 'updated_at')
+                    !== $entry?->proposed()->updatedAt,
+                'restored' => $restored,
+                'live' => $copy['state']['live'] ?? null,
+            ],
             'yours' => $yours,
             'locales' => $this->app->contentLocales(),
             'errors' => $errors,
