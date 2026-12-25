@@ -529,6 +529,8 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString('<button class="l-carousel__arrow l-carousel__arrow--next" type="button" data-l-step="1"'
             . ' aria-label="Next image" hidden>', $html, 'Its arrows wait for the script.');
         self::assertStringContainsString('<div class="l-carousel__dots" data-l-label="Image" hidden></div>', $html);
+        self::assertStringContainsString('<button class="l-carousel__pause" type="button" aria-label="Pause the slideshow"'
+            . ' data-l-play="Play the slideshow" hidden>', $html, 'Moving on its own, it can be stopped (WCAG 2.2.2).');
         self::assertSame(1, substr_count($html, 'l-carousel__box'), 'One without images draws nothing.');
         self::assertStringContainsString('.l-n-ca1 .l-carousel__slide{width:25%}', $page['css']);
         self::assertContains('assets/blocks/carousel.js', $page['scripts']);

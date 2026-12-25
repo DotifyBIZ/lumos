@@ -564,6 +564,8 @@ return [
     'Add an image' => 'Dodaj obraz',
     'Open images large on click' => 'Powiększaj obrazy po kliknięciu',
     'Previous image' => 'Poprzedni obraz',
+    'Pause the slideshow' => 'Zatrzymaj pokaz slajdów',
+    'Play the slideshow' => 'Wznów pokaz slajdów',
     'Next image' => 'Następny obraz',
     'Table of contents' => 'Spis treści',
     'Heading levels' => 'Poziomy nagłówków',
