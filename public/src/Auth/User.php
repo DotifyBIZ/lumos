@@ -24,6 +24,10 @@ final class User
         public readonly ?string $lastLoginAt,
         public readonly string $bio = '',
         public readonly ?int $pictureId = null,
+        /** Came in with an import and has not signed in since. */
+        public readonly bool $welcome = false,
+        /** The first Microsoft sign-in with this email may take the account over (EntraController). */
+        public readonly bool $entraClaim = false,
     ) {
     }
 
@@ -48,6 +52,8 @@ final class User
             isset($row['last_login_at']) ? (string) $row['last_login_at'] : null,
             (string) ($row['bio'] ?? ''),
             isset($row['picture_id']) ? (int) $row['picture_id'] : null,
+            (bool) ($row['welcome'] ?? false),
+            (bool) ($row['entra_claim'] ?? false),
         );
     }
 
