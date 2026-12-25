@@ -164,7 +164,7 @@ return [
     'Codes from your authenticator app are on.' => 'Kody z aplikacji uwierzytelniającej są włączone.',
     'Turn off codes from the authenticator app?' => 'Wyłączyć kody z aplikacji uwierzytelniającej?',
     'Turn off' => 'Wyłącz',
-    'Set up an authenticator app' => 'Skonfiguruj aplikację uwierzytelniającą',
+    'Set up an authenticator app' => 'Włącz kody z aplikacji',
     'Recovery codes' => 'Kody zapasowe',
     '%d recovery code is left. Each one works once, if you lose your passkeys and phone.' => [
         'Został %d kod zapasowy. Każdy działa raz, gdy zgubisz klucze dostępu i telefon.',
