@@ -386,7 +386,7 @@ a.tabs__tab{display:inline-flex;align-items:center;text-decoration:none}
 .post-editor__text blockquote{margin-left:0;padding-left:var(--space-4);border-left:3px solid var(--color-accent)}
 .post-editor__side{position:sticky;top:var(--space-5)}
 /* A light checkerboard behind the picture, so a dark or transparent logo shows in either appearance. */
-.image-field__preview{display:block;align-self:flex-start;width:auto;max-width:100%;height:auto;max-height:12rem;padding:.5rem;border-radius:var(--radius-md);background:repeating-conic-gradient(#e8e8e8 0 25%,#fff 0 50%) 0 0/16px 16px}
+.image-field__preview{display:block;align-self:flex-start;width:auto;max-width:100%;height:auto;max-height:12rem;border-radius:var(--radius-md);background:repeating-conic-gradient(#e8e8e8 0 25%,#fff 0 50%) 0 0/16px 16px}
 .post-editor__yours{margin-top:var(--space-2);font-size:var(--text-sm)}
 .post-editor__yours summary{cursor:pointer;font-weight:600}
 .post-editor__yours > div{margin-top:var(--space-2);padding:var(--space-3);border-radius:var(--radius-md);background:var(--color-surface-sunken)}
