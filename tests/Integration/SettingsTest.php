@@ -180,6 +180,23 @@ final class SettingsTest extends DatabaseTestCase
         self::assertSame('22 100 20 30', $this->app->settings()->get('site.contact')['phone'] ?? null, 'Nothing was saved.');
     }
 
+    public function testLanguagesAreAListInOrderOfSelectsWithOwnNames(): void
+    {
+        $this->signIn('admin');
+
+        $page = $this->get('/admin/settings')->body;
+        self::assertStringContainsString('name="languages[]"', $page);
+        self::assertStringContainsString('>Polski</option>', $page);
+        self::assertStringContainsString('<option value="pl" selected>', $page);
+
+        self::assertSame(302, $this->post(['languages' => ['en', '', 'pl', 'en']] + $this->valid())->status);
+        self::assertSame(['en', 'pl'], $this->app->settings()->list('content.locales'));
+
+        $bad = $this->post(['languages' => ['pl', 'api']] + $this->valid());
+        self::assertSame(422, $bad->status);
+        self::assertStringContainsString('<option value="api" selected>', $bad->body);
+    }
+
     public function testALanguageKeepsItsContentAndAddresses(): void
     {
         $this->app->settings()->set('content.locales', ['pl', 'en']);
