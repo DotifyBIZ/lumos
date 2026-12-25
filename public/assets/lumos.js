@@ -81,6 +81,31 @@
     if (!window.confirm(form.dataset.confirm)) event.preventDefault();
   });
 
+  // The delete that asks first, among other buttons of one form (a list's actions on the chosen rows).
+  on('button[data-confirm]', 'click', (event, button) => {
+    if (!window.confirm(button.dataset.confirm)) event.preventDefault();
+  });
+
+  // A list with ticked rows: select all, a count, and actions that wait for a selection.
+  const bulk = document.querySelector('[data-bulk]');
+  if (bulk) {
+    const boxes = () => [...document.querySelectorAll('input[name="ids[]"][form="bulk-form"]:not(:disabled)')];
+    const all = document.querySelector('[data-bulk-all]');
+    const count = bulk.querySelector('[data-bulk-count]');
+    const sync = () => {
+      const ticked = boxes().filter((box) => box.checked).length;
+      bulk.querySelectorAll('button').forEach((button) => { button.disabled = ticked === 0; });
+      count.textContent = ticked === 0 ? '' : count.dataset.template.replace('%d', String(ticked));
+      if (all) {
+        all.checked = ticked > 0 && ticked === boxes().length;
+        all.indeterminate = ticked > 0 && ticked < boxes().length;
+      }
+    };
+    on('[data-bulk-all]', 'change', (event, box) => { boxes().forEach((one) => { one.checked = box.checked; }); sync(); });
+    on('input[name="ids[]"]', 'change', sync);
+    sync();
+  }
+
   on('select[data-autosubmit]', 'change', (event, select) => select.form?.requestSubmit());
 
   // An image from the media library (partials/image-field.php): chosen in a dialog, kept as its id.

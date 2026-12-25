@@ -41,6 +41,7 @@ final class PagesController extends Controller
             'locales' => $this->app->contentLocales(),
             'canCreate' => $user->can('content.create'),
             'canDelete' => $user->can('content.delete'),
+            'canPublish' => $user->can('content.publish'),
             'canDesign' => $user->can('content.design'),
         ]);
     }
@@ -567,21 +568,36 @@ final class PagesController extends Controller
     public function delete(Request $request, array $params): Response
     {
         $entry = $this->entry($params, false);
-        if ($entry->id === $this->app->settings()->int('site.front_page')) {
-            $message = $this->t('This is the front page. Choose another front page before you delete it.');
+        $reason = $this->drop($entry);
+        if ($reason !== null) {
+            return $this->redirectWith('/admin/pages', 'danger', $reason);
+        }
 
-            return $this->redirectWith('/admin/pages', 'danger', $message);
+        return $this->redirectWith('/admin/pages', 'success', $this->t('%s is deleted.', $entry->title));
+    }
+
+    /** The chosen pages published, unpublished or deleted at once. */
+    public function bulk(Request $request): Response
+    {
+        return $this->changeMany($request, self::TYPE, '/admin/pages', 'page.', fn (Entry $entry): ?string => $this->drop($entry));
+    }
+
+    /** Deletes a page unless it is the front page or has pages below it; the reason it stayed, or null. */
+    private function drop(Entry $entry): ?string
+    {
+        if ($entry->id === $this->app->settings()->int('site.front_page')) {
+            return $this->t('This is the front page. Choose another front page before you delete it.');
         }
         try {
             if (!$this->app->entries()->delete($entry)) {
                 throw HttpException::notFound();
             }
         } catch (ValidationException $exception) {
-            return $this->redirectWith('/admin/pages', 'danger', $this->t($exception->first()));
+            return $this->t($exception->first());
         }
         $this->audit('page.deleted', 'content:' . $entry->id, ['path' => $entry->path]);
 
-        return $this->redirectWith('/admin/pages', 'success', $this->t('%s is deleted.', $entry->title));
+        return null;
     }
 
     /**

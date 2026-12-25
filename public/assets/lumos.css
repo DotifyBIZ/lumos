@@ -295,6 +295,15 @@ fieldset.field{min-width:0;margin:0;padding:0;border:0}
 .table tbody tr:hover{background:var(--color-surface-sunken)}
 .table__primary{font-weight:650;color:var(--color-text);text-decoration:none}
 .table__primary:hover{color:var(--color-accent-text);text-decoration:underline}
+a.table__primary:hover,a.table__primary:focus-visible{color:var(--color-text);text-decoration:underline}
+.table__check{width:1%;padding-right:0}
+.table__open{display:inline-flex;vertical-align:middle;margin-left:var(--space-1);color:var(--color-text-muted);border-radius:var(--radius-sm)}
+.table__open:hover,.table__open:focus-visible{color:var(--color-accent-text)}
+.table-note{margin-top:var(--space-4);font-size:var(--text-sm);color:var(--color-text-muted)}
+.table-note a{color:inherit;text-decoration:none}
+.table-note a:hover,.table-note a:focus-visible{color:var(--color-accent-text);text-decoration:underline}
+.bulkbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-bottom:var(--space-3)}
+.bulkbar__count{margin-right:var(--space-2);font-size:var(--text-sm);color:var(--color-text-muted);min-width:7rem}
 .table__num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;width:1%}
 .table__actions{text-align:right;white-space:nowrap;width:1%}
 .table-wrap:has(.matrix){max-height:30rem}
