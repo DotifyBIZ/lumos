@@ -39,7 +39,9 @@ final class PostsTest extends DatabaseTestCase
     public function testAnEditorWritesAndPublishesAPost(): void
     {
         $this->signIn('editor');
-        self::assertSame(200, $this->get('/admin/posts/new')->status);
+        $new = $this->get('/admin/posts/new');
+        self::assertSame(200, $new->status);
+        self::assertMatchesRegularExpression('~value="published">\s*Opublikuj\s*<~', $new->body, 'Publish, not "publish on".');
         $image = $this->image();
 
         $created = $this->post('/admin/posts', [
