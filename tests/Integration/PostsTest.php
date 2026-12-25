@@ -11,6 +11,7 @@ use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
@@ -75,6 +76,20 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString($expected, $this->get('/nowa-usluga')->body, 'An image in the text, with its size and alt text.');
         self::assertStringContainsString($expected, $this->get('/admin/posts/' . $post->id)->body, 'Back in the editor.');
         self::assertStringContainsString('Nowa usługa', $this->get('/admin/posts')->body);
+    }
+
+    public function testAPostEditorShowsAndSavesTheFieldsOfPosts(): void
+    {
+        $this->signIn('editor');
+        Types::saveFields($this->app->settings(), 'post', [['label' => 'Ocena', 'kind' => 'number']]);
+        $post = $this->app->entries()->create('post', 'pl', [
+            'title' => 'Cygaro', 'body' => self::text('<p>Tekst</p>'), 'fields' => ['ocena' => '90'],
+        ], null);
+
+        self::assertStringContainsString('name="fields[ocena]"', $this->get('/admin/posts/' . $post->id)->body);
+        self::assertStringContainsString('value="90"', $this->get('/admin/posts/' . $post->id)->body);
+        $this->save($post, ['fields' => ['ocena' => '94']]);
+        self::assertSame(['ocena' => '94'], $this->reload($post)->fields);
     }
 
     public function testASaveMadeMeanwhileMerges(): void
@@ -245,6 +260,30 @@ final class PostsTest extends DatabaseTestCase
         self::assertSame(['Alfa', 'Beta', 'Gamma'], $titles('title'));
         self::assertEqualsCanonicalizing(['Alfa', 'Beta', 'Gamma'], $titles('random'));
         self::assertSame(['Alfa', 'Beta', 'Gamma'], $titles('whatever'), 'An unknown order is newest first.');
+    }
+
+    public function testACategoryListHasThePostsOfItsSubcategories(): void
+    {
+        $entries = $this->app->entries();
+        $db = $this->app->db();
+        $live = ['status' => Entries::PUBLISHED, 'published_at' => '2026-02-01 10:00:00'];
+        $old = $entries->create('post', 'pl', ['title' => 'Stary'] + $live, null);
+        $new = $entries->create('post', 'pl', ['title' => 'Nowy'] + $live, null);
+        $deep = $entries->create('post', 'pl', ['title' => 'Głęboki'] + $live, null);
+        $other = $entries->create('post', 'pl', ['title' => 'Inny'] + $live, null);
+        $terms = $this->app->terms();
+        foreach ([[$old, 'Recenzje'], [$new, 'Kuba'], [$deep, 'Hawana'], [$other, 'Porady']] as [$entry, $name]) {
+            $terms->file($entry->id, 'pl', 'category', ['ids' => [], 'names' => [$name]]);
+        }
+        $id = static fn (string $slug): int => $terms->find('category', 'pl', $slug)['id'] ?? 0;
+        $db->run('UPDATE terms SET parent_id = ? WHERE id = ?', [$id('recenzje'), $id('kuba')]);
+        $db->run('UPDATE terms SET parent_id = ? WHERE id = ?', [$id('kuba'), $id('hawana')]);
+        $titles = fn (string $slug): array => array_column($entries->latest('post', 'pl', 10, $id($slug)), 'title');
+
+        self::assertEqualsCanonicalizing(['Stary', 'Nowy', 'Głęboki'], $titles('recenzje'));
+        self::assertEqualsCanonicalizing(['Nowy', 'Głęboki'], $titles('kuba'));
+        self::assertSame(['Głęboki'], $titles('hawana'));
+        self::assertSame(['Inny'], $titles('porady'));
     }
 
     public function testPostCardsCanListOneCategoryAndLeaveOutTheirDateAndSummary(): void
@@ -730,6 +769,51 @@ final class PostsTest extends DatabaseTestCase
         $english = $this->get('/en/coffee')->body;
         self::assertStringContainsString('>Coffee</h1>', $english, 'The first language\'s template, until one is translated.');
         self::assertSame(404, $this->get(Entries::POST_TEMPLATE)->status, 'Never on its own.');
+    }
+
+    public function testAPostBuiltAsALayoutIsDrawnWholeInTheTemplate(): void
+    {
+        $this->signIn('admin');
+        $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        $this->app->entries()->update($template, ['status' => Entries::PUBLISHED]);
+        // As one comes in from Elementor: a styled column, and a second section.
+        $layout = self::text('<p>Pierwsza część.</p>');
+        $layout['sections'][0]['children'][0]['style'] = ['desktop' => ['background-color' => '#123456']];
+        $layout['sections'][] = ['id' => 'more', 'type' => 'section', 'children' => [
+            ['id' => 'morecolumn', 'type' => 'column', 'children' => [
+                ['id' => 'moretext', 'type' => 'text', 'content' => ['html' => '<p>Druga część.</p>']],
+            ]],
+        ]];
+        $this->app->entries()->create('post', 'pl', ['title' => 'Relacja', 'body' => $layout, 'status' => Entries::PUBLISHED], null);
+
+        $page = $this->get('/relacja')->body;
+        self::assertStringContainsString('<h1 class="l-post-title__title">Relacja</h1>', $page);
+        self::assertStringContainsString('<p>Pierwsza część.</p>', $page);
+        self::assertStringContainsString('<p>Druga część.</p>', $page);
+        self::assertStringContainsString('background-color:#123456', $page, 'With its own styles.');
+    }
+
+    public function testAHeadingInThePostTemplateTakesItsWordsFromThePost(): void
+    {
+        $this->signIn('admin');
+        $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        $heading = static fn (string $id, string $source): array
+            => ['id' => $id, 'type' => 'heading', 'content' => ['html' => 'Dodaj tu tekst', 'tag' => 'h3', 'source' => $source]];
+        $body = Layout::clean(['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [
+                $heading('first', 'title'), $heading('second', 'excerpt'), $heading('third', 'field:subtitle'),
+            ]],
+        ]]]], null, true, true, static fn (int $id): ?array => null);
+        $this->app->entries()->update($template, ['body' => $body, 'status' => Entries::PUBLISHED]);
+        $post = $this->app->entries()->create('post', 'pl', ['title' => 'Kawa & ciasto', 'status' => Entries::PUBLISHED], null);
+        $this->app->entries()->update($post, ['excerpt' => 'Krótko']);
+
+        $page = $this->get('/kawa-ciasto')->body;
+        self::assertStringContainsString('>Kawa &amp; ciasto</h3>', $page);
+        self::assertStringContainsString('>Krótko</h3>', $page);
+        self::assertStringContainsString('>Dodaj tu tekst</h3>', $page, 'A field the post lacks leaves the static text.');
     }
 
     public function testAPostTemplateTellsWhoWroteThePostAndLinksTheNextOne(): void

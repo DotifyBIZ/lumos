@@ -27,15 +27,12 @@ final class MediaController extends Controller
         $search = trim($request->queryString('q'));
         $page = $request->page();
         $result = $this->app->media()->list($search, $page, self::PER_PAGE);
-        $user = $this->user();
 
         return $this->page('admin/media/index', [
             'items' => $result['items'],
             'page' => $page,
             'hasMore' => $result['hasMore'],
             'search' => $search,
-            'canManage' => $user->can('media.manage'),
-            'userId' => $user->id,
             'maxMb' => max(1, intdiv($this->app->media()->maxBytes(), 1048576)),
         ]);
     }
@@ -109,6 +106,21 @@ final class MediaController extends Controller
     }
 
     /** @param array<string, string> $params */
+    public function show(Request $request, array $params): Response
+    {
+        $this->mayOpen();
+        $item = $this->item($params);
+        $user = $this->user();
+
+        return $this->page('admin/media/show', [
+            'item' => $item,
+            'uses' => $this->usedIn($item),
+            'canManage' => $user->can('media.manage'),
+            'mayEdit' => $user->can('media.manage') || $item['uploaded_by'] === $user->id,
+        ]);
+    }
+
+    /** @param array<string, string> $params */
     public function alt(Request $request, array $params): Response
     {
         $this->mayOpen();
@@ -128,28 +140,21 @@ final class MediaController extends Controller
 
             return $request->wantsJson()
                 ? Response::jsonError(409, 'conflict', $message)
-                : $this->redirectWith('/admin/media', 'danger', $message);
+                : $this->redirectWith('/admin/media/' . $item['id'], 'danger', $message);
         }
         if ($request->wantsJson()) {
             return Response::json(['saved' => true]);
         }
 
-        return $this->redirectWith('/admin/media', 'success', $this->t('The description is saved.'));
+        return $this->redirectWith('/admin/media/' . $item['id'], 'success', $this->t('The description is saved.'));
     }
 
     /** @param array<string, string> $params */
     public function confirmDelete(Request $request, array $params): Response
     {
         $item = $this->item($params);
-        $uses = $this->app->media()->uses($item);
-        $found = $this->entryLinks($uses['entries']);
-        foreach ($uses['settings'] as $name) {
-            $found[] = $name === 'site.logo'
-                ? [$this->t('Settings'), $this->t('Logo'), '/admin/settings']
-                : [$this->t('Brand'), $this->t('Site icon'), '/admin/brand'];
-        }
 
-        return $this->page('admin/media/delete', ['item' => $item, 'uses' => $found]);
+        return $this->page('admin/media/delete', ['item' => $item, 'uses' => $this->usedIn($item)]);
     }
 
     /** @param array<string, string> $params */
@@ -166,6 +171,24 @@ final class MediaController extends Controller
         return $this->redirectWith('/admin/media', 'success', $this->t('%s is deleted.', $item['filename']));
     }
 
+    /**
+     * Where a file is used: kind, title and admin address of each place.
+     *
+     * @param Item $item
+     * @return list<array{string, string, string}>
+     */
+    private function usedIn(array $item): array
+    {
+        $uses = $this->app->media()->uses($item);
+        $found = $this->entryLinks($uses['entries']);
+        foreach ($uses['settings'] as $name) {
+            $found[] = $name === 'site.logo'
+                ? [$this->t('Settings'), $this->t('Logo'), '/admin/settings']
+                : [$this->t('Brand'), $this->t('Site icon'), '/admin/brand'];
+        }
+
+        return $found;
+    }
     /** The library is for anyone who may upload or manage files. */
     private function mayOpen(): void
     {

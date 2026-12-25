@@ -52,7 +52,8 @@ use Dotify\Lumos\Modules;
  *   tabs     items: at most 50, each a title and its text, as an accordion's; layout: the titles in a row,
  *            horizontal, or a column beside the text, vertical
  *   toc      a table of contents: the page's headings of the levels in levels (1-6, at most six, each once), as links
- *            to them (Toc), numbered or bulleted; title: its title, or the default when empty
+ *            to them (Toc), numbered or bulleted; title: its title, or the default when empty;
+ *            scope: content to list only the headings in the post content, empty for the whole page
  *   form     a form, its fields and what happens once it is sent: see Forms
  *   search   a box that searches the site; placeholder and button: their texts; live: whether the first
  *            results show as the visitor types
@@ -227,7 +228,7 @@ final class Blocks
             'subject' => ['string'], 'labels' => ['bool'], 'redirect' => ['string'],
         ],
         'search' => ['placeholder' => ['string'], 'button' => ['string'], 'live' => ['bool']],
-        'toc' => ['title' => ['string'], 'levels' => ['array'], 'numbers' => ['bool']],
+        'toc' => ['title' => ['string'], 'levels' => ['array'], 'numbers' => ['bool'], 'scope' => ['string']],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -245,13 +246,13 @@ final class Blocks
     ];
 
     /**
-     * The parts a node's styles may name: a block's, or a section's overlay over its background.
+     * The parts a node's styles may name: a block's, or the overlay over a section's, column's or container's background.
      *
      * @return list<string>
      */
     public static function parts(string $type): array
     {
-        return self::TYPES[$type] ?? ($type === 'section' || $type === 'container' ? ['overlay'] : []);
+        return self::TYPES[$type] ?? (in_array($type, ['section', 'column', 'container'], true) ? ['overlay'] : []);
     }
 
     /**
@@ -290,7 +291,7 @@ final class Blocks
             'heading' => [
                 'html' => Html::clean(self::raw($content['html'] ?? '')),
                 'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h2',
-            ],
+            ] + self::source($content),
             'headline' => [
                 'before' => self::text($content['before'] ?? ''),
                 // ponytail: ten words of 100 letters at most, enough for any headline.
@@ -303,7 +304,7 @@ final class Blocks
                 'effect' => in_array($content['effect'] ?? null, self::EFFECTS, true) ? $content['effect'] : 'typing',
                 'delay' => is_int($content['delay'] ?? null) ? max(500, min(20000, $content['delay'])) : 2500,
             ],
-            'text' => ['html' => Html::rich(self::raw($content['html'] ?? ''), $image)],
+            'text' => ['html' => Html::rich(self::raw($content['html'] ?? ''), $image)] + self::source($content),
             'image' => self::image($content, $image),
             'button' => [
                 'label' => self::text($content['label'] ?? ''), 'url' => self::link($content['url'] ?? ''),
@@ -402,6 +403,7 @@ final class Blocks
                 'title' => mb_substr(self::text($content['title'] ?? ''), 0, 200),
                 'levels' => self::levels($content['levels'] ?? [2, 3, 4]),
                 'numbers' => ($content['numbers'] ?? true) === true,
+                'scope' => ($content['scope'] ?? '') === 'content' ? 'content' : '',
             ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'post-info' => [
@@ -425,6 +427,37 @@ final class Blocks
             'missing' => ['widget' => self::widget($content['widget'] ?? '')],
             default => throw new \LogicException('Unknown block type: ' . $type),
         };
+    }
+
+    /**
+     * Where a heading or text takes its words from, in the entry that is drawn: its title, its excerpt or one of its
+     * fields ("field:name"). The block's own text stays for where there is no entry or the source is empty.
+     *
+     * @param array<string, mixed> $content
+     * @return array{source?: string}
+     */
+    private static function source(array $content): array
+    {
+        $source = $content['source'] ?? null;
+
+        $valid = is_string($source) && preg_match('/^(?:title|excerpt|field:[a-z][a-z0-9_]{0,39})$/D', $source) === 1;
+
+        return $valid ? ['source' => $source] : [];
+    }
+
+    /** The text a block's source names in the entry, or '' when it has none or there is no entry. */
+    public static function sourceText(mixed $block, mixed $entry): string
+    {
+        $source = is_array($block) && is_string($block['source'] ?? null) ? $block['source'] : '';
+        if (!$entry instanceof Entry || $source === '') {
+            return '';
+        }
+
+        return trim(match ($source) {
+            'title' => $entry->title,
+            'excerpt' => $entry->excerpt,
+            default => $entry->fields[substr($source, 6)] ?? '',
+        });
     }
 
     /**

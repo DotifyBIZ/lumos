@@ -174,7 +174,7 @@ final class Styles
      */
     public static function parse(string $key): ?array
     {
-        if (preg_match('/^(?:([a-z]{1,20})?(:hover)?\.)?([a-z-]{1,30})$/D', $key, $match) !== 1 || str_starts_with($key, '.')) {
+        if (preg_match('/^(?:([a-z][a-z0-9]{0,19})?(:hover)?\.)?([a-z-]{1,30})$/D', $key, $match) !== 1 || str_starts_with($key, '.')) {
             return null;
         }
 

@@ -9,6 +9,7 @@ use Dotify\Lumos\Content\Html;
 use Dotify\Lumos\Content\Icons;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Palette;
+use Dotify\Lumos\Content\SiteStyle;
 use Dotify\Lumos\Content\Styles;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Exceptions\ValidationException;
@@ -66,6 +67,17 @@ final class Elementor
     /** The font size of each button size, which Elementor applies when the button's typography sets none. */
     private const BUTTON_FONTS = ['xs' => '13px', 'sm' => '15px', 'md' => '16px', 'lg' => '18px', 'xl' => '20px'];
 
+    /** The kit's button style => the button widget's own setting, which a button that sets none of its own takes. */
+    private const KIT_BUTTON = [
+        'button_text_color' => 'button_text_color', 'button_background_color' => 'button_background_color',
+        'button_hover_text_color' => 'hover_color', 'button_hover_background_color' => 'button_background_hover_color',
+        'button_border_border' => 'border_border', 'button_border_width' => 'border_width', 'button_border_color' => 'border_color',
+        'button_border_radius' => 'border_radius', 'button_padding' => 'text_padding',
+    ];
+
+    /** The type the kit's own style is checked as: SiteStyle's parts. */
+    private const KIT = 'kit';
+
     /** @var array<string, int> widgets without a Lumos block yet, by Elementor's name, with how many there were */
     public array $missing = [];
 
@@ -81,6 +93,7 @@ final class Elementor
      * @param array<string, string>               $colors the kit's global colours, by id
      * @param array<string, array<string, mixed>> $fonts  the kit's global typography, by id, as Elementor keeps it
      * @param string                              $address the old site's address, for links to its entries by id
+     * @param array<string, mixed>                $theme   the kit's settings: a button that sets no style takes its buttons'
      */
     public function __construct(
         private readonly \Closure $media,
@@ -89,6 +102,7 @@ final class Elementor
         private readonly string $address = '',
         private readonly ?\Closure $poster = null,
         private readonly ?\Closure $category = null,
+        private readonly array $theme = [],
     ) {
     }
 
@@ -140,6 +154,77 @@ final class Elementor
         }
 
         return $palette;
+    }
+
+    /**
+     * The kit's Theme Style and layout as the site's own style (SiteStyle): body text and background, links, headings,
+     * buttons, form fields and labels, the content's width and the space between widgets, its global colours and
+     * fonts resolved. What Lumos cannot draw is left out, and so is the kit's custom CSS: Lumos keeps no CSS as written.
+     *
+     * @param array<string, mixed> $settings
+     * @return array<string, array<string, string>>
+     */
+    public static function theme(array $settings): array
+    {
+        $kit = self::kit($settings);
+
+        return (new self(static fn (int $id): ?array => null, $kit['colors'], $kit['fonts']))->siteStyle($settings);
+    }
+
+    /**
+     * @param array<string, mixed> $settings
+     * @return array<string, array<string, string>>
+     */
+    private function siteStyle(array $settings): array
+    {
+        $style = [];
+        $type = self::KIT;
+        $this->put($style, 'desktop', 'body.color', $this->color($settings, 'body_color'), $type);
+        $this->typography($settings, 'body_typography', 'body.', $style, $type);
+        $background = $settings['body_background_background'] ?? '';
+        if ($background === 'classic' || $background === 'gradient') {
+            $this->put($style, 'desktop', 'body.background-color', $this->color($settings, 'body_background_color'), $type);
+        }
+        if ($background === 'gradient') {
+            $this->put($style, 'desktop', 'body.background-image', $this->gradient($settings, 'body_background_'), $type);
+        }
+        $this->put($style, 'desktop', 'link.color', $this->color($settings, 'link_normal_color'), $type);
+        $this->typography($settings, 'link_normal_typography', 'link.', $style, $type);
+        $this->put($style, 'desktop', 'link:hover.color', $this->color($settings, 'link_hover_color'), $type);
+        $this->typography($settings, 'link_hover_typography', 'link:hover.', $style, $type);
+        foreach (['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as $heading) {
+            $this->put($style, 'desktop', $heading . '.color', $this->color($settings, $heading . '_color'), $type);
+            $this->typography($settings, $heading . '_typography', $heading . '.', $style, $type);
+        }
+        $colors = [
+            'button.color' => 'button_text_color', 'button.background-color' => 'button_background_color',
+            'button:hover.color' => 'button_hover_text_color', 'button:hover.background-color' => 'button_hover_background_color',
+            'button.border-color' => 'button_border_color', 'button:hover.border-color' => 'button_hover_border_color',
+            'field.color' => 'form_field_text_color', 'field.background-color' => 'form_field_background_color',
+            'field.border-color' => 'form_field_border_color', 'label.color' => 'form_label_color',
+        ];
+        foreach ($colors as $key => $name) {
+            $this->put($style, 'desktop', $key, $this->color($settings, $name), $type);
+        }
+        foreach (['button' => 'button', 'field' => 'form_field'] as $part => $name) {
+            $this->put($style, 'desktop', $part . '.border-style', self::border($settings[$name . '_border_border'] ?? null), $type);
+            $this->put($style, 'desktop', $part . '.border-width', self::dimensions($settings[$name . '_border_width'] ?? null), $type);
+            $this->each($settings, $name . '_border_radius', $style, $part . '.border-radius', $type, self::dimensions(...));
+            $this->each($settings, $name . '_padding', $style, $part . '.padding', $type, self::dimensions(...));
+            $this->put($style, 'desktop', $part . '.box-shadow', self::shadow($settings, $name), $type);
+            $this->typography($settings, $name . '_typography', $part . '.', $style, $type);
+        }
+        $this->typography($settings, 'form_label_typography', 'label.', $style, $type);
+        $this->each($settings, 'container_width', $style, 'layout.max-width', $type, self::slider(...));
+        // {size, unit}, or since Elementor 3.24 {row, column, unit}: the row is the space between widgets one above another.
+        $this->each($settings, 'space_between_widgets', $style, 'layout.gap', $type, static fn (mixed $value): ?string => self::slider(
+            is_array($value) && isset($value['row']) ? ['size' => $value['row'], 'unit' => $value['unit'] ?? 'px'] : $value,
+        ));
+        foreach (array_keys($style) as $device) {
+            ksort($style[$device]);
+        }
+
+        return $style;
     }
 
     /**
@@ -682,7 +767,48 @@ final class Elementor
         $this->typography($settings, 'typography', 'title.', $style, 'heading', 'primary');
         $this->align($settings, 'align', $style, 'heading');
 
-        return ['heading', ['html' => $html, 'tag' => self::tag($settings['header_size'] ?? 'h2')]];
+        $content = ['html' => $html, 'tag' => self::tag($settings['header_size'] ?? 'h2')];
+
+        return ['heading', $content + $this->source($settings, 'title', 'heading')];
+    }
+
+    /** A custom field's name as the import keys it (Importer::fields()), so a binding finds the field. */
+    private static function fieldKey(string $name): string
+    {
+        $key = substr((string) preg_replace('/[^a-z0-9_]+/', '_', strtolower($name)), 0, 40);
+
+        return $key === '' ? '' : (preg_match('/^[a-z]/', $key) === 1 ? $key : 'field_' . substr($key, 0, 34));
+    }
+
+    /**
+     * Where a text comes from when Elementor fills it from the entry (title, excerpt or an ACF text field): the block's
+     * source; any other tag is reported as missing, and the static text stays.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{source?: string}
+     */
+    private function source(array $settings, string $key, string $widget): array
+    {
+        $tag = $settings['__dynamic__'][$key] ?? null;
+        if (!is_string($tag) || preg_match('/name="([a-z0-9-]+)" settings="([^"]*)"/', $tag, $match) !== 1) {
+            return [];
+        }
+        $options = json_decode(rawurldecode($match[2]), true);
+        $key = is_array($options) && is_string($options['key'] ?? null) ? $options['key'] : '';
+        $field = self::fieldKey(substr((string) strrchr(':' . $key, ':'), 1));
+        $source = match ($match[1]) {
+            'post-title' => 'title',
+            'post-excerpt' => 'excerpt',
+            'acf-text', 'acf-textarea', 'acf-number' => $field === '' ? '' : 'field:' . $field,
+            default => '',
+        };
+        if ($source === '') {
+            $this->missing[$widget . ': ' . $match[1]] = ($this->missing[$widget . ': ' . $match[1]] ?? 0) + 1;
+
+            return [];
+        }
+
+        return ['source' => $source];
     }
 
     /**
@@ -706,7 +832,7 @@ final class Elementor
             $this->put($style, 'desktop', 'text-align', count($aligns) === 1 && $aligns[0] !== 'left' ? $aligns[0] : null, 'text');
         }
 
-        return ['text', ['html' => $html]];
+        return ['text', ['html' => $html] + $this->source($settings, 'editor', 'text-editor')];
     }
 
     /**
@@ -751,6 +877,7 @@ final class Elementor
      */
     private function button(array $settings, array &$style): array
     {
+        $settings = $this->kitButton($settings);
         $this->align($settings, 'align', $style, 'button');
         // Justified, a button is as wide as its column on that device, and as wide as its label on the next that says otherwise.
         $stretched = false;
@@ -795,6 +922,44 @@ final class Elementor
         $position = ($settings['icon_align'] ?? 'left') === 'right' ? 'right' : 'left';
 
         return ['button', ['label' => $label, 'url' => $this->link($settings, 'link'), 'icon' => $icon, 'position' => $position]];
+    }
+
+    /**
+     * A button's settings with the kit's button style under what it leaves unset, as Elementor's Theme Style draws
+     * it: a colour, border or padding the button sets on no device, and the typography values its own leave out.
+     *
+     * @param array<string, mixed> $settings
+     * @return array<string, mixed>
+     */
+    private function kitButton(array $settings): array
+    {
+        $globals = is_array($settings['__globals__'] ?? null) ? $settings['__globals__'] : [];
+        $kitGlobals = is_array($this->theme['__globals__'] ?? null) ? $this->theme['__globals__'] : [];
+        foreach (self::KIT_BUTTON as $from => $to) {
+            foreach (self::DEVICES as $suffix) {
+                if (isset($settings[$to . $suffix]) || isset($globals[$to . $suffix])) {
+                    continue 2;
+                }
+            }
+            foreach (self::DEVICES as $suffix) {
+                if (isset($this->theme[$from . $suffix])) {
+                    $settings[$to . $suffix] = $this->theme[$from . $suffix];
+                }
+                if (isset($kitGlobals[$from . $suffix])) {
+                    $globals[$to . $suffix] = $kitGlobals[$from . $suffix];
+                }
+            }
+        }
+        $own = ($settings['typography_typography'] ?? '') === 'custom' || isset($globals['typography_typography']);
+        if (!$own && isset($kitGlobals['button_typography_typography'])) {
+            $globals['typography_typography'] = $kitGlobals['button_typography_typography'];
+        }
+        if (($this->theme['button_typography_typography'] ?? '') === 'custom') {
+            $settings += self::rename($this->theme, 'button_typography', 'typography');
+        }
+        $settings['__globals__'] = $globals;
+
+        return $settings;
     }
 
     /**
@@ -1046,7 +1211,7 @@ final class Elementor
         $image = is_numeric($source['id'] ?? null) ? ($this->media)((int) $source['id']) : null;
         $found = $image === null ? [] : ['src' => $image['src'], 'width' => $image['width'], 'height' => $image['height']];
         $alt = is_string($source['alt'] ?? null) && $source['alt'] !== '' ? $source['alt'] : ($image['alt'] ?? '');
-        $cover = ($settings['_skin'] ?? '') === 'cover';
+        $cover = ($settings['skin'] ?? '') === 'cover';
         $slider = fn (mixed $value): ?string => self::slider($value);
         $below = static fn (mixed $value): ?string => ($space = self::slider($value)) === null ? null : '0 0 ' . $space;
         $vertical = ['top' => 'flex-start', 'middle' => 'center', 'bottom' => 'flex-end'];
@@ -1342,8 +1507,22 @@ final class Elementor
                 }
             }
         }
-        if ($type === 'section') {
-            $this->overlay($settings, $style);
+        if ($background === 'slideshow') {
+            // Lumos shows one background image: the first slide stays, the rest are reported.
+            $slides = $settings[$prefix . 'background_slideshow_gallery'] ?? null;
+            $gallery = array_values(array_filter(is_array($slides) ? $slides : [], 'is_array'));
+            $found = is_numeric($gallery[0]['id'] ?? null) ? ($this->media)((int) $gallery[0]['id']) : null;
+            if ($found !== null) {
+                $this->put($style, 'desktop', 'background-image', 'url(' . $found['src'] . ')', $type);
+                $this->put($style, 'desktop', 'background-position', 'center center', $type);
+                $this->put($style, 'desktop', 'background-size', 'cover', $type);
+            }
+            if (count($gallery) > 1) {
+                $this->missing['background slideshow'] = ($this->missing['background slideshow'] ?? 0) + 1;
+            }
+        }
+        if (in_array($type, ['section', 'column', 'container'], true)) {
+            $this->overlay($settings, $style, $type);
         }
         $this->put($style, 'desktop', 'border-style', self::border($settings[$prefix . 'border_border'] ?? null), $type);
         $this->put($style, 'desktop', 'border-width', self::dimensions($settings[$prefix . 'border_width'] ?? null), $type);
@@ -1749,8 +1928,8 @@ final class Elementor
 
     /**
      * Elementor Pro's table of contents: its title, the heading levels it lists (h2 to h6 unless it said which) and
-     * whether they are numbered or bulleted. Its looks, its excluded headings and its collapsing have no setting in the
-     * block and are left out.
+     * whether they are numbered or bulleted. A container selector limits it to the post content. Its looks, its excluded headings and its
+     * collapsing have no setting in the block and are left out.
      *
      * @param array<string, mixed> $settings
      * @return array{string, array<string, mixed>}
@@ -1771,6 +1950,8 @@ final class Elementor
             'title' => mb_substr(trim(strip_tags(self::string($settings['title'] ?? 'Table of Contents'))), 0, 200),
             'levels' => $levels,
             'numbers' => ($settings['marker_view'] ?? 'numbers') === 'numbers',
+            // Any container selector: on a post template the article body is the nearest fit.
+            'scope' => trim(self::string($settings['container'] ?? '')) !== '' ? 'content' : '',
         ]];
     }
 
@@ -1882,12 +2063,13 @@ final class Elementor
     }
 
     /**
-     * A section's overlay over its background: a colour or a gradient, at Elementor's opacity (half by default).
+     * A section's, column's or container's overlay over its background: a colour or a gradient, at Elementor's opacity
+     * (half by default).
      *
      * @param array<string, mixed>                 $settings
      * @param array<string, array<string, string>> $style
      */
-    private function overlay(array $settings, array &$style): void
+    private function overlay(array $settings, array &$style, string $type): void
     {
         [$key, $value] = match ($settings['background_overlay_background'] ?? '') {
             'classic' => ['overlay.background-color', $this->color($settings, 'background_overlay_color')],
@@ -1897,9 +2079,9 @@ final class Elementor
         if ($value === null) {
             return;
         }
-        $this->put($style, 'desktop', $key, $value, 'section');
+        $this->put($style, 'desktop', $key, $value, $type);
         $opacity = $settings['background_overlay_opacity']['size'] ?? 0.5;
-        $this->put($style, 'desktop', 'overlay.opacity', is_numeric($opacity) ? self::number((float) $opacity) : null, 'section');
+        $this->put($style, 'desktop', 'overlay.opacity', is_numeric($opacity) ? self::number((float) $opacity) : null, $type);
     }
 
     /**
@@ -2059,7 +2241,7 @@ final class Elementor
             return;
         }
         try {
-            Styles::clean([$device => [$key => $value]], Blocks::parts($type));
+            Styles::clean([$device => [$key => $value]], $type === self::KIT ? SiteStyle::PARTS : Blocks::parts($type));
         } catch (ValidationException) {
             return;
         }

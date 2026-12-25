@@ -18,6 +18,9 @@ class Client
     /** Seconds a request may take; a step must finish well within a shared host's limit. */
     private const TIMEOUT = 20;
 
+    /** Seconds a file download may take: a big image from a slow site; a step's own limit is 120. */
+    private const DOWNLOAD_TIMEOUT = 60;
+
     /** The largest JSON answer read: a page of 50 entries, Elementor data included. */
     private const MAX_JSON = 48 * 1024 * 1024;
 
@@ -87,6 +90,10 @@ class Client
             $message = 'No Lumos exporter answers at this address. Install and activate the plugin first.';
             throw new ValidationException(['address' => $message]);
         }
+        if ($status === 404 && $route === 'comments') {
+            // An exporter older than the one that reads comments.
+            throw new ValidationException(['route' => 'The exporter has no such route.']);
+        }
         $data = json_decode($body, true);
         if ($status !== 200 || !is_array($data)) {
             throw new ValidationException(['import' => 'The site gave an answer that could not be read. Try again in a moment.']);
@@ -115,7 +122,7 @@ class Client
                 $written += strlen($chunk);
 
                 return $written <= $maxBytes && fwrite($file, $chunk) === strlen($chunk);
-            });
+            }, null, self::DOWNLOAD_TIMEOUT);
         } finally {
             fclose($file);
         }

@@ -147,6 +147,10 @@ final class SiteHealth
                 'state' => $pending === 0 && !is_array($failed) ? self::GOOD : self::PROBLEM,
                 'value' => is_array($failed) ? (string) ($failed['message'] ?? '') : $pending,
             ],
+            // GD makes the smaller copies of images (Media::makeCopies); without it pages send the originals.
+            'images' => function_exists('imagecreatetruecolor')
+                ? ['state' => self::GOOD, 'value' => 'GD ' . (string) (gd_info()['GD Version'] ?? '')]
+                : ['state' => self::WARNING, 'value' => null],
         ];
     }
 }

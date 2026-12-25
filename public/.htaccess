@@ -49,3 +49,24 @@ DirectoryIndex index.php
         Require all denied
     </IfModule>
 </FilesMatch>
+
+# Browsers keep static files: they are matched by their real file name, so a
+# page or an answer index.php gives is never cached by these rules. Fonts never
+# change under their name; uploads rarely do; core, theme and module assets
+# carry the version in their address but a theme can change within one.
+<IfModule mod_headers.c>
+    <FilesMatch "(?i)\.(woff2?|ttf|otf)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+    <FilesMatch "(?i)\.(jpe?g|png|gif|webp|avif|svg|ico|pdf|mp4|webm)$">
+        Header set Cache-Control "public, max-age=2592000"
+    </FilesMatch>
+    <FilesMatch "(?i)\.(css|js)$">
+        Header set Cache-Control "public, max-age=604800"
+    </FilesMatch>
+</IfModule>
+
+# Text goes out compressed.
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml application/javascript text/javascript application/json application/xml application/rss+xml application/ld+json image/svg+xml
+</IfModule>

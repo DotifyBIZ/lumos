@@ -335,6 +335,7 @@ $strings = [
     'noNesting' => $t->t('An inner section cannot go inside another inner section.'),
     'noParent' => $t->t('None: a top-level page'),
     'numberList' => $t->t('Numbered list'),
+    'postContentOnly' => $t->t('Post content only'),
     'offline' => $t->t('The server could not be reached. Check the connection and try again.'),
     'parent' => $t->t('Parent page'),
     'translations' => $t->t('Translations'),

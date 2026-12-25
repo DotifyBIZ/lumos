@@ -1,0 +1,3 @@
+.l-text table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse}
+.l-text th,.l-text td{padding:.5em .75em;border:1px solid color-mix(in srgb,currentColor 25%,transparent);text-align:left;vertical-align:top}
+.l-text caption{padding-bottom:.5em;text-align:left}

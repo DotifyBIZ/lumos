@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Tests\Unit;
 
+use Dotify\Lumos\Content\Blocks;
+use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Icons;
 use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\SiteStyle;
 use Dotify\Lumos\Import\Elementor;
 use PHPUnit\Framework\TestCase;
 
@@ -23,6 +26,96 @@ final class ElementorTest extends TestCase
             ['key' => 'primary', 'name' => 'Primary', 'value' => '#6EC1E4'],
             ['key' => 'a1b2c3d', 'name' => 'a1b2c3d', 'value' => '#00000080'],
         ], Elementor::palette($settings));
+    }
+
+    public function testTheKitsThemeStyleBecomesTheSitesOwnStyle(): void
+    {
+        $style = Elementor::theme(self::kit());
+        self::assertSame([
+            'desktop' => [
+                'body.background-color' => '#FAFAFA', 'body.color' => 'var(--l-c-primary)', 'body.font-family' => '"Roboto"',
+                'body.font-weight' => '400',
+                'button.background-color' => 'var(--l-c-accent)', 'button.border-radius' => '4px 4px 4px 4px', 'button.color' => '#111111',
+                'button.font-family' => '"Roboto Slab"', 'button.padding' => '10px 20px 10px 20px', 'button.text-transform' => 'uppercase',
+                'field.border-color' => '#cccccc', 'field.border-style' => 'solid', 'field.border-width' => '1px 1px 1px 1px',
+                'h2.font-size' => '36px', 'h2.font-weight' => '700',
+                'layout.gap' => '24px', 'layout.max-width' => '1200px',
+                'link.color' => '#0000EE', 'link:hover.color' => 'var(--l-c-accent)',
+            ],
+            'mobile' => ['h2.font-size' => '28px'],
+        ], $style, 'Global colours and fonts resolved; a colour or font Lumos cannot draw, and the custom CSS, left out.');
+
+        $any = ':where(body) ';
+        self::assertSame(
+            'body{background-color:#FAFAFA;color:var(--l-c-primary);font-family:"Roboto";font-weight:400}'
+            . $any . 'button,' . $any . 'input:where([type=button],[type=submit]),' . $any . '.l-form__button{'
+            . 'background-color:var(--l-c-accent);border-radius:4px 4px 4px 4px;color:#111111;font-family:"Roboto Slab";'
+            . 'padding:10px 20px 10px 20px;text-transform:uppercase}'
+            . $any . 'input:where(:not([type=button],[type=submit],[type=checkbox],[type=radio])),' . $any . 'textarea,' . $any . 'select,'
+            . $any . '.l-form__input{border-color:#cccccc;border-style:solid;border-width:1px 1px 1px 1px}'
+            . $any . 'h2{font-size:36px;font-weight:700}'
+            . ':root{--l-space:24px;--l-width:1200px}'
+            . $any . 'a{color:#0000EE}' . $any . 'a:hover{color:var(--l-c-accent)}'
+            . '@media(max-width:767px){' . $any . 'h2{font-size:28px}}',
+            SiteStyle::css($style),
+        );
+        self::assertSame('', SiteStyle::css(['desktop' => ['h1.color' => 'red;}body{']]), 'A stored value it would not keep: nothing.');
+        self::assertSame('', SiteStyle::css('body{}'));
+        self::assertSame('', SiteStyle::css(null));
+    }
+
+    public function testAButtonThatSetsNoStyleOfItsOwnTakesTheKits(): void
+    {
+        $converter = new Elementor(static fn (int $id): ?array => null, ['accent' => '#F07E2E'], [], theme: self::kit());
+        $layout = $converter->layout([['id' => 's1', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c1', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'b1', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => ['text' => 'Kit']],
+                ['id' => 'b2', 'elType' => 'widget', 'widgetType' => 'button', 'settings' => [
+                    'text' => 'Own', 'background_color' => '#00ff00', 'text_padding_mobile' => ['unit' => 'px', 'top' => '5'],
+                    'typography_typography' => 'custom', 'typography_font_weight' => '700',
+                ]],
+            ]],
+        ]]]);
+        [$kit, $own] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame([
+            'link.background-color' => 'var(--l-c-accent)', 'link.border-radius' => '4px 4px 4px 4px', 'link.color' => '#111111',
+            'link.font-family' => '"Roboto Slab"', 'link.font-size' => '15px', 'link.padding' => '10px 20px 10px 20px',
+            'link.text-transform' => 'uppercase',
+        ], $kit['style']['desktop'], 'The kit\'s button style, as Elementor\'s Theme Style draws it.');
+        self::assertSame('#00ff00', $own['style']['desktop']['link.background-color'], 'Its own colour.');
+        $desktop = $own['style']['desktop'];
+        self::assertSame(['700', 'uppercase'], [$desktop['link.font-weight'], $desktop['link.text-transform']], 'Own weight, kit case.');
+        self::assertSame('12px 24px', $own['style']['desktop']['link.padding'], 'Its own padding on one device: none of the kit\'s.');
+    }
+
+    /** @return array<string, mixed> an Elementor kit's settings with its Theme Style */
+    private static function kit(): array
+    {
+        $box = static fn (string $side): array => ['unit' => 'px', 'top' => $side, 'right' => $side, 'bottom' => $side, 'left' => $side];
+
+        return [
+            'system_colors' => [['_id' => 'primary', 'color' => '#151D39'], ['_id' => 'accent', 'color' => '#F07E2E']],
+            'system_typography' => [['_id' => 'text', 'typography_typography' => 'custom', 'typography_font_family' => 'Roboto',
+                'typography_font_weight' => '400']],
+            '__globals__' => [
+                'body_color' => 'globals/colors?id=primary', 'body_typography_typography' => 'globals/typography?id=text',
+                'link_hover_color' => 'globals/colors?id=accent', 'button_background_color' => 'globals/colors?id=accent',
+            ],
+            'body_background_background' => 'classic', 'body_background_color' => '#FAFAFA',
+            'link_normal_color' => '#0000EE',
+            'h1_color' => 'red;}body{',
+            'h2_typography_typography' => 'custom', 'h2_typography_font_size' => ['unit' => 'px', 'size' => 36],
+            'h2_typography_font_size_mobile' => ['unit' => 'px', 'size' => 28], 'h2_typography_font_weight' => '700',
+            'h3_typography_typography' => 'custom', 'h3_typography_font_family' => 'Bad"; } body {',
+            'button_text_color' => '#111111', 'button_border_radius' => $box('4'),
+            'button_padding' => ['unit' => 'px', 'top' => '10', 'right' => '20', 'bottom' => '10', 'left' => '20'],
+            'button_typography_typography' => 'custom', 'button_typography_font_family' => 'Roboto Slab',
+            'button_typography_text_transform' => 'uppercase',
+            'form_field_border_border' => 'solid', 'form_field_border_width' => $box('1'), 'form_field_border_color' => '#cccccc',
+            'container_width' => ['unit' => 'px', 'size' => 1200],
+            'space_between_widgets' => ['column' => '24', 'row' => '24', 'isLinked' => true, 'unit' => 'px'],
+            'custom_css' => 'selector { display: none }',
+        ];
     }
 
     public function testASectionOfColumnsAndWidgetsComesAcrossWithItsStyles(): void
@@ -244,6 +337,23 @@ final class ElementorTest extends TestCase
         self::assertStringNotContainsString('#f2295b', $overlay);
         $button = $layout['sections'][0]['children'][0]['children'][0]['style']['desktop']['link.background-image'];
         self::assertSame('linear-gradient(180deg, #8A49A1 0%, #8A49A1 100%)', $button);
+    }
+
+    public function testAColumnKeepsTheOverlayOverItsBackground(): void
+    {
+        $layout = self::converter()->layout([['id' => 'a', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [
+                'background_background' => 'classic', 'background_overlay_background' => 'classic',
+                'background_overlay_opacity' => ['unit' => 'px', 'size' => 0.63],
+                '__globals__' => ['background_overlay_color' => 'globals/colors?id=secondary'],
+            ], 'elements' => []],
+        ]]]);
+
+        $style = $layout['sections'][0]['children'][0]['style']['desktop'];
+        self::assertSame(
+            ['var(--l-c-secondary)', '0.63'],
+            [$style['overlay.background-color'] ?? null, $style['overlay.opacity'] ?? null],
+        );
     }
 
     public function testAJustifiedButtonFillsItsColumnOnThatDevice(): void
@@ -802,15 +912,19 @@ final class ElementorTest extends TestCase
             => ['id' => $id, 'elType' => 'widget', 'widgetType' => 'table-of-contents', 'settings' => $settings];
         $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
             ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
-                $widget('a', ['title' => 'Spis treści', 'headings_by_tags' => ['h3', 'h2', 'h9'], 'marker_view' => 'bullets']),
+                $widget('a', ['title' => 'Spis treści', 'headings_by_tags' => ['h3', 'h2', 'h9'],
+                    'marker_view' => 'bullets', 'container' => '.article-body']),
                 $widget('b', []),
             ]],
         ]]]);
 
         [$first, $second] = $layout['sections'][0]['children'][0]['children'];
-        self::assertSame(['toc', ['title' => 'Spis treści', 'levels' => [2, 3], 'numbers' => false]], [$first['type'], $first['content']]);
         self::assertSame(
-            ['title' => 'Table of Contents', 'levels' => [2, 3, 4, 5, 6], 'numbers' => true],
+            ['toc', ['title' => 'Spis treści', 'levels' => [2, 3], 'numbers' => false, 'scope' => 'content']],
+            [$first['type'], $first['content']],
+        );
+        self::assertSame(
+            ['title' => 'Table of Contents', 'levels' => [2, 3, 4, 5, 6], 'numbers' => true, 'scope' => ''],
             $second['content'],
             'Elementor\'s own title, h2 to h6 and numbers.',
         );
@@ -1186,6 +1300,36 @@ final class ElementorTest extends TestCase
         self::assertSame(1, $converter->missing['background video']);
     }
 
+    public function testASlideshowBackgroundKeepsItsFirstImageAndReportsTheOtherSlides(): void
+    {
+        $section = static fn (string $id, array $gallery): array => [
+            'id' => $id, 'elType' => 'section', 'settings' => [
+                'background_background' => 'slideshow', 'background_slideshow_gallery' => $gallery,
+                'background_overlay_background' => 'classic', 'background_overlay_color' => '#000000',
+            ], 'elements' => [['id' => $id . 'c', 'elType' => 'column', 'settings' => [], 'elements' => []]],
+        ];
+        $converter = self::converter();
+        $layout = $converter->layout([
+            $section('a', [['id' => 7, 'url' => 'https://example.com/hero.jpg']]),
+            $section('b', [
+                ['id' => 7, 'url' => 'https://example.com/hero.jpg'], ['id' => 9, 'url' => 'https://example.com/road.svg'],
+                ['id' => 8, 'url' => 'https://example.com/other.jpg'],
+            ]),
+        ]);
+
+        foreach ([0, 1] as $index) {
+            $style = $layout['sections'][$index]['style']['desktop'];
+            self::assertSame(
+                ['url(/uploads/2025/03/hero.jpg)', 'center center', 'cover', '#000000'],
+                [
+                    $style['background-image'] ?? null, $style['background-position'] ?? null, $style['background-size'] ?? null,
+                    $style['overlay.background-color'] ?? null,
+                ],
+            );
+        }
+        self::assertSame(1, $converter->missing['background slideshow'], 'Only the section with more than one slide is reported.');
+    }
+
     public function testGradientsAndOverlaysKeepTheirColoursStopsAndOpacity(): void
     {
         $layout = self::converter()->layout([
@@ -1297,7 +1441,7 @@ final class ElementorTest extends TestCase
                     ],
                 ]),
                 $widget('v', [
-                    '_skin' => 'cover', 'title' => 'Dołącz', 'layout' => 'left', 'title_tag' => 'h3', 'transformation' => 'zoom-out',
+                    'skin' => 'cover', 'title' => 'Dołącz', 'layout' => 'left', 'title_tag' => 'h3', 'transformation' => 'zoom-out',
                     'overlay_color' => 'rgba(0,0,0,0.3)',
                 ]),
             ]],
@@ -1323,6 +1467,78 @@ final class ElementorTest extends TestCase
                 $cover['style']['desktop']['overlay.background-color']],
             'A cover has no side; only zoom-in grows the image.',
         );
+    }
+
+    public function testATextFilledFromTheEntryKeepsItsSource(): void
+    {
+        $tag = static fn (string $name, array $options = []): string
+            => '[elementor-tag id="a1" name="' . $name . '" settings="' . rawurlencode((string) json_encode($options)) . '"]';
+        $widget = static fn (string $type, string $key, string $tag): array => [
+            'id' => 'w', 'elType' => 'widget', 'widgetType' => $type,
+            'settings' => [$key => 'Dodaj tu swój tekst nagłówka', '__dynamic__' => [$key => $tag]],
+        ];
+        $converter = self::converter();
+        $source = static function (array $widget) use ($converter): array {
+            $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'elements' => [
+                ['id' => 'c', 'elType' => 'column', 'settings' => ['_column_size' => 100], 'elements' => [$widget]],
+            ]]]);
+            $layout = Layout::clean($layout, null, true, true, self::images(...));
+
+            return $layout['sections'][0]['children'][0]['children'][0]['content'];
+        };
+
+        $heading = $source($widget('heading', 'title', $tag('acf-text', ['key' => 'group_1:article-subtitle'])));
+        self::assertSame('Dodaj tu swój tekst nagłówka', $heading['html'], 'The static text stays as the fallback.');
+        self::assertSame('field:article_subtitle', $heading['source'], 'A name is keyed as the import keys a field.');
+
+        self::assertSame('field:subtitle', $source($widget('heading', 'title', $tag('acf-text', ['key' => 'field_5:subtitle'])))['source']);
+        self::assertSame('field:subtitle', $source($widget('heading', 'title', $tag('acf-text', ['key' => 'subtitle'])))['source']);
+        self::assertSame('title', $source($widget('heading', 'title', $tag('post-title')))['source']);
+        self::assertSame('excerpt', $source($widget('text-editor', 'editor', $tag('post-excerpt')))['source']);
+
+        $converter->layout([['id' => 's', 'elType' => 'section', 'elements' => [['id' => 'c', 'elType' => 'column', 'elements' => [
+            $widget('heading', 'title', $tag('post-custom-field', ['key' => 'x'])),
+        ]]]]]);
+        self::assertArrayHasKey('heading: post-custom-field', $converter->missing, 'A source Lumos cannot read is reported.');
+    }
+
+    public function testATextTakesItsWordsFromTheEntryWhenItHasThem(): void
+    {
+        $entry = new Entry(
+            id: 1,
+            type: 'post',
+            locale: 'pl',
+            translationGroup: null,
+            parentId: null,
+            slug: 'a',
+            path: '/a',
+            title: 'Tytuł',
+            body: [],
+            status: 'published',
+            authorId: null,
+            publishedAt: null,
+            createdAt: '',
+            updatedAt: '',
+            excerpt: ' Skrót <b> ',
+            fields: ['subtitle' => 'Podtytuł'],
+        );
+        $read = static fn (string $source, mixed $entry): string => Blocks::sourceText(['source' => $source], $entry);
+
+        self::assertSame('Tytuł', $read('title', $entry));
+        self::assertSame('Skrót <b>', $read('excerpt', $entry));
+        self::assertSame('Podtytuł', $read('field:subtitle', $entry));
+        self::assertSame('', $read('field:other', $entry), 'A field the entry lacks leaves the static text.');
+        self::assertSame('', $read('title', null), 'And so does no entry.');
+        $kept = static function (string $source): array {
+            $heading = ['id' => 'h', 'type' => 'heading', 'content' => ['html' => 'x', 'source' => $source]];
+            $layout = ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+                ['id' => 'c', 'type' => 'column', 'children' => [$heading]],
+            ]]]];
+
+            return Layout::clean($layout, null, true, true, self::images(...))['sections'][0]['children'][0]['children'][0]['content'];
+        };
+        self::assertSame('field:a_b', $kept('field:a_b')['source']);
+        self::assertArrayNotHasKey('source', $kept('field:A b; drop'), 'A source that names no field is dropped.');
     }
 
     private static function converter(): Elementor

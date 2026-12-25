@@ -71,4 +71,29 @@ final class HtmlTest extends TestCase
         );
         self::assertSame('One Two', Html::clean('<p>One</p><p>Two</p>'), 'Inline text still flattens them.');
     }
+
+    public function testRichTextKeepsTablesWithSpansAndEmptyCells(): void
+    {
+        self::assertSame(
+            '<table><thead><tr><th colspan="2">A</th><th rowspan="3">B</th></tr></thead>'
+            . '<tbody><tr><td>1</td><td></td><td><strong>x</strong></td></tr></tbody></table>',
+            Html::rich("<table class=\"x\" style=\"color:red\" onclick=\"x()\">\n<thead>\n<tr><th colspan=\"2\" class=\"c\">A</th>"
+                . "<th rowspan=\"3\" style=\"x\">B</th></tr>\n</thead>"
+                . "<tbody><tr><td>1</td><td></td><td><b>x</b></td></tr></tbody></table>"),
+        );
+    }
+
+    public function testRichTextTableDropsBadAttributesAndScripts(): void
+    {
+        self::assertSame(
+            '<table><tr><td>a</td><td colspan="100">b</td><td>c</td><td>d</td></tr></table>',
+            Html::rich('<table><tr><td onclick="x()" colspan="abc">a<script>alert(1)</script></td><td colspan="100">b</td>'
+                . '<td colspan="101">c</td><td rowspan="0">d</td></tr></table>'),
+        );
+    }
+
+    public function testInlineTextFlattensATable(): void
+    {
+        self::assertSame('AB', trim(Html::clean('<table><tr><td>A</td><td>B</td></tr></table>')));
+    }
 }

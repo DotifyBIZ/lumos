@@ -75,6 +75,10 @@ final class ImportTest extends DatabaseTestCase
 
         self::assertNotNull($state['finished_at']);
         self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['media']);
+        $child = $this->app->terms()->find('category', 'pl', 'aktualnosci')['id'] ?? 0;
+        $root = $this->app->terms()->find('category', 'pl', 'wszystko')['id'] ?? 0;
+        $parent = $this->app->db()->value('SELECT parent_id FROM terms WHERE id = ?', [$child]);
+        self::assertSame($root, (int) $parent, 'A category keeps its parent.');
         self::assertSame('This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.', $state['problems'][0]['reason']);
 
         $entries = $this->app->entries();
@@ -95,6 +99,8 @@ final class ImportTest extends DatabaseTestCase
         self::assertStringContainsString('alt=\\"Logo\\"', $text, 'An image in its text, found by the address of its resized copy.');
         self::assertStringContainsString('data-media=\\"' . $logo . '\\"', $text);
         self::assertStringNotContainsString('gone.png', $text);
+        self::assertStringContainsString('https://old.example.com/o-nas/cennik.pdf', $text, 'Only whole addresses are rewritten.');
+        self::assertStringContainsString('href=\\"/o-nas#kontakt\\"', $text, 'A fragment stays after the new address.');
         $html = json_encode($about->body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         self::assertStringContainsString('href=\"/o-nas/zespol\"', (string) $html, 'A link to another page points here.');
         self::assertStringNotContainsString('old.example.com', (string) $html);
@@ -169,8 +175,14 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame([['key' => 'primary', 'name' => 'Główny', 'value' => '#B4610E']], $this->app->palette()->all());
         $heading = $about->body['sections'][0]['children'][0]['children'][0];
         self::assertSame('var(--l-c-primary)', $heading['style']['desktop']['title.color'] ?? null);
-        // Its fonts, kept here; one Google Fonts does not have is noted.
-        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['font']);
+        // The kit's Theme Style, as the site's own, under every page.
+        $html = $this->app->handle(new Request('GET', '/', ''))->body;
+        self::assertStringContainsString('body{color:var(--l-c-primary);font-family:"Lato"}:root{--l-width:1200px}</style>', $html);
+        self::assertStringNotContainsString('red;}', $html);
+        // Its fonts, the kit's too, kept here; those Google Fonts does not have are noted.
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 2], $state['counts']['font']);
+        $unknown = array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'font');
+        self::assertContains('Lato', array_column($unknown, 'title'));
         self::assertContains('Google Fonts has no font by this name.', array_column($state['problems'], 'reason'));
         $fonts = $this->app->fonts()->all();
         self::assertSame(['Montserrat'], array_column($fonts, 'family'));
@@ -226,6 +238,25 @@ final class ImportTest extends DatabaseTestCase
         self::assertNotNull($entries->findByPath('pl', '/firma/team'), 'The second team page is not dropped.');
         self::assertSame(0, (int) self::$db->value("SELECT COUNT(*) FROM redirects WHERE path LIKE '%lumos-import-%'"));
         self::assertSame(0, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE slug LIKE 'lumos-import-%'"));
+    }
+
+    public function testAPostWhosePageHasItsSlugComesInAtTheNextFreeAddress(): void
+    {
+        $state = $this->import([], [
+            [
+                'id' => 90, 'status' => 'publish', 'slug' => 'witaj', 'title' => 'Witaj strona',
+                'address' => 'https://old.example.com/witaj/', 'content' => '<p>x</p>',
+            ],
+        ]);
+
+        $entries = $this->app->entries();
+        self::assertSame('Witaj strona', $entries->findByPath('pl', '/witaj')?->title, 'The page keeps it.');
+        self::assertSame('Witaj', $entries->findByPath('pl', '/witaj-2')?->title, 'The post comes in beside it.');
+        self::assertSame('/witaj-2', $this->app->redirects()->find('pl', '/blog/witaj')['target'] ?? null);
+        $notes = array_values(array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'post'));
+        self::assertCount(1, $notes);
+        self::assertStringContainsString('/witaj-2', $notes[0]['title']);
+        self::assertSame(0, $state['counts']['post']['skipped']);
     }
 
     public function testASecondImportUpdatesWhatTheFirstMade(): void
@@ -367,23 +398,50 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame($english->id, $linked?->id, 'Still linked.');
     }
 
+    public function testEntriesWithoutALanguageTakeTheOldSitesAndAddItToTheSite(): void
+    {
+        $this->app->settings()->set('content.locales', ['en']);
+        $state = $this->import(change: static function (array $site): array {
+            $site['manifest']['site']['language'] = 'pl_PL';
+            foreach (['entries:page', 'entries:post'] as $key) {
+                foreach ($site[$key]['items'] as &$item) {
+                    unset($item['language']);
+                }
+                unset($item);
+            }
+
+            return $site;
+        });
+
+        self::assertSame(['en', 'pl'], $this->app->contentLocales());
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0], $state['counts']['language']);
+        self::assertNotNull($this->app->entries()->findByPath('pl', '/o-nas'), 'Polish, as the old site is.');
+        self::assertNull($this->app->entries()->findByPath('en', '/o-nas'));
+    }
+
     public function testItsOwnPostTypeComesInAsAContentType(): void
     {
         $state = $this->import();
 
         self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0], $state['counts']['type']);
-        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0], $state['counts']['entry']);
+        self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 0], $state['counts']['entry']);
         $type = Types::find($this->app->settings(), 'wydarzenie') ?? self::fail('No content type.');
         self::assertSame(['Wydarzenie', 'wydarzenie', true], [$type['name'], $type['base'], $type['public']]);
         self::assertSame(
-            [['data_wydarzenia', 'data_wydarzenia', 'text'], ['miejsce', 'Miejsce', 'text']],
+            [
+                ['data_wydarzenia', 'data_wydarzenia', 'date'], ['miejsce', 'Miejsce', 'text'],
+                ['link_do_wydarzenia', 'link_do_wydarzenia', 'link'], ['miejsc', 'miejsc', 'text'],
+            ],
             array_map(static fn (array $field): array => [$field['key'], $field['label'], $field['kind']], $type['fields']),
-            'Its custom fields, as text; a list does not come in.',
+            'Its custom fields, by their values; a number that meets text becomes text; a list and a plugin\'s own fields do not come in.',
         );
         $entries = $this->app->entries();
         $event = $entries->findByPath('pl', '/wydarzenie/zlot') ?? self::fail('The event is not at its old address.');
         self::assertSame(['wydarzenie', '2026-05-01 12:00:00'], [$event->type, $event->publishedAt]);
-        self::assertSame(['data_wydarzenia' => '20260621', 'miejsce' => 'Kraków'], $event->fields);
+        self::assertSame(
+            ['data_wydarzenia' => '2026-06-21', 'miejsce' => 'Kraków', 'link_do_wydarzenia' => 'https://fb.me/e/abc', 'miejsc' => '40'],
+            $event->fields,
+        );
 
         $calendar = $entries->findByPath('pl', '/kalendarz') ?? self::fail('No calendar.');
         self::assertSame('wydarzenie', $calendar->body['sections'][0]['children'][0]['children'][0]['content']['type']);
@@ -393,10 +451,35 @@ final class ImportTest extends DatabaseTestCase
 
         Importer::clear($this->app);
         $state = $this->import();
-        self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $state['counts']['entry']);
+        self::assertSame(['created' => 0, 'updated' => 2, 'skipped' => 0], $state['counts']['entry']);
         self::assertArrayNotHasKey('type', $state['counts'], 'The type made before is used again.');
-        self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'wydarzenie'"));
+        self::assertSame(2, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'wydarzenie'"));
+        $first = $this->app->entries()->findByPath('pl', '/wydarzenie/zlot') ?? self::fail('No event.');
+        $second = $this->app->entries()->findByPath('pl', '/wydarzenie/zlot-2') ?? self::fail('No second event.');
+        self::assertSame(['40', 'brak'], [$first->fields['miejsc'] ?? null, $second->fields['miejsc'] ?? null], 'Both values kept.');
         self::assertSame(['wydarzenie'], array_keys(Types::all($this->app->settings())), 'The plugin\'s type stays out.');
+    }
+
+    public function testPostsAndPagesKeepTheirCustomFields(): void
+    {
+        $this->import();
+        $settings = $this->app->settings();
+        self::assertSame(
+            [['rating_score', 'number'], ['podtytul', 'text'], ['event_hyperlink', 'link']],
+            array_map(static fn (array $field): array => [$field['key'], $field['kind']], Types::fieldsOf($settings, 'post')),
+            'A plugin\'s own fields stay out.',
+        );
+        self::assertSame(
+            [['podtytul', 'text']],
+            array_map(static fn (array $field): array => [$field['key'], $field['kind']], Types::fieldsOf($settings, 'page')),
+        );
+        $entries = $this->app->entries();
+        self::assertSame(
+            ['rating_score' => '92', 'podtytul' => 'Pierwszy wpis', 'event_hyperlink' => 'https://fb.me/e/1'],
+            $entries->findByPath('pl', '/witaj')?->fields,
+        );
+        self::assertSame(['podtytul' => 'Kim jesteśmy'], $entries->findByPath('pl', '/o-nas')?->fields);
+        self::assertSame(['wydarzenie'], array_keys(Types::all($settings)), 'Posts and pages are not added types.');
     }
 
     public function testADryRunReportsWhatTheImportWouldDoAndWritesNothing(): void
@@ -407,7 +490,8 @@ final class ImportTest extends DatabaseTestCase
         Importer::clear($this->app);
 
         $state = $this->import();
-        $kinds = ['category', 'tag', 'media', 'calculator', 'page', 'post', 'entry', 'type', 'language', 'part', 'menu', 'setting'];
+        $kinds = ['category', 'tag', 'media', 'calculator', 'page', 'post', 'entry', 'type', 'language', 'part', 'menu', 'setting',
+            'comment'];
         foreach ($kinds as $kind) {
             self::assertSame($state['counts'][$kind] ?? null, $dry['counts'][$kind] ?? null, 'As the import then counts its ' . $kind);
         }
@@ -423,6 +507,178 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame($before, $this->snapshot(), 'Nothing written the second time either.');
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], $again['counts']['post']);
         self::assertSame(['created' => 0, 'updated' => 5, 'skipped' => 0], $again['counts']['part']);
+    }
+
+    public function testCommentsComeInApprovedUnderTheirPostAndAreNotDuplicated(): void
+    {
+        $state = $this->import();
+        $post = $this->app->entries()->findByPath('pl', '/witaj') ?? self::fail('The post did not come in.');
+
+        // The one on a post that is not here is skipped.
+        self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 1], $state['counts']['comment']);
+        $shown = $this->app->comments()->shown($post->id);
+        self::assertSame(['Jan', 'Anna Kowalska'], array_column($shown, 'name'), 'Approved, in the order they were written.');
+        self::assertSame("Świetny wpis!\nDzięki & pozdrawiam", $shown[0]['body']);
+        self::assertSame("Proszę bardzo.\nalert(1)", $shown[1]['body'], 'Plain text: no tags.');
+        self::assertSame('2025-03-02 08:30:00', $shown[0]['created_at'], 'Their own date.');
+        self::assertSame(0, $this->app->comments()->waiting());
+
+        Importer::clear($this->app);
+        $again = $this->import();
+        self::assertSame(['created' => 0, 'updated' => 2, 'skipped' => 1], $again['counts']['comment']);
+        self::assertCount(2, $this->app->comments()->shown($post->id));
+    }
+
+    public function testAnExporterWithoutCommentsIsNotedAndTheImportGoesOn(): void
+    {
+        $state = $this->import([], [], false, static function (array $site): array {
+            unset($site['comments']);
+
+            return $site;
+        });
+
+        self::assertNotNull($state['finished_at']);
+        self::assertArrayNotHasKey('comment', $state['counts']);
+        $noted = array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'comment');
+        $reasons = array_column($noted, 'reason');
+        self::assertSame(['The comments of the site were not read. Update Lumos Exporter on the site.'], $reasons);
+    }
+
+    public function testAStepEndsWhenItsTimeIsSpentAndTheNextOneGoesOn(): void
+    {
+        // Each reading of the clock is 100 s later: a step takes one file, entry or font, then stops.
+        $now = 0;
+        $reads = 0;
+        $clock = static function () use (&$now, &$reads): int {
+            $reads++;
+
+            return $now += 100;
+        };
+        $state = $this->import([], [], false, null, $clock);
+
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['media']);
+        self::assertSame(2, (int) self::$db->value('SELECT COUNT(*) FROM media'), 'The logo and the video poster, once each.');
+        // The links and fonts steps went on in the same way, to the end.
+        $about = $this->app->entries()->findByPath('pl', '/o-nas') ?? self::fail('No page.');
+        self::assertSame('/witaj', $about->body['sections'][0]['children'][0]['children'][3]['content']['url']);
+        self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 2], $state['counts']['font']);
+        self::assertSame(['Montserrat'], array_column($this->app->fonts()->all(), 'family'));
+        self::assertGreaterThan(10, $reads, 'Many short steps.');
+    }
+
+    public function testItTakesTheSitesNameIconAndTimeZone(): void
+    {
+        $settings = $this->app->settings();
+        $own = static fn (): array => [
+            $settings->string('site.name'), $settings->int('site.favicon'), $settings->string('site.timezone'),
+        ];
+        $settings->set('site.name', 'Proinwest trial');
+        $dry = $this->import([], [], true);
+        self::assertSame(['Proinwest trial', 0, ''], $own());
+        Importer::clear($this->app);
+
+        $state = $this->import();
+        $icon = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'media' AND source_id = 30");
+        self::assertSame(['Stara strona', $icon, 'Europe/Warsaw'], $own());
+        self::assertSame($state['counts']['setting'], $dry['counts']['setting'], 'The dry run counts the same.');
+        self::assertSame(4, $state['counts']['setting']['updated']);
+    }
+
+    public function testCommentsAreTurnedOnWhenTheOldSiteTookThem(): void
+    {
+        $settings = $this->app->settings();
+        $open = static function (array $site): array {
+            $site['manifest']['site']['comments'] = ['open' => true, 'registered' => true];
+            $site['entries:post']['items'][0]['comments'] = false;
+
+            return $site;
+        };
+        $this->import([], [], true, $open);
+        self::assertFalse($settings->bool('comments.enabled'), 'A dry run writes nothing.');
+        Importer::clear($this->app);
+
+        $this->import([], [], false, $open);
+        self::assertTrue($settings->bool('comments.enabled'));
+        self::assertSame('signed-in', $settings->string('comments.who'), 'Only registered users commented there.');
+        $post = $this->app->entries()->findByPath('pl', '/witaj') ?? self::fail('No post.');
+        self::assertFalse($post->comments, 'The post had its comments closed.');
+    }
+
+    public function testCommentsStayOffWhenTheOldSiteDidNotTakeThem(): void
+    {
+        $this->import([], [], false, static function (array $site): array {
+            $site['manifest']['site']['comments'] = ['open' => false, 'registered' => false];
+
+            return $site;
+        });
+        self::assertFalse($this->app->settings()->bool('comments.enabled'));
+    }
+
+    public function testATimeZoneAsAnOffsetIsLeftAloneWithANote(): void
+    {
+        $settings = $this->app->settings();
+        $settings->set('site.timezone', 'Europe/Berlin');
+        $offset = static function (array $site): array {
+            $site['manifest']['site']['timezone'] = '+02:00';
+
+            return $site;
+        };
+        $state = $this->import([], [], false, $offset);
+
+        self::assertSame('Europe/Berlin', $settings->string('site.timezone'));
+        $notes = array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'setting');
+        self::assertSame(['+02:00'], array_column($notes, 'title'));
+    }
+
+    public function testAKitThatDoesNotComeInStopsTheImportBeforeAnyContent(): void
+    {
+        $noEntry = static function (array $site): array {
+            $site['manifest']['kit'] = 99;
+
+            return $site;
+        };
+        foreach ([true, false] as $dry) {
+            $before = $this->snapshot();
+            try {
+                $this->import([], [], $dry, $noEntry);
+                self::fail('The import went on without the kit.');
+            } catch (ValidationException $exception) {
+                self::assertStringContainsString('Update Lumos Exporter on the site to 1.1.1 or later.', $exception->first());
+            }
+            self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM content'), 'No page came in.');
+            self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM terms'));
+            self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM media'));
+            self::assertSame($before[1], $this->snapshot()[1], 'No file came in.');
+            Importer::clear($this->app);
+        }
+
+        $noType = static function (array $site): array {
+            unset($site['manifest']['counts']['elementor_library']);
+
+            return $site;
+        };
+        try {
+            $this->import([], [], false, $noType);
+            self::fail('The import started without the kit.');
+        } catch (ValidationException $exception) {
+            self::assertStringContainsString('could not be read', $exception->first());
+        }
+        self::assertNull(Importer::state($this->app), 'Nothing is left open.');
+    }
+
+    public function testASiteWithoutElementorImportsWithoutAKit(): void
+    {
+        $plain = static function (array $site): array {
+            $site['manifest']['kit'] = 0;
+            unset($site['manifest']['counts']['elementor_library']);
+
+            return $site;
+        };
+        $state = $this->import([], [], false, $plain);
+
+        self::assertNotNull($state['finished_at']);
+        self::assertNotNull($this->app->entries()->findByPath('pl', '/o-nas'));
+        self::assertSame([], $this->app->palette()->all());
     }
 
     /**
@@ -448,11 +704,21 @@ final class ImportTest extends DatabaseTestCase
      *
      * @param array<string, string> $renamed titles changed on the old site since
      * @param list<array<string, mixed>> $pages more pages on the old site
+     * @param \Closure|null $change changes the old site's routes before the import reads them
+     * @param \Closure|null $clock the importer's clock, in seconds
      * @return array<string, mixed> the finished state
      */
-    private function import(array $renamed = [], array $pages = [], bool $dry = false): array
-    {
+    private function import(
+        array $renamed = [],
+        array $pages = [],
+        bool $dry = false,
+        ?\Closure $change = null,
+        ?\Closure $clock = null,
+    ): array {
         $site = self::site($renamed);
+        if ($change !== null) {
+            $site = $change($site);
+        }
         $site['entries:page']['items'] = [...$site['entries:page']['items'], ...$pages];
         $client = new class ($site, base64_decode(self::PNG)) extends Client {
             /** @param array<string, mixed> $site */
@@ -464,7 +730,9 @@ final class ImportTest extends DatabaseTestCase
             public function get(string $route, array $query = []): array
             {
                 $key = implode(':', [$route, ...array_values(array_intersect_key($query, ['type' => 1, 'taxonomy' => 1]))]);
-                $answer = $this->site[$key] ?? throw new \LogicException('Not on the site: ' . $key);
+                $answer = $this->site[$key] ?? ($route === 'comments'
+                    ? throw new \Dotify\Lumos\Exceptions\ValidationException(['route' => 'No such route.'])
+                    : throw new \LogicException('Not on the site: ' . $key));
                 if (isset($answer['pages'])) {
                     // A list that comes in pages, as a long one does.
                     $page = (int) ($query['page'] ?? 1);
@@ -487,7 +755,7 @@ final class ImportTest extends DatabaseTestCase
                 });
             }
         };
-        $importer = new Importer($this->app, $client, null);
+        $importer = new Importer($this->app, $client, null, $clock);
         $state = $importer->start('https://old.example.com/', $dry);
         for ($steps = 0; $state['finished_at'] === null; $steps++) {
             self::assertLessThan(50, $steps, 'The import never finished.');
@@ -511,10 +779,12 @@ final class ImportTest extends DatabaseTestCase
 
         return [
             'manifest' => [
-                'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30],
+                'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30,
+                    'favicon' => 30, 'timezone' => 'Europe/Warsaw',
+                ],
                 // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
                 'counts' => [
-                    'page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 1, 'acf-field-group' => 2, 'cost-calc' => 2,
+                    'page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 2, 'acf-field-group' => 2, 'cost-calc' => 2,
                     'cost-calc-templates' => 3,
                 ],
                 'media' => 2,
@@ -524,6 +794,10 @@ final class ImportTest extends DatabaseTestCase
                 ['id' => 49, 'status' => 'publish', 'title' => 'Kit', 'elementor' => [
                     'mode' => 'builder', 'type' => 'kit', 'data' => [], 'settings' => [
                         'system_colors' => [['_id' => 'primary', 'title' => 'Główny', 'color' => '#B4610E']],
+                        // Its Theme Style: one value Lumos cannot draw, and a font no page uses.
+                        '__globals__' => ['body_color' => 'globals/colors?id=primary'],
+                        'body_typography_typography' => 'custom', 'body_typography_font_family' => 'Lato', 'h1_color' => 'red;}',
+                        'container_width' => ['unit' => 'px', 'size' => 1200],
                     ]],
                 ],
                 [
@@ -580,7 +854,10 @@ final class ImportTest extends DatabaseTestCase
                     'elementor' => ['mode' => 'builder', 'type' => 'error-404', 'data' => []],
                 ],
             ]],
-            'terms:category' => ['items' => [['id' => 5, 'name' => 'Aktualności', 'slug' => 'aktualnosci', 'language' => null]]],
+            'terms:category' => ['items' => [
+                ['id' => 5, 'name' => 'Aktualności', 'slug' => 'aktualnosci', 'language' => null, 'parent' => 7],
+                ['id' => 7, 'name' => 'Wszystko', 'slug' => 'wszystko', 'language' => null, 'parent' => 0],
+            ]],
             'terms:post_tag' => ['items' => [['id' => 6, 'name' => 'kawa', 'slug' => 'kawa', 'language' => null]]],
             'media' => ['items' => [
                 ['id' => 30, 'address' => $old . '/wp-content/uploads/2025/03/logo.png', 'alt' => 'Logo', 'title' => 'Logo'],
@@ -589,6 +866,7 @@ final class ImportTest extends DatabaseTestCase
             'entries:page' => ['items' => [
                 [
                     'id' => 10, 'status' => 'publish', 'slug' => 'o-nas', 'parent' => 0, 'title' => 'O nas', 'image' => 30,
+                    'fields' => ['podtytul' => 'Kim jesteśmy', '_edit_last' => '1'],
                     'seo' => [
                         '_yoast_wpseo_title' => '%%title%% %%sep%% %%sitename%%', '_yoast_wpseo_metadesc' => 'Poznaj nasz zespół.',
                         '_yoast_wpseo_focuskw' => 'zespół', '_yoast_wpseo_opengraph-image-id' => '30',
@@ -679,7 +957,9 @@ final class ImportTest extends DatabaseTestCase
                     'id' => 11, 'status' => 'draft', 'slug' => 'zespol', 'parent' => 10, 'title' => 'Zespół',
                     'address' => $old . '/o-nas/zespol/',
                     'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo-300x120.png" alt="Logo" class="wp-image-99">'
-                        . '<img src="' . $old . '/wp-content/uploads/2025/03/gone.png"></p>',
+                        . '<img src="' . $old . '/wp-content/uploads/2025/03/gone.png"></p>'
+                        // A file beside a page is not the page; a page with a fragment is.
+                        . '<p><a href="' . $old . '/o-nas/cennik.pdf">Cennik</a> <a href="' . $old . '/o-nas/#kontakt">Kontakt</a></p>',
                 ],
             ]],
             // dotify.biz's, cut down, and one of the plugin's demos, a draft.
@@ -710,7 +990,15 @@ final class ImportTest extends DatabaseTestCase
             'entries:wydarzenie' => ['items' => [[
                 'id' => 60, 'status' => 'publish', 'slug' => 'zlot', 'title' => 'Zlot', 'date' => '2026-05-01 12:00:00',
                 'address' => $old . '/wydarzenie/zlot/', 'content' => 'Zapraszamy.',
-                'fields' => ['data_wydarzenia' => '20260621', 'Miejsce' => 'Kraków', 'galeria' => [1, 2]],
+                'fields' => [
+                    'data_wydarzenia' => '20260621', 'Miejsce' => 'Kraków', 'galeria' => [1, 2],
+                    'link_do_wydarzenia' => 'https://fb.me/e/abc', 'ppma_authors_name' => 'Anna', 'ppma_disable_author_box' => '0',
+                    'miejsc' => '40',
+                ],
+            ], [
+                'id' => 61, 'status' => 'publish', 'slug' => 'zlot-2', 'title' => 'Zlot 2', 'date' => '2026-05-02 12:00:00',
+                'address' => $old . '/wydarzenie/zlot-2/', 'content' => 'Znowu.',
+                'fields' => ['miejsc' => 'brak'],
             ]]],
             'entries:post' => ['items' => [[
                 'id' => 20, 'status' => 'publish', 'slug' => 'witaj', 'title' => $renamed['Witaj'] ?? 'Witaj',
@@ -721,7 +1009,21 @@ final class ImportTest extends DatabaseTestCase
                     'rank_math_focus_keyword' => 'witaj,start', 'rank_math_robots' => ['noindex', 'nofollow'],
                 ],
                 'terms' => ['category' => [5], 'post_tag' => [6]],
+                'fields' => [
+                    'rating-score' => '92', 'Podtytul' => 'Pierwszy wpis',
+                    'event-hyperlink' => 'https://fb.me/e/1', '_x' => 'y', 'ppma_x' => 'z',
+                ],
             ]]],
+            // Approved ones, as the exporter gives them: the reply after its parent, one on a post that is not here.
+            'comments' => ['items' => [
+                ['id' => 1, 'post' => 20, 'parent' => 0, 'author' => 'Jan', 'url' => 'https://jan.example', 'date' => '2025-03-02 08:30:00',
+                    'content' => "Świetny wpis!\r\nDzięki &amp; pozdrawiam"],
+                ['id' => 2, 'post' => 20, 'parent' => 1, 'author' => 'Anna Kowalska', 'url' => '', 'date' => '2025-03-02 09:00:00',
+                    'content' => '<p>Proszę <a href="https://x.example">bardzo</a>.</p><script>alert(1)</script>'],
+                ['id' => 3, 'post' => 999, 'parent' => 0, 'author' => 'Ewa', 'url' => '', 'date' => '2025-03-03 08:00:00',
+                    'content' => 'Gdzie?'],
+            ]],
+
             // Redirection's, Rank Math's and Yoast Premium's, as the exporter gives them.
             'redirects' => ['pages' => [[
                 [

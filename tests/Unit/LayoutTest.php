@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Unit;
 
 use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\Toc;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Translator;
@@ -230,6 +231,18 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString('.l-n-so1 .l-social__list{gap:9px}', $page['css'], 'A part\'s gap is its own, not a section\'s.');
         self::assertStringContainsString('.l-w.l-anchor:not(:last-child){margin-bottom:0}', $page['css']);
         self::assertSame([], $page['scripts']);
+    }
+
+    public function testATableOfContentsInTheContentScopeListsOnlyTheHeadingsInsideIt(): void
+    {
+        $nav = static fn (string $scope): string => '<nav class="l-toc__nav"><!--l-toc:2|ul' . $scope . '--></nav>';
+        $page = '<h2>Before</h2><!--l-content--><h2>Inside</h2><!--/l-content--><h2>Related</h2>';
+
+        $html = Toc::apply($nav('|content') . $page);
+        self::assertStringContainsString('>Inside</a>', $html);
+        self::assertStringNotContainsString('>Before</a>', $html);
+        self::assertStringNotContainsString('>Related</a>', $html);
+        self::assertStringContainsString('>Related</a>', Toc::apply($nav('') . $page), 'Without a scope it lists the page.');
     }
 
     public function testATableOfContentsLinksTheHeadingsOfThePageAndGivesThemIds(): void
@@ -654,6 +667,21 @@ final class LayoutTest extends TestCase
         self::assertStringContainsString(
             '.l-n-s1{background-color:#000}.l-n-s1::before{background-image:radial-gradient(at center center, #FFFFFF 0%, #00000000 100%);'
             . 'opacity:0.63}',
+            $css,
+        );
+    }
+
+    public function testAColumnsOverlayLiesOverItsBackgroundAndUnderItsBlocks(): void
+    {
+        $document = Layout::clean(['v' => 1, 'sections' => [
+            self::section('s1', [self::column('c1', [], ['desktop' => [
+                'background-color' => '#000', 'overlay.background-color' => '#54595F', 'overlay.opacity' => '0.63',
+            ]])]),
+        ]], null, true, true, self::images());
+        $css = Layout::render($document, new View([LUMOS_ROOT . '/views'], new Translator('en', []), ''))['css'];
+
+        self::assertStringContainsString(
+            '.l-n-c1>.l-wrap{background-color:#000}.l-n-c1>.l-wrap::before{background-color:#54595F;opacity:0.63}',
             $css,
         );
     }

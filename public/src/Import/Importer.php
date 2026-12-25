@@ -6,12 +6,15 @@ namespace Dotify\Lumos\Import;
 
 use Dotify\Lumos\App;
 use Dotify\Lumos\Calculator\Calculators;
+use Dotify\Lumos\Content\Comments;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Fields;
+use Dotify\Lumos\Content\Html;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Redirects;
+use Dotify\Lumos\Content\SiteStyle;
 use Dotify\Lumos\Content\ThemeParts;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
@@ -32,8 +35,9 @@ use Dotify\Lumos\Utils\Slug;
  * the rest as their text. Elementor's templates and kit come in first, kept in
  * import_map, so the kit's global colours and fonts can be resolved. The
  * entries of the site's own post types come in as content types' (Types),
- * their custom fields as text fields; they are mapped as kind entry. Yoast's or Rank Math's search settings come
- * in with each entry, and the redirects of Redirection, Rank Math and Yoast Premium as the site's own.
+ * their custom fields as fields of the kind their values show (date, link, number, else text); they are mapped as
+ * kind entry. Yoast's or Rank Math's search settings come in with each entry, and the redirects of Redirection,
+ * Rank Math and Yoast Premium as the site's own.
  *
  * A dry run takes the same steps and writes nothing: it reads the site, converts the layouts and checks what it would
  * store, asks for each new media file without downloading it, and names what it counts. What it would map it keeps
@@ -44,8 +48,11 @@ use Dotify\Lumos\Utils\Slug;
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
- *                           front: array{shows: string, page: int}, logo?: int, kit?: int, types?: list<string>,
- *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>,
+ *                           front: array{shows: string, page: int}, logo?: int, kit?: int, kit_read?: bool, types?: list<string>,
+ *                           identity?: array{name: string, favicon: int, timezone: string},
+ *                           discussion?: array{open: bool, registered: bool},
+ *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>, language?: string,
+ *                           fonts?: list<string>,
  *                           items?: list<array{kind: string, id: int, title: string, what: string}>,
  *                           started_at: string, finished_at: string|null}
  */
@@ -61,10 +68,13 @@ final class Importer
     /** What a dry run maps, in import_map beside the import's own. */
     private const DRY = 'dry:';
 
-    /** The steps, in order: what entries point at comes in before them, and links are rewritten last. */
+    /**
+     * The steps, in order: what entries point at comes in before them, and links are rewritten last. The templates
+     * and the kit come first: when the kit does not arrive, the import stops before it writes any content.
+     */
     public const STEPS = [
-        'category', 'tag', 'media', 'calculators', 'templates', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'links',
-        'redirects', 'fonts', 'done',
+        'templates', 'category', 'tag', 'media', 'calculators', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'comments',
+        'links', 'redirects', 'fonts', 'done',
     ];
 
     /**
@@ -74,8 +84,17 @@ final class Importer
     private const NOT_CONTENT = '/^(attachment|revision|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|'
         . 'wp_|acf-|elementor_|e-|ea_|jetpack|ppma|wpcf7|wpforms|jet-|elementskit|cost-calc)/';
 
+    /** Said when the manifest names a kit that does not come in: its branding would be lost without a word. */
+    private const NO_KIT = 'The Elementor kit of the site could not be read. Update Lumos Exporter on the site to 1.1.1 or later.';
+
+    /** Said when the exporter has no comments route: it is older than the one that reads them. */
+    private const NO_COMMENTS = 'The comments of the site were not read. Update Lumos Exporter on the site.';
+
     /** Media files downloaded in one step. */
     private const FILES_PER_STEP = 5;
+
+    /** Seconds a media step takes new files for; the rest wait for the next step, so a slow site never runs one into the limit. */
+    private const STEP_SECONDS = 20;
 
     /** Elementor's single templates; one shown on posts becomes the post template. */
     private const SINGLE = ['single', 'single-post'];
@@ -98,6 +117,7 @@ final class Importer
         private readonly App $app,
         private readonly Client $client,
         private readonly ?int $userId,
+        private readonly ?\Closure $clock = null,
     ) {
     }
 
@@ -150,7 +170,17 @@ final class Importer
             'front' => ['shows' => (string) ($front['shows'] ?? ''), 'page' => (int) ($front['page'] ?? 0)],
             'logo' => (int) ($site['logo'] ?? 0),
             'kit' => (int) ($manifest['kit'] ?? 0),
+            'identity' => [
+                'name' => is_string($site['name'] ?? null) ? trim($site['name']) : '',
+                'favicon' => (int) ($site['favicon'] ?? 0),
+                'timezone' => is_string($site['timezone'] ?? null) ? trim($site['timezone']) : '',
+            ],
             'types' => array_map(strval(...), array_keys($counts)),
+            // Whether new posts took comments and only from registered users: an older exporter does not say.
+            ...(is_array($site['comments'] ?? null) ? ['discussion' => [
+                'open' => ($site['comments']['open'] ?? false) === true,
+                'registered' => ($site['comments']['registered'] ?? false) === true,
+            ]] : []),
             'custom' => array_values(array_filter(
                 array_map(strval(...), array_keys($counts)),
                 static fn (string $type): bool => !in_array($type, ['post', 'page'], true) && preg_match(self::NOT_CONTENT, $type) !== 1
@@ -158,9 +188,13 @@ final class Importer
             )),
             'widgets' => [],
             'dry' => $dry,
+            'language' => strtolower(substr(is_string($site['language'] ?? null) ? $site['language'] : '', 0, 2)),
             'started_at' => Database::now(),
             'finished_at' => null,
         ];
+        if ($state['kit'] > 0 && !in_array('elementor_library', $state['types'], true)) {
+            throw new ValidationException(['kit' => self::NO_KIT]);
+        }
         $this->app->settings()->set(self::STATE, $state);
 
         return $state;
@@ -186,6 +220,7 @@ final class Importer
             'parents' => $this->parents($state),
             'parts' => $this->parts($state),
             'menus' => $this->menus($state),
+            'comments' => $this->comments($state),
             'links' => $this->links($state),
             'redirects' => $this->redirects($state),
             'fonts' => $this->fonts($state),
@@ -241,16 +276,30 @@ final class Importer
             $this->map($state['site'], $taxonomy, $item, $mapped);
         }
 
-        return $this->next($state, $list);
+        $more = $this->next($state, $list);
+        if (!$more && $taxonomy === 'category' && !$this->dry) {
+            // Every category is in now, so a parent that came later in the list is found.
+            foreach ($this->maps($state['site'], 'category') as $row) {
+                $parent = $this->mapped($state['site'], 'category', (int) ($row['item']['parent'] ?? 0));
+                $this->app->db()->run('UPDATE terms SET parent_id = ? WHERE id = ?', [$parent, $row['target']]);
+            }
+        }
+
+        return $more;
     }
 
     /** @param State $state */
     private function media(array &$state): bool
     {
+        $began = $this->now();
+        $taken = 0;
         $list = $this->client->get('media', ['page' => $state['page']]);
         $items = self::items($list);
         $media = $this->app->media();
         foreach (array_slice($items, $state['offset'], self::FILES_PER_STEP) as $item) {
+            if ($taken++ > 0 && $this->now() - $began >= self::STEP_SECONDS) {
+                break; // the offset says where the next step goes on
+            }
             $state['offset']++;
             $id = (int) ($item['id'] ?? 0);
             $alt = (string) ($item['alt'] ?? '');
@@ -298,7 +347,7 @@ final class Importer
 
     /**
      * Elementor's templates and kit, kept as the site sent them: the kit's colours and fonts for the pages that
-     * follow, the templates for the Theme Builder to place.
+     * follow, the templates for the Theme Builder to place. The kit's Theme Style becomes the site's (SiteStyle).
      *
      * @param State $state
      */
@@ -311,7 +360,8 @@ final class Importer
         foreach (self::items($list) as $item) {
             $this->map($state['site'], 'template', $item, 0);
             $settings = $item['elementor']['settings'] ?? null;
-            if ((int) ($item['id'] ?? 0) === ($state['kit'] ?? 0) && is_array($settings)) {
+            if ((int) ($item['id'] ?? 0) === ($state['kit'] ?? 0) && is_array($settings) && $settings !== []) {
+                $state['kit_read'] = true;
                 // The kit's colours become the brand's, which the converted layouts point at; the site's own stay.
                 $palette = $this->app->palette();
                 $colors = array_column($palette->all(), null, 'key');
@@ -319,8 +369,10 @@ final class Importer
                     $colors[$color['key']] = $color;
                 }
                 try {
+                    $style = Elementor::theme($settings);
                     if (!$this->dry) {
                         $palette->save(array_values($colors));
+                        $this->app->settings()->set(SiteStyle::SETTING, $style);
                     }
                     $this->count($state, 'setting', 'updated', $item);
                 } catch (ValidationException $exception) {
@@ -329,7 +381,15 @@ final class Importer
             }
         }
 
-        return $this->next($state, $list);
+        if ($this->next($state, $list)) {
+            return true;
+        }
+        // Nothing but templates is written by now: the steps after this one bring in the content.
+        if (($state['kit'] ?? 0) > 0 && !($state['kit_read'] ?? false)) {
+            throw new ValidationException(['kit' => self::NO_KIT]);
+        }
+
+        return false;
     }
 
     /**
@@ -406,7 +466,14 @@ final class Importer
         $type = $wordpress === null ? $state['step'] : 'entry';
         $list = $this->client->get('entries', ['type' => $wordpress ?? $type, 'page' => $state['page']]);
         $entries = $this->app->entries();
+        // Posts and pages keep their fields apart from the added types' (Types::fieldsOf), but are mapped the same way.
         $kind = null;
+        if ($wordpress === null) {
+            $kind = [
+                'key' => $type, 'name' => '', 'plural' => '', 'base' => '', 'public' => true,
+                'fields' => Types::fieldsOf($this->app->settings(), $type),
+            ];
+        }
         foreach (self::items($list) as $item) {
             if ($wordpress !== null) {
                 $kind ??= $this->type($state, $wordpress, $item);
@@ -443,15 +510,16 @@ final class Importer
                 $input['excerpt'] = mb_substr(trim(strip_tags((string) ($item['excerpt'] ?? ''))), 0, 1000);
                 $input['published_at'] = is_string($item['date'] ?? null) ? $item['date'] : null;
                 $input['author_name'] = is_string($item['author'] ?? null) ? $item['author'] : '';
+                if (is_bool($item['comments'] ?? null)) {
+                    $input['comments'] = $item['comments'];
+                }
             }
             // Kept as they are here when the old site has none.
             $seo = $this->seo($state, is_array($item['seo'] ?? null) ? $item['seo'] : [], $input['title']);
             if ($seo !== []) {
                 $input['seo'] = $seo;
             }
-            if ($kind !== null) {
-                [$kind, $input['fields']] = $this->fields($kind, is_array($item['fields'] ?? null) ? $item['fields'] : []);
-            }
+            [$kind, $input['fields']] = $this->fields($state, $item, $kind);
             try {
                 $mapped = $this->mapped($state['site'], $type, $id);
                 $current = $mapped === null ? null : $entries->find($mapped);
@@ -467,13 +535,34 @@ final class Importer
                         $input['slug'] = self::TEMPORARY . $id;
                     }
                 }
-                if ($this->dry) {
-                    $entries->check($kind['key'] ?? $type, $locale, $input, $current);
-                    $entry = null;
-                } elseif ($current !== null) {
-                    $entry = $entries->update($current, $input, null, $this->userId);
-                } else {
-                    $entry = $entries->create($kind['key'] ?? $type, $locale, $input, $this->userId);
+                // WordPress keeps posts and pages apart, so they can share a slug; here an address is one. What finds its
+                // address taken comes in at the next free one, and its old address redirects there (the redirects step).
+                $first = $input['slug'];
+                for ($n = 2;; $n++) {
+                    try {
+                        if ($this->dry) {
+                            $entries->check($kind['key'], $locale, $input, $current);
+                            $entry = null;
+                        } elseif ($current !== null) {
+                            $entry = $entries->update($current, $input, null, $this->userId);
+                        } else {
+                            $entry = $entries->create($kind['key'], $locale, $input, $this->userId);
+                        }
+                        break;
+                    } catch (ValidationException $exception) {
+                        if ($exception->first() !== Entries::ADDRESS_TAKEN || $n > 50 || $input['slug'] === '') {
+                            throw $exception;
+                        }
+                        $input['slug'] = Slug::make($first) . '-' . $n;
+                    }
+                }
+                if ($input['slug'] !== $first) {
+                    $this->note(
+                        $state,
+                        $type,
+                        ['id' => $id, 'title' => $input['title'] . ' → ' . ($entry->path ?? '/' . $input['slug'])],
+                        'Something else had its address, so it came in at the address shown.',
+                    );
                 }
                 $this->count($state, $type, $current === null ? 'created' : 'updated', $item);
             } catch (ValidationException $exception) {
@@ -540,40 +629,65 @@ final class Importer
     }
 
     /**
-     * An entry's custom fields as its type's text fields, added to the type when it first meets them, and their
-     * values: a list, as a repeater keeps it, does not come in.
+     * An entry's custom fields as its type's fields, added to the type when it first meets them, and their values: a
+     * list, as a repeater keeps it, does not come in, nor do the settings of plugins. The old site's field groups do
+     * not say what a field holds (ACF's fields are not exported), so a new field's kind is read from its first value:
+     * a date as ACF keeps it (20260627) is a date, a web address a link, a plain number a number, else text. A later
+     * value the kind does not take widens the field to text, which takes every value: nothing is lost.
      *
-     * @param Type         $type
-     * @param array<mixed> $fields
+     * @param State                $state
+     * @param array<string, mixed> $item
+     * @param Type                 $type
      * @return array{0: Type, 1: array<string, string>}
      */
-    private function fields(array $type, array $fields): array
+    private function fields(array &$state, array $item, array $type): array
     {
+        $fields = is_array($item['fields'] ?? null) ? $item['fields'] : [];
         $keys = array_column($type['fields'], 'key', 'label');
+        $kinds = array_column($type['fields'], 'kind', 'key');
         $values = [];
         $added = [];
+        $widened = [];
         foreach ($fields as $name => $value) {
-            if (!is_scalar($value) || trim((string) $value) === '' || mb_strlen((string) $name) > 60) {
+            $name = (string) $name;
+            $internal = preg_match('/^(_|ppma_|rank_math_|yoast|footnotes$|eael_|elementor_)/i', $name) === 1;
+            if ($internal || !is_scalar($value) || trim((string) $value) === '' || mb_strlen($name) > 60) {
                 continue;
             }
-            $name = (string) $name;
             $key = $keys[$name] ?? null;
             if ($key === null && count($type['fields']) + count($added) < Fields::MAX) {
                 $key = substr((string) preg_replace('/[^a-z0-9_]+/', '_', strtolower($name)), 0, 40);
                 $key = preg_match('/^[a-z]/', $key) === 1 ? $key : 'field_' . substr($key, 0, 34);
-                $added[] = ['key' => $key, 'label' => $name, 'kind' => 'text'];
+                $kind = self::kindOf(trim((string) $value));
+                $added[] = ['key' => $key, 'label' => $name, 'kind' => $kind];
                 $keys[$name] = $key;
+                $kinds[$key] = $kind;
             }
             if ($key !== null) {
-                $values[$key] = mb_substr(trim((string) $value), 0, 1000);
+                $raw = mb_substr(trim((string) $value), 0, 1000);
+                $converted = self::convert($kinds[$key] ?? 'text', $raw);
+                if ($converted === null) {
+                    $kinds[$key] = 'text';
+                    $widened[$key] = true;
+                }
+                $values[$key] = $converted ?? $raw;
             }
         }
-        if ($added !== [] && !$this->dry) {
-            $rows = Fields::rows($type['fields']);
-            $type = Types::save($this->app->settings(), $type['key'], [
-                'name' => $type['name'], 'plural' => $type['plural'], 'base' => $type['base'], 'public' => $type['public'],
-                'fields' => [...$rows, ...$added],
-            ], true, $this->app->contentLocales());
+        $added = array_map(static fn (array $field): array => ['kind' => $kinds[$field['key']]] + $field, $added);
+        if ($added + $widened !== [] && !$this->dry) {
+            $rows = array_map(
+                static fn (array $row): array => isset($widened[$row['key']]) ? ['kind' => 'text', 'options' => ''] + $row : $row,
+                Fields::rows($type['fields']),
+            );
+            $rows = [...$rows, ...$added];
+            if (in_array($type['key'], ['page', 'post'], true)) {
+                $type['fields'] = Types::saveFields($this->app->settings(), $type['key'], $rows);
+            } else {
+                $type = Types::save($this->app->settings(), $type['key'], [
+                    'name' => $type['name'], 'plural' => $type['plural'], 'base' => $type['base'], 'public' => $type['public'],
+                    'fields' => $rows,
+                ], true, $this->app->contentLocales());
+            }
             // A key made twice gets a suffix: values follow the key the type kept for each label.
             $kept = array_column($type['fields'], 'key', 'label');
             foreach ($added as $field) {
@@ -584,6 +698,31 @@ final class Importer
         }
 
         return [$type, array_intersect_key($values, array_flip(array_column($type['fields'], 'key')))];
+    }
+
+    /** The kind a custom field's first value shows. */
+    private static function kindOf(string $value): string
+    {
+        return match (true) {
+            self::convert('date', $value) !== null && preg_match('/^\d{8}$|^\d{4}-\d{2}-\d{2}/', $value) === 1 => 'date',
+            preg_match('#^https?://\S+$#i', $value) === 1 => 'link',
+            preg_match('/^-?(0|[1-9]\d{0,13})(\.\d+)?$/', $value) === 1 => 'number',
+            default => 'text',
+        };
+    }
+
+    /** A value as a field of the kind keeps it, or null when it is not one. */
+    private static function convert(string $kind, string $value): ?string
+    {
+        $date = preg_match('/^(\d{4})-?(\d{2})-?(\d{2})(?:[ T].*)?$/', $value, $part) === 1 ? "$part[1]-$part[2]-$part[3]" : '';
+        $day = $date === '' ? false : \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+
+        return match ($kind) {
+            'date' => $day !== false && $day->format('Y-m-d') === $date ? $date : null,
+            'link' => Html::url($value),
+            'number' => is_numeric($value) && abs((float) $value) < 1e15 ? $value : null,
+            default => $value,
+        };
     }
 
     /**
@@ -673,10 +812,12 @@ final class Importer
     private function converter(array $state): Elementor
     {
         $kit = ['colors' => [], 'fonts' => []];
+        $theme = [];
         foreach ($this->maps($state['site'], 'template') as $row) {
             $settings = $row['item']['elementor']['settings'] ?? null;
             if ((int) ($row['item']['id'] ?? 0) === ($state['kit'] ?? 0) && is_array($settings)) {
                 $kit = Elementor::kit($settings);
+                $theme = $settings;
             }
         }
         $library = function (?int $id): ?array {
@@ -713,7 +854,7 @@ final class Importer
 
         $category = fn (int $sourceId): ?int => $this->mapped($state['site'], 'category', $sourceId);
 
-        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster, $category);
+        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster, $category, $theme);
     }
 
     /**
@@ -1212,6 +1353,62 @@ final class Importer
         return $this->next($state, $list);
     }
 
+    /** Seconds by the importer's clock: a test gives its own. */
+    private function now(): float
+    {
+        return ($this->clock ?? static fn (): float => microtime(true))();
+    }
+
+    /**
+     * The approved comments of posts that came in, in the order they were written. Lumos shows its comments in one
+     * list, so a reply comes in after the comment it answers, not under it. Their status here is approved, whatever
+     * the site sent. An exporter without the route is noted, and the import goes on without comments.
+     *
+     * @param State $state
+     */
+    private function comments(array &$state): bool
+    {
+        try {
+            $list = $this->client->get('comments', ['page' => $state['page']]);
+        } catch (ValidationException $exception) {
+            if (!isset($exception->errors['route'])) {
+                throw $exception;
+            }
+            $this->note($state, 'comment', [], self::NO_COMMENTS);
+
+            return false;
+        }
+        $comments = $this->app->comments();
+        foreach (self::items($list) as $item) {
+            $post = $this->mapped($state['site'], 'post', (int) ($item['post'] ?? 0));
+            if ($post === null) {
+                $this->count($state, 'comment', 'skipped');
+                continue;
+            }
+            $name = (string) ($item['author'] ?? '');
+            $named = $item + ['title' => $name];
+            $current = $this->mapped($state['site'], 'comment', (int) ($item['id'] ?? 0));
+            $current = $current !== null && $this->app->db()->value('SELECT id FROM comments WHERE id = ?', [$current]) !== null
+                ? $current
+                : null;
+            try {
+                $text = (string) ($item['content'] ?? '');
+                if ($this->dry) {
+                    Comments::clean($name, $text);
+                    $id = 0;
+                } else {
+                    $id = $comments->import($current, $post, $name, $text, (string) ($item['date'] ?? ''));
+                }
+                $this->map($state['site'], 'comment', $item, $id);
+                $this->count($state, 'comment', $current === null ? 'created' : 'updated', $named);
+            } catch (ValidationException $exception) {
+                $this->problem($state, 'comment', $named, $exception->first());
+            }
+        }
+
+        return $this->next($state, $list);
+    }
+
     /**
      * Rewrites links in imported entries: addresses on the old site that became entries or media here point
      * here, a page at a time. The last of them also sets the front page and the logo.
@@ -1221,19 +1418,25 @@ final class Importer
     private function links(array &$state): bool
     {
         if ($this->dry) {
+            $this->identity($state);
+
             return false;
         }
+        $began = $this->now();
         $rows = $this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing'], $state['offset'], 50);
         $replace = $this->linkMap($state);
         $entries = $this->app->entries();
-        foreach ($rows as $row) {
+        foreach ($rows as $taken => $row) {
+            if ($taken > 0 && $this->now() - $began >= self::STEP_SECONDS) {
+                return true; // the offset says where the next step goes on
+            }
             $state['offset']++;
             $entry = $entries->find($row['target']);
             if ($entry === null) {
                 continue;
             }
             $body = json_encode($entry->body, self::JSON);
-            $rewritten = strtr($body, $replace);
+            $rewritten = self::relink($body, $replace);
             if ($rewritten !== $body) {
                 try {
                     $body = Layout::clean(json_decode($rewritten, true), $entry->body, true, true, $this->image(...));
@@ -1256,13 +1459,62 @@ final class Importer
         if ($logo !== null && $this->app->media()->image($logo) !== null) {
             $this->app->settings()->set('site.logo', $logo);
         }
+        $this->identity($state);
 
         return false;
     }
 
     /**
-     * The fonts the imported layouts use, kept on this site (Fonts), one family a step. A family Google Fonts does not
-     * have is noted; its text shows in the theme's font.
+     * The site's name, icon and time zone, which WordPress keeps and Elementor's site identity writes. Lumos keeps no
+     * tagline, so that stays behind. Comments are turned on when the old site took them. A dry run counts them and
+     * writes nothing.
+     *
+     * @param State $state
+     */
+    private function identity(array &$state): void
+    {
+        $identity = $state['identity'] ?? ['name' => '', 'favicon' => 0, 'timezone' => ''];
+        $settings = $this->app->settings();
+        $name = mb_substr($identity['name'], 0, 190);
+        if ($name !== '') {
+            if (!$this->dry) {
+                $settings->set('site.name', $name);
+            }
+            $this->count($state, 'setting', 'updated');
+        }
+        $icon = $this->mapped($state['site'], 'media', $identity['favicon']);
+        if ($icon !== null && ($this->dry || $this->app->media()->image($icon) !== null)) {
+            if (!$this->dry) {
+                $settings->set('site.favicon', $icon);
+            }
+            $this->count($state, 'setting', 'updated');
+        }
+        // Comments: turned on when the old site took them on new posts, for whoever it took them from. A site whose
+        // comments are already on keeps its own choice.
+        $discussion = $state['discussion'] ?? null;
+        if ($discussion !== null && $discussion['open'] && !$settings->bool('comments.enabled')) {
+            if (!$this->dry) {
+                $settings->set('comments.enabled', true);
+                $settings->set('comments.who', $discussion['registered'] ? 'signed-in' : 'everyone');
+            }
+            $this->count($state, 'setting', 'updated');
+        }
+        if ($identity['timezone'] !== '') {
+            if (in_array($identity['timezone'], \DateTimeZone::listIdentifiers(), true)) {
+                if (!$this->dry) {
+                    $settings->set('site.timezone', $identity['timezone']);
+                }
+                $this->count($state, 'setting', 'updated');
+            } else {
+                $reason = 'Lumos keeps a time zone by its name, such as Europe/Warsaw, not as an offset from UTC. Set it under Settings.';
+                $this->note($state, 'setting', ['title' => $identity['timezone']], $reason);
+            }
+        }
+    }
+
+    /**
+     * The fonts the imported layouts and the kit's style use, kept on this site (Fonts), one family a step. A family
+     * Google Fonts does not have is noted; its text shows in the theme's font.
      *
      * @param State $state
      */
@@ -1271,36 +1523,48 @@ final class Importer
         if ($this->dry) {
             return false;
         }
-        $families = [];
-        foreach ($this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing']) as $row) {
-            $body = $this->app->entries()->find($row['target'])?->body;
-            preg_match_all('/font-family":"\\\\"([A-Za-z0-9 ]{1,60})\\\\"/', $body === null ? '' : json_encode($body, self::JSON), $match);
-            foreach ($match[1] as $family) {
-                $families[$family] = true;
+        // The families are read from every imported layout once, on the first step, and kept in the state.
+        if (!isset($state['fonts'])) {
+            $families = [];
+            $bodies = [$this->app->settings()->get(SiteStyle::SETTING)];
+            foreach ($this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing']) as $row) {
+                $bodies[] = $this->app->entries()->find($row['target'])?->body;
+            }
+            foreach ($bodies as $body) {
+                $json = $body === null ? '' : (string) json_encode($body, self::JSON);
+                preg_match_all('/font-family":"\\\\"([A-Za-z0-9 ]{1,60})\\\\"/', $json, $match);
+                foreach ($match[1] as $family) {
+                    $families[$family] = true;
+                }
+            }
+            $families = array_map(strval(...), array_keys($families));
+            sort($families);
+            $state['fonts'] = $families;
+
+            return $families !== [];
+        }
+        $began = $this->now();
+        $taken = 0;
+        $fonts = $this->app->fonts();
+        while (($family = $state['fonts'][$state['offset']] ?? null) !== null) {
+            if ($taken++ > 0 && $this->now() - $began >= self::STEP_SECONDS) {
+                return true;
+            }
+            $state['offset']++;
+            try {
+                $had = $fonts->has($family);
+                $fonts->add($family);
+                $this->count($state, 'font', $had ? 'updated' : 'created');
+            } catch (ValidationException $exception) {
+                $this->problem($state, 'font', ['name' => $family], $exception->first());
             }
         }
-        $families = array_map(strval(...), array_keys($families));
-        sort($families);
-        $family = $families[$state['offset']] ?? null;
-        if ($family === null) {
-            return false;
-        }
-        $state['offset']++;
-        $fonts = $this->app->fonts();
-        try {
-            $had = $fonts->has($family);
-            $fonts->add($family);
-            $this->count($state, 'font', $had ? 'updated' : 'created');
-        } catch (ValidationException $exception) {
-            $this->problem($state, 'font', ['name' => $family], $exception->first());
-        }
 
-        return $state['offset'] < count($families);
+        return false;
     }
 
     /**
-     * Old addresses and what they became, longest first so a longer address is never cut by a shorter one,
-     * as they appear inside JSON: with their slashes as they are.
+     * Old addresses and what they became, as they appear inside JSON: with their slashes as they are.
      *
      * @param State $state
      * @return array<string, string>
@@ -1338,9 +1602,34 @@ final class Importer
             }
         }
         unset($map['']);
-        uksort($map, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
 
         return $map;
+    }
+
+    /**
+     * $text with each whole old address in $map replaced by what it became, keeping a query or fragment after it. An
+     * address that runs on into a longer one is another address: the front page's https://site/ is not the start of
+     * https://site/menu.html, nor ?p=12 of ?p=123.
+     *
+     * @param array<string, string> $map
+     */
+    private static function relink(string $text, array $map): string
+    {
+        return (string) preg_replace_callback(
+            '~"(?:#elementor-popup-|stm-calc-)\d+"|https?://[^\s"\'<>()\\\\]+~',
+            static function (array $match) use ($map): string {
+                $url = $match[0];
+                foreach ([strlen($url), strcspn($url, '#'), strcspn($url, '?#')] as $end) {
+                    $old = substr($url, 0, $end);
+                    if (isset($map[$old])) {
+                        return $map[$old] . substr($url, $end);
+                    }
+                }
+
+                return $url;
+            },
+            $text,
+        );
     }
 
     // ---- Helpers -----------------------------------------------------------------------------------
@@ -1357,14 +1646,14 @@ final class Importer
 
     /**
      * The language of an item: one of the old site's that this site does not have yet becomes one of its languages,
-     * so a site in two languages comes in in two. Without one, the site's main language.
+     * so a site in two languages comes in in two. Without one, the old site's own language.
      *
      * @param State $state
      */
     private function locale(array &$state, mixed $code): string
     {
         $locales = [...$this->app->contentLocales(), ...($state['locales'] ?? [])];
-        $code = is_string($code) ? strtolower(substr($code, 0, 2)) : '';
+        $code = is_string($code) && $code !== '' ? strtolower(substr($code, 0, 2)) : ($state['language'] ?? '');
         if ($code !== '' && !in_array($code, $locales, true) && Translator::isLocaleCode($code)) {
             if ($this->dry) {
                 $state['locales'][] = $code;
