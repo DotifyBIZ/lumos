@@ -585,6 +585,7 @@ return [
     'Categories keep their parent from an import.' => 'Kategorie zachowują kategorię nadrzędną z importu.',
     'Images get smaller copies for small screens.' => 'Obrazy dostają mniejsze kopie dla małych ekranów.',
     'Imported posts keep their author\'s name.' => 'Zaimportowane wpisy zachowują nazwisko autora.',
+    'Very large and turned photos get smaller copies too.' => 'Bardzo duże i obrócone zdjęcia też dostają mniejsze kopie.',
     // Months as they read after the day, in a date: 19 listopada 2020.
     'January' => 'stycznia',
     'February' => 'lutego',
