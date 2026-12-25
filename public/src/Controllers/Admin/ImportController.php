@@ -10,6 +10,7 @@ use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Import\Client;
 use Dotify\Lumos\Import\Importer;
+use Dotify\Lumos\Import\ImportScripts;
 use Dotify\Lumos\Import\ImportUsers;
 
 /**
@@ -81,6 +82,25 @@ final class ImportController extends Controller
         }
         Importer::choose($this->app, $picks, $request->input('entra') === '1' && $this->entra());
         $this->audit('import.users_chosen', 'import:' . $state['site'], ['users' => count($picks)]);
+
+        return $this->app->redirect('/admin/import');
+    }
+
+    /**
+     * What to do with a script the old site had on every page: add its tool to the Cookies page, or leave it out.
+     *
+     * @param array<string, string> $params
+     */
+    public function script(Request $request, array $params): Response
+    {
+        $add = $request->input('do') === 'add';
+        $error = ImportScripts::decide($this->app, (int) $params['index'], $add);
+        if ($error !== null) {
+            return $this->redirectWith('/admin/import', 'danger', $this->t($error));
+        }
+        if ($add) {
+            $this->audit('consent.updated', 'settings', ['import' => $params['index']]);
+        }
 
         return $this->app->redirect('/admin/import');
     }

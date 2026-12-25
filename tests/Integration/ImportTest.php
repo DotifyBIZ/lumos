@@ -15,6 +15,7 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Import\Client;
 use Dotify\Lumos\Import\Importer;
+use Dotify\Lumos\Import\ImportScripts;
 use Dotify\Lumos\Import\ImportUsers;
 use Dotify\Lumos\Tests\Unit\LegacyHashTest;
 
@@ -574,6 +575,57 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['The comments of the site were not read. Update Lumos Exporter on the site.'], $reasons);
     }
 
+    public function testThePageScriptsAreListedNotCopiedAndTheAdminDecides(): void
+    {
+        $state = $this->import();
+        $scripts = $state['scripts'] ?? self::fail('No scripts listed.');
+
+        self::assertSame(['head', 'foot', 'snippet', 'snippet'], array_column($scripts, 'where'), 'Blank code and drafts are not listed.');
+        self::assertSame([['tool' => 'ga4', 'id' => 'G-ABC123XYZ']], $scripts[0]['tools']);
+        self::assertSame([['tool' => 'pixel', 'id' => '1234567890']], $scripts[1]['tools']);
+        self::assertSame([['tool' => 'hotjar', 'id' => '3456789']], $scripts[2]['tools']);
+        self::assertSame([], $scripts[3]['tools'], 'Unknown code is listed as it is.');
+        self::assertSame(['', '', 'Hotjar', 'Chat'], array_column($scripts, 'title'));
+        self::assertSame('', $this->app->consent()->tools()['ga4'], 'Nothing is copied by itself.');
+
+        self::assertNull(ImportScripts::decide($this->app, 0, true));
+        self::assertNull(ImportScripts::decide($this->app, 1, true));
+        self::assertNull(ImportScripts::decide($this->app, 2, false));
+        $tools = $this->app->consent()->tools();
+        self::assertSame(['G-ABC123XYZ', '1234567890'], [$tools['ga4'], $tools['pixel']]);
+        self::assertSame(['added', 'added', 'left', null], array_column(Importer::state($this->app)['scripts'] ?? [], 'done'));
+
+        // A tool already set to another ID is not replaced.
+        $this->app->consent()->save(['ga4' => 'G-OTHER1234', 'gtm' => '', 'matomo_url' => '', 'matomo_site' => '', 'pixel' => '']);
+        self::assertNotNull(ImportScripts::decide($this->app, 0, true));
+        self::assertSame('G-OTHER1234', $this->app->consent()->tools()['ga4']);
+    }
+
+    public function testKnownTrackersAreRecognisedByTheirIds(): void
+    {
+        $id = static fn (string $code): array => ImportScripts::recognise($code);
+
+        $gtm = "<script>(function(w,d,s,l,i){j.src='https://www.googletagmanager.com/gtm.js?id=GTM-ABC1234'})</script>";
+        self::assertSame([['tool' => 'gtm', 'id' => 'GTM-ABC1234']], $id($gtm));
+        $clarity = '<script>(function(c,l,a,r,i,t,y){})(window, document, "clarity", "script", "abcde12345");</script>';
+        self::assertSame([['tool' => 'clarity', 'id' => 'abcde12345']], $id($clarity));
+        self::assertSame([['tool' => 'linkedin', 'id' => '123456']], $id('<script>_linkedin_partner_id = "123456";</script>'));
+        self::assertSame([], $id('<script>console.log("G-NOTATRACKER")</script>'));
+    }
+
+    public function testAnExporterWithoutScriptsListsNone(): void
+    {
+        $state = $this->import([], [], false, static function (array $site): array {
+            unset($site['manifest']['options'], $site['entries:wpcode']);
+            unset($site['manifest']['counts']['wpcode']);
+
+            return $site;
+        });
+
+        self::assertNotNull($state['finished_at']);
+        self::assertArrayNotHasKey('scripts', $state);
+    }
+
     public function testAnExporterWithoutUsersIsNotedAndTheImportGoesOn(): void
     {
         $state = $this->import();
@@ -909,10 +961,17 @@ final class ImportTest extends DatabaseTestCase
                 // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
                 'counts' => [
                     'page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 2, 'acf-field-group' => 2, 'cost-calc' => 2,
-                    'cost-calc-templates' => 3,
+                    'cost-calc-templates' => 3, 'wpcode' => 3,
                 ],
                 'media' => 2,
                 'kit' => 49,
+                // Insert Headers and Footers: code the old site adds to every page.
+                'options' => ['scripts' => [
+                    'head' => '<script async src="https://www.googletagmanager.com/gtag/js?id=G-ABC123XYZ"></script>'
+                        . "\n<script>gtag('config', 'G-ABC123XYZ');</script>",
+                    'body' => '  ',
+                    'foot' => "<script>fbq('init', '1234567890');</script>",
+                ]],
             ],
             'entries:elementor_library' => ['items' => [
                 ['id' => 49, 'status' => 'publish', 'title' => 'Kit', 'elementor' => [
@@ -1138,6 +1197,13 @@ final class ImportTest extends DatabaseTestCase
                     'event-hyperlink' => 'https://fb.me/e/1', '_x' => 'y', 'ppma_x' => 'z',
                 ],
             ]]],
+            // WPCode's snippets: an active tracker, a script that is not known, one in draft.
+            'entries:wpcode' => ['items' => [
+                ['id' => 80, 'status' => 'publish', 'title' => 'Hotjar',
+                    'content' => '<script>h._hjSettings={hjid:3456789,hjsv:6};</script>'],
+                ['id' => 81, 'status' => 'publish', 'title' => 'Chat', 'content' => '<script src="https://chat.example/w.js"></script>'],
+                ['id' => 82, 'status' => 'draft', 'title' => 'Old', 'content' => '<script>old()</script>'],
+            ]],
             // Approved ones, as the exporter gives them: the reply after its parent, one on a post that is not here.
             'comments' => ['items' => [
                 ['id' => 1, 'post' => 20, 'parent' => 0, 'author' => 'Jan', 'url' => 'https://jan.example', 'date' => '2025-03-02 08:30:00',

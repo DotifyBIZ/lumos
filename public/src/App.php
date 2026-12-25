@@ -1184,6 +1184,7 @@ final class App
         $r->post('/admin/tokens/{id:\d+}/revoke', [Admin\TokensController::class, 'revoke'], $tokens);
         $r->post('/admin/import', [Admin\ImportController::class, 'start'], $import + ['confirm' => true]);
         $r->post('/admin/import/users', [Admin\ImportController::class, 'users'], $import + ['confirm' => true]);
+        $r->post('/admin/import/scripts/{index:[0-9]+}', [Admin\ImportController::class, 'script'], $import);
         $r->post('/admin/import/step', [Admin\ImportController::class, 'step'], $import);
         $r->post('/admin/import/clear', [Admin\ImportController::class, 'clear'], $import);
         $r->get('/admin/media', [Admin\MediaController::class, 'index'], $admin);

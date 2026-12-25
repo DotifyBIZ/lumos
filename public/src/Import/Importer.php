@@ -34,6 +34,7 @@ use Dotify\Lumos\Translator;
  * is more of it; Importer keeps the run and the helpers the steps share.
  *
  * @phpstan-import-type Person from ImportUsers
+ * @phpstan-import-type Script from ImportScripts
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
@@ -41,7 +42,7 @@ use Dotify\Lumos\Translator;
  *                           identity?: array{name: string, favicon: int, timezone: string},
  *                           discussion?: array{open: bool, registered: bool},
  *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>, language?: string,
- *                           fonts?: list<string>, roster?: list<Person>, picks?: array<int, string>, entra?: bool,
+ *                           fonts?: list<string>, roster?: list<Person>, picks?: array<int, string>, entra?: bool, scripts?: list<Script>,
  *                           items?: list<array{kind: string, id: int, title: string, what: string}>,
  *                           started_at: string, finished_at: string|null}
  */
@@ -60,7 +61,7 @@ final class Importer
      */
     public const STEPS = [
         'templates', 'category', 'tag', 'media', 'users', 'calculators', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'comments',
-        'links', 'redirects', 'fonts', 'done',
+        'links', 'redirects', 'fonts', 'scripts', 'done',
     ];
 
     /**
@@ -166,6 +167,10 @@ final class Importer
             'started_at' => Database::now(),
             'finished_at' => null,
         ];
+        $scripts = ImportScripts::fromManifest($manifest);
+        if ($scripts !== []) {
+            $state['scripts'] = $scripts;
+        }
         if ($state['kit'] > 0 && !in_array('elementor_library', $state['types'], true)) {
             throw new ValidationException(['kit' => ImportTemplates::NO_KIT]);
         }
@@ -224,6 +229,7 @@ final class Importer
             'links' => (new ImportLinks($this, $this->app, $this->userId))->links($state),
             'redirects' => (new ImportRedirects($this, $this->app, $this->client))->redirects($state),
             'fonts' => (new ImportFonts($this, $this->app))->fonts($state),
+            'scripts' => (new ImportScripts($this, $this->client))->scripts($state),
             default => false,
         };
         if (!$more && $state['step'] !== 'done') {

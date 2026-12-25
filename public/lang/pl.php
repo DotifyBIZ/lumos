@@ -1870,4 +1870,19 @@ return [
     'Discard' => 'Odrzuć',
     'The editors keep a private copy of unsaved changes and offer it again when the entry is reopened.' =>
         'Edytory zachowują prywatną kopię niezapisanych zmian i proponują ją ponownie, gdy wpis zostanie otwarty.',
+    'Page scripts' => 'Skrypty na stronach',
+    'Head' => 'Nagłówek',
+    'Body' => 'Początek treści',
+    'Foot' => 'Stopka',
+    'Code snippet' => 'Fragment kodu',
+    'Hotjar' => 'Hotjar',
+    'Microsoft Clarity' => 'Microsoft Clarity',
+    'LinkedIn Insight Tag' => 'LinkedIn Insight Tag',
+    'Unknown code' => 'Nieznany kod',
+    'Left out' => 'Pominięto',
+    'Leave out' => 'Pomiń',
+    'Cannot be added' => 'Nie można dodać',
+    'Lumos loads only Google Analytics, Tag Manager and the Meta pixel.' =>
+        'Lumos ładuje tylko Google Analytics, Tag Manager i piksel Meta.',
+    'A different ID is already set on the Cookies page.' => 'Na stronie Pliki cookie jest już ustawiony inny identyfikator.',
 ];
