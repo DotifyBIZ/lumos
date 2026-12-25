@@ -367,6 +367,7 @@ return [
     'Choose files' => 'Wybierz pliki',
     'Upload' => 'Prześlij',
     'The upload failed.' => 'Przesyłanie się nie powiodło.',
+    'Uploading %d of %d' => 'Wysyłanie %d z %d',
     'Nothing found' => 'Nic nie znaleziono',
     'No files yet' => 'Nie ma jeszcze plików',
     'Description of %s' => 'Opis pliku %s',

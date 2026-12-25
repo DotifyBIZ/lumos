@@ -38,7 +38,7 @@ $query = static fn (array $more): array => ($status === 'approved' ? ['status' =
     </div>
     <?php else : ?>
     <div class="table-wrap">
-        <table class="table">
+        <table class="table table--cards">
             <thead>
                 <tr>
                     <th scope="col"><?= $this->t('Comment') ?></th>

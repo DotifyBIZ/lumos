@@ -139,7 +139,7 @@ $error = function (string $key) use ($errors, $yours): string {
             <span class="badge badge--success"><?= $this->t('Published') ?></span>
             <?php endif; ?>
         </div>
-        <div class="cluster">
+        <div class="cluster post-editor__actions">
             <button class="button button--secondary" type="submit"><?= $this->t('Save') ?></button>
             <?php if ($canPublish && $review['at'] !== null) : ?>
             <?php $decide = $this->url($base . '/' . $entry->id . '/review'); ?>
@@ -300,9 +300,9 @@ $error = function (string $key) use ($errors, $yours): string {
             <input class="switch" type="checkbox" name="members_only" value="1"<?= $values['members_only'] ? ' checked' : '' ?>>
             <span><?= $this->t('Only for signed-in visitors') ?></span>
         </label>
-        <?= $this->insert('partials/image-field', [
+        <div class="post-editor__image"><?= $this->insert('partials/image-field', [
             'name' => 'image_id', 'label' => $t->t('Main image'), 'image' => $image, 'error' => $error('image_id'),
-        ]) ?>
+        ]) ?></div>
         <fieldset class="field post-editor__group">
             <legend class="field__label"><?= $this->t('Search engines') ?></legend>
             <div class="field">
