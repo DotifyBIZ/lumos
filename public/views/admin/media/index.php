@@ -11,8 +11,6 @@ declare(strict_types=1);
  * @var int $page
  * @var bool $hasMore
  * @var string $search
- * @var bool $canManage may change and delete every file
- * @var int $userId the signed-in user, who may change their own files
  * @var int $maxMb
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Media')]);
@@ -24,7 +22,7 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
     <div>
         <h1 class="page__title"><?= $this->t('Media') ?></h1>
     </div>
-    <form class="page__actions" method="get" action="<?= $this->url('/admin/media') ?>" role="search">
+    <form class="page__actions input-group" method="get" action="<?= $this->url('/admin/media') ?>" role="search">
         <label class="visually-hidden" for="q"><?= $this->t('Search files') ?></label>
         <input class="input" id="q" name="q" type="search" value="<?= $this->e($search) ?>" placeholder="<?= $this->t('File name or description') ?>">
         <button class="button button--secondary" type="submit"><?= $this->t('Search') ?></button>
@@ -55,31 +53,16 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
 <div class="media-grid">
     <?php foreach ($items as $item) :
         $url = $this->url(\Dotify\Lumos\Media\Media::urlPath($item));
-        $mayEdit = $canManage || $item['uploaded_by'] === $userId;
         ?>
-    <div class="media-tile">
-        <a href="<?= $url ?>" target="_blank" rel="noopener">
-            <?php if ($item['width'] !== null) : ?>
-            <img class="media-tile__thumb" src="<?= $url ?>" alt="<?= $this->e($item['alt']) ?>" width="<?= $item['width'] ?>" height="<?= $item['height'] ?>" loading="lazy">
-            <?php else : ?>
-            <span class="media-tile__thumb cluster"><?= $this->icon('document', 'icon icon--lg') ?></span>
-            <?php endif; ?>
-        </a>
-        <p class="media-tile__name" title="<?= $this->e($item['filename']) ?>"><?= $this->e($item['filename']) ?></p>
-        <p class="media-tile__meta"><?= $item['width'] !== null ? $item['width'] . ' × ' . $item['height'] . ' · ' : '' ?><?= $this->e($size($item['size'])) ?></p>
-        <?php if ($mayEdit) : ?>
-        <form class="input-group" method="post" action="<?= $this->url('/admin/media/' . $item['id'] . '/alt') ?>">
-            <?= $this->insert('partials/csrf') ?>
-            <label class="visually-hidden" for="alt-<?= $item['id'] ?>"><?= $this->t('Description of %s', $item['filename']) ?></label>
-            <input type="hidden" name="base" value="<?= $this->e($item['alt']) ?>">
-            <input class="input" id="alt-<?= $item['id'] ?>" name="alt" maxlength="500" value="<?= $this->e($item['alt']) ?>" placeholder="<?= $this->t('Description') ?>">
-            <button class="button button--secondary button--small" type="submit"><?= $this->t('Save') ?></button>
-        </form>
+    <a class="media-tile" href="<?= $this->url('/admin/media/' . $item['id']) ?>">
+        <?php if ($item['width'] !== null) : ?>
+        <img class="media-tile__thumb" src="<?= $url ?>" alt="<?= $this->e($item['alt']) ?>" width="<?= $item['width'] ?>" height="<?= $item['height'] ?>" loading="lazy">
+        <?php else : ?>
+        <span class="media-tile__thumb cluster"><?= $this->icon('document', 'icon icon--lg') ?></span>
         <?php endif; ?>
-        <?php if ($canManage) : ?>
-        <a class="button button--ghost button--small" href="<?= $this->url('/admin/media/' . $item['id'] . '/delete') ?>"><?= $this->icon('trash', 'icon icon--sm') ?> <?= $this->t('Delete') ?></a>
-        <?php endif; ?>
-    </div>
+        <span class="media-tile__name" title="<?= $this->e($item['filename']) ?>"><?= $this->e($item['filename']) ?></span>
+        <span class="media-tile__meta"><?= $this->e($size($item['size'])) ?></span>
+    </a>
     <?php endforeach; ?>
 </div>
 <nav class="pagination" aria-label="<?= $this->t('Pages') ?>">

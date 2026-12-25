@@ -1156,6 +1156,7 @@ final class App
         // An upload larger than post_max_size arrives empty, with no token: the controller checks it itself.
         $r->post('/admin/media', [Admin\MediaController::class, 'upload'], $media + ['csrf' => false]);
         $r->get('/admin/media/library', [Admin\MediaController::class, 'library'], $admin);
+        $r->get('/admin/media/{id:\d+}', [Admin\MediaController::class, 'show'], $admin);
         $r->post('/admin/media/{id:\d+}/alt', [Admin\MediaController::class, 'alt'], $admin);
         $r->get('/admin/media/{id:\d+}/delete', [Admin\MediaController::class, 'confirmDelete'], $admin + ['permission' => 'media.manage']);
         $r->post(

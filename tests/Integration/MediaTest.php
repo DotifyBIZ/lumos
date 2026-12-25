@@ -198,6 +198,46 @@ final class MediaTest extends DatabaseTestCase
         self::assertStringNotContainsString('cat <b>.png', $page->body);
     }
 
+    public function testTheDetailsPageShowsTheFileAndSavesItsDescription(): void
+    {
+        $item = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'cat <b>.png', null);
+        $this->signIn('admin');
+
+        $page = $this->get('/admin/media/' . $item['id']);
+
+        self::assertSame(200, $page->status);
+        self::assertStringContainsString('cat &lt;b&gt;.png', $page->body);
+        self::assertStringContainsString('1 × 1', $page->body);
+        self::assertStringContainsString('action="/admin/media/' . $item['id'] . '/alt"', $page->body);
+        self::assertStringContainsString('/admin/media/' . $item['id'] . '/delete', $page->body);
+        self::assertStringContainsString('href="/admin/media/' . $item['id'] . '"', $this->get('/admin/media')->body);
+
+        $saved = $this->post('/admin/media/' . $item['id'] . '/alt', ['alt' => 'A cat']);
+        self::assertSame(302, $saved->status);
+        self::assertStringEndsWith('/admin/media/' . $item['id'], $saved->header('Location') ?? '');
+        self::assertSame('A cat', $this->app->media()->find($item['id'])['alt'] ?? null);
+    }
+
+    public function testTheDetailsPageOffersOnlyWhatThePersonMayDo(): void
+    {
+        $item = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'a.png', null);
+        $this->signIn('author');
+
+        $body = $this->get('/admin/media/' . $item['id'])->body;
+
+        self::assertStringNotContainsString('/alt"', $body);
+        self::assertStringNotContainsString('/delete', $body);
+    }
+
+    public function testTheDetailsPageNeedsPermissionAndAFile(): void
+    {
+        $item = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'a.png', null);
+        $this->signIn('viewer');
+        self::assertSame(403, $this->get('/admin/media/' . $item['id'])->status);
+
+        $this->signIn('editor');
+        self::assertSame(404, $this->get('/admin/media/999999')->status);
+    }
     public function testAViewerCannotUpload(): void
     {
         $this->signIn('viewer');
