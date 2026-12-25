@@ -15,10 +15,8 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The page list and the editor: who may change what, saving, and the preview it draws. */
-#[RunTestsInSeparateProcesses]
 final class PagesTest extends DatabaseTestCase
 {
     private App $app;

@@ -9,10 +9,8 @@ use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The dashboard shows what needs attention, each part only to those who may open its screen. */
-#[RunTestsInSeparateProcesses]
 final class DashboardTest extends DatabaseTestCase
 {
     private App $app;

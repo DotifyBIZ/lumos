@@ -15,10 +15,8 @@ use Dotify\Lumos\Http\PageCache;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Finished pages for visitors: sent without the database, the same for everyone, gone with any change. */
-#[RunTestsInSeparateProcesses]
 final class PageCacheTest extends DatabaseTestCase
 {
     private App $app;

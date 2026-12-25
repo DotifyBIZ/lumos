@@ -14,10 +14,8 @@ use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Csrf;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The media library: what may be uploaded, how it is stored, and who may do what with it. */
-#[RunTestsInSeparateProcesses]
 final class MediaTest extends DatabaseTestCase
 {
     private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';

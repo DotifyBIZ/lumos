@@ -14,10 +14,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The site settings screen, and the languages it will not let go of. */
-#[RunTestsInSeparateProcesses]
 final class SettingsTest extends DatabaseTestCase
 {
     private App $app;

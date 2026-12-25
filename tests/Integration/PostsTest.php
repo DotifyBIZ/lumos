@@ -18,10 +18,8 @@ use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Spam;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Posts: the article editor, publishing and scheduling, and a post on the site. */
-#[RunTestsInSeparateProcesses]
 final class PostsTest extends DatabaseTestCase
 {
     private App $app;

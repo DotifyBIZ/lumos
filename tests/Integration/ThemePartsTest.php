@@ -14,10 +14,8 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Headers and footers built in the editor: made in the admin, shown on the site where their conditions say. */
-#[RunTestsInSeparateProcesses]
 final class ThemePartsTest extends DatabaseTestCase
 {
     private App $app;

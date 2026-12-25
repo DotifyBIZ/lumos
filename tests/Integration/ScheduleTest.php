@@ -12,10 +12,8 @@ use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Schedule;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\PageCache;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Entries published and unpublished on the dates their editors set. */
-#[RunTestsInSeparateProcesses]
 final class ScheduleTest extends DatabaseTestCase
 {
     private const NOW = '2026-12-24 12:00:00';

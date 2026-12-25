@@ -88,6 +88,7 @@ final class FoundationTest extends DatabaseTestCase
 
     public function testHealthAnswersWithoutTouchingSettings(): void
     {
+        self::dropAllTables();
         $app = new App(LUMOS_ROOT, self::config());
         $response = $app->handle(new Request('GET', '/api/v1/health', '', secure: true));
 

@@ -14,10 +14,8 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Content types made in the admin: their entries' list and editor, and their pages on the site. */
-#[RunTestsInSeparateProcesses]
 final class TypesTest extends DatabaseTestCase
 {
     private App $app;

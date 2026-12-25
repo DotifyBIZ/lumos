@@ -12,10 +12,8 @@ use Dotify\Lumos\Exceptions\LumosException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** How the site sends mail, through each transport, and the admin's test message. */
-#[RunTestsInSeparateProcesses]
 final class MailTest extends DatabaseTestCase
 {
     private App $app;

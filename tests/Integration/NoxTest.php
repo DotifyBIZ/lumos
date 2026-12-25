@@ -14,9 +14,7 @@ use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Import\Compare;
 use Dotify\Lumos\Nox;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
-#[RunTestsInSeparateProcesses]
 final class NoxTest extends DatabaseTestCase
 {
     private const SITE = '/api/nox/v1/site';

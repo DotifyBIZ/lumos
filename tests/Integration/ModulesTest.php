@@ -9,10 +9,8 @@ use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Modules: found in their folder, turned on with their data, and gone again when turned off. */
-#[RunTestsInSeparateProcesses]
 final class ModulesTest extends DatabaseTestCase
 {
     private string $folder;

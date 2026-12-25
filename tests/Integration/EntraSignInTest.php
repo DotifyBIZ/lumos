@@ -11,10 +11,8 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Tests\Unit\FakeEntra;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
-/** Sign-in with Microsoft through the entra module, against a fake Entra. Each test has its own PHP session. */
-#[RunTestsInSeparateProcesses]
+/** Sign-in with Microsoft through the entra module, against a fake Entra. */
 final class EntraSignInTest extends DatabaseTestCase
 {
     private App $app;
