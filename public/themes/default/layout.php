@@ -40,6 +40,7 @@ $parts = (array) $this->get('parts', []);
     <?= (string) $this->get('head', '') ?>
 </head>
 <body>
+    <a class="skip-link" href="#content"><?= $this->t('Skip to content') ?></a>
     <?php if ($frame === 'canvas') : ?>
     <?php elseif (isset($parts['header'])) : ?>
     <?= $parts['header'] ?>

@@ -2109,7 +2109,7 @@ text-align:center;cursor:pointer}`;
     part?.setAttribute('contenteditable', typeOf(element) === 'button' ? 'plaintext-only' : 'true');
   };
   const reveal = () => {
-    frameDocument?.querySelector(`[data-l-id="${selected}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    frameDocument?.querySelector(`[data-l-id="${selected}"]`)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
   const select = (id) => {
     if (editing()) frameDocument.activeElement.blur();
