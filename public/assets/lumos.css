@@ -428,6 +428,16 @@ a.tabs__tab{display:inline-flex;align-items:center;text-decoration:none}
 .stat__value{order:1;font-family:var(--font-display);font-variation-settings:"SOFT" 70;font-size:var(--text-4xl);font-weight:520;line-height:1.1;font-variant-numeric:tabular-nums}
 .stat__trend{order:2;font-size:var(--text-sm);font-weight:650;color:var(--color-success)}
 .stat__trend--down{color:var(--color-danger)}
+.todos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);overflow:hidden}
+.todos li+li{border-top:1px solid var(--color-border)}
+.todo{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-4) var(--space-5);min-height:3rem;color:var(--color-text);font-weight:600;text-decoration:none;transition:background var(--duration-fast) var(--ease)}
+.todo .icon{flex:none;color:var(--color-accent-text)}
+.todo__text{flex:1;min-width:0}
+.todo .todo__go{color:var(--color-text-subtle)}
+.todo:hover{background:var(--color-surface-sunken)}
+.todo:focus-visible{outline-offset:-3px}
+.todos__empty{display:flex;align-items:center;gap:var(--space-2);margin:0;color:var(--color-text-muted);font-weight:600}
+.todos__empty .icon{color:var(--color-success)}
 
 /* --- breadcrumb / pagination --- */
 .breadcrumb{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);font-size:var(--text-sm);color:var(--color-text-muted)}

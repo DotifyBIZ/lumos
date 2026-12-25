@@ -5,14 +5,12 @@ declare(strict_types=1);
 /**
  * @var \Dotify\Lumos\View $this
  * @var bool $secured whether the user has a second step at sign-in
+ * @var list<array{icon: string, text: string, href: string}> $todos what waits for the user, each row a link to where it is handled
  * @var bool $databaseFailed whether a database change failed, shown to owners
  * @var array{count: int, items: list<array{title: string, href: string, scheduled: bool}>} $drafts unpublished entries, the latest few
  * @var int $comments comments waiting for approval
  * @var int $submissions form submissions of the last 7 days
  * @var int $visits page views of the last 7 days
- * @var int $problems health checks in a failing state
- * @var bool $noBackup whether there is no backup from the last 7 days
- * @var string|null $lastBackup the UTC time of the last backup, if any
  * @var list<array{id: int, created_at: string, action: string, subject: string, ip: string, user: string|null, details: array<string, mixed>}> $activity
  */
 /** @var \Dotify\Lumos\App $app */
@@ -47,26 +45,14 @@ $t = $this->translator();
         <a class="button button--secondary button--small" href="<?= $this->url('/admin/account') ?>"><?= $this->t('Set it up') ?></a>
     </div>
     <?php endif; ?>
-    <?php if ($noBackup) : ?>
-    <div class="alert alert--warning" role="status">
-        <?= $this->icon('archive-box') ?>
-        <div>
-            <p class="alert__title"><?= $this->t('There is no backup from the last 7 days.') ?></p>
-            <?php if ($lastBackup !== null) : ?>
-            <p class="alert__text"><?= $this->t('Last backup: %s', $this->date($lastBackup)) ?></p>
-            <?php endif; ?>
-        </div>
-        <a class="button button--secondary button--small" href="<?= $this->url('/admin/backups') ?>"><?= $this->t('Backups') ?></a>
-    </div>
-    <?php endif; ?>
-    <?php if ($problems > 0) : ?>
-    <div class="alert alert--warning" role="status">
-        <?= $this->icon('exclamation-triangle') ?>
-        <div>
-            <p class="alert__title"><?= $this->plural('%d site health check needs a look.', '%d site health checks need a look.', $problems) ?></p>
-        </div>
-        <a class="button button--secondary button--small" href="<?= $this->url('/admin/health') ?>"><?= $this->t('Health') ?></a>
-    </div>
+    <?php if ($todos === []) : ?>
+    <p class="todos__empty"><?= $this->icon('check-circle') ?> <?= $this->t('Nothing waiting.') ?></p>
+    <?php else : ?>
+    <ul class="todos">
+        <?php foreach ($todos as $todo) : ?>
+        <li><a class="todo" href="<?= $this->url($todo['href']) ?>"><?= $this->icon($todo['icon']) ?><span class="todo__text"><?= $this->e($todo['text']) ?></span><?= $this->icon('chevron-right', 'icon todo__go') ?></a></li>
+        <?php endforeach; ?>
+    </ul>
     <?php endif; ?>
     <?php if ($drafts['count'] + $comments + $submissions + $visits > 0) : ?>
     <div class="stat-grid">
@@ -82,15 +68,6 @@ $t = $this->translator();
             ?>
         <a class="stat card--interactive" href="<?= $this->url($href) ?>"><span class="stat__label"><?= $this->e($label) ?></span><span class="stat__value"><?= $count ?></span></a>
         <?php endforeach; ?>
-    </div>
-    <?php endif; ?>
-    <?php if ($drafts['count'] + $comments + $submissions + $problems === 0 && !$noBackup) : ?>
-    <div class="cluster">
-        <p class="card__title"><?= $this->t('All caught up.') ?></p>
-        <?php if ($user?->can('content.create')) : ?>
-        <a class="button button--secondary button--small" href="<?= $this->url('/admin/pages/new') ?>"><?= $this->icon('plus') ?> <?= $this->t('New page') ?></a>
-        <a class="button button--secondary button--small" href="<?= $this->url('/admin/posts/new') ?>"><?= $this->icon('plus') ?> <?= $this->t('New post') ?></a>
-        <?php endif; ?>
     </div>
     <?php endif; ?>
     <?php if ($drafts['items'] !== [] || $activity !== []) : ?>
