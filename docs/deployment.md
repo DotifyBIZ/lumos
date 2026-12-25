@@ -311,9 +311,15 @@ address as an answer. "Export" downloads it as JSON; "Erase" deletes it. The
 activity log records that it was done, not the address. Admin users are
 changed or deleted under Users.
 
-"Make a privacy page" drafts a page in the site's first language. It says what
-this site keeps, given its settings. Read it, add what else the site does, and
-publish it.
+"Legal pages" drafts a privacy policy, a cookie policy or an accessibility
+statement (deklaracja dostępności, for public bodies), in Polish for a Polish
+page and in English for any other. Each is written from the site's settings:
+the company and contact details, what the site keeps and for how long, the
+outside tools of the cookie banner by its categories, and the forms, comments,
+accounts, videos and maps it really has. Square brackets mark what the site
+cannot know, such as the hosting provider. The draft is a new page at the next
+free address, so it never replaces one already there, such as an imported
+privacy page. Read it, fill in the brackets and publish it.
 
 ## Microsoft sign-in
 

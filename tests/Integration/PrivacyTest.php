@@ -8,6 +8,7 @@ use Dotify\Lumos\App;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
@@ -92,27 +93,120 @@ final class PrivacyTest extends DatabaseTestCase
         self::assertStringNotContainsString('anna@example.com', $logged, 'The address is not kept in the log.');
     }
 
-    public function testAPrivacyPageIsDraftedFromWhatTheSiteKeeps(): void
+    public function testAPrivacyPolicyIsDraftedFromWhatTheSiteDoes(): void
     {
         $this->signIn();
         $this->app->settings()->set('comments.enabled', true);
+        $this->app->settings()->set('site.contact', ['company' => 'Kawiarnia sp. z o.o.', 'address' => "ul. Długa 1\n00-001 Warszawa",
+            'email' => 'dane@kawiarnia.pl', 'tax_id' => '1234567890']);
         $this->app->consent()->save(['ga4' => 'G-ABC123XYZ', 'gtm' => '', 'matomo_url' => '', 'matomo_site' => '', 'pixel' => '12345678']);
-        $made = $this->post('/admin/privacy/page', []);
-        self::assertSame(303, $made->status);
-        $entry = $this->app->entries()->find((int) basename((string) $made->header('Location'))) ?? self::fail();
-        self::assertSame(['Polityka prywatności', Entries::DRAFT], [$entry->title, $entry->status]);
-        $text = json_encode($entry->body, JSON_UNESCAPED_UNICODE);
-        self::assertStringContainsString('Tę stronę prowadzi Kawiarnia.', (string) $text);
-        self::assertStringContainsString('przez 24 mies.', (string) $text);
-        self::assertStringContainsString('Gdy komentujesz', (string) $text);
-        self::assertStringContainsString('wczytuje też Google Analytics, Meta Pixel', (string) $text);
-        self::assertStringNotContainsString('Gdy zakładasz konto', (string) $text, 'Only what this site does.');
+        $entry = $this->draft(['document' => 'privacy']);
+        self::assertSame(['Polityka prywatności', Entries::DRAFT, 'pl'], [$entry->title, $entry->status, $entry->locale]);
+        $text = $this->text($entry);
+        self::assertStringContainsString(
+            'Administratorem Twoich danych osobowych jest Kawiarnia sp. z o.o., ul. Długa 1<br>00-001 Warszawa, NIP 1234567890.',
+            $text,
+        );
+        self::assertStringContainsString('napisz na dane@kawiarnia.pl', $text);
+        self::assertStringContainsString('po 90 dniach', $text);
+        self::assertStringContainsString('<h2>Komentarze</h2>', $text);
+        self::assertStringContainsString('narzędzia statystyczne: Google Analytics,', $text);
+        self::assertStringContainsString('narzędzia marketingowe: Meta Pixel, Google Ads,', $text);
+        self::assertStringContainsString('<h2>Zgody na pliki cookie</h2>', $text);
+        foreach (['<h2>Konto na stronie</h2>', '<h2>Formularze</h2>', '<h2>Filmy i mapy</h2>'] as $absent) {
+            self::assertStringNotContainsString($absent, $text, 'Only what this site does.');
+        }
+        $blocks = $entry->body['sections'][0]['children'][0]['children'] ?? [];
+        self::assertGreaterThan(5, count($blocks), 'A text block for each part, to move or drop in the editor.');
+        self::assertStringStartsWith('<h2>Administrator danych</h2>', $blocks[1]['content']['html'] ?? '');
+
+        $this->app->entries()->create('page', 'pl', ['title' => 'Kontakt', 'body' => ['v' => 1, 'sections' => [[
+            'id' => 's', 'type' => 'section', 'children' => [['id' => 'c', 'type' => 'column', 'children' => [
+                ['id' => 'f', 'type' => 'form', 'content' => []],
+            ]]],
+        ]]]], null);
+        $this->app->settings()->set('comments.enabled', false);
+        $text = $this->text($this->draft(['document' => 'privacy']));
+        self::assertStringContainsString('<h2>Formularze</h2>', $text);
+        self::assertStringContainsString('po 24 miesiącach', $text);
+        self::assertStringNotContainsString('<h2>Komentarze</h2>', $text);
+    }
+
+    public function testADraftNeverReplacesAPageAlreadyThere(): void
+    {
+        $this->signIn();
+        $imported = $this->app->entries()->create('page', 'pl', ['title' => 'Polityka prywatności', 'status' => Entries::PUBLISHED], null);
+        $first = $this->draft(['document' => 'privacy']);
+        $second = $this->draft(['document' => 'privacy']);
+        self::assertSame(['/polityka-prywatnosci-2', '/polityka-prywatnosci-3'], [$first->path, $second->path]);
+        $kept = $this->app->entries()->find($imported->id) ?? self::fail();
+        self::assertSame([Entries::PUBLISHED, $imported->body], [$kept->status, $kept->body]);
+    }
+
+    public function testACookiePolicyAndAnAccessibilityStatementAreDraftedInTheChosenLanguage(): void
+    {
+        $this->signIn();
+        $this->app->settings()->set('content.locales', ['pl', 'en']);
+        $cookies = $this->draft(['document' => 'cookies', 'locale' => 'en']);
+        self::assertSame(['Cookie policy', 'en'], [$cookies->title, $cookies->locale]);
+        $text = $this->text($cookies);
+        self::assertMatchesRegularExpression('#<strong>(__Host-)?lumos-[0-9a-f]{8}</strong>#', $text, 'The session cookie, by its name.');
+        self::assertStringContainsString('The site uses no marketing or statistics cookies.', $text);
+        self::assertStringNotContainsString('lumos-consent', $text, 'No banner, no choice to remember.');
+
+        $this->app->consent()->save([
+            'ga4' => '', 'gtm' => '', 'matomo_url' => 'https://stats.example.com', 'matomo_site' => '3', 'pixel' => '',
+        ]);
+        $text = $this->text($this->draft(['document' => 'cookies', 'locale' => 'pl']));
+        self::assertStringContainsString('<strong>Matomo</strong> (stats.example.com)', $text);
+        self::assertStringContainsString('<a href=\"#cookie-settings\">', $text);
+        self::assertStringContainsString('Strona nie używa plików cookie marketingowych.', $text);
+
+        $statement = $this->draft(['document' => 'accessibility']);
+        self::assertSame('Deklaracja dostępności', $statement->title);
+        $text = $this->text($statement);
+        self::assertStringContainsString('[nazwa podmiotu] zobowiązuje się zapewnić dostępność', $text);
+        self::assertStringContainsString('<h2>Informacje zwrotne i dane kontaktowe</h2>', $text);
+        self::assertStringContainsString('Data sporządzenia deklaracji: ' . gmdate('Y-m-d'), $text);
+        self::assertSame(['Privacy policy', 'Accessibility statement'], [
+            $this->draft(['document' => 'privacy', 'locale' => 'en'])->title,
+            $this->draft(['document' => 'accessibility', 'locale' => 'en'])->title,
+        ]);
+    }
+
+    public function testOnlyOwnersDraftThemAndOnlyWithTheFormsToken(): void
+    {
+        $this->signIn();
+        self::assertSame(422, $this->post('/admin/privacy/page', ['document' => 'terms'])->status);
+        self::assertSame(422, $this->post('/admin/privacy/page', ['document' => 'privacy', 'locale' => 'de'])->status);
+        $forged = $this->app->handle(new Request('POST', '/admin/privacy/page', '', body: ['document' => 'privacy']));
+        self::assertSame(419, $forged->status);
+        self::assertSame(0, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'page'"));
+
+        $this->app->auth()->logout();
+        $this->signIn('admin');
+        self::assertSame(403, $this->post('/admin/privacy/page', ['document' => 'privacy'])->status);
+        self::assertSame(0, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'page'"));
     }
 
     public function testOnlyOwnersSeeIt(): void
     {
         $this->signIn('admin');
         self::assertSame(403, $this->get('/admin/privacy')->status);
+    }
+
+    /** @param array<string, string> $body */
+    private function draft(array $body): Entry
+    {
+        $made = $this->post('/admin/privacy/page', $body);
+        self::assertSame(303, $made->status);
+
+        return $this->app->entries()->find((int) basename((string) $made->header('Location'))) ?? self::fail();
+    }
+
+    private function text(Entry $entry): string
+    {
+        return (string) json_encode($entry->body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     private function submission(string $email, string $at, string $message = 'Dzień dobry'): void
