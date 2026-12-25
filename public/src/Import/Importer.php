@@ -50,6 +50,7 @@ use Dotify\Lumos\Utils\Slug;
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
  *                           front: array{shows: string, page: int}, logo?: int, kit?: int, kit_read?: bool, types?: list<string>,
  *                           identity?: array{name: string, favicon: int, timezone: string},
+ *                           discussion?: array{open: bool, registered: bool},
  *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>, language?: string,
  *                           fonts?: list<string>,
  *                           items?: list<array{kind: string, id: int, title: string, what: string}>,
@@ -175,6 +176,11 @@ final class Importer
                 'timezone' => is_string($site['timezone'] ?? null) ? trim($site['timezone']) : '',
             ],
             'types' => array_map(strval(...), array_keys($counts)),
+            // Whether new posts took comments and only from registered users: an older exporter does not say.
+            ...(is_array($site['comments'] ?? null) ? ['discussion' => [
+                'open' => ($site['comments']['open'] ?? false) === true,
+                'registered' => ($site['comments']['registered'] ?? false) === true,
+            ]] : []),
             'custom' => array_values(array_filter(
                 array_map(strval(...), array_keys($counts)),
                 static fn (string $type): bool => !in_array($type, ['post', 'page'], true) && preg_match(self::NOT_CONTENT, $type) !== 1
@@ -497,6 +503,9 @@ final class Importer
                 $input['excerpt'] = mb_substr(trim(strip_tags((string) ($item['excerpt'] ?? ''))), 0, 1000);
                 $input['published_at'] = is_string($item['date'] ?? null) ? $item['date'] : null;
                 $input['author_name'] = is_string($item['author'] ?? null) ? $item['author'] : '';
+                if (is_bool($item['comments'] ?? null)) {
+                    $input['comments'] = $item['comments'];
+                }
             }
             // Kept as they are here when the old site has none.
             $seo = $this->seo($state, is_array($item['seo'] ?? null) ? $item['seo'] : [], $input['title']);
@@ -1447,7 +1456,8 @@ final class Importer
 
     /**
      * The site's name, icon and time zone, which WordPress keeps and Elementor's site identity writes. Lumos keeps no
-     * tagline, so that stays behind. A dry run counts them and writes nothing.
+     * tagline, so that stays behind. Comments are turned on when the old site took them. A dry run counts them and
+     * writes nothing.
      *
      * @param State $state
      */
@@ -1466,6 +1476,16 @@ final class Importer
         if ($icon !== null && ($this->dry || $this->app->media()->image($icon) !== null)) {
             if (!$this->dry) {
                 $settings->set('site.favicon', $icon);
+            }
+            $this->count($state, 'setting', 'updated');
+        }
+        // Comments: turned on when the old site took them on new posts, for whoever it took them from. A site whose
+        // comments are already on keeps its own choice.
+        $discussion = $state['discussion'] ?? null;
+        if ($discussion !== null && $discussion['open'] && !$settings->bool('comments.enabled')) {
+            if (!$this->dry) {
+                $settings->set('comments.enabled', true);
+                $settings->set('comments.who', $discussion['registered'] ? 'signed-in' : 'everyone');
             }
             $this->count($state, 'setting', 'updated');
         }

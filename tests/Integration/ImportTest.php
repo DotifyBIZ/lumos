@@ -562,6 +562,36 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(4, $state['counts']['setting']['updated']);
     }
 
+    public function testCommentsAreTurnedOnWhenTheOldSiteTookThem(): void
+    {
+        $settings = $this->app->settings();
+        $open = static function (array $site): array {
+            $site['manifest']['site']['comments'] = ['open' => true, 'registered' => true];
+            $site['entries:post']['items'][0]['comments'] = false;
+
+            return $site;
+        };
+        $this->import([], [], true, $open);
+        self::assertFalse($settings->bool('comments.enabled'), 'A dry run writes nothing.');
+        Importer::clear($this->app);
+
+        $this->import([], [], false, $open);
+        self::assertTrue($settings->bool('comments.enabled'));
+        self::assertSame('signed-in', $settings->string('comments.who'), 'Only registered users commented there.');
+        $post = $this->app->entries()->findByPath('pl', '/witaj') ?? self::fail('No post.');
+        self::assertFalse($post->comments, 'The post had its comments closed.');
+    }
+
+    public function testCommentsStayOffWhenTheOldSiteDidNotTakeThem(): void
+    {
+        $this->import([], [], false, static function (array $site): array {
+            $site['manifest']['site']['comments'] = ['open' => false, 'registered' => false];
+
+            return $site;
+        });
+        self::assertFalse($this->app->settings()->bool('comments.enabled'));
+    }
+
     public function testATimeZoneAsAnOffsetIsLeftAloneWithANote(): void
     {
         $settings = $this->app->settings();
