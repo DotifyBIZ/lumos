@@ -10,10 +10,8 @@ use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The admin menu: short sections in a fixed order, the current page's section open, old module groups mapped. */
-#[RunTestsInSeparateProcesses]
 final class AdminNavTest extends DatabaseTestCase
 {
     private App $app;

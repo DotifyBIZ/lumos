@@ -15,10 +15,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Import\Client;
 use Dotify\Lumos\Import\Importer;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** A whole import from a WordPress site, read through an exporter that answers from memory. */
-#[RunTestsInSeparateProcesses]
 final class ImportTest extends DatabaseTestCase
 {
     /** YouTube's picture of a video: the smallest JPEG. */

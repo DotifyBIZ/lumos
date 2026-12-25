@@ -24,6 +24,10 @@ final class AuthTest extends DatabaseTestCase
         parent::setUpBeforeClass();
         (new Migrator(self::$db))->migrate(['' => LUMOS_ROOT . '/database/migrations']);
         self::$app = new App(LUMOS_ROOT, self::config());
+    }
+
+    protected function setUp(): void
+    {
         (new Roles(self::$db))->seedDefaults(Permissions::keys(self::$app->events));
     }
 

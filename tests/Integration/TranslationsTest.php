@@ -14,10 +14,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** An entry's versions in the site's languages, linked in the editors, and the language switcher that leads to them. */
-#[RunTestsInSeparateProcesses]
 final class TranslationsTest extends DatabaseTestCase
 {
     private App $app;

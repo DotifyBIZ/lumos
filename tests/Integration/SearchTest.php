@@ -15,10 +15,8 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The site's own search index: words found plainly, in other forms and with a typo, best first. */
-#[RunTestsInSeparateProcesses]
 final class SearchTest extends DatabaseTestCase
 {
     private App $app;
