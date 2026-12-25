@@ -1894,6 +1894,7 @@ return [
     'Code snippet' => 'Fragment kodu',
     'Hotjar' => 'Hotjar',
     'Microsoft Clarity' => 'Microsoft Clarity',
+    'Matomo' => 'Matomo',
     'LinkedIn Insight Tag' => 'LinkedIn Insight Tag',
     'Unknown code' => 'Nieznany kod',
     'Left out' => 'Pominięto',

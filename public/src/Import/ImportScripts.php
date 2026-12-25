@@ -21,11 +21,12 @@ use Dotify\Lumos\Consent;
 final class ImportScripts
 {
     /** What the old site's code is known by, in the order it is looked for; the value is the Cookies setting, if Lumos has one. */
-    public const TOOLS = ['ga4' => 'ga4', 'gtm' => 'gtm', 'pixel' => 'pixel', 'hotjar' => null, 'clarity' => null, 'linkedin' => null];
+    public const TOOLS = ['ga4' => 'ga4', 'gtm' => 'gtm', 'matomo' => 'matomo', 'pixel' => 'pixel', 'hotjar' => null, 'clarity' => null,
+        'linkedin' => null];
 
     /** The consent category a tool is behind. */
-    public const CATEGORY = ['ga4' => 'statistics', 'gtm' => 'statistics', 'pixel' => 'marketing', 'hotjar' => 'statistics',
-        'clarity' => 'statistics', 'linkedin' => 'marketing'];
+    public const CATEGORY = ['ga4' => 'statistics', 'gtm' => 'statistics', 'matomo' => 'statistics', 'pixel' => 'marketing',
+        'hotjar' => 'statistics', 'clarity' => 'statistics', 'linkedin' => 'marketing'];
 
     private const PATTERNS = [
         'ga4' => '/gtag\/js\?id=(G-[A-Z0-9]{4,15})|gtag\(\s*[\'"]config[\'"]\s*,\s*[\'"](G-[A-Z0-9]{4,15})/',
@@ -57,6 +58,13 @@ final class ImportScripts
             if (preg_match($pattern, $code, $match) === 1) {
                 $found[] = ['tool' => $tool, 'id' => mb_substr(implode('', array_slice($match, 1)), 0, 40)];
             }
+        }
+        // Matomo is its address and the site's number there, as "https://stats.example.com/ 3".
+        if (
+            preg_match('#var\s+u\s*=\s*[\'"](?:https:)?//([a-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~-]+)*)/?[\'"]#i', $code, $url) === 1
+            && preg_match('#[\'"]setSiteId[\'"]\s*,\s*[\'"]?([1-9][0-9]{0,8})#', $code, $site) === 1
+        ) {
+            $found[] = ['tool' => 'matomo', 'id' => 'https://' . $url[1] . '/ ' . $site[1]];
         }
 
         return $found;
@@ -141,6 +149,14 @@ final class ImportScripts
             foreach ($script['tools'] as $found) {
                 $key = self::TOOLS[$found['tool']];
                 if ($key === null) {
+                    continue;
+                }
+                if ($key === 'matomo') {
+                    [$url, $site] = explode(' ', $found['id'], 2) + ['', ''];
+                    if ($tools['matomo_url'] !== '' && [$tools['matomo_url'], $tools['matomo_site']] !== [$url, $site]) {
+                        return 'A different ID is already set on the Cookies page.';
+                    }
+                    [$tools['matomo_url'], $tools['matomo_site']] = [$url, $site];
                     continue;
                 }
                 if ($tools[$key] !== '' && $tools[$key] !== $found['id']) {

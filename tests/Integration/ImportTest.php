@@ -612,6 +612,21 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame([['tool' => 'clarity', 'id' => 'abcde12345']], $id($clarity));
         self::assertSame([['tool' => 'linkedin', 'id' => '123456']], $id('<script>_linkedin_partner_id = "123456";</script>'));
         self::assertSame([], $id('<script>console.log("G-NOTATRACKER")</script>'));
+
+        $matomo = '<script>var _paq = window._paq = window._paq || []; (function() { var u="//stats.example.com/";'
+            . ' _paq.push([\'setTrackerUrl\', u+\'matomo.php\']); _paq.push([\'setSiteId\', \'3\']); })();</script>';
+        self::assertSame([['tool' => 'matomo', 'id' => 'https://stats.example.com/ 3']], $id($matomo));
+    }
+
+    public function testAnOldMatomoIsAddedWithItsAddressAndSite(): void
+    {
+        $code = '<script>var u="https://stats.example.com/"; _paq.push(["setSiteId", "3"]);</script>';
+        $script = ImportScripts::script('head', '', $code) ?? self::fail('No script.');
+        $this->app->settings()->set(Importer::STATE, ['scripts' => [$script]]);
+
+        self::assertNull(ImportScripts::decide($this->app, 0, true));
+        $tools = $this->app->consent()->tools();
+        self::assertSame(['https://stats.example.com/', '3'], [$tools['matomo_url'], $tools['matomo_site']]);
     }
 
     public function testAnExporterWithoutScriptsListsNone(): void
