@@ -477,6 +477,10 @@ final class App
                         $this->pageCache?->clear();
                     }
                 }],
+                // A newer release, when the owner switched automatic updates on (never on a site Nox manages).
+                'updates' => ['label' => 'Automatic updates', 'every' => 21600, 'run' => function (): void {
+                    (new AutoUpdate($this))->run(time());
+                }],
                 'backup' => ['label' => 'Daily backup', 'every' => 86400, 'run' => function (): void {
                     if ($this->settings()->bool('backups.daily', true)) {
                         $name = $this->backups()->create(time());
@@ -1158,6 +1162,7 @@ final class App
         $r->post('/admin/packages', [Admin\PackagesController::class, 'upload'], $backups + ['confirm' => true]);
         $r->post('/admin/packages/check', [Admin\PackagesController::class, 'check'], $backups);
         $r->post('/admin/packages/files', [Admin\PackagesController::class, 'files'], $backups);
+        $r->post('/admin/packages/automatic', [Admin\PackagesController::class, 'automatic'], $backups);
         $r->get('/admin/update', [Admin\UpdateController::class, 'show'], $backups);
         $r->post('/admin/update', [Admin\UpdateController::class, 'start'], $backups + ['confirm' => true]);
         $r->post('/admin/update/{step:backup|download|install}', [Admin\UpdateController::class, 'step'], $backups + ['confirm' => true]);

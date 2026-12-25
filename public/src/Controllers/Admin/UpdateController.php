@@ -47,12 +47,15 @@ final class UpdateController extends Controller
      */
     public function step(Request $request, array $params): Response
     {
+        $step = $params['step'] ?? '';
+        if ($step !== 'database' && $this->app->nox()->connected()) {
+            return Response::jsonError(403, 'nox', $this->t('Nox updates this site.'));
+        }
         $db = $this->app->db();
         if (!$db->lock('lumos_update')) {
             return Response::jsonError(409, 'busy', $this->t('An update is already running.'));
         }
         @set_time_limit(0);
-        $step = $params['step'] ?? '';
         // Where the release waits between its download and its install; one update runs at a time.
         $file = $this->app->packages()->workFolder() . '/update.zip';
         try {
@@ -113,9 +116,12 @@ final class UpdateController extends Controller
         return ['version' => $package['version']];
     }
 
-    /** @return array{version: string, zip: string}|null the newer release the last check found */
+    /** @return array{version: string, zip: string}|null the newer release the last check found; none when Nox updates */
     private function latest(): ?array
     {
+        if ($this->app->nox()->connected()) {
+            return null;
+        }
         $latest = $this->app->settings()->get(PackagesController::LATEST);
         $version = is_array($latest) ? (string) ($latest['version'] ?? '') : '';
         if (!is_array($latest) || !is_string($latest['zip'] ?? null) || !version_compare($version, App::VERSION, '>')) {

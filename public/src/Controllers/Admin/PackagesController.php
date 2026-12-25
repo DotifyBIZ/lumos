@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Controllers\Admin;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\AutoUpdate;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
@@ -31,7 +32,25 @@ final class PackagesController extends Controller
             'previous' => $previous['version'] ?? null,
             'back' => $previous !== null && $previous['migrations'] === $this->migrations(),
             'files' => $this->app->settings()->get('integrity.last'),
+            'automatic' => $this->app->settings()->bool(AutoUpdate::ON),
+            'nox' => $this->app->nox()->connected(),
+            'last' => $this->app->settings()->get(AutoUpdate::LAST),
         ]);
+    }
+
+    /** Switches automatic updates on or off; a site Nox manages updates only through Nox. */
+    public function automatic(Request $request): Response
+    {
+        if ($this->app->nox()->connected()) {
+            return $this->redirectWith('/admin/packages', 'danger', $this->t('Nox updates this site.'));
+        }
+        $on = $request->input('automatic') === '1';
+        $this->app->settings()->set(AutoUpdate::ON, $on);
+        $this->audit('updates.automatic', 'release:lumos', ['on' => $on]);
+
+        $said = $on ? 'Lumos will update itself.' : 'Lumos will wait for you to update it.';
+
+        return $this->redirectWith('/admin/packages', 'success', $this->t($said));
     }
 
     /** Checks Lumos's own files against the release now, as the daily task does. */
@@ -61,7 +80,11 @@ final class PackagesController extends Controller
             return $this->redirectWith('/admin/packages', 'danger', $message);
         }
         try {
-            if ($this->app->packages()->inspect($tmp)['kind'] === 'release' && !$this->backup()) {
+            $release = $this->app->packages()->inspect($tmp)['kind'] === 'release';
+            if ($release && $this->app->nox()->connected()) {
+                return $this->redirectWith('/admin/packages', 'danger', $this->t('Nox updates this site.'));
+            }
+            if ($release && !$this->backup()) {
                 return $this->redirectWith('/admin/packages', 'danger', $this->t('The backup failed, so nothing was changed.'));
             }
             $package = $this->app->packages()->install($tmp, $this->migrations());
