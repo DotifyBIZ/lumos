@@ -54,9 +54,8 @@ if (is_array($files)) {
             <form class="form" method="post" action="<?= $this->url('/admin/packages') ?>" enctype="multipart/form-data"
                 data-confirm="<?= $this->t('Put this package in place? A release is installed after a backup.') ?>">
                 <?= $this->insert('partials/csrf') ?>
-                <div class="input-group">
-                    <input class="input" type="file" name="package" accept=".zip,application/zip" required
-                        aria-label="<?= $this->t('A module, theme or Lumos release as a zip') ?>">
+                <div class="cluster">
+                    <?= $this->insert('partials/file-pick', ['id' => 'package', 'name' => 'package', 'label' => $this->translator()->t('Choose a file'), 'accept' => '.zip,application/zip']) ?>
                     <button class="button button--primary" type="submit"><?= $this->icon('arrow-up-tray') ?> <?= $this->t('Upload') ?></button>
                 </div>
             </form>

@@ -411,6 +411,21 @@ final class AdminAccessTest extends DatabaseTestCase
         return $this->app->handle(new Request('GET', '/admin/find', '', query: ['q' => $query]));
     }
 
+    public function testTheLanguageIsSwitchedFromTheMenuWithoutConfirmingAndBackOnTheSameScreen(): void
+    {
+        $id = $this->signIn('editor');
+        $this->app->session()->set('auth.confirmed_at', time() - 3600);
+
+        $response = $this->post('/admin/account/language', ['locale' => 'pl', 'back' => '/admin/pages']);
+        self::assertSame(302, $response->status);
+        self::assertSame('/admin/pages', $response->header('Location'));
+        self::assertSame('pl', self::$db->value('SELECT locale FROM users WHERE id = ?', [$id]));
+
+        $response = $this->post('/admin/account/language', ['locale' => 'xx', 'back' => 'https://example.org/admin']);
+        self::assertSame('/admin', $response->header('Location'));
+        self::assertNull(self::$db->value('SELECT locale FROM users WHERE id = ?', [$id]));
+    }
+
     private function get(string $path): Response
     {
         return $this->app->handle(new Request('GET', $path, ''));

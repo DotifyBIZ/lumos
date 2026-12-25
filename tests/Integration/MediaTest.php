@@ -238,6 +238,18 @@ final class MediaTest extends DatabaseTestCase
         $this->signIn('editor');
         self::assertSame(404, $this->get('/admin/media/999999')->status);
     }
+
+    public function testTheUploadAreaHasOurOwnButtonAndKeepsTheInputLabelled(): void
+    {
+        $this->signIn('editor');
+
+        $body = $this->get('/admin/media')->body;
+
+        self::assertStringContainsString('<label class="button button--secondary" for="files">', $body);
+        self::assertStringContainsString('Choose files', $body);
+        self::assertMatchesRegularExpression('/<input class="visually-hidden" id="files"[^>]*type="file"/', $body);
+    }
+
     public function testAViewerCannotUpload(): void
     {
         $this->signIn('viewer');

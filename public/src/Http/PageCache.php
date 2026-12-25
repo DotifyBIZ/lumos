@@ -15,6 +15,9 @@ final class PageCache
     /** The longest a page is kept: what changes with time alone, such as a list of coming events, shows within this. */
     public const KEEP_SECONDS = 3600;
 
+    /** How long past that a page is still kept, to be sent while the database cannot be opened (stale). */
+    public const STALE_SECONDS = 86400;
+
     public function __construct(private readonly string $directory)
     {
     }
@@ -42,13 +45,24 @@ final class PageCache
 
     public function get(string $key, int $now): ?Response
     {
+        return $this->read($key, $now);
+    }
+
+    /** The page even if its time is past, within STALE_SECONDS: for while the database cannot be opened. */
+    public function stale(string $key, int $now): ?Response
+    {
+        return $this->read($key, $now - self::STALE_SECONDS);
+    }
+
+    private function read(string $key, int $now): ?Response
+    {
         $stored = is_file($key) ? json_decode((string) file_get_contents($key), true) : null;
         if (
             !is_array($stored) || !is_int($stored['until'] ?? null) || $stored['until'] <= $now
             || !is_string($stored['body'] ?? null) || !is_array($stored['headers'] ?? null)
         ) {
-            // An old page goes, so the folder holds no more than the pages being asked for.
-            if (is_file($key)) {
+            // A page past its stale time goes, so the folder holds no more than the pages being asked for.
+            if (is_file($key) && (!is_array($stored) || (int) ($stored['until'] ?? 0) + self::STALE_SECONDS <= time())) {
                 @unlink($key);
             }
 

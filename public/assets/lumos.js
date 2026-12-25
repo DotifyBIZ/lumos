@@ -185,6 +185,14 @@
     }
   });
 
+  // File fields: show the chosen names in our own text, not the browser's.
+  document.querySelectorAll('[data-file-pick]').forEach((input) => {
+    input.addEventListener('change', () => {
+      const name = input.closest('.file-pick')?.querySelector('[data-file-name]');
+      if (name) name.textContent = [...input.files].map((file) => file.name).join(', ');
+    });
+  });
+
   // Media library: upload by dropping files or choosing them, then reload to show them.
   document.querySelectorAll('form[data-upload]').forEach((form) => {
     const zone = form.querySelector('[data-dropzone]');

@@ -28,6 +28,7 @@ use Dotify\Lumos\Controllers\InstallController;
 use Dotify\Lumos\Controllers\NoxController;
 use Dotify\Lumos\Controllers\SiteController;
 use Dotify\Lumos\Database\Database;
+use Dotify\Lumos\Database\DatabaseUnavailable;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Http\PageCache;
@@ -218,6 +219,7 @@ final class App
         $started = microtime(true);
         $this->request = $request;
         $area = 'site';
+        $kept = null;
         try {
             $installed = $this->isInstalled();
             $refused = !$installed || $this->config()->firewall() ? Firewall::refuses($request) : null;
@@ -275,6 +277,10 @@ final class App
             return $response;
         } catch (HttpException $exception) {
             return $this->finish($this->httpError($request, $exception, $area), $area);
+        } catch (DatabaseUnavailable $exception) {
+            $this->log->error('The database could not be opened', ['message' => $exception->getMessage(), 'path' => $request->path]);
+
+            return $this->databaseDown($request, $kept, $area);
         } catch (\Throwable $exception) {
             $this->log->error('Unhandled exception', [
                 'type' => $exception::class,
@@ -299,7 +305,11 @@ final class App
 
     public function db(): Database
     {
-        return $this->db ??= Database::connect($this->config()->database());
+        try {
+            return $this->db ??= Database::connect($this->config()->database());
+        } catch (\PDOException $exception) {
+            throw new DatabaseUnavailable($exception->getMessage(), 0, $exception);
+        }
     }
 
     public function crypto(): Crypto
@@ -959,6 +969,7 @@ final class App
         $r->get('/admin/account', [Admin\AccountController::class, 'show'], $admin);
         $r->post('/admin/account', [Admin\AccountController::class, 'saveProfile'], $confirm);
         $r->post('/admin/account/password', [Admin\AccountController::class, 'changePassword'], $admin);
+        $r->post('/admin/account/language', [Admin\AccountController::class, 'saveLanguage'], $admin);
         $r->get('/admin/account/two-factor', [Admin\AccountController::class, 'totpSetup'], $admin);
         $r->post('/admin/account/two-factor', [Admin\AccountController::class, 'enableTotp'], $confirm);
         $r->post('/admin/account/two-factor/disable', [Admin\AccountController::class, 'disableTotp'], $confirm);
@@ -1332,6 +1343,25 @@ final class App
     }
 
     /** The error page, or plain HTML when even that cannot be rendered. */
+    /**
+     * While the database cannot be opened: the last kept version of the page, even an old one, or else a 503 that
+     * search engines and monitors read as a short outage.
+     */
+    private function databaseDown(Request $request, ?string $kept, string $area): Response
+    {
+        $page = $kept === null ? null : $this->pageCache?->stale($kept, time());
+        if ($page !== null) {
+            return $page->withHeader('Cache-Control', 'no-store');
+        }
+        $title = $this->translator()->t('Back in a moment');
+        $message = $this->translator()->t('The site cannot be reached right now. Try again in a minute.');
+        $response = $area === 'api' || $request->wantsJson()
+            ? Response::jsonError(503, 'unavailable', $message)
+            : Response::html($this->errorPage(503, $title, $message), 503);
+
+        return $response->withHeader('Retry-After', '60')->withHeader('Cache-Control', 'no-store');
+    }
+
     private function errorPage(int $status, string $title, string $message): string
     {
         try {

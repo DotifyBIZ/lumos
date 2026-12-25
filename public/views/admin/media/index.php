@@ -35,8 +35,7 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
         <?= $this->icon('cloud-arrow-up') ?>
         <p><strong><?= $this->t('Drop files here') ?></strong></p>
         <p class="text-sm"><?= $this->t('JPG, PNG, GIF, WebP, AVIF, SVG or PDF, up to %d MB each.', $maxMb) ?></p>
-        <label class="visually-hidden" for="files"><?= $this->t('Choose files') ?></label>
-        <input class="input" id="files" name="files[]" type="file" multiple required accept="<?= $this->e($accept) ?>" data-upload-input>
+        <?= $this->insert('partials/file-pick', ['id' => 'files', 'name' => 'files[]', 'label' => $this->translator()->t('Choose files'), 'accept' => $accept, 'multiple' => true, 'attributes' => 'data-upload-input']) ?>
         <button class="button button--primary" type="submit" data-upload-submit><?= $this->icon('arrow-up-tray', 'icon icon--sm') ?> <?= $this->t('Upload') ?></button>
     </div>
     <p class="field__error" role="alert" data-upload-error hidden></p>

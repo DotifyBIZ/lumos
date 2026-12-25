@@ -42,6 +42,20 @@ final class AccountController extends Controller
         return $this->redirectWith('/admin/account', 'success', $this->t('Your profile is saved.'));
     }
 
+    /**
+     * The admin's language, from the account menu: only the user's own language changes, so no confirmation is asked
+     * for. Back to the screen it was chosen on.
+     */
+    public function saveLanguage(Request $request): Response
+    {
+        $locale = $request->input('locale');
+        $locales = Translator::available($this->app->languageDirectories());
+        $this->app->users()->setLocale($this->user()->id, array_key_exists($locale, $locales) ? $locale : null);
+        $back = $request->input('back');
+
+        return Response::redirect($this->app->url(preg_match('~^/admin(/[A-Za-z0-9/_-]*)?$~', $back) === 1 ? $back : '/admin'));
+    }
+
     public function changePassword(Request $request): Response
     {
         $user = $this->user();
