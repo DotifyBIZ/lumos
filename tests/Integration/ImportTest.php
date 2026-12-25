@@ -15,6 +15,7 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Import\Client;
 use Dotify\Lumos\Import\Importer;
+use Dotify\Lumos\Import\ImportSubmissions;
 use Dotify\Lumos\Import\ImportUsers;
 use Dotify\Lumos\Tests\Unit\LegacyHashTest;
 
@@ -574,6 +575,53 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['The comments of the site were not read. Update Lumos Exporter on the site.'], $reasons);
     }
 
+    public function testFormSubmissionsComeInWithTheirDatesAndAreNotDuplicated(): void
+    {
+        $state = $this->import();
+        $calendar = $this->app->entries()->findByPath('pl', '/kalendarz') ?? self::fail('No calendar.');
+        $list = $this->app->forms()->listing(1)['items'];
+
+        self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 0], $state['counts']['submission']);
+        self::assertCount(2, $list, 'The one in the bin stays behind.');
+        [$loose, $matched] = $list;
+        self::assertSame(
+            [$calendar->id, 'Zapisy', $calendar->title, '2025-04-05 06:07:08'],
+            [$matched['content_id'], $matched['form'], $matched['page'], $matched['created_at']],
+        );
+        self::assertSame(
+            [
+                ['label' => 'Imię', 'value' => 'Ola'],
+                ['label' => 'E-mail', 'value' => 'ola@example.com'],
+                ['label' => 'Dzień', 'value' => 'Niedziela'],
+            ],
+            $matched['data'],
+        );
+        self::assertSame([null, 'Newsletter', '/gdzies/'], [$loose['content_id'], $loose['form'], $loose['page']]);
+        self::assertSame([['label' => 'email', 'value' => 'ktos@example.com']], $loose['data']);
+        $kept = self::$db->value("SELECT COUNT(*) FROM import_map WHERE kind = 'submission' AND data LIKE '%ola@%'");
+        self::assertSame(0, (int) $kept, 'Their answers are not kept in the map.');
+
+        Importer::clear($this->app);
+        $again = $this->import();
+        self::assertSame(['created' => 0, 'updated' => 2, 'skipped' => 0], $again['counts']['submission']);
+        self::assertCount(2, $this->app->forms()->listing(1)['items']);
+    }
+
+    public function testAnExporterWithoutSubmissionsIsNotedAndTheImportGoesOn(): void
+    {
+        $state = $this->import([], [], false, static function (array $site): array {
+            unset($site['submissions']);
+
+            return $site;
+        });
+
+        self::assertNotNull($state['finished_at']);
+        self::assertArrayNotHasKey('submission', $state['counts']);
+        $noted = array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'submission');
+        self::assertSame([ImportSubmissions::NO_SUBMISSIONS], array_column($noted, 'reason'));
+        self::assertSame([], $this->app->forms()->listing(1)['items']);
+    }
+
     public function testAnExporterWithoutUsersIsNotedAndTheImportGoesOn(): void
     {
         $state = $this->import();
@@ -850,7 +898,7 @@ final class ImportTest extends DatabaseTestCase
             public function get(string $route, array $query = []): array
             {
                 $key = implode(':', [$route, ...array_values(array_intersect_key($query, ['type' => 1, 'taxonomy' => 1]))]);
-                $answer = $this->site[$key] ?? (in_array($route, ['comments', 'users'], true)
+                $answer = $this->site[$key] ?? (in_array($route, ['comments', 'users', 'submissions'], true)
                     ? throw new \Dotify\Lumos\Exceptions\ValidationException(['route' => 'No such route.'])
                     : throw new \LogicException('Not on the site: ' . $key));
                 if (isset($answer['pages'])) {
@@ -1148,6 +1196,19 @@ final class ImportTest extends DatabaseTestCase
                     'content' => 'Gdzie?'],
             ]],
 
+            // Elementor Pro's: one on the calendar's form, one on a form that did not come in, one in the bin.
+            'submissions' => ['pages' => [[
+                ['id' => 7, 'post' => 12, 'element' => 'k4', 'form' => 'Zapisy', 'page' => 'https://old.example.com/kalendarz/',
+                    'user' => 0,
+                    'status' => 'new', 'date' => '2025-04-05 06:07:08',
+                    'values' => ['name' => 'Ola', 'email' => 'ola@example.com', 'dzien' => 'Niedziela']],
+                ['id' => 8, 'post' => 999, 'element' => 'zz', 'form' => 'Newsletter', 'page' => 'https://old.example.com/gdzies/',
+                    'user' => 3,
+                    'status' => 'read', 'date' => '2025-04-06 10:00:00', 'values' => ['email' => 'ktos@example.com']],
+            ], [
+                ['id' => 9, 'post' => 12, 'element' => 'k4', 'form' => 'Zapisy', 'page' => '', 'user' => 0, 'status' => 'trash',
+                    'date' => '2025-04-07 10:00:00', 'values' => ['name' => 'Spam']],
+            ]]],
             // Redirection's, Rank Math's and Yoast Premium's, as the exporter gives them.
             'redirects' => ['pages' => [[
                 [

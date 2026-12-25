@@ -60,6 +60,7 @@ final class Importer
      */
     public const STEPS = [
         'templates', 'category', 'tag', 'media', 'users', 'calculators', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'comments',
+        'submissions',
         'links', 'redirects', 'fonts', 'done',
     ];
 
@@ -221,6 +222,7 @@ final class Importer
             'parts' => (new ImportParts($this, $this->app, $this->userId, $this->layouts))->parts($state),
             'menus' => (new ImportMenus($this, $this->app, $this->client))->menus($state),
             'comments' => (new ImportComments($this, $this->app, $this->client))->comments($state),
+            'submissions' => (new ImportSubmissions($this, $this->app, $this->client))->submissions($state),
             'links' => (new ImportLinks($this, $this->app, $this->userId))->links($state),
             'redirects' => (new ImportRedirects($this, $this->app, $this->client))->redirects($state),
             'fonts' => (new ImportFonts($this, $this->app))->fonts($state),
