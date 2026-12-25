@@ -284,7 +284,7 @@ fieldset.field{min-width:0;margin:0;padding:0;border:0}
 .card--interactive:hover{transform:translateY(-3px);box-shadow:var(--shadow-md)}
 
 /* --- table + matrix --- */
-.table-wrap{overflow-x:auto;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm)}
+.table-wrap{position:relative;overflow-x:auto;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm)}
 .table{width:100%;min-width:36rem;text-align:left}
 .table--fit{min-width:0}
 .table th{padding:var(--space-3) var(--space-4);font-size:var(--text-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-muted);background:var(--color-surface-sunken);border-bottom:1px solid var(--color-border);white-space:nowrap}
