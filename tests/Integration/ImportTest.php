@@ -460,6 +460,28 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['wydarzenie'], array_keys(Types::all($this->app->settings())), 'The plugin\'s type stays out.');
     }
 
+    public function testPostsAndPagesKeepTheirCustomFields(): void
+    {
+        $this->import();
+        $settings = $this->app->settings();
+        self::assertSame(
+            [['rating_score', 'number'], ['podtytul', 'text'], ['event_hyperlink', 'link']],
+            array_map(static fn (array $field): array => [$field['key'], $field['kind']], Types::fieldsOf($settings, 'post')),
+            'A plugin\'s own fields stay out.',
+        );
+        self::assertSame(
+            [['podtytul', 'text']],
+            array_map(static fn (array $field): array => [$field['key'], $field['kind']], Types::fieldsOf($settings, 'page')),
+        );
+        $entries = $this->app->entries();
+        self::assertSame(
+            ['rating_score' => '92', 'podtytul' => 'Pierwszy wpis', 'event_hyperlink' => 'https://fb.me/e/1'],
+            $entries->findByPath('pl', '/witaj')?->fields,
+        );
+        self::assertSame(['podtytul' => 'Kim jesteśmy'], $entries->findByPath('pl', '/o-nas')?->fields);
+        self::assertSame(['wydarzenie'], array_keys(Types::all($settings)), 'Posts and pages are not added types.');
+    }
+
     public function testADryRunReportsWhatTheImportWouldDoAndWritesNothing(): void
     {
         $before = $this->snapshot();
@@ -814,6 +836,7 @@ final class ImportTest extends DatabaseTestCase
             'entries:page' => ['items' => [
                 [
                     'id' => 10, 'status' => 'publish', 'slug' => 'o-nas', 'parent' => 0, 'title' => 'O nas', 'image' => 30,
+                    'fields' => ['podtytul' => 'Kim jesteśmy', '_edit_last' => '1'],
                     'seo' => [
                         '_yoast_wpseo_title' => '%%title%% %%sep%% %%sitename%%', '_yoast_wpseo_metadesc' => 'Poznaj nasz zespół.',
                         '_yoast_wpseo_focuskw' => 'zespół', '_yoast_wpseo_opengraph-image-id' => '30',
@@ -956,6 +979,10 @@ final class ImportTest extends DatabaseTestCase
                     'rank_math_focus_keyword' => 'witaj,start', 'rank_math_robots' => ['noindex', 'nofollow'],
                 ],
                 'terms' => ['category' => [5], 'post_tag' => [6]],
+                'fields' => [
+                    'rating-score' => '92', 'Podtytul' => 'Pierwszy wpis',
+                    'event-hyperlink' => 'https://fb.me/e/1', '_x' => 'y', 'ppma_x' => 'z',
+                ],
             ]]],
             // Approved ones, as the exporter gives them: the reply after its parent, one on a post that is not here.
             'comments' => ['items' => [

@@ -460,7 +460,14 @@ final class Importer
         $type = $wordpress === null ? $state['step'] : 'entry';
         $list = $this->client->get('entries', ['type' => $wordpress ?? $type, 'page' => $state['page']]);
         $entries = $this->app->entries();
+        // Posts and pages keep their fields apart from the added types' (Types::fieldsOf), but are mapped the same way.
         $kind = null;
+        if ($wordpress === null) {
+            $kind = [
+                'key' => $type, 'name' => '', 'plural' => '', 'base' => '', 'public' => true,
+                'fields' => Types::fieldsOf($this->app->settings(), $type),
+            ];
+        }
         foreach (self::items($list) as $item) {
             if ($wordpress !== null) {
                 $kind ??= $this->type($state, $wordpress, $item);
@@ -665,10 +672,15 @@ final class Importer
                 static fn (array $row): array => isset($widened[$row['key']]) ? ['kind' => 'text', 'options' => ''] + $row : $row,
                 Fields::rows($type['fields']),
             );
-            $type = Types::save($this->app->settings(), $type['key'], [
-                'name' => $type['name'], 'plural' => $type['plural'], 'base' => $type['base'], 'public' => $type['public'],
-                'fields' => [...$rows, ...$added],
-            ], true, $this->app->contentLocales());
+            $rows = [...$rows, ...$added];
+            if (in_array($type['key'], ['page', 'post'], true)) {
+                $type['fields'] = Types::saveFields($this->app->settings(), $type['key'], $rows);
+            } else {
+                $type = Types::save($this->app->settings(), $type['key'], [
+                    'name' => $type['name'], 'plural' => $type['plural'], 'base' => $type['base'], 'public' => $type['public'],
+                    'fields' => $rows,
+                ], true, $this->app->contentLocales());
+            }
             // A key made twice gets a suffix: values follow the key the type kept for each label.
             $kept = array_column($type['fields'], 'key', 'label');
             foreach ($added as $field) {
