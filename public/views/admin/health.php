@@ -22,6 +22,7 @@ $labels = [
     'cache' => $t->t('Page cache'),
     'sign_ins' => $t->t('Failed sign-ins in 24 hours'),
     'migrations' => $t->t('Pending database updates'),
+    'images' => $t->t('Smaller image copies'),
 ];
 $states = [
     'good' => [$t->t('Good'), 'badge--success'],
@@ -43,6 +44,7 @@ $text = static function (string $key, int|string|null $value, string $state) use
             ? $t->t('%s GB', number_format((int) $value / 1073741824, 0, '.', ' '))
             : $t->t('%s MB', number_format((int) $value / 1048576, 0, '.', ' '))),
         'cache' => $value === null ? $t->t('Off') : $t->t('%d pages', (int) $value),
+        'images' => $value === null ? $t->t('Not available') : (string) $value,
         default => (string) $value,
     };
 };

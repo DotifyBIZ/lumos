@@ -158,6 +158,23 @@ final class View
         return $this->e(self::path($this->basePath, $path, $query));
     }
 
+    /**
+     * The srcset and sizes attributes of a library image that has smaller copies (Media::srcset), with a space before
+     * them; empty without copies, or in a view without the site. $sizes is how wide the image shows; by default the
+     * width of a section's content.
+     */
+    public function srcset(?int $media, string $sizes = '(min-width: 1140px) 1140px, 100vw'): string
+    {
+        $app = $this->shared['app'] ?? null;
+        $set = $media !== null && $app instanceof App ? $app->media()->srcset($media) : [];
+        if ($set === []) {
+            return '';
+        }
+        $candidates = array_map(fn (array $image): string => $this->url($image['src']) . ' ' . $image['width'] . 'w', $set);
+
+        return ' srcset="' . implode(', ', $candidates) . '" sizes="' . $this->e($sizes) . '"';
+    }
+
     /** Where the site lives below the host, such as /lumos; empty at the root. */
     public function basePath(): string
     {

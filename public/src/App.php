@@ -470,6 +470,12 @@ final class App
                 'schedule' => ['label' => 'Scheduled publishing', 'every' => 60, 'run' => function (): void {
                     (new Schedule($this))->apply(Database::now());
                 }],
+                // A batch of the images that have no copies yet, such as a library from before them.
+                'images' => ['label' => 'Smaller image copies', 'every' => 300, 'run' => function (): void {
+                    if ($this->media()->makeMissingCopies(20) > 0) {
+                        $this->pageCache?->clear();
+                    }
+                }],
                 'backup' => ['label' => 'Daily backup', 'every' => 86400, 'run' => function (): void {
                     if ($this->settings()->bool('backups.daily', true)) {
                         $name = $this->backups()->create(time());
