@@ -91,11 +91,8 @@ final class Importer
     /** Said when the exporter has no comments route: it is older than the one that reads them. */
     private const NO_COMMENTS = 'The comments of the site were not read. Update Lumos Exporter on the site.';
 
-    /** Media files downloaded in one step. */
-    private const FILES_PER_STEP = 5;
-
     /** Seconds a media step takes new files for; the rest wait for the next step, so a slow site never runs one into the limit. */
-    private const STEP_SECONDS = 20;
+    public const STEP_SECONDS = 20;
 
     /** Elementor's single templates; one shown on posts becomes the post template. */
     private const SINGLE = ['single', 'single-post'];
@@ -212,8 +209,8 @@ final class Importer
         $state = self::state($this->app) ?? throw new \LogicException('No import is running.');
         $this->dry = $state['dry'] ?? false;
         $more = match ($state['step']) {
-            'category', 'tag' => $this->terms($state),
-            'media' => $this->media($state),
+            'category', 'tag' => (new ImportTerms($this, $this->app, $this->client))->terms($state),
+            'media' => (new ImportMedia($this, $this->app, $this->client, $this->userId))->media($state),
             'calculators' => $this->calculators($state),
             'templates' => $this->templates($state),
             'page', 'post' => $this->entries($state),
@@ -243,108 +240,6 @@ final class Importer
     }
 
     // ---- The steps: each returns whether there is more of it ----------------------------------------
-
-    /** @param State $state */
-    private function terms(array &$state): bool
-    {
-        $taxonomy = $state['step'];
-        $list = $this->client->get('terms', ['taxonomy' => $taxonomy === 'tag' ? 'post_tag' : 'category', 'page' => $state['page']]);
-        foreach (self::items($list) as $item) {
-            $locale = $this->locale($state, $item['language'] ?? null);
-            $name = trim((string) preg_replace('/\s+/u', ' ', (string) ($item['name'] ?? '')));
-            $slug = Slug::make(rawurldecode((string) ($item['slug'] ?? '')), 100) ?: Slug::make($name, 100);
-            if ($name === '' || $slug === '') {
-                $this->problem($state, $taxonomy, $item, 'It has no name.');
-                continue;
-            }
-            $name = mb_substr($name, 0, 100);
-            $db = $this->app->db();
-            $mapped = $this->mapped($state['site'], $taxonomy, (int) ($item['id'] ?? 0));
-            if ($mapped !== null && $db->value('SELECT id FROM terms WHERE id = ?', [$mapped]) !== null) {
-                if (!$this->dry) {
-                    $db->run('UPDATE IGNORE terms SET name = ?, slug = ? WHERE id = ?', [$name, $slug, $mapped]);
-                }
-                $this->count($state, $taxonomy, 'updated', $item);
-            } else {
-                if (!$this->dry) {
-                    $sql = 'INSERT IGNORE INTO terms (taxonomy, locale, slug, name) VALUES (?, ?, ?, ?)';
-                    $db->run($sql, [$taxonomy, $locale, $slug, $name]);
-                }
-                $address = [$taxonomy, $locale, $slug];
-                $mapped = (int) $db->value('SELECT id FROM terms WHERE taxonomy = ? AND locale = ? AND slug = ?', $address);
-                $this->count($state, $taxonomy, 'created', $item);
-            }
-            $this->map($state['site'], $taxonomy, $item, $mapped);
-        }
-
-        $more = $this->next($state, $list);
-        if (!$more && $taxonomy === 'category' && !$this->dry) {
-            // Every category is in now, so a parent that came later in the list is found.
-            foreach ($this->maps($state['site'], 'category') as $row) {
-                $parent = $this->mapped($state['site'], 'category', (int) ($row['item']['parent'] ?? 0));
-                $this->app->db()->run('UPDATE terms SET parent_id = ? WHERE id = ?', [$parent, $row['target']]);
-            }
-        }
-
-        return $more;
-    }
-
-    /** @param State $state */
-    private function media(array &$state): bool
-    {
-        $began = $this->now();
-        $taken = 0;
-        $list = $this->client->get('media', ['page' => $state['page']]);
-        $items = self::items($list);
-        $media = $this->app->media();
-        foreach (array_slice($items, $state['offset'], self::FILES_PER_STEP) as $item) {
-            if ($taken++ > 0 && $this->now() - $began >= self::STEP_SECONDS) {
-                break; // the offset says where the next step goes on
-            }
-            $state['offset']++;
-            $id = (int) ($item['id'] ?? 0);
-            $alt = (string) ($item['alt'] ?? '');
-            $mapped = $this->mapped($state['site'], 'media', $id);
-            if ($mapped !== null && $media->find($mapped) !== null) {
-                if (!$this->dry) {
-                    $media->updateAlt($mapped, $alt);
-                }
-                $this->map($state['site'], 'media', $item, $mapped);
-                $this->count($state, 'media', 'updated', $item);
-                continue;
-            }
-            $address = (string) ($item['address'] ?? '');
-            $name = basename((string) (parse_url($address, PHP_URL_PATH) ?? '')) ?: 'file';
-            $path = (string) tempnam(sys_get_temp_dir(), 'lumos-import-');
-            try {
-                if ($this->dry) {
-                    // What the library refuses by its name, then whether the site gives the file, without downloading it.
-                    if (!isset(Media::TYPES[strtolower(pathinfo($name, PATHINFO_EXTENSION))])) {
-                        $refused = 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.';
-                        throw new ValidationException(['file' => $refused]);
-                    }
-                    $this->client->check($address);
-                    $stored = ['id' => 0];
-                } else {
-                    $this->client->download($address, $path, $media->maxFileBytes());
-                    $stored = $media->storeFile($path, rawurldecode($name), $this->userId);
-                    $media->updateAlt($stored['id'], $alt);
-                }
-                $this->map($state['site'], 'media', $item, $stored['id']);
-                $this->count($state, 'media', 'created', $item);
-            } catch (ValidationException $exception) {
-                $this->problem($state, 'media', $item + ['title' => $name], $exception->first());
-            } finally {
-                @unlink($path);
-            }
-        }
-        if ($state['offset'] < count($items)) {
-            return true;
-        }
-        $state['offset'] = 0;
-
-        return $this->next($state, $list);
-    }
 
     /**
      * Elementor's templates and kit, kept as the site sent them: the kit's colours and fonts for the pages that
@@ -1406,7 +1301,7 @@ final class Importer
     }
 
     /** Seconds by the importer's clock: a test gives its own. */
-    private function now(): float
+    public function now(): float
     {
         return ($this->clock ?? static fn (): float => microtime(true))();
     }
@@ -1686,6 +1581,12 @@ final class Importer
 
     // ---- Helpers -----------------------------------------------------------------------------------
 
+    /** Whether this is a dry run, as the state says. */
+    public function dry(): bool
+    {
+        return $this->dry;
+    }
+
     /**
      * An address on the old site as a path here; any other address as it was.
      *
@@ -1702,7 +1603,7 @@ final class Importer
      *
      * @param State $state
      */
-    private function locale(array &$state, mixed $code): string
+    public function locale(array &$state, mixed $code): string
     {
         $locales = [...$this->app->contentLocales(), ...($state['locales'] ?? [])];
         $code = is_string($code) && $code !== '' ? strtolower(substr($code, 0, 2)) : ($state['language'] ?? '');
@@ -1764,7 +1665,7 @@ final class Importer
      * @param array<string, mixed> $list
      * @return list<array<string, mixed>>
      */
-    private static function items(array $list): array
+    public static function items(array $list): array
     {
         return array_values(array_filter(is_array($list['items'] ?? null) ? $list['items'] : [], 'is_array'));
     }
@@ -1775,7 +1676,7 @@ final class Importer
      * @param State                $state
      * @param array<string, mixed> $list
      */
-    private function next(array &$state, array $list): bool
+    public function next(array &$state, array $list): bool
     {
         if (($list['more'] ?? false) !== true) {
             return false;
@@ -1785,7 +1686,7 @@ final class Importer
         return true;
     }
 
-    private function mapped(string $site, string $kind, int $sourceId): ?int
+    public function mapped(string $site, string $kind, int $sourceId): ?int
     {
         if ($sourceId <= 0) {
             return null;
@@ -1801,7 +1702,7 @@ final class Importer
     }
 
     /** Where import_map keeps a site's items: a dry run keeps its own apart. */
-    private function key(string $site): string
+    public function key(string $site): string
     {
         return $this->dry ? self::dryKey($site) : $site;
     }
@@ -1812,7 +1713,7 @@ final class Importer
     }
 
     /** @param array<string, mixed> $item */
-    private function map(string $site, string $kind, array $item, int $targetId): void
+    public function map(string $site, string $kind, array $item, int $targetId): void
     {
         $this->app->db()->run(
             'INSERT INTO import_map (site, kind, source_id, target_id, data, imported_at) VALUES (?, ?, ?, ?, ?, ?)
@@ -1827,7 +1728,7 @@ final class Importer
      * @param list<string> $kinds used when $kind is null
      * @return list<array{target: int, item: array<string, mixed>}>
      */
-    private function maps(string $site, ?string $kind, array $kinds = [], int $offset = 0, ?int $limit = null): array
+    public function maps(string $site, ?string $kind, array $kinds = [], int $offset = 0, ?int $limit = null): array
     {
         $kinds = $kind === null ? $kinds : [$kind];
         $rows = $this->app->db()->all(
@@ -1850,7 +1751,7 @@ final class Importer
      * @param 'created'|'updated'|'skipped' $what
      * @param array<string, mixed>           $item
      */
-    private function count(array &$state, string $kind, string $what, array $item = []): void
+    public function count(array &$state, string $kind, string $what, array $item = []): void
     {
         if ($this->dry && $item !== [] && count($state['items'] ?? []) < self::MAX_PROBLEMS) {
             $state['items'][] = [
@@ -1872,7 +1773,7 @@ final class Importer
      * @param State                $state
      * @param array<string, mixed> $item
      */
-    private function problem(array &$state, string $kind, array $item, string $reason): void
+    public function problem(array &$state, string $kind, array $item, string $reason): void
     {
         $this->count($state, $kind, 'skipped');
         $this->note($state, $kind, $item, $reason);
@@ -1884,7 +1785,7 @@ final class Importer
      * @param State                $state
      * @param array<string, mixed> $item
      */
-    private function note(array &$state, string $kind, array $item, string $reason): void
+    public function note(array &$state, string $kind, array $item, string $reason): void
     {
         if (count($state['problems']) < self::MAX_PROBLEMS) {
             $state['problems'][] = [
