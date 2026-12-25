@@ -59,6 +59,14 @@ final class AdminNavTest extends DatabaseTestCase
         self::assertSame(['content', 'site', 'maintenance'], $this->open($this->get('/admin/backups')->body));
     }
 
+    public function testTheTopBarHasASearchToggleForPhones(): void
+    {
+        $body = $this->get('/admin')->body;
+
+        self::assertMatchesRegularExpression('#<button[^>]*data-search-toggle[^>]*aria-label="Search"#', $body);
+        self::assertStringContainsString('id="admin-find-form"', $body);
+    }
+
     public function testOnlyTheClosestItemIsCurrent(): void
     {
         preg_match_all('#href="([^"]+)" aria-current="page"#', $this->get('/admin/import/links')->body, $current);

@@ -109,7 +109,11 @@ $sections = \Dotify\Lumos\AdminNav::sections(is_array($items) ? $items : [], $us
             </button>
             <p class="topbar__title"><?= $this->e($title) ?></p>
             <div class="topbar__actions">
-                <form class="topbar__search" method="get" action="<?= $this->url('/admin/find') ?>" role="search">
+                <button class="button button--ghost button--icon topbar__find" type="button" data-search-toggle
+                    aria-controls="admin-find-form" aria-expanded="false" aria-label="<?= $this->t('Search') ?>">
+                    <?= $this->icon('magnifying-glass') ?>
+                </button>
+                <form class="topbar__search" id="admin-find-form" method="get" action="<?= $this->url('/admin/find') ?>" role="search">
                     <label class="visually-hidden" for="admin-find"><?= $this->t('Search the admin') ?></label>
                     <input class="input" id="admin-find" name="q" type="search" placeholder="<?= $this->t('Search') ?>"
                         value="<?= $path === '/admin/find' ? $this->e($app->request()->queryString('q')) : '' ?>">

@@ -147,6 +147,7 @@ body.admin{overflow-x:hidden}
 .topbar__title{min-width:0;margin-right:auto;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .topbar__actions{display:flex;align-items:center;gap:var(--space-2);margin-left:auto}
 .topbar__search{display:flex;width:16rem;min-width:6rem;flex:0 1 auto}
+.topbar .topbar__find{display:none}
 .topbar__search .input{min-height:2.25rem;padding-block:.35rem}
 
 .page{width:100%;max-width:75rem;margin:0 auto;padding:var(--space-8) var(--space-6) var(--space-10)}
@@ -169,6 +170,14 @@ body.admin{overflow-x:hidden}
   .topbar__label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .page{padding:var(--space-6) var(--space-4) var(--space-9)}
   .page__title{font-size:var(--text-3xl)}
+}
+
+@media (max-width:39.99rem){
+  /* Search becomes an icon that opens a full-width row under the bar; without script the field stays in the bar. */
+  .topbar--js .topbar__find{display:inline-flex}
+  .topbar--js .topbar__search{display:none;position:absolute;top:100%;left:0;right:0;width:auto;padding:var(--space-2) var(--space-4);background:var(--color-bg);border-bottom:1px solid var(--color-border)}
+  .topbar--js.topbar--search-open .topbar__search{display:flex}
+  .topbar--js .topbar__search .input{width:100%}
 }
 
 /* ============ 5. COMPONENTS ============ */
