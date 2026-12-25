@@ -392,6 +392,8 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame(200, $this->save($page, ['fields' => ['podtytul' => 'Kim jesteśmy']])->status);
         $page = $this->reload($page);
         self::assertSame(['podtytul' => 'Kim jesteśmy'], $page->fields);
+        $live = $this->json($this->postJson('/admin/pages/' . $page->id . '/live', ['epoch' => null, 'seq' => -1]));
+        self::assertArrayNotHasKey('fields', $live['state']['fields'], 'Not edited together: an open editor never takes a value back.');
         $html = $this->get('/admin/pages/' . $page->id)->body;
         self::assertStringContainsString('"podtytul":"Kim jesteśmy"', $html);
         self::assertStringContainsString('"label":"Ocena"', $html);

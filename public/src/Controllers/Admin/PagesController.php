@@ -593,7 +593,8 @@ final class PagesController extends Controller
         };
         $saved = ['fields' => array_diff_key(
             $this->fields($stored),
-            ['status' => true, 'publish_at' => true, 'unpublish_at' => true],
+            // The fields of its type are not edited together: they merge when saved (stateOf in editor.js).
+            ['status' => true, 'publish_at' => true, 'unpublish_at' => true, 'fields' => true],
         ), 'body' => $stored->body];
         $live = $this->app->live()->sync($entry->id, $saved, $epoch, $push, $merge, time());
 
