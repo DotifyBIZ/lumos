@@ -64,7 +64,9 @@
   let lastSync = 0;
   let syncing = null;
   let travelling = false;
-  // A copy of the unsaved changes on the server: when the next goes, the version it holds, and the copies on their way.
+  // A copy of the unsaved changes on the server: how often, when the next goes, the version it holds, and the copies on
+  // their way.
+  const COPY_EVERY = 30 * 1000;
   let copyTimer = 0;
   let copied = 0;
   let copying = Promise.resolve();
@@ -107,6 +109,14 @@
     // A space before each tag, so list items and paragraphs do not run together.
     template.innerHTML = html.replace(/</g, ' <');
     return template.content.textContent.replace(/\s+/g, ' ').trim();
+  };
+  // Whatever order the keys come in, and empty lists and empty objects alike, as PHP sends both as [].
+  const same = (a, b) => {
+    const plain = (key, value) => {
+      if (Array.isArray(value)) return value.length ? value : {};
+      return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([x], [y]) => (x < y ? -1 : 1))) : value;
+    };
+    return JSON.stringify(a, plain) === JSON.stringify(b, plain);
   };
   const invalid = (input, bad) => (bad ? input.setAttribute('aria-invalid', 'true') : input.removeAttribute('aria-invalid'));
   let ids = 0;
@@ -295,7 +305,6 @@
     if (panel) renderPanel();
     schedule();
     queue();
-    scheduleCopy();
   };
   const travel = async (from, to) => {
     if (!from.length || travelling) return;
@@ -2353,6 +2362,8 @@ text-align:center;cursor:pointer}`;
     }
     $('[data-ed-undo]').disabled = !past.length;
     $('[data-ed-redo]').disabled = !future.length;
+    // Every change shows here, so the next copy of the unsaved changes is timed from here.
+    scheduleCopy();
   };
   const save = async (status = page.status) => {
     if (saving) return;
@@ -2411,7 +2422,6 @@ text-align:center;cursor:pointer}`;
     } finally {
       saving = false;
       updateBar();
-      scheduleCopy();
     }
   };
   // A reviewer approves the change waiting for review, which goes live, or rejects it, which brings back the page as stored.
@@ -2560,7 +2570,7 @@ text-align:center;cursor:pointer}`;
   };
   // Takes in the state from the server. It is not a step of this editor's own: undo does not take it back.
   const takeIn = (state) => {
-    if (JSON.stringify(state) === JSON.stringify(stateOf(page, body))) return;
+    if (same(state, stateOf(page, body))) return;
     closeStep();
     typing = null;
     body = structuredClone(state.body);
@@ -2568,7 +2578,7 @@ text-align:center;cursor:pointer}`;
     if (selected && !find(selected)) selected = null;
     if (!selected && view === 'element') view = 'widgets';
     version++;
-    if (JSON.stringify(state) === JSON.stringify(stateOf(base, base.body))) savedVersion = version;
+    if (same(state, stateOf(base, base.body))) savedVersion = version;
     updateBar();
     renderTree();
     keepFocus(renderPanel);
@@ -2644,12 +2654,6 @@ text-align:center;cursor:pointer}`;
   // only this person sees; the page itself changes only when saved, which removes the copy. Reopened, the editor
   // offers it back, unless editing together already holds it. Restoring sends what the copy changed since the page
   // it was made from, merged on the page as it is now, so nothing saved or typed by others since is lost.
-  const COPY_EVERY = 30 * 1000;
-  // Empty lists and empty objects alike, as PHP sends both as [].
-  const same = (a, b) => {
-    const plain = (key, value) => (Array.isArray(value) && !value.length ? {} : value);
-    return JSON.stringify(a, plain) === JSON.stringify(b, plain);
-  };
   // What only a save merges, as editing together leaves it out (stateOf).
   const ownFields = (fields) => [fields.publish_at, fields.unpublish_at, fields.fields];
   function keepCopy(keepalive = false) {
