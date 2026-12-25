@@ -62,12 +62,14 @@ $bulk = $canPublish || $canDelete;
                 <?php endif; ?>
                 <td>
                     <span class="cluster">
-                        <?php if ($depth > 0) : ?><span class="muted" aria-hidden="true"><?= str_repeat("— ", $depth) ?></span><?php endif; ?>
-                        <?php if ($editable[$index] ?? false) : ?>
-                        <a class="table__primary" href="<?= $this->url('/admin/pages/' . $page['id']) ?>"><?= $this->e($page['title']) ?></a>
-                        <?php else : ?>
-                        <span class="table__primary"><?= $this->e($page['title']) ?></span>
-                        <?php endif; ?>
+                        <span class="table__title">
+                            <?php if ($depth > 0) : ?><span class="muted" aria-hidden="true"><?= str_repeat("— ", $depth) ?></span><?php endif; ?>
+                            <?php if ($editable[$index] ?? false) : ?>
+                            <a class="table__primary" href="<?= $this->url('/admin/pages/' . $page['id']) ?>"><?= $this->e($page['title']) ?></a>
+                            <?php else : ?>
+                            <span class="table__primary"><?= $this->e($page['title']) ?></span>
+                            <?php endif; ?>
+                        </span>
                         <?php if ($languages) : ?><span class="badge badge--neutral"><?= $this->e(strtoupper($page['locale'])) ?></span><?php endif; ?>
                         <?php if (isset($editors[$page['id']])) : ?>
                         <span class="badge badge--warning" title="<?= $this->t('Saves merge; a clash waits to be checked.') ?>">
