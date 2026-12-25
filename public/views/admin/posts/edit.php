@@ -28,6 +28,7 @@ declare(strict_types=1);
  * @var string $updatedAt
  * @var array<string, mixed>|null $saved the stored post as this form shows it, so a later save can merge with one made meanwhile
  * @var array<string, string> $yours what this person had in fields that clashed with someone else's save
+ * @var array{at: string, changed: bool, restored: bool, live: mixed}|null $copy their unsaved changes from before: offered back, or restored
  * @var list<string> $locales
  * @var array<string, string> $errors already translated
  * @var bool $canPublish
@@ -63,6 +64,22 @@ $error = function (string $key) use ($errors, $yours): string {
 </header>
 <?php if (isset($errors['form'])) : ?>
 <div class="alert alert--danger" role="alert"><?= $this->icon('x-circle') ?><div><p class="alert__text"><?= $this->e($errors['form']) ?></p></div></div>
+<?php endif; ?>
+<?php if ($copy !== null && $copy['restored']) : ?>
+<div class="alert alert--success" role="status"><?= $this->icon('check-circle') ?><div><p class="alert__text"><?= $this->t('Your unsaved changes are back. Save to keep them.') ?></p></div></div>
+<?php elseif ($copy !== null) : ?>
+<div class="alert alert--info" role="status">
+    <?= $this->icon('clock') ?>
+    <div class="stack stack--sm">
+        <p class="alert__text"><?= $this->t('You have unsaved changes from %s.', $this->date($copy['at'], 'j F Y, H:i')) ?>
+            <?= $copy['changed'] ? $this->t('Saved again since then: restoring merges your changes in.') : '' ?></p>
+        <form class="cluster" method="post" action="<?= $this->url($action . '/draft') ?>">
+            <?= $this->insert('partials/csrf') ?>
+            <a class="button button--primary button--small" href="<?= $this->url($action, ['restore' => '1']) ?>"><?= $this->t('Restore') ?></a>
+            <button class="button button--ghost button--small" type="submit" name="discard" value="1"><?= $this->t('Discard') ?></button>
+        </form>
+    </div>
+</div>
 <?php endif; ?>
 <div class="alert alert--warning" role="status" data-post-warning hidden><?= $this->icon('users') ?><div><p class="alert__text"></p></div></div>
 <form class="post-editor" method="post" action="<?= $this->url($action) ?>" data-post-form>
@@ -343,6 +360,10 @@ $error = function (string $key) use ($errors, $yours): string {
 <script type="application/json" id="post-config"><?= json_encode([
     'editing' => $entry === null ? null : $this->url($base . '/' . $entry->id . '/editing'),
     'live' => $entry === null ? null : $this->url($base . '/' . $entry->id . '/live'),
+    'draft' => $entry === null ? null : $this->url($base . '/' . $entry->id . '/draft'),
+    // An earlier copy of unsaved changes waiting for a choice, which is not written over; restored, the post it was made on.
+    'offered' => $copy !== null && !$copy['restored'],
+    'restored' => $copy !== null && $copy['restored'] ? $copy['live'] : null,
     'updatedAt' => $updatedAt,
     'base' => $this->basePath(),
     'sprite' => $this->asset('assets/icons.svg'),

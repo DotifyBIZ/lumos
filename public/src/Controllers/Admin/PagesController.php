@@ -150,6 +150,7 @@ final class PagesController extends Controller
                 $parents[] = ['id' => $page['id'], 'title' => $page['title'], 'depth' => substr_count($page['path'], '/') - 1];
             }
         }
+        $copy = $this->app->drafts()->find($entry->id, $user->id);
 
         return $this->page('admin/pages/editor', [
             'entry' => $entry,
@@ -200,6 +201,11 @@ final class PagesController extends Controller
                     'at' => $entry->pendingAt,
                     'by' => $this->nameOf($entry->pendingBy),
                 ],
+                // This person's unsaved changes from before, as draft() kept them, offered back; changed: saved since.
+                'copy' => $copy === null ? null : $copy['state'] + [
+                    'at' => $copy['saved_at'],
+                    'changed' => ($copy['state']['updated_at'] ?? null) !== $entry->updatedAt,
+                ],
                 'urls' => [
                     'review' => $this->app->url('/admin/pages/' . $entry->id . '/review'),
                     'save' => $this->app->url('/admin/pages/' . $entry->id),
@@ -209,6 +215,7 @@ final class PagesController extends Controller
                     'revisions' => $this->app->url('/admin/pages/' . $entry->id . '/revisions'),
                     'editing' => $this->app->url('/admin/pages/' . $entry->id . '/editing'),
                     'live' => $this->app->url('/admin/pages/' . $entry->id . '/live'),
+                    'draft' => $this->app->url('/admin/pages/' . $entry->id . '/draft'),
                     'translations' => $this->app->url('/admin/pages/' . $entry->id . '/translations'),
                     'sections' => $this->app->url('/admin/pages/sections'),
                     'pages' => $this->app->url('/admin/pages'),
@@ -359,6 +366,7 @@ final class PagesController extends Controller
 
             return Response::jsonError(409, 'conflict', $this->t($exception->getMessage()), ['merge' => $clash]);
         }
+        $this->app->drafts()->forget($entry->id, $user->id);
 
         return $this->saved($saved, $entry, $merged);
     }
@@ -604,6 +612,55 @@ final class PagesController extends Controller
             'state' => $push !== null || $live['epoch'] !== $epoch || $live['seq'] !== $seq ? $live['state'] : null,
             'editors' => $this->app->entries()->editing($entry, $this->user()->id),
         ]);
+    }
+
+    /**
+     * This editor's unsaved changes, kept every half minute as a copy only they see (Drafts): JSON {updated_at, base,
+     * page, body}, the page as saving sends it but its status, checked as editing together checks it. With
+     * {discard: true}, the copy is removed. The page, its history and the site do not change.
+     *
+     * @param array<string, string> $params
+     */
+    public function draft(Request $request, array $params): Response
+    {
+        $entry = $this->entry($params);
+        $input = $request->body;
+        $userId = $this->user()->id;
+        if (($input['discard'] ?? false) === true) {
+            $this->app->drafts()->forget($entry->id, $userId);
+
+            return Response::json(['kept' => false]);
+        }
+        $page = $input['page'] ?? null;
+        $base = $input['base'] ?? null;
+        if (
+            !is_array($page) || !is_string($input['updated_at'] ?? null) || !is_array($base) || !is_array($base['body'] ?? null)
+            || !is_string($page['publish_at'] ?? null) || !is_string($page['unpublish_at'] ?? null) || !is_array($page['fields'] ?? null)
+        ) {
+            return $this->invalid(Layout::unreadable());
+        }
+        try {
+            $state = $this->liveState(['fields' => $page, 'body' => $input['body'] ?? null], $entry->proposed());
+        } catch (ValidationException $exception) {
+            return $this->invalid($exception);
+        }
+        $copy = [
+            'updated_at' => $input['updated_at'],
+            'base' => $base,
+            'page' => $state['fields'] + [
+                'publish_at' => $page['publish_at'],
+                'unpublish_at' => $page['unpublish_at'],
+                'fields' => array_filter($page['fields'], is_scalar(...)),
+            ],
+            'body' => $state['body'],
+        ];
+        // The page and the one it was edited from, each at most as large as saving takes.
+        if (strlen((string) json_encode($copy)) > 2 * Entries::MAX_BODY + 100_000) {
+            return $this->invalid(new ValidationException(['body' => 'The page is too large to save. Split it into smaller pages.']));
+        }
+        $this->app->drafts()->keep($entry->id, $userId, $copy);
+
+        return Response::json(['kept' => true]);
     }
 
     /**

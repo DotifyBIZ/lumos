@@ -9,7 +9,8 @@
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
   const form = document.querySelector('[data-post-form]');
   const text = form.querySelector('[data-post-text]');
-  let dirty = false;
+  // A copy of unsaved changes brought back (draft copy) is unsaved from the start.
+  let dirty = Boolean(config.restored);
   // Each change here counts, so editing together can tell what it has sent (Live).
   let version = 0;
 
@@ -224,8 +225,9 @@
         return;
       }
       showEditors(result.editors);
-      // Everyone had left and the post started again from the saved one: this editor's changes go again.
-      if (liveEpoch !== null && result.epoch !== liveEpoch) {
+      // Everyone had left and the post started again from the saved one, or a copy was brought back: this editor's
+      // changes go again.
+      if ((liveEpoch !== null || config.restored) && result.epoch !== liveEpoch) {
         liveEpoch = result.epoch;
         liveSeq = result.seq;
         if (dirty) {
@@ -256,14 +258,17 @@
     syncing = null;
   }
   function queue() {
-    if (!config.live || liveTimer || liveEpoch === null) return;
+    if (!config.live) return;
+    scheduleCopy();
+    if (liveTimer || liveEpoch === null) return;
     liveTimer = setTimeout(() => {
       liveTimer = 0;
       sync();
     }, 600);
   }
-  // The post as saved: what this editor sends its changes against when everything starts again.
-  const saved = read();
+  // The post as saved, or as the copy brought back was made on: what this editor sends its changes against when
+  // everything starts again.
+  const saved = config.restored ?? read();
   // What was typed but not sent goes before the save, so the post as reopened after it still has it.
   form.addEventListener('submit', async (event) => {
     if (version === liveVersion || liveEpoch === null || form.dataset.sent) return;
@@ -278,5 +283,39 @@
     if (document.visibilityState !== 'visible' || Date.now() - active > IDLE) return;
     if (others.length || Date.now() - lastSync > 10000) sync();
   }, 2000);
+
+  // ---- Unsaved changes kept ----------------------------------------------------------------
+
+  // As in the page editor: half a minute after a change, and as the tab is hidden or closed, the unsaved form goes to
+  // the server as a copy only this person sees, with the post it was made on; saving removes it. An earlier copy
+  // waiting for a choice above the form is not written over.
+  const COPY_EVERY = 30 * 1000;
+  let copyTimer = 0;
+  let copied = 0;
+  function keepCopy(keepalive = false) {
+    clearTimeout(copyTimer);
+    copyTimer = 0;
+    if (saving || config.offered || version === copied) return;
+    const at = version;
+    copied = at;
+    form.querySelector('[data-post-body]').value = text.innerHTML;
+    const fields = new URLSearchParams(new FormData(form));
+    fields.delete('_csrf');
+    const copy = { form: fields.toString(), live: saved };
+    // A closing tab takes a small request along; a larger one goes as usual, as far as it gets.
+    send(copy, keepalive, config.draft)
+      .catch((error) => (keepalive ? send(copy, false, config.draft) : Promise.reject(error)))
+      .then((response) => response.ok || Promise.reject(new Error(response.statusText)))
+      .catch(() => {
+        if (copied === at) copied = -1;
+      });
+  }
+  function scheduleCopy() {
+    if (!copyTimer) copyTimer = setTimeout(keepCopy, COPY_EVERY);
+  }
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && keepCopy(true));
+  window.addEventListener('pagehide', () => keepCopy(true));
+  // Brought back: reloading offers the copy again rather than bringing it back once more.
+  if (config.restored) history.replaceState(null, '', window.location.pathname);
   sync();
 })();

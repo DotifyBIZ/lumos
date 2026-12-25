@@ -850,6 +850,63 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame(403, $this->postJson($live, ['epoch' => 2, 'seq' => 0])->status, 'Only someone who may change the page.');
     }
 
+    public function testUnsavedChangesAreKeptAsAPrivateCopyUntilSavedOrDiscarded(): void
+    {
+        ['id' => $id, 'input' => $opened] = $this->opened(['h1' => 'Praca']);
+        $draft = '/admin/pages/' . $id . '/draft';
+        $anna = $this->signIn('editor', null, 'anna');
+        $editor = fn (): array => json_decode(
+            preg_match('#id="ed-config">(.*?)</script>#s', $this->get('/admin/pages/' . $id)->body, $m) === 1
+                ? $m[1] : self::fail('No editor config.'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        self::assertNull($editor()['copy'], 'Nothing kept yet.');
+        $body = $opened['body'];
+        $body['sections'][0]['children'][0]['children'][0]['content']['html'] = 'Praca u nas<script>x()</script>';
+        $page = [
+            'title' => 'Kariera u nas', 'slug' => 'kariera', 'parent_id' => null, 'frame' => 'boxed', 'show_title' => true,
+            'members_only' => false, 'seo' => [], 'publish_at' => '', 'unpublish_at' => '', 'fields' => [],
+        ];
+        $copy = ['updated_at' => $opened['updated_at'], 'base' => $opened, 'page' => $page, 'body' => $body];
+
+        $headers = ['accept' => 'application/json', 'content-type' => 'application/json'];
+        $bare = new Request('POST', $draft, '', body: $copy, headers: $headers);
+        self::assertSame(419, $this->app->handle($bare)->status, 'A copy carries the form token, as every change does.');
+        self::assertSame(422, $this->postJson($draft, ['page' => ['title' => 1] + $page] + $copy)->status);
+        self::assertSame(422, $this->postJson($draft, ['base' => null] + $copy)->status);
+        $huge = $copy;
+        $huge['base']['body']['filler'] = str_repeat('x', 2 * Entries::MAX_BODY + 100_000);
+        self::assertSame(422, $this->postJson($draft, $huge)->status, 'No larger than a save may be.');
+        $before = self::$db->one('SELECT title, updated_at FROM content WHERE id = ?', [$id]);
+        $revisions = self::$db->value('SELECT COUNT(*) FROM content_revisions');
+        self::assertSame(200, $this->postJson($draft, $copy)->status);
+
+        self::assertSame($before, self::$db->one('SELECT title, updated_at FROM content WHERE id = ?', [$id]), 'The page does not change.');
+        self::assertSame($revisions, self::$db->value('SELECT COUNT(*) FROM content_revisions'), 'Nor its history.');
+        $offered = $editor()['copy'];
+        self::assertSame(['Kariera u nas', false], [$offered['page']['title'], $offered['changed']]);
+        self::assertStringNotContainsString('script', self::html($offered['body'], 0), 'Cleaned as saving cleans it.');
+        self::assertSame($opened['updated_at'], $offered['updated_at'], 'With the page it was made from, for the save to merge.');
+
+        // Someone else's own copy, and their save, are theirs: Anna's copy stays and says the page was saved since.
+        $piotr = $this->signIn('editor', null, 'piotr');
+        self::assertNull($editor()['copy'], 'Only the person who made it sees it.');
+        self::assertSame(200, $this->postJson($draft, $copy)->status);
+        self::assertSame(200, $this->save($this->entries()->find($id) ?? self::fail(), ['title' => 'Oferty pracy'])->status);
+        $left = (int) self::$db->value('SELECT COUNT(*) FROM content_drafts WHERE user_id = ?', [$piotr]);
+        self::assertSame(0, $left, 'Saving removes it.');
+        $this->signInAs($anna);
+        self::assertTrue($editor()['copy']['changed']);
+
+        self::assertSame(200, $this->postJson($draft, ['discard' => true])->status);
+        self::assertNull($editor()['copy'], 'Discarded.');
+
+        $this->signIn('author');
+        self::assertSame(403, $this->postJson($draft, $copy)->status, 'Only someone who may change the page.');
+    }
+
     /** @param array{slug?: string, parent_id?: int|null, body?: array<string, mixed>, status?: string} $input */
     private function page(string $title, array $input = []): Entry
     {

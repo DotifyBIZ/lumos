@@ -190,6 +190,56 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringNotContainsString('onclick', $xss['state']['body']);
     }
 
+    public function testUnsavedChangesToAPostAreKeptAsAPrivateCopyAndOfferedBack(): void
+    {
+        [$post, $form] = $this->opened();
+        $draft = '/admin/posts/' . $post->id . '/draft';
+        $live = $this->json($this->postJson('/admin/posts/' . $post->id . '/live', ['epoch' => null, 'seq' => -1]))['state'];
+        $copy = fn (array $changes): array => ['live' => $live, 'form' => http_build_query($changes + [
+            'title' => 'Kariera', 'slug' => 'kariera', 'excerpt' => '', 'published_at' => '', 'image_id' => '', 'tags' => '',
+            Csrf::FIELD => 'not kept', 'unknown' => 'not kept',
+        ] + $form)];
+        self::assertSame(422, $this->postJson($draft, ['live' => null] + $copy([]))->status);
+        self::assertSame(422, $this->postJson($draft, ['form' => ['title' => 'x']] + $copy([]))->status);
+        self::assertSame(200, $this->postJson($draft, $copy([]))->status);
+        $edit = fn (): string => $this->get('/admin/posts/' . $post->id)->body;
+        self::assertStringNotContainsString('?restore=1', $edit(), 'Nothing differs: nothing offered.');
+
+        $revisions = self::$db->value('SELECT COUNT(*) FROM content_revisions');
+        $changed = $copy(['title' => 'Kariera u nas', 'body' => '<p>Tekst<script>x()</script></p>']);
+        self::assertSame(200, $this->postJson($draft, $changed)->status);
+        $now = $this->reload($post);
+        self::assertSame(['Kariera', '2026-01-01 10:00:00'], [$now->title, $now->updatedAt], 'The post does not change.');
+        self::assertSame($revisions, self::$db->value('SELECT COUNT(*) FROM content_revisions'));
+        $kept = json_decode((string) self::$db->value('SELECT state FROM content_drafts'), true);
+        self::assertArrayNotHasKey(Csrf::FIELD, $kept['form']);
+        self::assertArrayNotHasKey('unknown', $kept['form']);
+        self::assertStringNotContainsString('script', $kept['form']['body'], 'Cleaned as saving cleans it.');
+
+        $offer = $edit();
+        self::assertStringContainsString('href="/admin/posts/' . $post->id . '?restore=1"', $offer);
+        self::assertStringContainsString('value="Kariera"', $offer, 'Offered, not filled in.');
+        $restored = $this->get('/admin/posts/' . $post->id, ['restore' => '1'])->body;
+        self::assertStringContainsString('value="Kariera u nas"', $restored);
+        self::assertStringContainsString('name="updated_at" value="2026-01-01 10:00:00"', $restored, 'From the post it was made on.');
+        self::assertStringContainsString('"restored":{"title":"Kariera"', $restored);
+
+        $this->signIn(Roles::ADMIN);
+        self::assertStringNotContainsString('?restore=1', $edit(), 'Only the person who made it sees it.');
+        self::assertSame(302, $this->save($this->reload($post), ['title' => 'Oferty pracy'])->status);
+        self::assertSame(1, (int) self::$db->value('SELECT COUNT(*) FROM content_drafts'), 'Someone else\'s save leaves the copy.');
+
+        $this->loginAs((int) self::$db->value("SELECT id FROM users WHERE email = 'editor@example.com'"));
+        self::assertSame(302, $this->post($draft, ['discard' => '1'])->status);
+        self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM content_drafts'), 'Discarded.');
+        $this->postJson($draft, $copy(['title' => 'Kariera u nas']));
+        self::assertSame(302, $this->save($this->reload($post), ['title' => 'Kariera u nas'])->status);
+        self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM content_drafts'), 'Saving removes it.');
+
+        $this->signIn('author');
+        self::assertSame(403, $this->postJson($draft, $copy([]))->status, 'Only someone who may change the post.');
+    }
+
     public function testAnAuthorWritesDraftsOnly(): void
     {
         $theirs = $this->app->entries()->create('post', 'pl', ['title' => 'Cudzy'], null);

@@ -64,6 +64,12 @@
   let lastSync = 0;
   let syncing = null;
   let travelling = false;
+  // A copy of the unsaved changes on the server: when the next goes, the version it holds, and the copies on their way.
+  let copyTimer = 0;
+  let copied = 0;
+  let copying = Promise.resolve();
+  // The notice offering an earlier copy back, which is not written over until it is answered.
+  let offered = null;
   // A part just added is shown once the page is drawn with it.
   let showNew = false;
 
@@ -289,6 +295,7 @@
     if (panel) renderPanel();
     schedule();
     queue();
+    scheduleCopy();
   };
   const travel = async (from, to) => {
     if (!from.length || travelling) return;
@@ -2353,6 +2360,10 @@ text-align:center;cursor:pointer}`;
     saving = true;
     saves++;
     updateBar();
+    // A copy of the unsaved changes on its way lands before the save, which removes it.
+    clearTimeout(copyTimer);
+    copyTimer = 0;
+    await copying;
     const at = version;
     try {
       const result = await post(config.urls.save, {
@@ -2363,6 +2374,7 @@ text-align:center;cursor:pointer}`;
       // The frame and the title are drawn by the theme around the layout: the page shows them once saved.
       const framed = page.frame !== base.frame || page.show_title !== base.show_title;
       const { saved } = result;
+      copied = -1;
       updatedAt = result.updatedAt;
       base = saved;
       customInputs = result.inputs;
@@ -2399,6 +2411,7 @@ text-align:center;cursor:pointer}`;
     } finally {
       saving = false;
       updateBar();
+      scheduleCopy();
     }
   };
   // A reviewer approves the change waiting for review, which goes live, or rejects it, which brings back the page as stored.
@@ -2624,7 +2637,116 @@ text-align:center;cursor:pointer}`;
     if (document.visibilityState !== 'visible' || Date.now() - active > IDLE) return;
     if (others.length || Date.now() - lastSync > 10000) sync();
   }, 2000);
-  sync();
+
+  // ---- Unsaved changes kept -----------------------------------------------------------------
+
+  // Half a minute after a change, and as the tab is hidden or closed, the unsaved page goes to the server as a copy
+  // only this person sees; the page itself changes only when saved, which removes the copy. Reopened, the editor
+  // offers it back, unless editing together already holds it. Restoring sends what the copy changed since the page
+  // it was made from, merged on the page as it is now, so nothing saved or typed by others since is lost.
+  const COPY_EVERY = 30 * 1000;
+  // Empty lists and empty objects alike, as PHP sends both as [].
+  const same = (a, b) => {
+    const plain = (key, value) => (Array.isArray(value) && !value.length ? {} : value);
+    return JSON.stringify(a, plain) === JSON.stringify(b, plain);
+  };
+  // What only a save merges, as editing together leaves it out (stateOf).
+  const ownFields = (fields) => [fields.publish_at, fields.unpublish_at, fields.fields];
+  function keepCopy(keepalive = false) {
+    clearTimeout(copyTimer);
+    copyTimer = 0;
+    if (version === savedVersion || version === copied || saving || offered) return;
+    const at = version;
+    copied = at;
+    const data = JSON.stringify({
+      updated_at: updatedAt,
+      base,
+      page: { ...stateOf(page, null).fields, publish_at: page.publish_at, unpublish_at: page.unpublish_at, fields: page.fields },
+      body,
+    });
+    // A closing tab takes a small request along; a larger one goes as usual, as far as it gets.
+    const send = (alive) => fetch(config.urls.draft, {
+      method: 'POST',
+      credentials: 'same-origin',
+      keepalive: alive,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf },
+      body: data,
+    });
+    const sent = send(keepalive)
+      .catch((error) => (keepalive ? send(false) : Promise.reject(error)))
+      .then((response) => response.ok || Promise.reject(new Error(S.failed)))
+      .catch(() => {
+        if (copied === at) copied = -1;
+      });
+    copying = Promise.all([copying, sent]);
+  }
+  function scheduleCopy() {
+    if (!copyTimer && version !== savedVersion) copyTimer = setTimeout(keepCopy, COPY_EVERY);
+  }
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && keepCopy(true));
+  window.addEventListener('pagehide', () => keepCopy(true));
+  const closeOffer = () => {
+    offered?.remove();
+    offered = null;
+    scheduleCopy();
+  };
+  const restoreCopy = async () => {
+    const copy = config.copy;
+    for (const button of offered.querySelectorAll('button')) button.disabled = true;
+    try {
+      if (liveEpoch === null) {
+        // Not editing together: the copy as it was, saved as if from the page it was made from, so a save made
+        // since merges with it.
+        load(copy.page, copy.body);
+        base = copy.base;
+        updatedAt = copy.updated_at;
+      } else {
+        if (version !== liveVersion && !(await sync())) throw new Error(S.failed);
+        const before = JSON.stringify(body);
+        if (!(await sync([stateOf(copy.base, copy.base.body), stateOf(copy.page, copy.body)]))) throw new Error(S.failed);
+        // One step undo takes back, as remember() keeps it.
+        closeStep();
+        typing = null;
+        past.push({ before, after: JSON.stringify(body) });
+        if (past.length > 100) past.shift();
+        future.length = 0;
+        for (const [index, key] of ['publish_at', 'unpublish_at', 'fields'].entries()) {
+          if (!same(ownFields(copy.page)[index], ownFields(copy.base)[index])) page[key] = structuredClone(copy.page[key]);
+        }
+        changed(true);
+      }
+    } catch (error) {
+      for (const button of offered.querySelectorAll('button')) button.disabled = false;
+      toast(error.message, 'danger');
+      return;
+    }
+    closeOffer();
+    toast(S.copyRestored, 'success');
+  };
+  const discardCopy = async () => {
+    try {
+      await post(config.urls.draft, { discard: true });
+    } catch (error) {
+      toast(error.message, 'danger');
+      return;
+    }
+    closeOffer();
+  };
+  const offerCopy = () => {
+    const copy = config.copy;
+    const state = (fields, layout) => [stateOf(fields, layout), ownFields(fields)];
+    // Nothing in it changed, or the editor already shows it, as editing together kept it.
+    if (!copy || same(state(copy.page, copy.body), state(copy.base, copy.base.body)) || same(state(copy.page, copy.body), state(page, body))) return;
+    offered = h('div', { class: 'toast toast--info', role: 'status' },
+      icon('clock'),
+      h('div', { class: 'stack stack--sm' },
+        h('p', {}, format(S.copyFrom, when(copy.at)), copy.changed ? ` ${S.copyChanged}` : ''),
+        h('div', { class: 'cluster' },
+          h('button', { type: 'button', class: 'button button--primary button--small', onclick: restoreCopy }, S.copyRestore),
+          h('button', { type: 'button', class: 'button button--ghost button--small', onclick: discardCopy }, S.copyDiscard))));
+    toasts.append(offered);
+  };
+  sync().then(offerCopy);
   publishButton?.addEventListener('click', () => save(page.status === 'published' ? 'draft' : 'published'));
   approveButton?.addEventListener('click', () => decide(true));
   rejectButton?.addEventListener('click', () => decide(false));

@@ -1826,4 +1826,10 @@ return [
     'Unpublished: %d' => 'Cofnięto publikację: %d',
     'Deleted: %d' => 'Usunięto: %d',
     'Not changed: %d' => 'Bez zmian: %d',
+    'You have unsaved changes from %s.' => 'Masz niezapisane zmiany z %s.',
+    'Saved again since then: restoring merges your changes in.' => 'Od tego czasu zapisano nowszą wersję: przywrócenie połączy ją z Twoimi zmianami.',
+    'Your unsaved changes are back. Save to keep them.' => 'Niezapisane zmiany wróciły. Zapisz, aby je zachować.',
+    'Discard' => 'Odrzuć',
+    'The editors keep a private copy of unsaved changes and offer it again when the entry is reopened.' =>
+        'Edytory zachowują prywatną kopię niezapisanych zmian i proponują ją ponownie, gdy wpis zostanie otwarty.',
 ];
