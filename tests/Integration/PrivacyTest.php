@@ -111,7 +111,7 @@ final class PrivacyTest extends DatabaseTestCase
         self::assertStringContainsString('po 90 dniach', $text);
         self::assertStringContainsString('<h2>Komentarze</h2>', $text);
         self::assertStringContainsString('narzędzia statystyczne: Google Analytics,', $text);
-        self::assertStringContainsString('narzędzia marketingowe: Meta Pixel, Google Ads,', $text);
+        self::assertStringContainsString('narzędzia marketingowe: Meta Pixel,', $text);
         self::assertStringContainsString('<h2>Zgody na pliki cookie</h2>', $text);
         foreach (['<h2>Konto na stronie</h2>', '<h2>Formularze</h2>', '<h2>Filmy i mapy</h2>'] as $absent) {
             self::assertStringNotContainsString($absent, $text, 'Only what this site does.');
@@ -161,6 +161,12 @@ final class PrivacyTest extends DatabaseTestCase
         self::assertStringContainsString('<strong>Matomo</strong> (stats.example.com)', $text);
         self::assertStringContainsString('<a href=\"#cookie-settings\">', $text);
         self::assertStringContainsString('Strona nie używa plików cookie marketingowych.', $text);
+
+        // Google Analytics alone is statistics: no Google Ads is assumed.
+        $this->app->consent()->save(['ga4' => 'G-ABC123XYZ', 'gtm' => '', 'matomo_url' => '', 'matomo_site' => '', 'pixel' => '']);
+        $text = $this->text($this->draft(['document' => 'cookies', 'locale' => 'en']));
+        self::assertStringContainsString('The site uses no marketing cookies.', $text);
+        self::assertStringNotContainsString('Google Ads', $text);
 
         $statement = $this->draft(['document' => 'accessibility']);
         self::assertSame('Deklaracja dostępności', $statement->title);

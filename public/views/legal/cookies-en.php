@@ -53,16 +53,16 @@ $matomo = (string) parse_url($tools['matomo_url'], PHP_URL_HOST);
 </ul>
 <?php endif; ?>
 
-<?php if ($google || $tools['pixel'] !== '') : ?>
+<?php if ($tools['gtm'] !== '' || $tools['pixel'] !== '') : ?>
 <h2>Marketing</h2>
 <p>They measure how well our ads work and show you ads that suit you. We load them only with your consent.</p>
 <ul>
     <?php if ($tools['pixel'] !== '') : ?><li><strong>Meta Pixel</strong> (Meta Platforms Ireland Ltd.): _fbp; for 3 months.</li><?php endif; ?>
-    <?php if ($google) : ?><li><strong>Google Ads</strong> (Google Ireland Ltd.): _gcl_au; for 3 months.</li><?php endif; ?>
+    <?php if ($tools['gtm'] !== '') : ?><li>[Marketing tools set up in Google Tag Manager, with their cookies.]</li><?php endif; ?>
 </ul>
 <?php else : ?>
-<h2><?= $matomo !== '' ? 'Marketing' : 'Statistics and marketing' ?></h2>
-<p>The site uses no marketing<?= $matomo === '' ? ' or statistics' : '' ?> cookies.</p>
+<h2><?= ($google || $matomo !== '') ? 'Marketing' : 'Statistics and marketing' ?></h2>
+<p>The site uses no marketing<?= !$google && $matomo === '' ? ' or statistics' : '' ?> cookies.</p>
 <?php endif; ?>
 
 <?php if ($background || $videos || $maps) : ?>

@@ -161,7 +161,7 @@ final class PrivacyController extends Controller
                 $tools['gtm'] !== '' ? 'Google Tag Manager' : '',
                 $tools['matomo_url'] !== '' ? 'Matomo' : '',
             ])),
-            'marketing' => array_values(array_filter([$tools['pixel'] !== '' ? 'Meta Pixel' : '', $google ? 'Google Ads' : ''])),
+            'marketing' => array_values(array_filter([$tools['pixel'] !== '' ? 'Meta Pixel' : '', $tools['gtm'] !== '' ? '[Google Tag Manager]' : ''])),
             'tools' => $tools,
             'background' => $settings->bool('privacy.youtube'),
             'videos' => $uses('video'),

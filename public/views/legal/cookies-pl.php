@@ -53,16 +53,16 @@ $matomo = (string) parse_url($tools['matomo_url'], PHP_URL_HOST);
 </ul>
 <?php endif; ?>
 
-<?php if ($google || $tools['pixel'] !== '') : ?>
+<?php if ($tools['gtm'] !== '' || $tools['pixel'] !== '') : ?>
 <h2>Marketingowe</h2>
 <p>Służą do mierzenia skuteczności reklam i dopasowywania ich do Ciebie. Wczytujemy je tylko za Twoją zgodą.</p>
 <ul>
     <?php if ($tools['pixel'] !== '') : ?><li><strong>Meta Pixel</strong> (Meta Platforms Ireland Ltd.): _fbp; przez 3 miesiące.</li><?php endif; ?>
-    <?php if ($google) : ?><li><strong>Google Ads</strong> (Google Ireland Ltd.): _gcl_au; przez 3 miesiące.</li><?php endif; ?>
+    <?php if ($tools['gtm'] !== '') : ?><li>[Narzędzia marketingowe ustawione w Google Tag Managerze i ich pliki cookie.]</li><?php endif; ?>
 </ul>
 <?php else : ?>
-<h2><?= $matomo !== '' ? 'Marketingowe' : 'Statystyczne i marketingowe' ?></h2>
-<p>Strona nie używa plików cookie marketingowych<?= $matomo === '' ? ' ani statystycznych' : '' ?>.</p>
+<h2><?= ($google || $matomo !== '') ? 'Marketingowe' : 'Statystyczne i marketingowe' ?></h2>
+<p>Strona nie używa plików cookie marketingowych<?= !$google && $matomo === '' ? ' ani statystycznych' : '' ?>.</p>
 <?php endif; ?>
 
 <?php if ($background || $videos || $maps) : ?>
