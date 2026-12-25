@@ -1833,6 +1833,12 @@ return [
     'Unpublished: %d' => 'Cofnięto publikację: %d',
     'Deleted: %d' => 'Usunięto: %d',
     'Not changed: %d' => 'Bez zmian: %d',
+    '%d comment to approve' => ['%d komentarz do zatwierdzenia', '%d komentarze do zatwierdzenia', '%d komentarzy do zatwierdzenia'],
+    '%d new form message' => ['%d nowa wiadomość z formularza', '%d nowe wiadomości z formularzy', '%d nowych wiadomości z formularzy'],
+    '%d page to review' => ['%d strona do sprawdzenia', '%d strony do sprawdzenia', '%d stron do sprawdzenia'],
+    '%d post to review' => ['%d wpis do sprawdzenia', '%d wpisy do sprawdzenia', '%d wpisów do sprawdzenia'],
+    '%d broken link to fix' => ['%d zepsuty link do naprawy', '%d zepsute linki do naprawy', '%d zepsutych linków do naprawy'],
+    'Nothing waiting.' => 'Nic nie czeka.',
     // Users from a WordPress site (ImportUsers) and their first sign-in.
     'Users and members can come in from a WordPress site with their passwords.' => 'Użytkownicy i konta odwiedzających mogą przyjść ze strony WordPress razem z hasłami.',
     'The users of the site were not read. Update Lumos Exporter on the site.' =>
