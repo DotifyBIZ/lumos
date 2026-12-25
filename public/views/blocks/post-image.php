@@ -17,4 +17,4 @@ if ($image === null) {
 }
 ?>
 <img class="l-post-image__img" src="<?= $this->url($image['src']) ?>"<?= $this->srcset($post->imageId) ?> alt=""<?= $image['width'] !== null
-    ? ' width="' . $image['width'] . '" height="' . $image['height'] . '"' : '' ?><?= $lazy ? ' loading="lazy"' : '' ?> decoding="async">
+    ? ' width="' . $image['width'] . '" height="' . $image['height'] . '"' : '' ?><?= $this->loading($lazy) ?> decoding="async">

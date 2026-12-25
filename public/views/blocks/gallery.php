@@ -21,7 +21,7 @@ if ($block['images'] === []) {
         $img = '<img class="l-gallery__img" src="' . $this->url($image['src']) . '"' . $this->srcset($image['media'], '(min-width: 768px) 50vw, 100vw')
             . ' alt="' . $this->e($image['alt']) . '"'
             . (isset($image['width'], $image['height']) ? ' width="' . $image['width'] . '" height="' . $image['height'] . '"' : '')
-            . ($lazy ? ' loading="lazy"' : '') . ' decoding="async">';
+            . $this->loading($lazy) . ' decoding="async">';
         ?>
         <?php if ($block['lightbox']) : ?>
     <a class="l-gallery__item" href="<?= $this->url($image['src']) ?>"><?= $img ?></a>

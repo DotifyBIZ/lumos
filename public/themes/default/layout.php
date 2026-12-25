@@ -55,7 +55,7 @@ $parts = (array) $this->get('parts', []);
             <?php if ($logo === null) : ?>
             <?= $this->e($siteName) ?>
             <?php else : ?>
-            <img class="site-header__logo" src="<?= $this->url($logo['src']) ?>" alt="<?= $this->e($siteName) ?>"<?= isset($logo['width'], $logo['height'])
+            <img class="site-header__logo" src="<?= $this->url($logo['src']) ?>"<?= $this->srcset($app->settings()->int('site.logo'), '12rem') ?> alt="<?= $this->e($siteName) ?>"<?= isset($logo['width'], $logo['height'])
                 ? ' width="' . $logo['width'] . '" height="' . $logo['height'] . '"' : '' ?>>
             <?php endif; ?>
         </a>

@@ -14,7 +14,7 @@ $href = $this->e($block['url']);
 $image = !isset($block['src']) ? '' : '<img class="l-image-box__img" src="' . $this->url($block['src']) . '"' . $this->srcset($block['media'])
     . ' alt="' . $this->e($block['alt']) . '"'
     . (isset($block['width'], $block['height']) ? ' width="' . $block['width'] . '" height="' . $block['height'] . '"' : '')
-    . ' loading="lazy" decoding="async">';
+    . $this->loading($lazy) . ' decoding="async">';
 ?>
 <div class="l-image-box__box l-image-box__box--<?= $block['position'] ?>">
     <?php if ($image !== '') : ?>

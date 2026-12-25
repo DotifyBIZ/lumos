@@ -26,7 +26,7 @@ foreach (array_slice(preg_split('/\s+/u', trim($name)) ?: [], 0, 2) as $word) {
 $picture = $person?->pictureId === null ? null : $app->media()->image($person->pictureId);
 ?>
 <?php if ($picture !== null) : ?>
-<img class="l-post-author__avatar l-post-author__picture" src="<?= $this->url($picture['src']) ?>" alt=""
+<img class="l-post-author__avatar l-post-author__picture" src="<?= $this->url($picture['src']) ?>"<?= $this->srcset($person->pictureId, '48px') ?> alt=""
     <?= isset($picture['width'], $picture['height']) ? 'width="' . $picture['width'] . '" height="' . $picture['height'] . '"' : '' ?> loading="lazy">
 <?php else : ?>
 <span class="l-post-author__avatar" aria-hidden="true"><?= $this->e($initials) ?></span>
