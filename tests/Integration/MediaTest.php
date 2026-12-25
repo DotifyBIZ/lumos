@@ -198,6 +198,17 @@ final class MediaTest extends DatabaseTestCase
         self::assertStringNotContainsString('cat <b>.png', $page->body);
     }
 
+    public function testTheUploadAreaHasOurOwnButtonAndKeepsTheInputLabelled(): void
+    {
+        $this->signIn('editor');
+
+        $body = $this->get('/admin/media')->body;
+
+        self::assertStringContainsString('<label class="button button--secondary" for="files">', $body);
+        self::assertStringContainsString('Choose files', $body);
+        self::assertMatchesRegularExpression('/<input class="visually-hidden" id="files"[^>]*type="file"/', $body);
+    }
+
     public function testAViewerCannotUpload(): void
     {
         $this->signIn('viewer');

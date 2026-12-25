@@ -92,9 +92,8 @@ $field = function (string $key, string $label, string $type = 'text', string $pl
     <?php endif; ?>
     <form method="post" action="<?= $this->url('/admin/backups/upload') ?>" enctype="multipart/form-data">
         <?= $this->insert('partials/csrf') ?>
-        <label class="visually-hidden" for="backup"><?= $this->t('Choose a backup') ?></label>
-        <div class="input-group">
-            <input class="input" id="backup" name="backup" type="file" required accept=".zip,application/zip">
+        <div class="cluster">
+            <?= $this->insert('partials/file-pick', ['id' => 'backup', 'name' => 'backup', 'label' => $this->translator()->t('Choose a backup'), 'accept' => '.zip,application/zip']) ?>
             <button class="button button--secondary" type="submit"><?= $this->icon('arrow-up-tray', 'icon icon--sm') ?> <?= $this->t('Upload') ?></button>
         </div>
     </form>

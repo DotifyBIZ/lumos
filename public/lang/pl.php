@@ -1494,7 +1494,6 @@ return [
     'Packages' => 'Pakiety',
     'Put this package in place? A release is installed after a backup.' => 'Umieścić ten pakiet? Wydanie zostanie zainstalowane po wykonaniu kopii zapasowej.',
     'Lumos %s' => 'Lumos %s',
-    'A module, theme or Lumos release as a zip' => 'Moduł, motyw albo wydanie Lumos jako plik zip',
     'Lumos is up to date.' => 'Lumos jest aktualny.',
     'Lumos %s is out.' => 'Jest już Lumos %s.',
     'The releases cannot be read now. Try again later.' => 'Nie można teraz odczytać wydań. Spróbuj później.',
