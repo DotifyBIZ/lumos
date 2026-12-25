@@ -33,3 +33,15 @@
     document.addEventListener('mouseover', reopen);
     document.addEventListener('focusin', reopen);
 }());
+// A submenu that would run past the right edge of the window opens leftwards instead.
+(function () {
+    function fit(e) {
+        var item = e.target.closest && e.target.closest('.menu--primary .menu__item');
+        var list = item && item.querySelector(':scope > .menu__list');
+        if (!list) return;
+        item.classList.remove('menu__item--flip');
+        if (list.getBoundingClientRect().right > document.documentElement.clientWidth) item.classList.add('menu__item--flip');
+    }
+    document.addEventListener('mouseover', fit);
+    document.addEventListener('focusin', fit);
+}());
