@@ -15,6 +15,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Import\Client;
 use Dotify\Lumos\Import\Importer;
+use Dotify\Lumos\Import\ImportUsers;
+use Dotify\Lumos\Tests\Unit\LegacyHashTest;
 
 /** A whole import from a WordPress site, read through an exporter that answers from memory. */
 final class ImportTest extends DatabaseTestCase
@@ -572,6 +574,94 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['The comments of the site were not read. Update Lumos Exporter on the site.'], $reasons);
     }
 
+    public function testAnExporterWithoutUsersIsNotedAndTheImportGoesOn(): void
+    {
+        $state = $this->import();
+
+        self::assertNotNull($state['finished_at']);
+        self::assertArrayNotHasKey('user', $state['counts']);
+        $noted = array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'user');
+        self::assertSame([ImportUsers::NO_USERS], array_column($noted, 'reason'));
+    }
+
+    public function testThePeopleChosenComeInWithTheirPasswordsAndWriteTheirPosts(): void
+    {
+        $users = $this->app->users();
+        $roles = new Roles(self::$db);
+        // Here already, under another case: linked, and nothing of it changes.
+        $known = $users->create('redaktor@example.com', 'Redaktor tutaj', (int) $roles->idOf('author'), 'correct horse battery staple');
+        $knownHash = $users->find($known)?->passwordHash;
+        $people = static function (array $site): array {
+            $site['manifest']['users'] = 5;
+            $site['users'] = ['pages' => [[
+                ['id' => 1, 'login' => 'ania', 'email' => 'ania@example.com', 'name' => 'Ania Nowak', 'roles' => ['administrator'],
+                    'posts' => 1, 'avatar' => 30, 'description' => "Pisze <b>o kawie</b>.\r\nCodziennie.", 'locale' => 'pl_PL',
+                    'password' => LegacyHashTest::WORDPRESS],
+                ['id' => 2, 'login' => 'red', 'email' => 'Redaktor@Example.com', 'name' => 'Redaktor', 'roles' => ['editor'],
+                    'password' => LegacyHashTest::PHPASS],
+            ], [
+                ['id' => 3, 'login' => 'czytelnik', 'email' => 'czytelnik@example.com', 'name' => '', 'first_name' => 'Jan',
+                    'last_name' => 'Czytelnik', 'roles' => ['subscriber'], 'password' => LegacyHashTest::PHPASS],
+                ['id' => 4, 'login' => 'gosc', 'email' => 'gosc@example.com', 'name' => 'Gość', 'roles' => ['customer'],
+                    'password' => null],
+                ['id' => 5, 'login' => 'autor', 'email' => 'autor@example.com', 'name' => 'Autor', 'roles' => ['contributor'],
+                    'password' => null],
+            ]]];
+            $site['entries:post']['items'][0]['author_id'] = 1;
+
+            return $site;
+        };
+        $rosters = [];
+        $chosen = static function (array $roster) use (&$rosters): array {
+            $rosters[] = $roster;
+
+            // Gość stays behind; Autor becomes an editor.
+            return [1 => 'admin', 2 => 'editor', 3 => 'member', 5 => 'editor'];
+        };
+
+        $before = $this->snapshot();
+        $dry = $this->import([], [], true, $people);
+        self::assertSame($before, $this->snapshot(), 'A dry run writes nothing.');
+        self::assertSame(['created' => 4, 'updated' => 1, 'skipped' => 0], $dry['counts']['user'], 'Everyone, as the list starts.');
+        Importer::clear($this->app);
+
+        $state = $this->import([], [], false, $people, null, $chosen);
+        self::assertSame(['admin', 'editor', 'member', 'member', 'author'], array_column($rosters[0], 'pick'), 'The roles they become.');
+        self::assertSame([false, true, false, false, false], array_column($rosters[0], 'here'), 'Who is here already.');
+        self::assertArrayNotHasKey('password', $rosters[0][0], 'The list keeps no hash.');
+        self::assertSame(['created' => 3, 'updated' => 1, 'skipped' => 0], $state['counts']['user']);
+        self::assertStringNotContainsString('$P$', (string) json_encode($state), 'The state keeps no hash.');
+        self::assertStringNotContainsString('$P$', (string) self::$db->value('SELECT GROUP_CONCAT(data) FROM import_map'));
+
+        $ania = $users->findByEmail('ania@example.com') ?? self::fail('Ania came in.');
+        self::assertSame(['admin', null, true, 'pl'], [$ania->roleSlug, $ania->passwordHash, $ania->welcome, $ania->locale]);
+        self::assertTrue($ania->entraClaim);
+        self::assertSame(LegacyHashTest::WORDPRESS, $users->legacyHash($ania));
+        self::assertSame("Pisze o kawie.\nCodziennie.", $ania->bio);
+        self::assertNotNull($ania->pictureId);
+        self::assertNotNull($this->app->media()->image((int) $ania->pictureId), 'Her picture, the logo that came in.');
+        $redaktor = $users->find($known) ?? self::fail();
+        self::assertSame(['author', $knownHash, false], [$redaktor->roleSlug, $redaktor->passwordHash, $redaktor->welcome]);
+        self::assertNull(self::$db->value('SELECT legacy_hash FROM users WHERE id = ?', [$known]));
+        self::assertSame('editor', $users->findByEmail('autor@example.com')?->roleSlug);
+        self::assertNull($users->findByEmail('gosc@example.com'));
+        self::assertNull($this->app->members()->byEmail('gosc@example.com'));
+        $member = $this->app->members()->byEmail('czytelnik@example.com') ?? self::fail('Jan came in as a member.');
+        self::assertSame(['Jan Czytelnik', true, ''], [$member['name'], $member['welcome'], $member['password_hash']]);
+        self::assertNotNull($member['confirmed_at']);
+        self::assertNull($users->findByEmail('czytelnik@example.com'));
+
+        $post = $this->app->entries()->findByPath('pl', '/witaj') ?? self::fail();
+        self::assertSame([$ania->id, ''], [$post->authorId, $post->authorName], 'Her post is hers.');
+
+        // Again: nobody twice.
+        Importer::clear($this->app);
+        $again = $this->import([], [], false, $people, null, $chosen);
+        self::assertSame(['created' => 0, 'updated' => 4, 'skipped' => 0], $again['counts']['user']);
+        self::assertSame(3, (int) self::$db->value('SELECT COUNT(*) FROM users'));
+        self::assertSame(1, (int) self::$db->value('SELECT COUNT(*) FROM members'));
+    }
+
     public function testAStepEndsWhenItsTimeIsSpentAndTheNextOneGoesOn(): void
     {
         // Each reading of the clock is 100 s later: a step takes one file, entry or font, then stops.
@@ -734,6 +824,7 @@ final class ImportTest extends DatabaseTestCase
      * @param list<array<string, mixed>> $pages more pages on the old site
      * @param \Closure|null $change changes the old site's routes before the import reads them
      * @param \Closure|null $clock the importer's clock, in seconds
+     * @param \Closure|null $choose who of the old site's people comes over, from the list the admin sees; else everyone
      * @return array<string, mixed> the finished state
      */
     private function import(
@@ -742,6 +833,7 @@ final class ImportTest extends DatabaseTestCase
         bool $dry = false,
         ?\Closure $change = null,
         ?\Closure $clock = null,
+        ?\Closure $choose = null,
     ): array {
         $site = self::site($renamed);
         if ($change !== null) {
@@ -758,7 +850,7 @@ final class ImportTest extends DatabaseTestCase
             public function get(string $route, array $query = []): array
             {
                 $key = implode(':', [$route, ...array_values(array_intersect_key($query, ['type' => 1, 'taxonomy' => 1]))]);
-                $answer = $this->site[$key] ?? ($route === 'comments'
+                $answer = $this->site[$key] ?? (in_array($route, ['comments', 'users'], true)
                     ? throw new \Dotify\Lumos\Exceptions\ValidationException(['route' => 'No such route.'])
                     : throw new \LogicException('Not on the site: ' . $key));
                 if (isset($answer['pages'])) {
@@ -785,6 +877,10 @@ final class ImportTest extends DatabaseTestCase
         };
         $importer = new Importer($this->app, $client, null, $clock);
         $state = $importer->start('https://old.example.com/', $dry);
+        if (isset($state['roster'])) {
+            $picks = array_column($state['roster'], 'pick', 'id');
+            Importer::choose($this->app, $choose === null ? $picks : $choose($state['roster']), true);
+        }
         for ($steps = 0; $state['finished_at'] === null; $steps++) {
             self::assertLessThan(50, $steps, 'The import never finished.');
             $state = $importer->step();

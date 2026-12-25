@@ -1826,4 +1826,28 @@ return [
     'Unpublished: %d' => 'Cofnięto publikację: %d',
     'Deleted: %d' => 'Usunięto: %d',
     'Not changed: %d' => 'Bez zmian: %d',
+    // Users from a WordPress site (ImportUsers) and their first sign-in.
+    'Users and members can come in from a WordPress site with their passwords.' => 'Użytkownicy i konta odwiedzających mogą przyjść ze strony WordPress razem z hasłami.',
+    'The users of the site were not read. Update Lumos Exporter on the site.' =>
+        'Nie odczytano użytkowników witryny. Zaktualizuj Lumos Exporter na witrynie.',
+    'WordPress role' => 'Rola w WordPressie',
+    'Contributor' => 'Współpracownik',
+    'Subscriber' => 'Subskrybent',
+    'Customer' => 'Klient',
+    'Shop manager' => 'Kierownik sklepu',
+    'Already here' => 'Już jest',
+    'Linked to the account with this email. Nothing on it changes.' => 'Połączone z kontem o tym adresie. Nic się w nim nie zmienia.',
+    'Role of %s' => 'Rola: %s',
+    'Connect Microsoft accounts at first sign-in' => 'Połącz konta Microsoft przy pierwszym logowaniu',
+    'Welcome! Your account moved here from the old site, and your password works as before.' =>
+        'Witaj! Twoje konto przeniesiono tu ze starej strony, a hasło działa jak dotąd.',
+    'Welcome! Your account moved here from the old site. Choose a new password of at least 12 characters.' =>
+        'Witaj! Twoje konto przeniesiono tu ze starej strony. Wybierz nowe hasło, co najmniej 12 znaków.',
+    'Set your password at %s' => 'Ustaw hasło w serwisie %s',
+    "Hello %s,\n\nyour account moved to the new %s site. Open this link to set your password:\n\n%s\n\nThe link works for 7 days. If you did not try to sign in, ignore this message." => "Dzień dobry, %s,\n\nTwoje konto przeniesiono do nowego serwisu %s. Otwórz ten link, aby ustawić hasło:\n\n%s\n\nLink działa przez 7 dni. Jeśli to nie Ty próbujesz się zalogować, zignoruj tę wiadomość.",
+    'Their first Microsoft sign-in connects to this account.' => 'Pierwsze logowanie przez Microsoft połączy się z tym kontem.',
+    'Let their first Microsoft sign-in connect to this account.' => 'Pozwól, by pierwsze logowanie przez Microsoft połączyło się z tym kontem.',
+    'Let the first Microsoft sign-in with %s take over this account?' => 'Pozwolić, by pierwsze logowanie przez Microsoft jako %s przejęło to konto?',
+    'Allow' => 'Pozwól',
+    'Only someone who has never signed in can be connected this way.' => 'Tak można połączyć tylko kogoś, kto jeszcze się nie logował.',
 ];

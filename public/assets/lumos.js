@@ -107,6 +107,23 @@
     sync();
   }
 
+  // Rows a form takes when ticked: one box ticks them all, and an unticked row's own fields wait.
+  const pickSync = (form) => {
+    const boxes = [...form.querySelectorAll('input[data-pick]')];
+    const ticked = boxes.filter((box) => box.checked).length;
+    boxes.forEach((box) => box.closest('tr')?.querySelectorAll('select').forEach((field) => { field.disabled = !box.checked; }));
+    const all = form.querySelector('[data-pick-all]');
+    if (all) {
+      all.checked = ticked > 0 && ticked === boxes.length;
+      all.indeterminate = ticked > 0 && ticked < boxes.length;
+    }
+  };
+  on('[data-pick-all]', 'change', (event, all) => {
+    all.form?.querySelectorAll('input[data-pick]').forEach((box) => { box.checked = all.checked; });
+    if (all.form) pickSync(all.form);
+  });
+  on('input[data-pick]', 'change', (event, box) => { if (box.form) pickSync(box.form); });
+
   on('select[data-autosubmit]', 'change', (event, select) => select.form?.requestSubmit());
 
   // An image from the media library (partials/image-field.php): chosen in a dialog, kept as its id.

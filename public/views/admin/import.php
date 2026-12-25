@@ -11,6 +11,8 @@ declare(strict_types=1);
  * @var list<string> $steps
  * @var string $address
  * @var array<string, string> $errors already translated
+ * @var list<array{slug: string, name: string, system: bool}> $roles the roles an imported person may get
+ * @var bool $entra whether Microsoft sign-in is on
  */
 $t = $this->translator();
 $this->layout('admin/layout', ['title' => $t->t('Import')]);
@@ -18,6 +20,8 @@ $labels = [
     'category' => $t->t('Categories'),
     'tag' => $t->t('Tags'),
     'media' => $t->t('Media'),
+    'users' => $t->t('Users'),
+    'user' => $t->t('Users'),
     'calculators' => $t->t('Calculators'),
     'calculator' => $t->t('Calculators'),
     'templates' => $t->t('Templates'),
@@ -44,6 +48,7 @@ $labels = [
 $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-invalid="true" aria-describedby="' . $key . '-error"' : '';
 $finished = $state !== null && $state['finished_at'] !== null;
 $dry = $state !== null && ($state['dry'] ?? false);
+$choosing = isset($state['roster']);
 $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => $t->t('Skipped')];
 ?>
 <header class="page__header">
@@ -95,11 +100,14 @@ $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => 
                 <span class="badge badge--success"><?= $this->t('Done') ?></span>
                 <?php endif; ?>
             </div>
-            <?php if (!$finished) : ?>
+            <?php if ($choosing) : ?>
+            <?= $this->insert('admin/import-users', ['roster' => $state['roster'], 'roles' => $roles, 'entra' => $entra]) ?>
+            <?php elseif (!$finished) : ?>
             <progress class="progress" max="<?= count($steps) - 1 ?>" value="<?= (int) array_search($state['step'], $steps, true) ?>" data-import-progress></progress>
             <p class="text-sm" data-import-status aria-live="polite"><?= $this->e($labels[$state['step']] ?? '') ?></p>
             <div class="alert alert--danger" role="alert" data-import-error hidden><?= $this->icon('x-circle') ?><div><p class="alert__text"></p></div></div>
             <?php endif; ?>
+            <?php if (!$choosing) : ?>
             <div class="table-wrap">
                 <table class="table">
                     <thead>
@@ -123,6 +131,7 @@ $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => 
                     </tbody>
                 </table>
             </div>
+            <?php endif; ?>
             <?php $widgets = $state['widgets'] ?? []; arsort($widgets); ?>
             <?php if ($finished && $widgets !== []) : ?>
             <h3 class="card__title"><?= $this->t('Widgets not converted yet') ?></h3>
@@ -168,16 +177,19 @@ $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => 
                 </table>
             </div>
             <?php endif; ?>
-            <form method="post" action="<?= $this->url('/admin/import/clear') ?>"
+            <form<?= $choosing ? ' class="form-actions"' : '' ?> method="post" action="<?= $this->url('/admin/import/clear') ?>"
                 <?= $finished || $dry ? '' : 'data-confirm="' . $this->t('Stop the import? What came in so far stays.') . '"' ?>>
                 <?= $this->insert('partials/csrf') ?>
+                <?php if ($choosing) : ?>
+                <button class="button button--primary" type="submit" form="import-users"><?= $this->icon('arrow-down-tray') ?> <?= $this->t('Continue') ?></button>
+                <?php endif; ?>
                 <button class="button <?= $finished ? 'button--secondary' : 'button--ghost' ?>" type="submit">
                     <?= $finished ? ($dry ? $this->t('Close') : $this->t('Import again')) : $this->t('Stop') ?>
                 </button>
             </form>
         </div>
     </section>
-    <?php if (!$finished) : ?>
+    <?php if (!$finished && !$choosing) : ?>
     <script type="application/json" id="import-config"><?= json_encode([
         'step' => $this->url('/admin/import/step'),
         'steps' => $steps,
