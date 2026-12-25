@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Dotify\Lumos\Import\ImportScripts;
+
 /**
  * Importing a WordPress site: the exporter's address and token, then the steps as they run
  * (assets/import.js), then the report of what came in and what did not; after a dry run, what would.
@@ -46,11 +48,18 @@ $labels = [
     'part' => $t->t('Headers and footers'),
     'parts' => $t->t('Headers and footers'),
     'setting' => $t->t('Settings'),
+    'scripts' => $t->t('Page scripts'),
 ];
 $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-invalid="true" aria-describedby="' . $key . '-error"' : '';
 $finished = $state !== null && $state['finished_at'] !== null;
 $dry = $state !== null && ($state['dry'] ?? false);
 $choosing = isset($state['roster']);
+$places = ['head' => $t->t('Head'), 'body' => $t->t('Body'), 'foot' => $t->t('Foot'), 'snippet' => $t->t('Code snippet')];
+$tools = [
+    'ga4' => $t->t('Google Analytics 4'), 'gtm' => $t->t('Google Tag Manager'), 'pixel' => $t->t('Meta Pixel'),
+    'hotjar' => $t->t('Hotjar'), 'clarity' => $t->t('Microsoft Clarity'), 'linkedin' => $t->t('LinkedIn Insight Tag'),
+];
+$categories = ['statistics' => $t->t('Statistics'), 'marketing' => $t->t('Marketing')];
 $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => $t->t('Skipped')];
 ?>
 <header class="page__header">
@@ -162,6 +171,39 @@ $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => 
                     </tbody>
                 </table>
             </div>
+            <?php endif; ?>
+            <?php if ($finished && ($state['scripts'] ?? []) !== []) : ?>
+            <h3 class="card__title"><?= $this->t('Page scripts') ?></h3>
+            <ul class="stack import-scripts">
+                <?php foreach ($state['scripts'] as $index => $script) : ?>
+                <li class="import-scripts__item stack">
+                    <div class="cluster">
+                        <span class="table__primary"><?= $this->e($script['title'] !== '' ? $script['title'] : $places[$script['where']]) ?></span>
+                        <?php foreach ($script['tools'] as $found) : ?>
+                        <span class="badge badge--accent"><?= $this->e($tools[$found['tool']]) ?> <?= $this->e($found['id']) ?></span>
+                        <span class="badge badge--neutral"><?= $this->e($categories[ImportScripts::CATEGORY[$found['tool']]]) ?></span>
+                        <?php endforeach; ?>
+                        <?php if ($script['tools'] === []) : ?>
+                        <span class="badge badge--warning"><?= $this->t('Unknown code') ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <code class="import-scripts__code"><?= $this->e($script['excerpt']) ?></code>
+                    <?php if ($script['done'] !== null) : ?>
+                    <span class="badge <?= $script['done'] === 'added' ? 'badge--success' : 'badge--neutral' ?>"><?= $script['done'] === 'added' ? $this->t('Added') : $this->t('Left out') ?></span>
+                    <?php elseif (!$dry) : ?>
+                    <form class="form-actions" method="post" action="<?= $this->url('/admin/import/scripts/' . $index) ?>">
+                        <?= $this->insert('partials/csrf') ?>
+                        <?php if (ImportScripts::addable($script)) : ?>
+                        <button class="button button--primary" type="submit" name="do" value="add"><?= $this->t('Add') ?></button>
+                        <?php else : ?>
+                        <span class="badge badge--neutral" title="<?= $this->t('Lumos loads only Google Analytics, Tag Manager and the Meta pixel.') ?>"><?= $this->t('Cannot be added') ?></span>
+                        <?php endif; ?>
+                        <button class="button button--secondary" type="submit" name="do" value="leave"><?= $this->t('Leave out') ?></button>
+                    </form>
+                    <?php endif; ?>
+                </li>
+                <?php endforeach; ?>
+            </ul>
             <?php endif; ?>
             <?php if ($finished && $state['problems'] !== []) : ?>
             <h3 class="card__title"><?= $this->t('Not imported') ?></h3>
