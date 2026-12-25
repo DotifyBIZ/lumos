@@ -13,6 +13,7 @@ use Dotify\Lumos\Content\Fields;
 use Dotify\Lumos\Content\Forms;
 use Dotify\Lumos\Content\Contact;
 use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\Redirects;
 use Dotify\Lumos\Content\Schema;
 use Dotify\Lumos\Content\SiteStyle;
 use Dotify\Lumos\Content\ThemeParts;
@@ -37,7 +38,7 @@ use Dotify\Lumos\View;
 final class SiteController
 {
     /** Posts on one page of a category's or a tag's archive. */
-    private const PER_PAGE = 12;
+    public const PER_PAGE = 12;
 
     /** The header or footer the page editor is editing on this page; 0 when none is. */
     private int $editing = 0;
@@ -228,6 +229,17 @@ final class SiteController
             // Addresses from WordPress end in a slash: one address per page is better for search engines.
             // Only plain addresses move, so nothing decoded from the request can change where the redirect leads.
             $query = http_build_query($request->query);
+            // An old address that has a redirect goes straight to its target: one hop, not two.
+            [$locale, $inner] = Redirects::split($this->app->contentLocales(), $path);
+            $redirect = $this->app->redirects()->find($locale, $inner);
+            if ($redirect !== null && $this->app->entries()->findByPath($locale, $inner) === null) {
+                $to = $this->leadsTo($redirect, Database::now());
+                if ($to !== null) {
+                    $this->app->redirects()->hit($redirect['id']);
+
+                    return Response::redirect($to, 301);
+                }
+            }
 
             return Response::redirect($this->app->url(rtrim($path, '/')) . ($query === '' ? '' : '?' . $query), 301);
         }

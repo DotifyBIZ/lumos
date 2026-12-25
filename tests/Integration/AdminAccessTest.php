@@ -17,10 +17,8 @@ use Dotify\Lumos\Import\Importer;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
 use Dotify\Lumos\Security\Totp;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
-/** Who may open what in the admin. Each test has its own process, as each has its own PHP session. */
-#[RunTestsInSeparateProcesses]
+/** Who may open what in the admin. */
 final class AdminAccessTest extends DatabaseTestCase
 {
     private App $app;

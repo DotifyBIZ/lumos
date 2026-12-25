@@ -12,10 +12,8 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The site's brand: its icon and colours, set in the admin and shown on every page. */
-#[RunTestsInSeparateProcesses]
 final class BrandTest extends DatabaseTestCase
 {
     private App $app;

@@ -10,10 +10,8 @@ use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The admin menu: short sections in a fixed order, the current page's section open, old module groups mapped. */
-#[RunTestsInSeparateProcesses]
 final class AdminNavTest extends DatabaseTestCase
 {
     private App $app;
@@ -57,6 +55,14 @@ final class AdminNavTest extends DatabaseTestCase
     {
         self::assertSame(['content', 'site'], $this->open($this->get('/admin')->body));
         self::assertSame(['content', 'site', 'maintenance'], $this->open($this->get('/admin/backups')->body));
+    }
+
+    public function testTheTopBarHasASearchToggleForPhones(): void
+    {
+        $body = $this->get('/admin')->body;
+
+        self::assertMatchesRegularExpression('#<button[^>]*data-search-toggle[^>]*aria-label="Search"#', $body);
+        self::assertStringContainsString('id="admin-find-form"', $body);
     }
 
     public function testOnlyTheClosestItemIsCurrent(): void

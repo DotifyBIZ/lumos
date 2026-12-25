@@ -64,6 +64,30 @@ final class ElementorTest extends TestCase
         self::assertSame('', SiteStyle::css(null));
     }
 
+    public function testAGlobalWidgetIsConvertedFromItsTemplate(): void
+    {
+        $heading = ['id' => 'tpl', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => 'Shared']];
+        $templates = [
+            7 => [$heading],
+            8 => [['id' => 'a', 'elType' => 'widget', 'widgetType' => 'global', 'settings' => ['templateID' => 7]]],
+            9 => [['id' => 'b', 'elType' => 'widget', 'widgetType' => 'global', 'settings' => ['templateID' => 9]]],
+        ];
+        $converter = new Elementor(static fn (int $id): ?array => null, template: static fn (int $id): ?array => $templates[$id] ?? null);
+        $global = static fn (string $id, int $template): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'global', 'settings' => ['templateID' => $template],
+        ];
+        $layout = $converter->layout([['id' => 's1', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c1', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $global('g1', 7), $global('g2', 8), $global('g3', 9), $global('g4', 99),
+            ]],
+        ]]]);
+        $blocks = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['heading', 'heading', 'missing', 'missing'], array_column($blocks, 'type'));
+        self::assertStringContainsString('Shared', $blocks[0]['content']['html']);
+        self::assertSame('g1', $blocks[0]['id']);
+        self::assertSame(['global' => 2], $converter->missing, 'A loop and a missing template are reported.');
+    }
+
     public function testAButtonThatSetsNoStyleOfItsOwnTakesTheKits(): void
     {
         $converter = new Elementor(static fn (int $id): ?array => null, ['accent' => '#F07E2E'], [], theme: self::kit());
@@ -1467,6 +1491,26 @@ final class ElementorTest extends TestCase
                 $cover['style']['desktop']['overlay.background-color']],
             'A cover has no side; only zoom-in grows the image.',
         );
+    }
+
+    public function testASectionTakesThePostsImageAsItsBackgroundKeepingItsLook(): void
+    {
+        $tag = '[elementor-tag id="a1" name="post-featured-image" settings="%7B%7D"]';
+        $converter = self::converter();
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [
+            'background_background' => 'classic', 'background_color' => '#112233', 'background_position' => 'center center',
+            'background_repeat' => 'no-repeat', 'background_size' => 'cover', 'background_overlay_background' => 'classic',
+            'background_overlay_color' => '#000000', '__dynamic__' => ['background_image' => $tag],
+        ], 'elements' => [['id' => 'c', 'elType' => 'column', 'settings' => ['_column_size' => 100], 'elements' => []]]]]);
+        $layout = Layout::clean($layout, null, true, true, self::images(...));
+
+        $style = $layout['sections'][0]['style']['desktop'];
+        self::assertSame(
+            ['#112233', 'post-image', 'center center', 'no-repeat', 'cover'],
+            [$style['background-color'], $style['background-image'], $style['background-position'], $style['background-repeat'],
+                $style['background-size']],
+        );
+        self::assertArrayHasKey('overlay.background-color', $style);
     }
 
     public function testATextFilledFromTheEntryKeepsItsSource(): void

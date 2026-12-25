@@ -88,12 +88,16 @@ final class Elementor
     /** @var array<string, true> */
     private array $ids = [];
 
+    /** @var array<int, true> the global widgets' templates being followed, so a loop ends */
+    private array $resolving = [];
+
     /**
      * @param \Closure(int): (Image|null) $media an image of the old site, by its id there, as it came in here
      * @param array<string, string>               $colors the kit's global colours, by id
      * @param array<string, array<string, mixed>> $fonts  the kit's global typography, by id, as Elementor keeps it
      * @param string                              $address the old site's address, for links to its entries by id
      * @param array<string, mixed>                $theme   the kit's settings: a button that sets no style takes its buttons'
+     * @param \Closure(int): (array<mixed>|null)|null $template the elements of an old template, by its id there
      */
     public function __construct(
         private readonly \Closure $media,
@@ -103,6 +107,7 @@ final class Elementor
         private readonly ?\Closure $poster = null,
         private readonly ?\Closure $category = null,
         private readonly array $theme = [],
+        private readonly ?\Closure $template = null,
     ) {
     }
 
@@ -459,6 +464,11 @@ final class Elementor
     {
         $settings = self::settings($element);
         $widget = is_string($element['widgetType'] ?? null) ? $element['widgetType'] : '';
+        if ($widget === 'global') {
+            $element = $this->globalWidget($element);
+            $settings = self::settings($element);
+            $widget = is_string($element['widgetType'] ?? null) ? $element['widgetType'] : '';
+        }
         $style = $this->box($settings, 'widget', '_');
         // Its width in a container or a column: the whole width, as wide as it is, or its own; and where it sits across.
         $width = is_string($settings['_element_width'] ?? null) ? $settings['_element_width'] : '';
@@ -524,6 +534,32 @@ final class Elementor
         }
 
         return $this->node($element, $type, $style, ['content' => $content]);
+    }
+
+    /**
+     * A global widget as the widget of the template it points at, under its own id. One whose template is not
+     * there, is not a widget, or leads back to itself stays a global widget, which is then reported as missing.
+     *
+     * @param array<mixed> $element
+     * @return array<mixed>
+     */
+    private function globalWidget(array $element): array
+    {
+        $id = self::settings($element)['templateID'] ?? null;
+        $id = is_numeric($id) ? (int) $id : 0;
+        $elements = $id > 0 && $this->template !== null && !isset($this->resolving[$id]) ? ($this->template)($id) : null;
+        $first = is_array($elements) ? ($elements[0] ?? null) : null;
+        if (!is_array($first) || ($first['elType'] ?? null) !== 'widget') {
+            return $element;
+        }
+        $this->resolving[$id] = true;
+        try {
+            $first['id'] = $element['id'] ?? $first['id'] ?? null;
+
+            return ($first['widgetType'] ?? null) === 'global' ? $this->globalWidget($first) : $first;
+        } finally {
+            unset($this->resolving[$id]);
+        }
     }
 
     /**
@@ -772,7 +808,7 @@ final class Elementor
         return ['heading', $content + $this->source($settings, 'title', 'heading')];
     }
 
-    /** A custom field's name as the import keys it (Importer::fields()), so a binding finds the field. */
+    /** A custom field's name as the import keys it (ImportEntries::fields()), so a binding finds the field. */
     private static function fieldKey(string $name): string
     {
         $key = substr((string) preg_replace('/[^a-z0-9_]+/', '_', strtolower($name)), 0, 40);
@@ -1499,8 +1535,15 @@ final class Elementor
             $this->put($style, 'desktop', 'background-color', $this->color($settings, $prefix . 'background_color'), $type);
             $image = is_array($settings[$prefix . 'background_image'] ?? null) ? $settings[$prefix . 'background_image'] : [];
             $found = is_numeric($image['id'] ?? null) ? ($this->media)((int) $image['id']) : null;
-            if ($found !== null) {
+            // Elementor's featured image of the shown post: drawn from the post, and nothing without one.
+            $tag = $settings['__dynamic__'][$prefix . 'background_image'] ?? null;
+            $dynamic = is_string($tag) && str_contains($tag, 'name="post-featured-image"');
+            if ($dynamic) {
+                $this->put($style, 'desktop', 'background-image', 'post-image', $type);
+            } elseif ($found !== null) {
                 $this->put($style, 'desktop', 'background-image', 'url(' . $found['src'] . ')', $type);
+            }
+            if ($dynamic || $found !== null) {
                 foreach (['position', 'repeat', 'size', 'attachment'] as $property) {
                     $value = $settings[$prefix . 'background_' . $property] ?? null;
                     $this->put($style, 'desktop', 'background-' . $property, is_string($value) && $value !== '' ? $value : null, $type);
@@ -1788,7 +1831,7 @@ final class Elementor
 
     /**
      * A shortcode: Stylemix's cost calculator as the calculator it becomes, its item the old id until the import's
-     * links step puts the new one in (Importer::linkMap). Any other shortcode is missing.
+     * links step puts the new one in (ImportLinks::linkMap). Any other shortcode is missing.
      *
      * @param array<string, mixed> $settings
      * @return array{string, array<string, mixed>}
@@ -2371,7 +2414,7 @@ final class Elementor
                     'tel' => 'tel:' . (string) ($options['tel_number'] ?? ''),
                     default => '',
                 },
-                // The import points an open link at the popup it became; see Importer::linkMap().
+                // The import points an open link at the popup it became; see ImportLinks::linkMap().
                 'popup' => match ($options['action'] ?? 'open') {
                     'close' => ($options['do_not_show_again'] ?? '') === 'yes' ? '#popup-never' : '#popup-close',
                     default => is_numeric($options['popup'] ?? null) ? '#elementor-popup-' . (int) $options['popup'] : '',

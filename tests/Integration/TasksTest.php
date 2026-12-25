@@ -8,10 +8,8 @@ use Dotify\Lumos\App;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Tasks;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Work on a schedule: each task when it is due, once, whoever starts it. */
-#[RunTestsInSeparateProcesses]
 final class TasksTest extends DatabaseTestCase
 {
     private App $app;

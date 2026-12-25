@@ -14,10 +14,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The site settings screen, and the languages it will not let go of. */
-#[RunTestsInSeparateProcesses]
 final class SettingsTest extends DatabaseTestCase
 {
     private App $app;
@@ -178,6 +176,23 @@ final class SettingsTest extends DatabaseTestCase
             self::assertStringContainsString('id="contact_' . $field . '-error"', $refused->body, $field);
         }
         self::assertSame('22 100 20 30', $this->app->settings()->get('site.contact')['phone'] ?? null, 'Nothing was saved.');
+    }
+
+    public function testLanguagesAreAListInOrderOfSelectsWithOwnNames(): void
+    {
+        $this->signIn('admin');
+
+        $page = $this->get('/admin/settings')->body;
+        self::assertStringContainsString('name="languages[]"', $page);
+        self::assertStringContainsString('>Polski</option>', $page);
+        self::assertStringContainsString('<option value="pl" selected>', $page);
+
+        self::assertSame(302, $this->post(['languages' => ['en', '', 'pl', 'en']] + $this->valid())->status);
+        self::assertSame(['en', 'pl'], $this->app->settings()->list('content.locales'));
+
+        $bad = $this->post(['languages' => ['pl', 'api']] + $this->valid());
+        self::assertSame(422, $bad->status);
+        self::assertStringContainsString('<option value="api" selected>', $bad->body);
     }
 
     public function testALanguageKeepsItsContentAndAddresses(): void

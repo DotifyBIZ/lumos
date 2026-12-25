@@ -14,10 +14,8 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The calculator module: built in the admin, placed in a page, worked out as the visitor sees it. */
-#[RunTestsInSeparateProcesses]
 final class CalculatorTest extends DatabaseTestCase
 {
     private const FORMAT = ['currency' => 'zł', 'after' => true, 'decimals' => 2, 'point' => ',', 'thousands' => ''];

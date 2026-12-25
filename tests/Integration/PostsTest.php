@@ -19,10 +19,8 @@ use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Spam;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Posts: the article editor, publishing and scheduling, and a post on the site. */
-#[RunTestsInSeparateProcesses]
 final class PostsTest extends DatabaseTestCase
 {
     private App $app;
@@ -794,6 +792,28 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('background-color:#123456', $page, 'With its own styles.');
     }
 
+    public function testASectionInThePostTemplateUsesThePostsImageAsItsBackground(): void
+    {
+        $this->signIn('admin');
+        $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        $body = Layout::clean(['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'style' => ['desktop' => [
+            'background-color' => '#123456', 'background-image' => 'post-image', 'background-size' => 'cover',
+        ]], 'children' => [['id' => 'c', 'type' => 'column', 'children' => []]]]]], null, true, true, static fn (int $id): ?array => null);
+        $this->app->entries()->update($template, ['body' => $body, 'status' => Entries::PUBLISHED]);
+        $this->app->entries()->create('post', 'pl', [
+            'title' => 'Kawa', 'image_id' => $this->image(), 'status' => Entries::PUBLISHED,
+        ], null);
+        $this->app->entries()->create('post', 'pl', ['title' => 'Herbata', 'status' => Entries::PUBLISHED], null);
+
+        self::assertStringContainsString(
+            '.l-n-s{background-color:#123456;background-image:url(/uploads/2026/12/kawa.jpg);background-size:cover}',
+            $this->get('/kawa')->body,
+        );
+        $plain = $this->get('/herbata')->body;
+        self::assertStringContainsString('.l-n-s{background-color:#123456;background-size:cover}', $plain, 'Without an image, the colour.');
+    }
+
     public function testAHeadingInThePostTemplateTakesItsWordsFromThePost(): void
     {
         $this->signIn('admin');
@@ -1023,6 +1043,47 @@ final class PostsTest extends DatabaseTestCase
         return $this->app->entries()->find($entry->id) ?? self::fail('Gone: ' . $entry->id);
     }
 
+    public function testSeveralPostsAndEntriesAreChangedAtOnceWithTheSamePermissions(): void
+    {
+        $type = ['name' => 'Event', 'plural' => 'Events', 'base' => 'events', 'public' => true];
+        Types::save($this->app->settings(), null, $type, false, ['pl']);
+        $one = $this->app->entries()->create('post', 'pl', ['title' => 'Jeden'], null);
+        $two = $this->app->entries()->create('post', 'pl', ['title' => 'Dwa'], null);
+        $entry = $this->app->entries()->create('event', 'pl', ['title' => 'Koncert'], null);
+        $roles = new Roles(self::$db);
+
+        $this->signIn('author');
+        self::assertSame(403, $this->post('/admin/posts/bulk', ['action' => 'publish', 'ids' => [$one->id]])->status);
+
+        $editor = $this->signIn('editor');
+        $all = [$one->id, $two->id, $entry->id];
+        self::assertSame(302, $this->post('/admin/posts/bulk', ['action' => 'publish', 'ids' => $all])->status);
+        self::assertSame(Entries::PUBLISHED, ($this->app->entries()->find($one->id) ?? self::fail())->status);
+        $other = $this->app->entries()->find($entry->id) ?? self::fail();
+        self::assertSame(Entries::DRAFT, $other->status, 'Another type is not in this list.');
+        self::assertSame('post.published', (string) self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
+
+        $this->post('/admin/content/event/bulk', ['action' => 'publish', 'ids' => [$entry->id]]);
+        self::assertSame(Entries::PUBLISHED, ($this->app->entries()->find($entry->id) ?? self::fail())->status);
+
+        $this->post('/admin/posts/bulk', ['action' => 'unpublish', 'ids' => [$one->id]]);
+        self::assertSame(Entries::DRAFT, ($this->app->entries()->find($one->id) ?? self::fail())->status);
+
+        $role = $roles->create('Publisher', '', ['content.view', 'content.edit_any', 'content.publish']);
+        $publisher = $this->app->users()->create('publisher@example.com', 'Publisher', $role, 'correct horse battery staple');
+        $this->loginAs($publisher);
+        self::assertSame(403, $this->post('/admin/posts/bulk', ['action' => 'delete', 'ids' => [$one->id]])->status);
+        self::assertNotNull($this->app->entries()->find($one->id), 'No delete permission: nothing is deleted.');
+
+        $this->loginAs($editor);
+        $bare = new Request('POST', '/admin/posts/bulk', '', body: ['action' => 'delete', 'ids' => [$one->id]]);
+        self::assertSame(419, $this->app->handle($bare)->status);
+        self::assertStringContainsString('action="/admin/posts/bulk"', $this->get('/admin/posts')->body);
+        $this->post('/admin/posts/bulk', ['action' => 'delete', 'ids' => [$one->id, $two->id]]);
+        self::assertNull($this->app->entries()->find($one->id));
+        self::assertNull($this->app->entries()->find($two->id));
+        self::assertNotNull($this->app->entries()->find($entry->id));
+    }
     private function signIn(string $role): int
     {
         $roleId = (int) (new Roles(self::$db))->idOf($role);

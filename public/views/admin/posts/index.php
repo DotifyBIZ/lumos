@@ -16,11 +16,14 @@ declare(strict_types=1);
  * @var bool $languages
  * @var bool $canCreate
  * @var bool $canDesign
+ * @var bool $canPublish
+ * @var bool $canDelete
  * @var bool $canTerms may rename, merge and delete categories and tags
  */
 $heading = $kind === null ? $this->translator()->t('Posts') : $kind['plural'];
 $this->layout('admin/layout', ['title' => $heading]);
 $now = gmdate('Y-m-d H:i:s');
+$bulk = $canPublish || $canDelete;
 ?>
 <header class="page__header">
     <h1 class="page__title"><?= $this->e($heading) ?></h1>
@@ -41,10 +44,14 @@ $now = gmdate('Y-m-d H:i:s');
     <p class="empty__title"><?= $kind === null ? $this->t('No posts yet') : $this->t('No entries yet') ?></p>
 </div>
 <?php else : ?>
+<?php if ($bulk) : ?>
+<?= $this->insert('partials/bulk-bar', ['action' => $this->url($base . '/bulk'), 'canPublish' => $canPublish, 'canDelete' => $canDelete]) ?>
+<?php endif; ?>
 <div class="table-wrap">
     <table class="table">
         <thead>
             <tr>
+                <?php if ($bulk) : ?><th scope="col" class="table__check"><input class="checkbox" type="checkbox" data-bulk-all aria-label="<?= $this->t('Select all') ?>"></th><?php endif; ?>
                 <th scope="col"><?= $this->t('Title') ?></th>
                 <th scope="col"><?= $this->t('Author') ?></th>
                 <th scope="col"><?= $this->t('Status') ?></th>
@@ -54,6 +61,10 @@ $now = gmdate('Y-m-d H:i:s');
         <tbody>
         <?php foreach ($posts as $index => $post) : ?>
             <tr>
+                <?php if ($bulk) : ?>
+                <td class="table__check"><input class="checkbox" type="checkbox" name="ids[]" form="bulk-form" value="<?= $post['id'] ?>"<?= ($editable[$index] ?? false) ? '' : ' disabled' ?>
+                    aria-label="<?= $this->t('Select “%s”', $post['title']) ?>"></td>
+                <?php endif; ?>
                 <td>
                     <span class="cluster">
                         <?php if ($editable[$index] ?? false) : ?>

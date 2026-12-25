@@ -14,18 +14,17 @@ declare(strict_types=1);
  * @var bool $canCreate
  * @var bool $canDelete
  * @var bool $canDesign
+ * @var bool $canPublish
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Pages')]);
 $languages = count($locales) > 1;
+$bulk = $canPublish || $canDelete;
 ?>
 <header class="page__header">
     <div>
         <h1 class="page__title"><?= $this->t('Pages') ?></h1>
     </div>
     <div class="page__actions">
-        <?php if ($canDesign) : ?>
-        <a class="button button--secondary" href="<?= $this->url('/admin/pages/not-found') ?>"><?= $this->icon('paint-brush') ?> <?= $this->t('Page not found') ?></a>
-        <?php endif; ?>
         <?php if ($canCreate) : ?>
         <a class="button button--primary" href="<?= $this->url('/admin/pages/new') ?>"><?= $this->icon('plus') ?> <?= $this->t('New page') ?></a>
         <?php endif; ?>
@@ -36,10 +35,14 @@ $languages = count($locales) > 1;
     <p class="empty__title"><?= $this->t('No pages yet') ?></p>
 </div>
 <?php else : ?>
+<?php if ($bulk) : ?>
+<?= $this->insert('partials/bulk-bar', ['action' => $this->url('/admin/pages/bulk'), 'canPublish' => $canPublish, 'canDelete' => $canDelete]) ?>
+<?php endif; ?>
 <div class="table-wrap">
     <table class="table">
         <thead>
             <tr>
+                <?php if ($bulk) : ?><th scope="col" class="table__check"><input class="checkbox" type="checkbox" data-bulk-all aria-label="<?= $this->t('Select all') ?>"></th><?php endif; ?>
                 <th scope="col"><?= $this->t('Title') ?></th>
                 <th scope="col"><?= $this->t('Address') ?></th>
                 <th scope="col"><?= $this->t('Status') ?></th>
@@ -53,6 +56,10 @@ $languages = count($locales) > 1;
             $depth = substr_count($page['path'], '/') - 1;
             ?>
             <tr>
+                <?php if ($bulk) : ?>
+                <td class="table__check"><input class="checkbox" type="checkbox" name="ids[]" form="bulk-form" value="<?= $page['id'] ?>"<?= ($editable[$index] ?? false) ? '' : ' disabled' ?>
+                    aria-label="<?= $this->t('Select “%s”', $page['title']) ?>"></td>
+                <?php endif; ?>
                 <td>
                     <span class="cluster">
                         <?php if ($depth > 0) : ?><span class="muted" aria-hidden="true"><?= str_repeat("— ", $depth) ?></span><?php endif; ?>
@@ -69,7 +76,11 @@ $languages = count($locales) > 1;
                         <?php endif; ?>
                     </span>
                 </td>
-                <td><a href="<?= $this->url($address, $page['status'] === 'published' ? [] : ['preview' => '1']) ?>" target="_blank" rel="noopener"><?= $this->e($address) ?></a></td>
+                <td class="muted">
+                    <?= $this->e($address) ?>
+                    <a class="table__open" href="<?= $this->url($address, $page['status'] === 'published' ? [] : ['preview' => '1']) ?>" target="_blank" rel="noopener"
+                        aria-label="<?= $this->t('Open on the site') ?>" title="<?= $this->t('Open on the site') ?>"><?= $this->icon('arrow-top-right-on-square', 'icon icon--sm') ?></a>
+                </td>
                 <td>
                     <?php if ($page['status'] === 'published') : ?>
                     <span class="badge badge--success"><?= $this->t('Published') ?></span>
@@ -97,4 +108,7 @@ $languages = count($locales) > 1;
         </tbody>
     </table>
 </div>
+<?php endif; ?>
+<?php if ($canDesign) : ?>
+<p class="table-note"><a href="<?= $this->url('/admin/pages/not-found') ?>"><?= $this->icon('paint-brush', 'icon icon--sm') ?> <?= $this->t('Page not found') ?></a></p>
 <?php endif; ?>

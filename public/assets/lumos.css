@@ -147,6 +147,7 @@ body.admin{overflow-x:hidden}
 .topbar__title{min-width:0;margin-right:auto;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .topbar__actions{display:flex;align-items:center;gap:var(--space-2);margin-left:auto}
 .topbar__search{display:flex;width:16rem;min-width:6rem;flex:0 1 auto}
+.topbar .topbar__find{display:none}
 .topbar__search .input{min-height:2.25rem;padding-block:.35rem}
 
 .page{width:100%;max-width:75rem;margin:0 auto;padding:var(--space-8) var(--space-6) var(--space-10)}
@@ -170,6 +171,14 @@ body.admin{overflow-x:hidden}
   .topbar__label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .page{padding:var(--space-6) var(--space-4) var(--space-9)}
   .page__title{font-size:var(--text-3xl)}
+}
+
+@media (max-width:39.99rem){
+  /* Search becomes an icon that opens a full-width row under the bar; without script the field stays in the bar. */
+  .topbar--js .topbar__find{display:inline-flex}
+  .topbar--js .topbar__search{display:none;position:absolute;top:100%;left:0;right:0;width:auto;padding:var(--space-2) var(--space-4);background:var(--color-bg);border-bottom:1px solid var(--color-border)}
+  .topbar--js.topbar--search-open .topbar__search{display:flex}
+  .topbar--js .topbar__search .input{width:100%}
 }
 
 /* ============ 5. COMPONENTS ============ */
@@ -286,6 +295,15 @@ fieldset.field{min-width:0;margin:0;padding:0;border:0}
 .table tbody tr:hover{background:var(--color-surface-sunken)}
 .table__primary{font-weight:650;color:var(--color-text);text-decoration:none}
 .table__primary:hover{color:var(--color-accent-text);text-decoration:underline}
+a.table__primary:hover,a.table__primary:focus-visible{color:var(--color-text);text-decoration:underline}
+.table__check{width:1%;padding-right:0}
+.table__open{display:inline-flex;vertical-align:middle;margin-left:var(--space-1);color:var(--color-text-muted);border-radius:var(--radius-sm)}
+.table__open:hover,.table__open:focus-visible{color:var(--color-accent-text)}
+.table-note{margin-top:var(--space-4);font-size:var(--text-sm);color:var(--color-text-muted)}
+.table-note a{color:inherit;text-decoration:none}
+.table-note a:hover,.table-note a:focus-visible{color:var(--color-accent-text);text-decoration:underline}
+.bulkbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-bottom:var(--space-3)}
+.bulkbar__count{margin-right:var(--space-2);font-size:var(--text-sm);color:var(--color-text-muted);min-width:7rem}
 .table__num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;width:1%}
 .table__actions{text-align:right;white-space:nowrap;width:1%}
 .table-wrap:has(.matrix){max-height:30rem}
@@ -613,3 +631,5 @@ html[data-theme="dark"] .chart{--chart-bar:#c98a12}
 .compare__blocked{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-4);background:var(--color-surface-sunken);text-align:center}
 .compare__blocked[hidden]{display:none}
 .compare__note{min-height:4.5rem;resize:vertical}
+[data-language-row]{display:flex;align-items:center;gap:var(--space-2)}
+[data-language-row] .select{flex:1;min-width:0}

@@ -15,10 +15,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Import\Client;
 use Dotify\Lumos\Import\Importer;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** A whole import from a WordPress site, read through an exporter that answers from memory. */
-#[RunTestsInSeparateProcesses]
 final class ImportTest extends DatabaseTestCase
 {
     /** YouTube's picture of a video: the smallest JPEG. */
@@ -272,7 +270,7 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['created' => 0, 'updated' => 1, 'skipped' => 1], $state['counts']['media']);
         self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM content WHERE type = 'post'"));
         self::assertSame('Witaj ponownie', $this->app->entries()->findByPath('pl', '/witaj')?->title);
-        self::assertSame(['created' => 0, 'updated' => 0, 'skipped' => 6], $state['counts']['redirect'], 'Those there already are kept.');
+        self::assertSame(['created' => 0, 'updated' => 0, 'skipped' => 7], $state['counts']['redirect'], 'Those there already are kept.');
     }
 
     public function testAPageKeepsItsOldSearchSettingsAndRedirectsFromYoastOrRankMath(): void
@@ -292,7 +290,7 @@ final class ImportTest extends DatabaseTestCase
             'Rank Math\'s, with its first focus keyword.',
         );
 
-        self::assertSame(['created' => 4, 'updated' => 0, 'skipped' => 2], $state['counts']['redirect']);
+        self::assertSame(['created' => 5, 'updated' => 0, 'skipped' => 2], $state['counts']['redirect']);
         $redirects = $this->app->redirects();
         $old = 'The post\'s old address, as WordPress\'s permalinks made it.';
         self::assertSame('/witaj', $redirects->find('pl', '/blog/witaj')['target'] ?? null, $old);
@@ -304,6 +302,36 @@ final class ImportTest extends DatabaseTestCase
         $left = array_values(array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'redirect'));
         self::assertSame(['/kategoria/.* → /blog', '/usuniete → '], array_column($left, 'title'));
         self::assertSame('Only a redirect from one address to another comes in.', $left[0]['reason']);
+    }
+
+    public function testOldCategoryAndTagAddressesAndTheirPagesLeadToTheArchiveInOneStep(): void
+    {
+        $this->import([], [], false, static function (array $site): array {
+            $site['terms:category']['items'][0]['link'] = 'https://old.example.com/wszystko/aktualnosci/';
+            for ($id = 30; $id < 40; $id++) {
+                $site['entries:post']['items'][] = [
+                    'id' => $id, 'status' => 'publish', 'slug' => 'wpis-' . $id, 'title' => 'Wpis ' . $id,
+                    'date' => '2025-04-01 10:00:00', 'address' => 'https://old.example.com/blog/wpis-' . $id . '/',
+                    'content' => 'x', 'terms' => ['category' => [5]],
+                ];
+            }
+
+            return $site;
+        });
+
+        $redirects = $this->app->redirects();
+        self::assertSame('/category/aktualnosci', $redirects->find('pl', '/wszystko/aktualnosci')['target'] ?? null, 'From its link.');
+        self::assertSame('/category/aktualnosci', $redirects->find('pl', '/wszystko/aktualnosci/page/2')['target'] ?? null);
+        self::assertNull($redirects->find('pl', '/wszystko/aktualnosci/page/3'), 'WordPress had no third page.');
+        self::assertNull($redirects->find('pl', '/category/wszystko'), 'Where nothing moves, nothing is added.');
+        self::assertNull($redirects->find('pl', '/tag/kawa'));
+
+        $one = $this->app->handle(new Request('GET', '/wszystko/aktualnosci/', ''));
+        self::assertSame([301, '/category/aktualnosci'], [$one->status, $one->header('Location')], 'One hop.');
+        $page = $this->app->handle(new Request('GET', '/wszystko/aktualnosci/page/2/', ''));
+        self::assertSame([301, '/category/aktualnosci'], [$page->status, $page->header('Location')]);
+        $plain = $this->app->handle(new Request('GET', '/nic/tu/', ''));
+        self::assertSame([301, '/nic/tu'], [$plain->status, $plain->header('Location')], 'With no redirect, the slash just goes.');
     }
 
     public function testCostCalculatorsComeInAsCalculatorsWhereTheirShortcodeStood(): void

@@ -14,10 +14,8 @@ use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Import\LinkCheck;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** The check after an import: what it finds in published entries, what it suggests, and what the admin does with it. */
-#[RunTestsInSeparateProcesses]
 final class LinkCheckTest extends DatabaseTestCase
 {
     private App $app;

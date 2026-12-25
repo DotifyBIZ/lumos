@@ -14,13 +14,11 @@ use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
 use Dotify\Lumos\Updates;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Database changes are made on their own: as the last step of an update, and on the first request after new code
  * appears. One run at a time; a failure is shown to owners and tried again, and never stops sign-in or the admin.
  */
-#[RunTestsInSeparateProcesses]
 final class UpdateTest extends DatabaseTestCase
 {
     private const LAST = '20261209000300_rename_content_blocks_to_body';

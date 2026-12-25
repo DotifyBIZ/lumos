@@ -15,10 +15,8 @@ use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
 use Dotify\Lumos\Security\Spam;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** A form block on a page: what visitors send through it is checked, kept for the admin and sent on. */
-#[RunTestsInSeparateProcesses]
 final class FormsTest extends DatabaseTestCase
 {
     private App $app;

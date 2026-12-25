@@ -12,10 +12,8 @@ use Dotify\Lumos\Config;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Backups: made, kept, restored onto an empty install, and copied off the host. */
-#[RunTestsInSeparateProcesses]
 final class BackupsTest extends DatabaseTestCase
 {
     private string $folder;

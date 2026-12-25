@@ -14,10 +14,8 @@ use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Import\Compare;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Comparing an imported page with the old one, and signing it off. */
-#[RunTestsInSeparateProcesses]
 final class ImportCompareTest extends DatabaseTestCase
 {
     private App $app;

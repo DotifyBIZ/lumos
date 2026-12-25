@@ -16,6 +16,7 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Security\Csrf;
 
 /** What every admin controller shares. */
 abstract class Controller
@@ -145,6 +146,86 @@ abstract class Controller
         }
         $this->app->entries()->link($entry, $locale, $other);
         $this->audit('entry.translated', 'entry:' . $entry->id, ['locale' => $locale, 'to' => $other?->id]);
+    }
+
+    /**
+     * Publishes, unpublishes or deletes the rows chosen in a list of one type, each as its single action would: the same
+     * permissions, the same checks on the one entry. What may not be changed is left as it is and counted.
+     *
+     * @param \Closure(Entry): ?string $remove deletes one entry; the reason it stayed, or null when it is gone
+     * @param string                   $audit  the activity log's prefix, such as "page."
+     */
+    protected function changeMany(Request $request, string $type, string $back, string $audit, \Closure $remove): Response
+    {
+        $user = $this->user();
+        $action = $request->input('action');
+        $needs = match ($action) {
+            'publish', 'unpublish' => 'content.publish',
+            'delete' => 'content.delete',
+            default => null,
+        };
+        if ($needs === null) {
+            return $this->redirectWith($back, 'danger', $this->t('Choose what to do with the selected rows.'));
+        }
+        if (!$user->can($needs)) {
+            throw HttpException::forbidden('You do not have permission to do this.');
+        }
+        // As the single delete: the user has confirmed it is them lately, or does so now and the request is replayed.
+        if ($action === 'delete' && !$this->app->auth()->confirmedRecently()) {
+            $body = $request->body;
+            unset($body[Csrf::FIELD]);
+            $this->app->session()->set('confirm.pending', ['user_id' => $user->id, 'path' => $request->path, 'body' => $body]);
+
+            return $this->app->redirect('/admin/confirm');
+        }
+        $entries = [];
+        foreach ($request->inputArray('ids') as $id) {
+            $entry = is_scalar($id) ? $this->app->entries()->find((int) $id) : null;
+            if ($entry !== null && $entry->type === $type) {
+                $entries[$entry->id] = $entry;
+            }
+        }
+        if ($entries === []) {
+            return $this->redirectWith($back, 'danger', $this->t('Select at least one row.'));
+        }
+        // Below first, so a page goes with the pages under it.
+        uasort($entries, static fn (Entry $a, Entry $b): int => strlen($b->path) <=> strlen($a->path));
+        $done = 0;
+        $left = 0;
+        foreach ($entries as $entry) {
+            $verb = ['publish' => 'published', 'unpublish' => 'unpublished', 'delete' => 'deleted'][$action];
+            $status = $action === 'publish' ? Entries::PUBLISHED : Entries::DRAFT;
+            $changed = false;
+            if ($this->mayEdit($entry->authorId, $entry->status)) {
+                try {
+                    $changed = $action === 'delete'
+                        ? $remove($entry) === null
+                        : $this->app->entries()->update($entry, ['status' => $status], null, $user->id)->status === $status;
+                } catch (ValidationException) {
+                    $changed = false;
+                }
+            }
+            if ($changed) {
+                $done++;
+                // A delete is logged by the one that deleted.
+                if ($action !== 'delete') {
+                    $this->audit($audit . $verb, 'content:' . $entry->id, ['path' => $entry->path]);
+                }
+            } else {
+                $left++;
+            }
+        }
+        $text = match ($action) {
+            'publish' => $this->t('Published: %d', $done),
+            'unpublish' => $this->t('Unpublished: %d', $done),
+            default => $this->t('Deleted: %d', $done),
+        };
+
+        return $this->redirectWith(
+            $back,
+            $left === 0 ? 'success' : 'danger',
+            $left === 0 ? $text : $text . ' · ' . $this->t('Not changed: %d', $left),
+        );
     }
 
     /** Shows a message on the next page and goes there. The message is already translated. */

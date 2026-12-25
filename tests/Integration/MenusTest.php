@@ -15,10 +15,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Menus: the places a theme names, saving them in the admin, and how the site shows them. */
-#[RunTestsInSeparateProcesses]
 final class MenusTest extends DatabaseTestCase
 {
     private App $app;

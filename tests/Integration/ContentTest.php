@@ -15,10 +15,8 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
-/** Entries, their addresses, and the public site that shows them. Previews use a session, so each test has its own process. */
-#[RunTestsInSeparateProcesses]
+/** Entries, their addresses, and the public site that shows them. */
 final class ContentTest extends DatabaseTestCase
 {
     private App $app;

@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Tests\Integration;
 
 use Dotify\Lumos\Config;
 use Dotify\Lumos\Database\Database;
+use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -57,6 +58,42 @@ abstract class DatabaseTestCase extends TestCase
             'app_key' => 'base64:' . base64_encode(str_repeat('k', 32)),
             'token_pepper' => 'base64:' . base64_encode(str_repeat('p', 32)),
         ];
+    }
+
+    /**
+     * Every test starts clean in the one process: the PHP session of the test
+     * before is gone, and so are its rows. The tables stay migrated, which is
+     * cheaper than dropping and migrating them again.
+     */
+    #[Before]
+    protected function startClean(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
+        $_SESSION = [];
+        session_id('');
+
+        $tables = [];
+        foreach (self::$db->all('SHOW TABLES') as $row) {
+            $table = (string) array_values($row)[0];
+            if ($table !== 'schema_migrations' && preg_match('/^[a-z0-9_]+$/', $table) === 1) {
+                $tables[] = $table;
+            }
+        }
+        if ($tables === []) {
+            return;
+        }
+        // Only the tables with rows are emptied: each TRUNCATE takes tens of milliseconds.
+        $used = self::$db->all(implode(' UNION ALL ', array_map(
+            static fn (string $table): string => "(SELECT '" . $table . "' AS name FROM `" . $table . '` LIMIT 1)',
+            $tables,
+        )));
+        self::$db->run('SET FOREIGN_KEY_CHECKS = 0');
+        foreach ($used as $row) {
+            self::$db->run('TRUNCATE TABLE `' . (string) $row['name'] . '`');
+        }
+        self::$db->run('SET FOREIGN_KEY_CHECKS = 1');
     }
 
     protected static function dropAllTables(): void

@@ -27,6 +27,15 @@
   on('[data-nav-toggle]', 'click', () => setNav(!shell?.classList.contains('shell--nav-open')));
   on('[data-nav-close]', 'click', () => setNav(false));
 
+  // Search on a phone: an icon in the bar opens the field in a row below it.
+  const bar = document.querySelector('.topbar');
+  bar?.classList.add('topbar--js');
+  on('[data-search-toggle]', 'click', (event, button) => {
+    const open = bar?.classList.toggle('topbar--search-open') ?? false;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) document.getElementById('admin-find')?.focus();
+  });
+
   // Menu sections fold; each remembers its state, except the one holding the current page, which stays open.
   const sections = document.querySelectorAll('details[data-nav-group]');
   let folded = {};
@@ -71,6 +80,31 @@
   on('form[data-confirm]', 'submit', (event, form) => {
     if (!window.confirm(form.dataset.confirm)) event.preventDefault();
   });
+
+  // The delete that asks first, among other buttons of one form (a list's actions on the chosen rows).
+  on('button[data-confirm]', 'click', (event, button) => {
+    if (!window.confirm(button.dataset.confirm)) event.preventDefault();
+  });
+
+  // A list with ticked rows: select all, a count, and actions that wait for a selection.
+  const bulk = document.querySelector('[data-bulk]');
+  if (bulk) {
+    const boxes = () => [...document.querySelectorAll('input[name="ids[]"][form="bulk-form"]:not(:disabled)')];
+    const all = document.querySelector('[data-bulk-all]');
+    const count = bulk.querySelector('[data-bulk-count]');
+    const sync = () => {
+      const ticked = boxes().filter((box) => box.checked).length;
+      bulk.querySelectorAll('button').forEach((button) => { button.disabled = ticked === 0; });
+      count.textContent = ticked === 0 ? '' : count.dataset.template.replace('%d', String(ticked));
+      if (all) {
+        all.checked = ticked > 0 && ticked === boxes().length;
+        all.indeterminate = ticked > 0 && ticked < boxes().length;
+      }
+    };
+    on('[data-bulk-all]', 'change', (event, box) => { boxes().forEach((one) => { one.checked = box.checked; }); sync(); });
+    on('input[name="ids[]"]', 'change', sync);
+    sync();
+  }
 
   on('select[data-autosubmit]', 'change', (event, select) => select.form?.requestSubmit());
 
@@ -255,5 +289,63 @@
       event.preventDefault();
       send([...(event.dataTransfer?.files ?? [])]);
     });
+  });
+
+  // The language list in Settings: each row gets move and remove buttons, and the list a button to add a row.
+  document.querySelectorAll('[data-language-list]').forEach((list) => {
+    const rows = list.querySelector('[data-language-rows]');
+    const labels = JSON.parse(list.dataset.languageList || '{}');
+    const button = (name, icon, label) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'button button--ghost button--small button--icon';
+      el.dataset.languageAction = name;
+      el.title = label;
+      el.setAttribute('aria-label', label);
+      el.innerHTML = `<svg class="icon icon--sm" aria-hidden="true"><use href="${labels.icons}#${icon}"/></svg>`;
+      return el;
+    };
+    const refresh = () => {
+      const all = [...rows.querySelectorAll('[data-language-row]')];
+      all.forEach((row, i) => {
+        row.querySelector('select').setAttribute('aria-label', labels.language.replace('%d', i + 1));
+        row.querySelector('[data-language-action="up"]').disabled = i === 0;
+        row.querySelector('[data-language-action="down"]').disabled = i === all.length - 1;
+        row.querySelector('[data-language-action="remove"]').disabled = all.length === 1;
+      });
+    };
+    const decorate = (row) => row.append(
+      button('up', 'chevron-up', labels.up),
+      button('down', 'chevron-down', labels.down),
+      button('remove', 'x-mark', labels.remove),
+    );
+    rows.querySelectorAll('[data-language-row]').forEach(decorate);
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'button button--ghost button--small';
+    add.innerHTML = `<svg class="icon icon--sm" aria-hidden="true"><use href="${labels.icons}#plus"/></svg> `;
+    add.append(labels.add);
+    add.addEventListener('click', () => {
+      const row = rows.lastElementChild.cloneNode(true);
+      row.querySelectorAll('[data-language-action]').forEach((el) => el.remove());
+      row.querySelector('select').value = '';
+      decorate(row);
+      rows.append(row);
+      refresh();
+      row.querySelector('select').focus();
+    });
+    rows.after(add);
+    rows.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target.closest('[data-language-action]') : null;
+      const row = target?.closest('[data-language-row]');
+      if (!target || !row) return;
+      const action = target.dataset.languageAction;
+      if (action === 'up') row.previousElementSibling?.before(row);
+      if (action === 'down') row.nextElementSibling?.after(row);
+      if (action === 'remove') row.remove();
+      refresh();
+      (rows.contains(target) ? target : rows.querySelector('select'))?.focus();
+    });
+    refresh();
   });
 })();

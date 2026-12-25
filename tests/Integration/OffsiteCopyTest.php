@@ -11,10 +11,8 @@ use Dotify\Lumos\Exceptions\LumosException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\RemoteStore;
 use Dotify\Lumos\SiteHealth;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /** Backups copied off the host: the newest few stay, a failure is recorded and never fails the backup. */
-#[RunTestsInSeparateProcesses]
 final class OffsiteCopyTest extends DatabaseTestCase
 {
     private string $folder;

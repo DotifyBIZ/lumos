@@ -10,6 +10,7 @@ declare(strict_types=1);
  * @var array<string, string> $values the stored settings
  * @var array<string, mixed> $old
  * @var list<array{id: int, path: string, title: string, status: string}> $pages in the main language
+ * @var array<string, string> $available installed languages, code => own name
  * @var list<string> $themes
  * @var array{id: int, src: string}|null $logo
  * @var list<string> $timezones
@@ -42,13 +43,35 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                 'name' => 'logo', 'label' => $this->translator()->t('Logo'), 'image' => $logo,
                 'error' => $this->insert('partials/error', ['message' => $errors['logo'] ?? null, 'id' => 'logo-error']),
             ]) ?>
-            <div class="field">
-                <label class="field__label" for="languages"><?= $this->t('Languages') ?></label>
-                <input class="input" id="languages" name="languages" required autocomplete="off" spellcheck="false" placeholder="pl, en"
-                    title="<?= $this->t('First is the main language; the others get /code/ addresses') ?>"
-                    value="<?= $this->e($value('languages')) ?>"<?= $invalid('languages') ?>>
+            <?php
+            $rows = array_values(array_filter(
+                is_array($old['languages'] ?? null) ? $old['languages'] : explode(', ', $values['languages']),
+                static fn ($code): bool => is_string($code) && $code !== '',
+            ));
+            $rows[] = '';
+            $labels = json_encode([
+                'icons' => $this->asset('assets/icons.svg'), 'language' => $this->translator()->t('Language %d'),
+                'up' => $this->translator()->t('Move up'), 'down' => $this->translator()->t('Move down'),
+                'remove' => $this->translator()->t('Remove'), 'add' => $this->translator()->t('Add a language'),
+            ], JSON_THROW_ON_ERROR);
+            ?>
+            <fieldset class="field" data-language-list="<?= $this->e($labels) ?>"<?= $invalid('languages') ?>>
+                <legend class="field__label"><?= $this->t('Languages') ?></legend>
+                <div class="stack stack--sm" data-language-rows>
+                    <?php foreach ($rows as $i => $code) : ?>
+                    <div class="row" data-language-row>
+                        <select class="select" name="languages[]" aria-label="<?= $this->t('Language %d', $i + 1) ?>"
+                            title="<?= $this->t('First is the main language; the others get /code/ addresses') ?>">
+                            <option value="">—</option>
+                            <?php foreach ($available + ($code !== '' ? [$code => $code] : []) as $key => $name) : ?>
+                            <option value="<?= $this->e((string) $key) ?>"<?= $key === $code ? ' selected' : '' ?>><?= $this->e($name) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
                 <?= $this->insert('partials/error', ['message' => $errors['languages'] ?? null, 'id' => 'languages-error']) ?>
-            </div>
+            </fieldset>
             <div class="grid grid--2">
                 <div class="field">
                     <label class="field__label" for="front_page"><?= $this->t('Front page') ?></label>
