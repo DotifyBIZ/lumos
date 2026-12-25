@@ -193,7 +193,7 @@ final class SettingsController extends Controller
     private function languageError(array $locales): ?string
     {
         if ($locales === [] || count($locales) > 20) {
-            return $this->t('Enter between 1 and 20 language codes, such as pl or en, separated by commas.');
+            return $this->t('Choose between 1 and 20 languages.');
         }
         foreach ($locales as $locale) {
             if (!Translator::isLocaleCode($locale) || in_array($locale, Entries::RESERVED, true)) {

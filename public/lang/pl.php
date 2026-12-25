@@ -786,7 +786,7 @@ return [
     'Choose a time zone from the list.' => 'Wybierz strefę czasową z listy.',
     'Choose a theme from the list.' => 'Wybierz motyw z listy.',
     'Choose a page from the list.' => 'Wybierz stronę z listy.',
-    'Enter between 1 and 20 language codes, such as pl or en, separated by commas.' => 'Wpisz od 1 do 20 kodów języków, np. pl lub en, rozdzielonych przecinkami.',
+    'Choose between 1 and 20 languages.' => 'Wybierz od 1 do 20 języków.',
     '%s is not a language code. Use codes such as pl or en.' => '%s to nie jest kod języka. Użyj kodów takich jak pl lub en.',
     '%s still has content. Delete it before you remove the language.' => 'Język %s wciąż ma treści. Usuń je, zanim usuniesz ten język.',
     'The page at /%s would be hidden behind the language. Change its address first.'
