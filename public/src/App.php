@@ -527,7 +527,7 @@ final class App
 
     public function consent(): Consent
     {
-        return new Consent($this->db(), $this->settings());
+        return new Consent($this->db(), $this->settings(), $this->fonts(), $this->contentLocales());
     }
 
     public function privacy(): Privacy

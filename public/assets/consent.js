@@ -1,10 +1,10 @@
 // The cookie banner (Consent): asks once, keeps the answer in this browser, and only then loads the outside tools
 // the visitor allowed. Nothing outside loads before. A link to #cookie-settings, or the small button, asks again.
+// The banner is the page's own markup (template#l-consent), put first in the page so the keyboard reaches it first.
 (() => {
   const script = document.currentScript;
   if (!script) return;
   const cfg = JSON.parse(script.dataset.config || '{}');
-  const t = cfg.t || {};
   const tools = cfg.tools || {};
   const KEY = 'lumos-consent';
   const read = () => {
@@ -78,14 +78,12 @@
         document.cookie = name + '=; Max-Age=0; path=/';
       });
   };
-  const el = (tag, cls, text) => {
-    const node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text) node.textContent = text;
-    return node;
-  };
   let banner = null;
   let opener = null;
+  const hide = () => {
+    banner.close();
+    if (opener) opener.hidden = false;
+  };
   const choose = (c) => {
     const before = read();
     const choice = { v: cfg.v, s: c.s, m: c.m, id: (before && before.id) || [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('') };
@@ -93,8 +91,7 @@
     if (navigator.sendBeacon) {
       navigator.sendBeacon(cfg.url, new URLSearchParams({ id: choice.id, v: String(cfg.v), s: c.s ? '1' : '0', m: c.m ? '1' : '0' }));
     }
-    banner.hidden = true;
-    if (opener) opener.hidden = false;
+    hide();
     // Allowed less than before: what the tools left goes, and what this page loaded with it.
     if (before && ((before.s && !c.s) || (before.m && !c.m))) {
       forget();
@@ -105,73 +102,52 @@
     }
     load(choice);
   };
+  let sync = () => {};
+  // The centred banner is modal: the page behind waits and focus stays in it. The others leave the page usable.
   const show = (detailed) => {
-    if (!banner) {
-      banner = el('section', 'l-consent');
-      banner.setAttribute('role', 'dialog');
-      banner.setAttribute('aria-labelledby', 'l-consent-title');
-      const title = el('h2', 'l-consent__title', t.title);
-      title.id = 'l-consent-title';
-      const text = el('p', 'l-consent__text', t.text);
-      if (cfg.policy) {
-        const link = el('a', 'l-consent__link', t.policy);
-        link.href = cfg.policy;
-        text.append(' ', link);
-      }
-      const options = el('div', 'l-consent__options');
-      const box = (name, label) => {
-        const wrap = el('label', 'l-consent__option');
-        const input = el('input');
-        input.type = 'checkbox';
-        input.name = name;
-        wrap.append(input, ' ', label);
-        options.append(wrap);
-        return input;
-      };
-      const stats = box('s', t.statistics);
-      const marketing = box('m', t.marketing);
-      const actions = el('div', 'l-consent__actions');
-      const button = (label, onClick) => {
-        const b = el('button', 'l-consent__button', label);
-        b.type = 'button';
-        b.addEventListener('click', onClick);
-        actions.append(b);
-        return b;
-      };
-      button(t.reject, () => choose({ s: false, m: false }));
-      const custom = button(t.choose, () => {
-        if (options.hidden) {
-          options.hidden = false;
-          custom.textContent = t.save;
-          stats.focus();
-        } else {
-          choose({ s: stats.checked, m: marketing.checked });
-        }
-      });
-      button(t.accept, () => choose({ s: true, m: true }));
-      banner.append(title, text, options, actions);
-      banner.sync = (open) => {
-        const kept = read();
-        stats.checked = !!(kept && kept.s);
-        marketing.checked = !!(kept && kept.m);
-        options.hidden = !open;
-        custom.textContent = open ? t.save : t.choose;
-      };
-      document.body.append(banner);
-    }
-    banner.sync(detailed);
-    banner.hidden = false;
+    sync(detailed);
+    if (banner.open) return;
+    if (banner.classList.contains('l-consent--center')) banner.showModal(); else banner.open = true;
     if (opener) opener.hidden = true;
   };
   const start = () => {
-    const kept = read();
-    if (cfg.button) {
-      opener = el('button', 'l-consent__open', t.settings);
-      opener.type = 'button';
-      opener.hidden = !kept;
-      opener.addEventListener('click', () => show(true));
-      document.body.append(opener);
-    }
+    const template = document.getElementById('l-consent');
+    if (!template || typeof HTMLDialogElement !== 'function') return;
+    document.body.prepend(template.content.cloneNode(true));
+    banner = document.querySelector('dialog.l-consent');
+    opener = document.querySelector('.l-consent__open');
+    const options = banner.querySelector('.l-consent__options');
+    const stats = banner.querySelector('input[name="s"]');
+    const marketing = banner.querySelector('input[name="m"]');
+    const custom = banner.querySelector('[data-consent="choose"]');
+    const label = { choose: custom.textContent, save: custom.dataset.save };
+    sync = (open) => {
+      const kept = read();
+      stats.checked = !!(kept && kept.s);
+      marketing.checked = !!(kept && kept.m);
+      options.hidden = !open;
+      custom.textContent = open ? label.save : label.choose;
+    };
+    banner.querySelector('[data-consent="reject"]').addEventListener('click', () => choose({ s: false, m: false }));
+    banner.querySelector('[data-consent="accept"]').addEventListener('click', () => choose({ s: true, m: true }));
+    custom.addEventListener('click', () => {
+      if (options.hidden) {
+        sync(true);
+        stats.focus();
+      } else {
+        choose({ s: stats.checked, m: marketing.checked });
+      }
+    });
+    // Escape closes the banner only for someone who has answered; a first visit needs an answer, one click away.
+    const escape = (event) => {
+      event.preventDefault();
+      if (read()) hide();
+    };
+    banner.addEventListener('cancel', escape);
+    banner.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') escape(event);
+    });
+    if (opener) opener.addEventListener('click', () => show(true));
     document.addEventListener('click', (event) => {
       const link = event.target instanceof Element ? event.target.closest('a[href$="#cookie-settings"], [data-consent-open]') : null;
       if (link) {
@@ -179,6 +155,8 @@
         show(true);
       }
     });
+    const kept = read();
+    if (opener) opener.hidden = !kept;
     if (kept) load(kept); else show(false);
   };
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);

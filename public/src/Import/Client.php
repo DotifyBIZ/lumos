@@ -90,8 +90,8 @@ class Client
             $message = 'No Lumos exporter answers at this address. Install and activate the plugin first.';
             throw new ValidationException(['address' => $message]);
         }
-        if ($status === 404 && in_array($route, ['comments', 'users'], true)) {
-            // An exporter older than the one that reads comments, or users.
+        if ($status === 404 && in_array($route, ['comments', 'users', 'submissions'], true)) {
+            // An exporter older than the one that reads comments, users or submissions.
             throw new ValidationException(['route' => 'The exporter has no such route.']);
         }
         $data = json_decode($body, true);
