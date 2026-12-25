@@ -13,7 +13,7 @@ use Dotify\Lumos\Exceptions\ValidationException;
  * it stops working once the password changes, and so does every other browser signed in to that account.
  *
  * @phpstan-type Member array{id: int, email: string, name: string, password_hash: string, confirmed_at: string|null,
- *                            created_at: string, last_login_at: string|null}
+ *                            created_at: string, last_login_at: string|null, welcome: bool}
  */
 final class Members
 {
@@ -79,10 +79,78 @@ final class Members
     public function check(string $email, string $password): ?array
     {
         $member = $this->byEmail($email);
-        if (!password_verify($password, $member['password_hash'] ?? Users::dummyHash()) || $member === null) {
+        $hash = $member['password_hash'] ?? '';
+        // An imported account without a password here yet is checked against the old site's hash, after the same wait.
+        $valid = password_verify($password, $hash === '' ? Users::dummyHash() : $hash);
+        $legacy = $member === null ? null : $this->legacyHash($member);
+        if ($legacy !== null) {
+            $valid = LegacyHash::verify($password, $legacy);
+        }
+        if (!$valid || $member === null) {
             return null;
         }
+        if ($legacy !== null) {
+            // Their password here from now on, even one shorter than Lumos asks for: the welcome asks to change it.
+            $this->db->update('members', ['password_hash' => Users::hash($password), 'legacy_hash' => null], ['id' => $member['id']]);
+            $member = $this->find($member['id']) ?? $member;
+        }
+
         return $member;
+    }
+
+    /**
+     * A new account for someone an import brought from a WordPress site (Importer): confirmed, as the old site had
+     * their address, and with no password here until they sign in with the old one or set one by mail.
+     */
+    public function import(string $email, string $name, ?string $legacyHash): int
+    {
+        return $this->db->insert('members', [
+            'email' => Users::normaliseEmail($email),
+            'name' => mb_substr($name, 0, 100),
+            'password_hash' => '',
+            'legacy_hash' => $legacyHash !== null && LegacyHash::usable($legacyHash) ? $legacyHash : null,
+            'welcome' => 1,
+            'confirmed_at' => Database::now(),
+            'created_at' => Database::now(),
+        ]);
+    }
+
+    /**
+     * Brings an imported account that has not signed in yet up to date with the old site; any other stays as it is.
+     */
+    public function refreshImported(int $id, string $name, ?string $legacyHash): void
+    {
+        $this->db->run(
+            "UPDATE members SET name = ?, legacy_hash = ? WHERE id = ? AND welcome = 1 AND password_hash = ''",
+            [mb_substr($name, 0, 100), $legacyHash !== null && LegacyHash::usable($legacyHash) ? $legacyHash : null, $id],
+        );
+    }
+
+    /**
+     * Whether this imported account has no password at all, here or from the old site: it sets one by mail.
+     *
+     * @param Member $member
+     */
+    public function awaitsPassword(array $member): bool
+    {
+        return $member['welcome'] && $member['password_hash'] === '' && $this->legacyHash($member) === null;
+    }
+
+    /** Whether this was the first sign-in of an imported account, which ends its welcome. */
+    public function welcomed(int $id): bool
+    {
+        return $this->db->run('UPDATE members SET welcome = 0 WHERE id = ? AND welcome = 1', [$id])->rowCount() > 0;
+    }
+
+    /** @param Member $member */
+    private function legacyHash(array $member): ?string
+    {
+        if ($member['password_hash'] !== '') {
+            return null;
+        }
+        $hash = $this->db->value('SELECT legacy_hash FROM members WHERE id = ?', [$member['id']]);
+
+        return is_string($hash) ? $hash : null;
     }
 
     public function confirm(int $id): void
@@ -99,7 +167,7 @@ final class Members
     public function setPassword(int $id, string $password, string $email): void
     {
         $this->users->assertPassword($password, $email);
-        $this->db->update('members', ['password_hash' => Users::hash($password)], ['id' => $id]);
+        $this->db->update('members', ['password_hash' => Users::hash($password), 'legacy_hash' => null, 'welcome' => 0], ['id' => $id]);
     }
 
     /** @throws ValidationException keyed name */
@@ -151,6 +219,7 @@ final class Members
             'confirmed_at' => $row['confirmed_at'] === null ? null : (string) $row['confirmed_at'],
             'created_at' => (string) $row['created_at'],
             'last_login_at' => $row['last_login_at'] === null ? null : (string) $row['last_login_at'],
+            'welcome' => (bool) ($row['welcome'] ?? false),
         ];
     }
 }
