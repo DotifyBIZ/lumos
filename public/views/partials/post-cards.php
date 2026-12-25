@@ -33,7 +33,7 @@ $tag = in_array($show['tag'], \Dotify\Lumos\Content\Blocks::TAGS, true) ? $show[
             $post['image']['media'] ?? null,
             $featured && $index === 0 ? '(min-width: 1140px) 1140px, 100vw' : '(min-width: 768px) 33vw, 100vw',
         ) ?> alt=""<?= $post['image']['width'] !== null
-            ? ' width="' . $post['image']['width'] . '" height="' . $post['image']['height'] . '"' : '' ?><?= $lazy ? ' loading="lazy"' : '' ?>>
+            ? ' width="' . $post['image']['width'] . '" height="' . $post['image']['height'] . '"' : '' ?><?= $this->loading($lazy) ?>>
         <?php endif; ?>
         <div class="l-posts__text">
             <<?= $tag ?> class="l-posts__title"><a href="<?= $this->url(rtrim($home, '/') . $post['path']) ?>"><?= $this->e($post['title']) ?></a></<?= $tag ?>>

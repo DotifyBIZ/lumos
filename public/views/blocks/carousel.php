@@ -24,7 +24,7 @@ $options = ['autoplay' => $block['autoplay'], 'delay' => $block['delay'], 'loop'
         <?php $link = $image['url'] ?? ''; ?>
         <div class="l-carousel__slide"><?= $link === '' ? '' : '<a class="l-carousel__link" href="' . $this->e($link) . '">' ?><img class="l-carousel__img" src="<?= $this->url($image['src']) ?>"<?= $this->srcset($image['media'], '(min-width: 768px) 50vw, 100vw') ?> alt="<?= $this->e($image['alt']) ?>"
             <?= isset($image['width'], $image['height']) ? 'width="' . $image['width'] . '" height="' . $image['height'] . '"' : '' ?>
-            <?= $lazy ? 'loading="lazy"' : '' ?> decoding="async"><?= $link === '' ? '' : '</a>' ?>
+            <?= trim($this->loading($lazy)) ?> decoding="async"><?= $link === '' ? '' : '</a>' ?>
             <?php if (($image['caption'] ?? '') !== '') : ?><p class="l-carousel__caption"><?= $this->e($image['caption']) ?></p><?php endif; ?></div>
         <?php endforeach; ?>
     </div>

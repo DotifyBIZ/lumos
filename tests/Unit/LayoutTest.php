@@ -292,7 +292,7 @@ final class LayoutTest extends TestCase
             . '<p class="l-icon-box__text">Od 8 do 16</p>', $html);
         self::assertStringContainsString('<span class="l-image-box__media">'
             . '<img class="l-image-box__img" src="/uploads/2026/12/team.jpg" alt=""'
-            . ' width="800" height="600" loading="lazy" decoding="async"></span>', $html);
+            . ' width="800" height="600" fetchpriority="high" decoding="async"></span>', $html);
         self::assertStringContainsString('<span class="l-icon__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"', $html);
         self::assertStringContainsString('<a class="l-button__link l-button__link--right"><span class="l-button__icon"><svg ', $html);
         self::assertStringContainsString('</span>Go</a>', $html);
@@ -486,7 +486,8 @@ final class LayoutTest extends TestCase
 
         self::assertStringContainsString(
             '<div class="l-video__frame"><img class="l-video__poster" src="/uploads/2026/12/team.jpg" alt="Zlot" width="800"'
-            . ' height="600" decoding="async"><a class="l-video__play" href="https://www.youtube.com/watch?v=O4n1idqdHyY&amp;t=15s"'
+            . ' height="600" fetchpriority="high" decoding="async">'
+            . '<a class="l-video__play" href="https://www.youtube.com/watch?v=O4n1idqdHyY&amp;t=15s"'
             . ' data-l-video="https://www.youtube-nocookie.com/embed/O4n1idqdHyY?autoplay=1&amp;start=15"'
             . ' aria-label="Play the video"><svg',
             $html,
@@ -625,16 +626,23 @@ final class LayoutTest extends TestCase
     {
         $image = ['type' => 'image', 'content' => ['media' => 7, 'alt' => 'Team "A"']];
         $page = Layout::render(Layout::clean(['v' => 1, 'sections' => [
-            self::section('s1', [self::column('c1', [['id' => 'i1'] + $image])]),
+            self::section('s1', [self::column('c1', [['id' => 'i1'] + $image, ['id' => 'i1b'] + $image])]),
             self::section('s2', [self::column('c2', [
                 ['id' => 'i2', 'content' => $image['content'] + ['url' => 'https://example.com']] + $image,
             ])]),
         ]], null, true, true, self::images()), self::view());
 
         self::assertStringContainsString(
-            '<img class="l-image__img" src="/uploads/2026/12/team.jpg" alt="Team &quot;A&quot;" width="800" height="600" decoding="async">',
+            '<img class="l-image__img" src="/uploads/2026/12/team.jpg" alt="Team &quot;A&quot;" width="800" height="600"'
+            . ' fetchpriority="high" decoding="async">',
             $page['html'],
         );
+        self::assertStringContainsString(
+            '<img class="l-image__img" src="/uploads/2026/12/team.jpg" alt="Team &quot;A&quot;" width="800" height="600" decoding="async">',
+            $page['html'],
+            'The first section shows the rest at once.',
+        );
+        self::assertSame(1, substr_count($page['html'], 'fetchpriority'));
         self::assertStringContainsString(
             '<a href="https://example.com"><img class="l-image__img" src="/uploads/2026/12/team.jpg" alt="Team &quot;A&quot;" width="800"'
             . ' height="600" loading="lazy" decoding="async"></a>',

@@ -13,7 +13,7 @@ if (!isset($block['src'])) {
 $image = '<img class="l-image__img" src="' . $this->url($block['src']) . '"' . $this->srcset($block['media'])
     . ' alt="' . $this->e($block['alt']) . '"'
     . (isset($block['width'], $block['height']) ? ' width="' . $block['width'] . '" height="' . $block['height'] . '"' : '')
-    . ($lazy ? ' loading="lazy"' : '') . ' decoding="async">';
+    . $this->loading($lazy) . ' decoding="async">';
 ?>
 <?php if ($block['url'] === '') : ?>
 <?= $image ?>
