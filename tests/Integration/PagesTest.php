@@ -556,6 +556,8 @@ final class PagesTest extends DatabaseTestCase
         self::assertStringContainsString('name="ids[]"', $list);
         self::assertStringContainsString('action="/admin/pages/bulk"', $list);
         self::assertStringContainsString('aria-label="Otwórz na stronie"', $list);
+        $named = '<span class="bulkbar__label">Usuń zaznaczone</span>';
+        self::assertStringContainsString($named, $list, 'Icon-only on a phone, still named.');
     }
 
     public function testBulkActionsNeedTheSamePermissionsAsOneByOne(): void
