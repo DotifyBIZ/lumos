@@ -88,6 +88,51 @@ final class ElementorTest extends TestCase
         self::assertSame(['global' => 2], $converter->missing, 'A loop and a missing template are reported.');
     }
 
+    public function testAGlobalWidgetWhoseTemplateIsASectionOrContainerKeepsItsTree(): void
+    {
+        $heading = static fn (string $id, string $title): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => $title],
+        ];
+        $templates = [
+            1 => [['id' => 'sec', 'elType' => 'section', 'settings' => [], 'elements' => [
+                ['id' => 'col', 'elType' => 'column', 'settings' => [], 'elements' => [$heading('h', 'In a section')]],
+            ]]],
+            2 => [['id' => 'box', 'elType' => 'container', 'settings' => [], 'elements' => [$heading('h', 'In a container')]]],
+        ];
+        $converter = new Elementor(static fn (int $id): ?array => null, template: static fn (int $id): ?array => $templates[$id] ?? null);
+        $global = static fn (string $id, int $template): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'global', 'settings' => ['templateID' => $template],
+        ];
+        $layout = $converter->layout([
+            ['id' => 's1', 'elType' => 'section', 'settings' => [], 'elements' => [
+                ['id' => 'c1', 'elType' => 'column', 'settings' => [], 'elements' => [
+                    $global('g1', 1), $global('g2', 1), $global('g3', 2),
+                ]],
+            ]],
+            ['id' => 'k1', 'elType' => 'container', 'settings' => [], 'elements' => [$global('g4', 1), $global('g5', 2)]],
+        ]);
+
+        $blocks = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['section', 'section', 'container'], array_column($blocks, 'type'), 'A section is an inner section.');
+        self::assertStringContainsString('In a section', $blocks[0]['children'][0]['children'][0]['content']['html']);
+        self::assertStringContainsString('In a container', $blocks[2]['children'][0]['content']['html']);
+        $flat = $layout['sections'][1]['children'];
+        self::assertSame(['heading', 'container'], array_column($flat, 'type'), 'In a container a section is its widgets.');
+
+        $ids = [];
+        $walk = static function (array $nodes) use (&$walk, &$ids): void {
+            foreach ($nodes as $node) {
+                $ids[] = $node['id'];
+                $walk($node['children'] ?? []);
+            }
+        };
+        $walk($layout['sections']);
+        self::assertSame(array_unique($ids), $ids, 'Two uses of one template do not share ids.');
+        self::assertSame('g1', $blocks[0]['id']);
+        self::assertSame('g1col', $blocks[0]['children'][0]['id'], 'Inner ids lead with the widget id.');
+        self::assertSame([], $converter->missing);
+    }
+
     public function testAButtonThatSetsNoStyleOfItsOwnTakesTheKits(): void
     {
         $converter = new Elementor(static fn (int $id): ?array => null, ['accent' => '#F07E2E'], [], theme: self::kit());
