@@ -27,6 +27,15 @@
   on('[data-nav-toggle]', 'click', () => setNav(!shell?.classList.contains('shell--nav-open')));
   on('[data-nav-close]', 'click', () => setNav(false));
 
+  // Search on a phone: an icon in the bar opens the field in a row below it.
+  const bar = document.querySelector('.topbar');
+  bar?.classList.add('topbar--js');
+  on('[data-search-toggle]', 'click', (event, button) => {
+    const open = bar?.classList.toggle('topbar--search-open') ?? false;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) document.getElementById('admin-find')?.focus();
+  });
+
   // Menu sections fold; each remembers its state, except the one holding the current page, which stays open.
   const sections = document.querySelectorAll('details[data-nav-group]');
   let folded = {};
