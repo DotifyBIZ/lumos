@@ -97,6 +97,8 @@ final class AccessibleStylesTest extends TestCase
         $theme = $this->css('themes/default/assets/theme.css');
         self::assertStringContainsString('.menu__item.is-closed>.menu__list{display:none}', $theme, 'Escape hides a submenu.');
         self::assertStringContainsString("e.key !== 'Escape'", $this->css('themes/default/assets/menu.js'));
+        self::assertStringContainsString('.menu__item--flip>.menu__list{left:auto;right:-1rem}', $theme, 'Opens leftwards at the edge.');
+        self::assertStringContainsString("classList.add('menu__item--flip')", $this->css('themes/default/assets/menu.js'));
     }
 
     /** @return array{light: array<string, string>, dark: array<string, string>} */

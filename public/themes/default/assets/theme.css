@@ -26,6 +26,7 @@ a:hover{color:var(--accent)}
 @media (min-width:40.01rem){.menu--primary .menu__item.is-closed>.menu__list{display:none}}
 .menu--primary .menu__list .menu__list .menu__link{display:block;padding:.35rem 1rem}
 .menu--primary .menu__list .menu__list .menu__list{top:-.5rem;left:100%}
+@media (min-width:40.01rem){.menu--primary .menu__item--flip>.menu__list{left:auto;right:-1rem}.menu--primary .menu__list .menu__list .menu__item--flip>.menu__list{right:100%}}
 .site-footer .menu{margin-bottom:.75rem}
 .site-footer .menu__link{color:var(--muted);font-weight:400}
 .site-footer .menu__list .menu__list{padding-left:1rem}
