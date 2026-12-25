@@ -80,6 +80,14 @@ final class LinkCheck
         }
     }
 
+    /** How many findings wait, as the list shows them. */
+    public function count(): int
+    {
+        return (int) $this->app->db()->value(
+            "SELECT COUNT(*) FROM link_findings f JOIN content c ON c.id = f.content_id WHERE f.dismissed = 0 AND c.status = 'published'",
+        );
+    }
+
     /**
      * What the check found and nobody dismissed, entry by entry.
      *
