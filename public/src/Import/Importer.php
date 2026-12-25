@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Import;
 
 use Dotify\Lumos\App;
-use Dotify\Lumos\Content\Comments;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
-use Dotify\Lumos\Content\Menus;
 use Dotify\Lumos\Content\Redirects;
 use Dotify\Lumos\Content\SiteStyle;
 use Dotify\Lumos\Controllers\SiteController;
@@ -72,9 +70,6 @@ final class Importer
      */
     private const NOT_CONTENT = '/^(attachment|revision|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|'
         . 'wp_|acf-|elementor_|e-|ea_|jetpack|ppma|wpcf7|wpforms|jet-|elementskit|cost-calc)/';
-
-    /** Said when the exporter has no comments route: it is older than the one that reads them. */
-    private const NO_COMMENTS = 'The comments of the site were not read. Update Lumos Exporter on the site.';
 
     /** Seconds a media step takes new files for; the rest wait for the next step, so a slow site never runs one into the limit. */
     public const STEP_SECONDS = 20;
@@ -197,8 +192,8 @@ final class Importer
             'custom' => (new ImportEntries($this, $this->app, $this->client, $this->userId, $this->layouts))->custom($state),
             'parents' => (new ImportEntries($this, $this->app, $this->client, $this->userId, $this->layouts))->parents($state),
             'parts' => (new ImportParts($this, $this->app, $this->userId, $this->layouts))->parts($state),
-            'menus' => $this->menus($state),
-            'comments' => $this->comments($state),
+            'menus' => (new ImportMenus($this, $this->app, $this->client))->menus($state),
+            'comments' => (new ImportComments($this, $this->app, $this->client))->comments($state),
             'links' => $this->links($state),
             'redirects' => $this->redirects($state),
             'fonts' => $this->fonts($state),
@@ -220,103 +215,6 @@ final class Importer
     }
 
     // ---- The steps: each returns whether there is more of it ----------------------------------------
-
-    /**
-     * The site's menus, in the theme's places of the same name; a site whose theme names other places gives its
-     * first menu to the first place here. Every menu is kept in import_map for the converter as well.
-     *
-     * @param State $state
-     */
-    private function menus(array &$state): bool
-    {
-        $data = $this->client->get('menus');
-        $menus = [];
-        foreach (is_array($data['menus'] ?? null) ? $data['menus'] : [] as $menu) {
-            if (is_array($menu)) {
-                $menus[(int) ($menu['id'] ?? 0)] = $menu;
-                $this->map($state['site'], 'menu', $menu, 0);
-            }
-        }
-        $theme = Menus::locations($this->app->root . '/themes/' . $this->app->theme(), 'en');
-        $places = array_keys($theme);
-        $chosen = [];
-        foreach (is_array($data['locations'] ?? null) ? $data['locations'] : [] as $location) {
-            $key = (string) ($location['location'] ?? '');
-            if (in_array($key, $places, true) && isset($menus[(int) ($location['menu'] ?? 0)])) {
-                $chosen[$key] = $menus[(int) $location['menu']];
-            }
-        }
-        // A theme that shows a menu still gets one when the old site placed none, as Elementor sites pick theirs in widgets.
-        if ($chosen === [] && $places !== [] && $menus !== []) {
-            $chosen[$places[0]] = reset($menus);
-        }
-        $locale = $this->app->contentLocales()[0];
-        $menusHere = $this->app->menus();
-        // Every menu is one of the site's own as well, under the key its slug gives, which the menu blocks name.
-        foreach ($menus as $menu) {
-            $slug = (string) ($menu['slug'] ?? '');
-            $name = trim((string) ($menu['name'] ?? '')) ?: ($slug ?: 'Menu');
-            try {
-                $key = Menus::key($slug ?: $name);
-                $chosen[$this->dry ? $key : $menusHere->add($name, $theme, $key)] = $menu;
-            } catch (ValidationException $exception) {
-                $this->problem($state, 'menu', $menu + ['title' => $name], $exception->first());
-            }
-        }
-        foreach ($chosen as $place => $menu) {
-            try {
-                $items = $this->menuItems($state, $menu);
-                if (!$this->dry) {
-                    $menusHere->save($place, $locale, $items, $menusHere->version($place, $locale));
-                }
-                $this->count($state, 'menu', 'created', $menu);
-            } catch (ValidationException $exception) {
-                $this->problem($state, 'menu', $menu + ['title' => (string) ($menu['name'] ?? '')], $exception->first());
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * A WordPress menu as a Lumos menu: a flat list in order, each item one level below its parent, at most three levels.
-     *
-     * @param State                $state
-     * @param array<string, mixed> $menu
-     * @return list<array{id: string, label: string, entry: int|null, url: string|null, depth: int}>
-     */
-    private function menuItems(array $state, array $menu): array
-    {
-        $items = array_values(array_filter(is_array($menu['items'] ?? null) ? $menu['items'] : [], 'is_array'));
-        usort($items, static fn (array $a, array $b): int => (int) ($a['order'] ?? 0) <=> (int) ($b['order'] ?? 0));
-        $children = [];
-        foreach ($items as $item) {
-            $children[(int) ($item['parent'] ?? 0)][] = $item;
-        }
-        $entries = $this->app->entries();
-        $list = [];
-        $walk = function (int $parent, int $depth) use (&$walk, &$list, $children, $state, $entries): void {
-            foreach ($children[$parent] ?? [] as $item) {
-                $object = (string) ($item['object'] ?? '');
-                $objectId = (int) ($item['object_id'] ?? 0);
-                $entryId = $this->mapped($state['site'], in_array($object, ['page', 'post'], true) ? $object : 'entry', $objectId);
-                $entry = $entryId === null ? null : $entries->find($entryId);
-                $label = trim((string) ($item['title'] ?? ''));
-                $list[] = [
-                    'id' => 'w' . (int) ($item['id'] ?? 0),
-                    // A page's own title is left out, so the menu follows the page when it is renamed.
-                    'label' => mb_substr($entry !== null && $label === $entry->title ? '' : $label, 0, 100),
-                    'entry' => $entry?->id,
-                    'url' => $entry === null ? $this->localUrl($state, (string) ($item['url'] ?? '')) : null,
-                    'depth' => min($depth, Menus::MAX_DEPTH),
-                ];
-                $walk((int) ($item['id'] ?? 0), $depth + 1);
-            }
-        };
-        $walk(0, 0);
-
-        return array_slice($list, 0, Menus::MAX_ITEMS);
-    }
 
     /**
      * The redirects of Redirection, Rank Math and Yoast Premium as the site's own, all permanent. Patterns, and those
@@ -440,56 +338,6 @@ final class Importer
     public function now(): float
     {
         return ($this->clock ?? static fn (): float => microtime(true))();
-    }
-
-    /**
-     * The approved comments of posts that came in, in the order they were written. Lumos shows its comments in one
-     * list, so a reply comes in after the comment it answers, not under it. Their status here is approved, whatever
-     * the site sent. An exporter without the route is noted, and the import goes on without comments.
-     *
-     * @param State $state
-     */
-    private function comments(array &$state): bool
-    {
-        try {
-            $list = $this->client->get('comments', ['page' => $state['page']]);
-        } catch (ValidationException $exception) {
-            if (!isset($exception->errors['route'])) {
-                throw $exception;
-            }
-            $this->note($state, 'comment', [], self::NO_COMMENTS);
-
-            return false;
-        }
-        $comments = $this->app->comments();
-        foreach (self::items($list) as $item) {
-            $post = $this->mapped($state['site'], 'post', (int) ($item['post'] ?? 0));
-            if ($post === null) {
-                $this->count($state, 'comment', 'skipped');
-                continue;
-            }
-            $name = (string) ($item['author'] ?? '');
-            $named = $item + ['title' => $name];
-            $current = $this->mapped($state['site'], 'comment', (int) ($item['id'] ?? 0));
-            $current = $current !== null && $this->app->db()->value('SELECT id FROM comments WHERE id = ?', [$current]) !== null
-                ? $current
-                : null;
-            try {
-                $text = (string) ($item['content'] ?? '');
-                if ($this->dry) {
-                    Comments::clean($name, $text);
-                    $id = 0;
-                } else {
-                    $id = $comments->import($current, $post, $name, $text, (string) ($item['date'] ?? ''));
-                }
-                $this->map($state['site'], 'comment', $item, $id);
-                $this->count($state, 'comment', $current === null ? 'created' : 'updated', $named);
-            } catch (ValidationException $exception) {
-                $this->problem($state, 'comment', $named, $exception->first());
-            }
-        }
-
-        return $this->next($state, $list);
     }
 
     /**
@@ -728,7 +576,7 @@ final class Importer
      *
      * @param State $state
      */
-    private function localUrl(array $state, string $url): string
+    public function localUrl(array $state, string $url): string
     {
         return str_starts_with($url, $state['address']) ? '/' . ltrim(substr($url, strlen($state['address'])), '/') : $url;
     }
