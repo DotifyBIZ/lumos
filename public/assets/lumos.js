@@ -276,7 +276,10 @@
       zone.setAttribute('aria-busy', 'true');
       let uploaded = 0;
       const errors = [];
-      for (const file of files) {
+      const status = form.querySelector('[data-upload-status]');
+      for (const [index, file] of files.entries()) {
+        status.textContent = form.dataset.progress.replace('%d', index + 1).replace('%d', files.length);
+        status.hidden = false;
         const result = await sendOne(file);
         uploaded += result.uploaded;
         errors.push(...result.errors);
@@ -288,6 +291,7 @@
       }
       error.textContent = errors.join(' ');
       error.hidden = false;
+      status.hidden = true;
       zone.removeAttribute('aria-busy');
       if (input) input.value = '';
     };

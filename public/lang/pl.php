@@ -367,6 +367,7 @@ return [
     'Choose files' => 'Wybierz pliki',
     'Upload' => 'Prześlij',
     'The upload failed.' => 'Przesyłanie się nie powiodło.',
+    'Uploading %d of %d' => 'Wysyłanie %d z %d',
     'Nothing found' => 'Nic nie znaleziono',
     'No files yet' => 'Nie ma jeszcze plików',
     'Description of %s' => 'Opis pliku %s',
@@ -1404,6 +1405,13 @@ return [
     'Failed' => 'Błąd',
     'Scheduled tasks run on time, started by cron or, without it, by visits.' => 'Zadania cykliczne działają na czas, uruchamiane przez crona, a bez niego przez wizyty na stronie.',
     'Backups' => 'Kopie zapasowe',
+    'Automatic updates' => 'Automatyczne aktualizacje',
+    'Update automatically' => 'Aktualizuj automatycznie',
+    'Nox updates this site.' => 'Tę stronę aktualizuje Nox.',
+    'Lumos will update itself.' => 'Lumos zaktualizuje się sam.',
+    'Lumos will wait for you to update it.' => 'Lumos poczeka, aż go zaktualizujesz.',
+    'Lumos updated itself to %s on %s.' => 'Lumos zaktualizował się sam do %s (%s).',
+    'The automatic update to %s failed on %s: %s' => 'Automatyczna aktualizacja do %s nie powiodła się (%s): %s',
     'Daily backup' => 'Codzienna kopia zapasowa',
     'The backup is made but not copied: %s' => 'Kopia zapasowa jest gotowa, ale nie została skopiowana: %s',
     'The backup is made.' => 'Kopia zapasowa jest gotowa.',
@@ -1818,6 +1826,12 @@ return [
     'Unpublished: %d' => 'Cofnięto publikację: %d',
     'Deleted: %d' => 'Usunięto: %d',
     'Not changed: %d' => 'Bez zmian: %d',
+    '%d comment to approve' => ['%d komentarz do zatwierdzenia', '%d komentarze do zatwierdzenia', '%d komentarzy do zatwierdzenia'],
+    '%d new form message' => ['%d nowa wiadomość z formularza', '%d nowe wiadomości z formularzy', '%d nowych wiadomości z formularzy'],
+    '%d page to review' => ['%d strona do sprawdzenia', '%d strony do sprawdzenia', '%d stron do sprawdzenia'],
+    '%d post to review' => ['%d wpis do sprawdzenia', '%d wpisy do sprawdzenia', '%d wpisów do sprawdzenia'],
+    '%d broken link to fix' => ['%d zepsuty link do naprawy', '%d zepsute linki do naprawy', '%d zepsutych linków do naprawy'],
+    'Nothing waiting.' => 'Nic nie czeka.',
     // Users from a WordPress site (ImportUsers) and their first sign-in.
     'Users and members can come in from a WordPress site with their passwords.' => 'Użytkownicy i konta odwiedzających mogą przyjść ze strony WordPress razem z hasłami.',
     'The users of the site were not read. Update Lumos Exporter on the site.' =>
@@ -1842,4 +1856,11 @@ return [
     'Let the first Microsoft sign-in with %s take over this account?' => 'Pozwolić, by pierwsze logowanie przez Microsoft jako %s przejęło to konto?',
     'Allow' => 'Pozwól',
     'Only someone who has never signed in can be connected this way.' => 'Tak można połączyć tylko kogoś, kto jeszcze się nie logował.',
+    // Each editor's copy of unsaved changes (Drafts).
+    'You have unsaved changes from %s.' => 'Masz niezapisane zmiany z %s.',
+    'Saved again since then: restoring merges your changes in.' => 'Od tego czasu zapisano nowszą wersję: przywrócenie połączy ją z Twoimi zmianami.',
+    'Your unsaved changes are back. Save to keep them.' => 'Niezapisane zmiany wróciły. Zapisz, aby je zachować.',
+    'Discard' => 'Odrzuć',
+    'The editors keep a private copy of unsaved changes and offer it again when the entry is reopened.' =>
+        'Edytory zachowują prywatną kopię niezapisanych zmian i proponują ją ponownie, gdy wpis zostanie otwarty.',
 ];

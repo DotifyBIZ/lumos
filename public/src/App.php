@@ -14,6 +14,7 @@ use Dotify\Lumos\Content\Redirects;
 use Dotify\Lumos\Content\Schedule;
 use Dotify\Lumos\Content\Search;
 use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\Drafts;
 use Dotify\Lumos\Content\Forms;
 use Dotify\Lumos\Content\Live;
 use Dotify\Lumos\Content\Menus;
@@ -477,6 +478,10 @@ final class App
                         $this->pageCache?->clear();
                     }
                 }],
+                // A newer release, when the owner switched automatic updates on (never on a site Nox manages).
+                'updates' => ['label' => 'Automatic updates', 'every' => 21600, 'run' => function (): void {
+                    (new AutoUpdate($this))->run(time());
+                }],
                 'backup' => ['label' => 'Daily backup', 'every' => 86400, 'run' => function (): void {
                     if ($this->settings()->bool('backups.daily', true)) {
                         $name = $this->backups()->create(time());
@@ -533,6 +538,11 @@ final class App
     public function live(): Live
     {
         return new Live($this->db());
+    }
+
+    public function drafts(): Drafts
+    {
+        return new Drafts($this->db());
     }
 
     public function nox(): Nox
@@ -1068,6 +1078,7 @@ final class App
         $r->get('/admin/pages/{id:\d+}/revisions/{revision:\d+}/compare', [Admin\PagesController::class, 'compare'], $pages);
         $r->post('/admin/pages/{id:\d+}/editing', [Admin\PagesController::class, 'editing'], $pages + ['clears' => false]);
         $r->post('/admin/pages/{id:\d+}/live', [Admin\PagesController::class, 'live'], $pages + ['clears' => false]);
+        $r->post('/admin/pages/{id:\d+}/draft', [Admin\PagesController::class, 'draft'], $pages + ['clears' => false]);
         $r->post('/admin/pages/{id:\d+}/translations', [Admin\PagesController::class, 'translate'], $pages);
         $r->post('/admin/pages/{id:\d+}/review', [Admin\PagesController::class, 'review'], $pages);
         $r->get('/admin/posts/template', [Admin\PostsController::class, 'template'], $admin + ['permission' => 'content.design']);
@@ -1082,6 +1093,7 @@ final class App
             $r->post($entries . '/{id:\d+}/review', [Admin\PostsController::class, 'review'], $pages);
             $r->post($entries . '/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages + ['clears' => false]);
             $r->post($entries . '/{id:\d+}/live', [Admin\PostsController::class, 'live'], $pages + ['clears' => false]);
+            $r->post($entries . '/{id:\d+}/draft', [Admin\PostsController::class, 'draft'], $pages + ['clears' => false]);
             $r->post(
                 $entries . '/{id:\d+}/delete',
                 [Admin\PostsController::class, 'delete'],
@@ -1159,6 +1171,7 @@ final class App
         $r->post('/admin/packages', [Admin\PackagesController::class, 'upload'], $backups + ['confirm' => true]);
         $r->post('/admin/packages/check', [Admin\PackagesController::class, 'check'], $backups);
         $r->post('/admin/packages/files', [Admin\PackagesController::class, 'files'], $backups);
+        $r->post('/admin/packages/automatic', [Admin\PackagesController::class, 'automatic'], $backups);
         $r->get('/admin/update', [Admin\UpdateController::class, 'show'], $backups);
         $r->post('/admin/update', [Admin\UpdateController::class, 'start'], $backups + ['confirm' => true]);
         $r->post('/admin/update/{step:backup|download|install}', [Admin\UpdateController::class, 'step'], $backups + ['confirm' => true]);

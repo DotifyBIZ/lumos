@@ -63,7 +63,7 @@ $sections = \Dotify\Lumos\AdminNav::sections(is_array($items) ? $items : [], $us
 <html lang="<?= $this->e($t->locale()) ?>"<?= in_array($theme, ['light', 'dark'], true) ? ' data-theme="' . $theme . '"' : '' ?>>
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
     <meta name="robots" content="noindex, nofollow">
     <meta name="csrf-token" content="<?= $this->e($app->csrf()->token()) ?>">
     <title><?= $this->e($title) ?> · <?= $this->e($siteName) ?></title>

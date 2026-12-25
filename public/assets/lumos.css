@@ -424,12 +424,22 @@ a.tabs__tab{display:inline-flex;align-items:center;text-decoration:none}
 .empty__actions{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-3);margin-top:var(--space-5)}
 
 /* --- stat --- */
-.stat-grid{display:grid;gap:var(--space-4);grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}
+.stat-grid{display:grid;gap:var(--space-4);grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))}
 .stat{display:flex;flex-direction:column;gap:var(--space-1);padding:var(--space-5);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm)}
 .stat__label{order:0;font-size:var(--text-sm);font-weight:600;color:var(--color-text-muted)}
 .stat__value{order:1;font-family:var(--font-display);font-variation-settings:"SOFT" 70;font-size:var(--text-4xl);font-weight:520;line-height:1.1;font-variant-numeric:tabular-nums}
 .stat__trend{order:2;font-size:var(--text-sm);font-weight:650;color:var(--color-success)}
 .stat__trend--down{color:var(--color-danger)}
+.todos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);overflow:hidden}
+.todos li+li{border-top:1px solid var(--color-border)}
+.todo{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-4) var(--space-5);min-height:3rem;color:var(--color-text);font-weight:600;text-decoration:none;transition:background var(--duration-fast) var(--ease)}
+.todo .icon{flex:none;color:var(--color-accent-text)}
+.todo__text{flex:1;min-width:0}
+.todo .todo__go{color:var(--color-text-subtle)}
+.todo:hover{background:var(--color-surface-sunken)}
+.todo:focus-visible{outline-offset:-3px}
+.todos__empty{display:flex;align-items:center;gap:var(--space-2);margin:0;color:var(--color-text-muted);font-weight:600}
+.todos__empty .icon{color:var(--color-success)}
 
 /* --- breadcrumb / pagination --- */
 .breadcrumb{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);font-size:var(--text-sm);color:var(--color-text-muted)}
@@ -638,3 +648,34 @@ html[data-theme="dark"] .chart{--chart-bar:#c98a12}
 .compare__note{min-height:4.5rem;resize:vertical}
 [data-language-row]{display:flex;align-items:center;gap:var(--space-2)}
 [data-language-row] .select{flex:1;min-width:0}
+
+/* --- phone: quick tasks (write and publish, comments, form messages, photos) --- */
+.dropzone[aria-busy="true"]{opacity:.6;pointer-events:none}
+@media (max-width:39.99rem){
+  /* A post: Save and Publish stay at the foot of the screen; the main image comes before the other settings. */
+  .post-editor{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
+  .post-editor__actions{position:fixed;z-index:30;right:0;bottom:0;left:0;flex-wrap:nowrap;padding:var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));background:var(--color-surface);border-top:1px solid var(--color-border);box-shadow:var(--shadow-lg)}
+  .post-editor__actions .button{flex:1 1 0;min-width:0;padding-inline:var(--space-3)}
+  .post-editor__side>:first-child{order:-2}
+  .post-editor__side>.post-editor__image{order:-1}
+  .post-editor__toolbar .button--small.button--icon,.post-editor__side .button--small{min-height:2.75rem}
+  .post-editor__toolbar .button--small.button--icon{width:2.75rem}
+  .post-editor__side .button--small.button--icon{width:2.75rem}
+  /* Comments: one card each, the actions a full tap target apart. */
+  .table--cards{min-width:0}
+  .table--cards thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .table--cards tr{display:grid;gap:var(--space-2);padding:var(--space-4);border-bottom:1px solid var(--color-border)}
+  .table--cards tbody tr:last-child{border-bottom:0}
+  .table--cards td{display:block;min-width:0;padding:0;border:0;overflow-wrap:anywhere}
+  .table--cards td:last-child{padding-top:var(--space-2)}
+  .table--cards td:last-child .cluster{gap:var(--space-4)}
+  .table--cards .button--small{min-height:2.75rem}
+  .table--cards .button--small.button--icon{width:2.75rem}
+  /* Form messages: the answers under their questions, so long values have the whole width. */
+  .submission__summary{flex-direction:column;align-items:flex-start}
+  .submission__answers{grid-template-columns:minmax(0,1fr)}
+  .submission__answers dd{margin-bottom:var(--space-3)}
+  .submission .button--small{min-height:2.75rem}
+  /* Media: the grid starts below the upload box. */
+  .media-grid{margin-top:var(--space-5)}
+}
