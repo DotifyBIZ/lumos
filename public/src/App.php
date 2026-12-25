@@ -1051,6 +1051,7 @@ final class App
         $r->post('/admin/pages', [Admin\PagesController::class, 'store'], $admin + ['permission' => 'content.create']);
         $r->post('/admin/pages/sections', [Admin\PagesController::class, 'section'], $admin + ['permission' => 'content.design']);
         // Who may change which page is checked per page, in the controller.
+        $r->post('/admin/pages/bulk', [Admin\PagesController::class, 'bulk'], $pages);
         $r->get('/admin/pages/{id:\d+}', [Admin\PagesController::class, 'edit'], $pages);
         $r->post('/admin/pages/{id:\d+}', [Admin\PagesController::class, 'update'], $pages);
         $r->post('/admin/pages/{id:\d+}/render', [Admin\PagesController::class, 'render'], $pages + ['clears' => false]);
@@ -1068,6 +1069,7 @@ final class App
             $r->get($entries . '/new', [Admin\PostsController::class, 'create'], $admin + ['permission' => 'content.create']);
             $r->post($entries, [Admin\PostsController::class, 'store'], $admin + ['permission' => 'content.create']);
             $r->get($entries . '/{id:\d+}', [Admin\PostsController::class, 'edit'], $pages);
+            $r->post($entries . '/bulk', [Admin\PostsController::class, 'bulk'], $pages);
             $r->post($entries . '/{id:\d+}', [Admin\PostsController::class, 'update'], $pages);
             $r->post($entries . '/{id:\d+}/review', [Admin\PostsController::class, 'review'], $pages);
             $r->post($entries . '/{id:\d+}/editing', [Admin\PostsController::class, 'editing'], $pages + ['clears' => false]);

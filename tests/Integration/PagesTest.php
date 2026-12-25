@@ -529,6 +529,74 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame('page.deleted', $this->lastAction());
     }
 
+    public function testSeveralPagesArePublishedUnpublishedAndDeletedAtOnce(): void
+    {
+        $one = $this->page('Jeden');
+        $two = $this->page('Dwa');
+        $parent = $this->page('Oferta');
+        $child = $this->page('Strony', ['parent_id' => $parent->id]);
+        $front = $this->page('Start');
+        $this->app->settings()->set('site.front_page', $front->id);
+        $this->signIn('editor');
+        $status = fn (Entry $entry): string => $this->reload($entry)->status;
+
+        self::assertSame(302, $this->post('/admin/pages/bulk', ['action' => 'publish', 'ids' => [$one->id, $two->id]])->status);
+        self::assertSame([Entries::PUBLISHED, Entries::PUBLISHED], [$status($one), $status($two)]);
+        self::assertSame('page.published', $this->lastAction());
+
+        $this->post('/admin/pages/bulk', ['action' => 'unpublish', 'ids' => [$one->id, $two->id]]);
+        self::assertSame([Entries::DRAFT, Entries::DRAFT], [$status($one), $status($two)]);
+        self::assertSame('page.unpublished', $this->lastAction());
+
+        $this->post('/admin/pages/bulk', ['action' => 'delete', 'ids' => [$parent->id, $child->id, $front->id]]);
+        self::assertNull($this->entries()->find($child->id), 'A page goes with the pages below it.');
+        self::assertNull($this->entries()->find($parent->id));
+        self::assertNotNull($this->entries()->find($front->id), 'The front page stays, as it does one by one.');
+        self::assertNotNull($this->entries()->find($one->id));
+
+        $list = $this->get('/admin/pages')->body;
+        self::assertStringContainsString('name="ids[]"', $list);
+        self::assertStringContainsString('action="/admin/pages/bulk"', $list);
+        self::assertStringContainsString('aria-label="Otwórz na stronie"', $list);
+    }
+
+    public function testBulkActionsNeedTheSamePermissionsAsOneByOne(): void
+    {
+        $page = $this->page('Jeden');
+        $published = $this->page('Dwa', ['status' => Entries::PUBLISHED]);
+        $roles = new Roles(self::$db);
+
+        $this->signIn('publisher', $roles->create('Publisher', '', ['content.view', 'content.edit_any', 'content.publish']));
+        self::assertSame(403, $this->post('/admin/pages/bulk', ['action' => 'delete', 'ids' => [$page->id]])->status);
+        self::assertNotNull($this->entries()->find($page->id), 'No delete permission: nothing is deleted.');
+        self::assertSame(302, $this->post('/admin/pages/bulk', ['action' => 'publish', 'ids' => [$page->id]])->status);
+        self::assertSame(Entries::PUBLISHED, $this->reload($page)->status);
+
+        $this->signIn('cleaner', $roles->create('Cleaner', '', ['content.view', 'content.edit_any', 'content.delete']));
+        self::assertSame(403, $this->post('/admin/pages/bulk', ['action' => 'unpublish', 'ids' => [$page->id]])->status);
+        self::assertSame(Entries::PUBLISHED, $this->reload($page)->status);
+        $this->post('/admin/pages/bulk', ['action' => 'delete', 'ids' => [$published->id]]);
+        self::assertNotNull($this->entries()->find($published->id), 'A published page is not the cleaner\'s to remove.');
+
+        $this->signIn('author');
+        self::assertSame(403, $this->post('/admin/pages/bulk', ['action' => 'delete', 'ids' => [$page->id]])->status);
+        self::assertSame(403, $this->post('/admin/pages/bulk', ['action' => 'publish', 'ids' => [$page->id]])->status);
+    }
+
+    public function testBulkNeedsTheCsrfTokenAndAFreshConfirmationToDelete(): void
+    {
+        $page = $this->page('Jeden');
+        $this->signIn('editor');
+
+        $bare = new Request('POST', '/admin/pages/bulk', '', body: ['action' => 'delete', 'ids' => [$page->id]]);
+        self::assertSame(419, $this->app->handle($bare)->status);
+        self::assertNotNull($this->entries()->find($page->id));
+
+        $this->app->session()->set('auth.confirmed_at', time() - 3600);
+        $response = $this->post('/admin/pages/bulk', ['action' => 'delete', 'ids' => [$page->id]]);
+        self::assertSame('/admin/confirm', $response->header('Location'));
+        self::assertNotNull($this->entries()->find($page->id), 'Not until it is confirmed it is them.');
+    }
     public function testDeletingFollowsTheEditingRules(): void
     {
         $published = $this->page('Oferta', ['status' => Entries::PUBLISHED]);

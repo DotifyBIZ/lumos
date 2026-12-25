@@ -69,6 +69,8 @@ final class PostsController extends Controller
             'more' => $posts['more'],
             'languages' => count($this->app->contentLocales()) > 1,
             'canCreate' => $this->user()->can('content.create'),
+            'canPublish' => $this->user()->can('content.publish'),
+            'canDelete' => $this->user()->can('content.delete'),
             'canDesign' => $this->user()->can('content.design'),
             'canTerms' => $this->user()->can('content.edit_any'),
         ]);
@@ -386,12 +388,33 @@ final class PostsController extends Controller
     public function delete(Request $request, array $params): Response
     {
         $entry = $this->entry($params, false);
+        $this->drop($entry);
+
+        return $this->redirectWith($this->base, 'success', $this->t('%s is deleted.', $entry->title));
+    }
+
+    /**
+     * The chosen posts, or entries of an added type, published, unpublished or deleted at once.
+     *
+     * @param array<string, string> $params
+     */
+    public function bulk(Request $request, array $params = []): Response
+    {
+        $this->kind($params);
+
+        return $this->changeMany($request, $this->type, $this->base, $this->action(''), function (Entry $entry): ?string {
+            $this->drop($entry);
+
+            return null;
+        });
+    }
+
+    private function drop(Entry $entry): void
+    {
         if (!$this->app->entries()->delete($entry)) {
             throw HttpException::notFound();
         }
         $this->audit($this->action('deleted'), 'content:' . $entry->id, ['path' => $entry->path]);
-
-        return $this->redirectWith($this->base, 'success', $this->t('%s is deleted.', $entry->title));
     }
 
     /**

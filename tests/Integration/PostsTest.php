@@ -11,6 +11,7 @@ use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
@@ -1008,6 +1009,47 @@ final class PostsTest extends DatabaseTestCase
         return $this->app->entries()->find($entry->id) ?? self::fail('Gone: ' . $entry->id);
     }
 
+    public function testSeveralPostsAndEntriesAreChangedAtOnceWithTheSamePermissions(): void
+    {
+        $type = ['name' => 'Event', 'plural' => 'Events', 'base' => 'events', 'public' => true];
+        Types::save($this->app->settings(), null, $type, false, ['pl']);
+        $one = $this->app->entries()->create('post', 'pl', ['title' => 'Jeden'], null);
+        $two = $this->app->entries()->create('post', 'pl', ['title' => 'Dwa'], null);
+        $entry = $this->app->entries()->create('event', 'pl', ['title' => 'Koncert'], null);
+        $roles = new Roles(self::$db);
+
+        $this->signIn('author');
+        self::assertSame(403, $this->post('/admin/posts/bulk', ['action' => 'publish', 'ids' => [$one->id]])->status);
+
+        $editor = $this->signIn('editor');
+        $all = [$one->id, $two->id, $entry->id];
+        self::assertSame(302, $this->post('/admin/posts/bulk', ['action' => 'publish', 'ids' => $all])->status);
+        self::assertSame(Entries::PUBLISHED, ($this->app->entries()->find($one->id) ?? self::fail())->status);
+        $other = $this->app->entries()->find($entry->id) ?? self::fail();
+        self::assertSame(Entries::DRAFT, $other->status, 'Another type is not in this list.');
+        self::assertSame('post.published', (string) self::$db->value('SELECT action FROM audit_log ORDER BY id DESC LIMIT 1'));
+
+        $this->post('/admin/content/event/bulk', ['action' => 'publish', 'ids' => [$entry->id]]);
+        self::assertSame(Entries::PUBLISHED, ($this->app->entries()->find($entry->id) ?? self::fail())->status);
+
+        $this->post('/admin/posts/bulk', ['action' => 'unpublish', 'ids' => [$one->id]]);
+        self::assertSame(Entries::DRAFT, ($this->app->entries()->find($one->id) ?? self::fail())->status);
+
+        $role = $roles->create('Publisher', '', ['content.view', 'content.edit_any', 'content.publish']);
+        $publisher = $this->app->users()->create('publisher@example.com', 'Publisher', $role, 'correct horse battery staple');
+        $this->loginAs($publisher);
+        self::assertSame(403, $this->post('/admin/posts/bulk', ['action' => 'delete', 'ids' => [$one->id]])->status);
+        self::assertNotNull($this->app->entries()->find($one->id), 'No delete permission: nothing is deleted.');
+
+        $this->loginAs($editor);
+        $bare = new Request('POST', '/admin/posts/bulk', '', body: ['action' => 'delete', 'ids' => [$one->id]]);
+        self::assertSame(419, $this->app->handle($bare)->status);
+        self::assertStringContainsString('action="/admin/posts/bulk"', $this->get('/admin/posts')->body);
+        $this->post('/admin/posts/bulk', ['action' => 'delete', 'ids' => [$one->id, $two->id]]);
+        self::assertNull($this->app->entries()->find($one->id));
+        self::assertNull($this->app->entries()->find($two->id));
+        self::assertNotNull($this->app->entries()->find($entry->id));
+    }
     private function signIn(string $role): int
     {
         $roleId = (int) (new Roles(self::$db))->idOf($role);
