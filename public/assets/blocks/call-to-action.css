@@ -5,6 +5,7 @@
 .l-call-to-action__media{position:relative;width:100%;min-height:200px;overflow:hidden}
 .l-call-to-action__img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;transition:transform 1.5s}
 .l-call-to-action__box--zoom:hover .l-call-to-action__img{transform:scale(1.2)}
+@media (prefers-reduced-motion:reduce){.l-call-to-action__box--zoom:hover .l-call-to-action__img{transform:none}}
 .l-call-to-action__content{position:relative;display:flex;flex-direction:column;justify-content:center;width:100%;box-sizing:border-box;
 padding:35px;background-color:#f7f7f7;color:#3f444b;text-align:center}
 .l-call-to-action__title,.l-call-to-action__text{margin:0 0 15px}

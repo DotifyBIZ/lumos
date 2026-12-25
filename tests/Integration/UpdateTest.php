@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Tests\Integration;
 
 use Dotify\Lumos\App;
+use Dotify\Lumos\AutoUpdate;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Controllers\Admin\PackagesController;
@@ -182,6 +183,82 @@ final class UpdateTest extends DatabaseTestCase
         $other->unlock('lumos_update');
     }
 
+    public function testAnOwnerCanLetLumosUpdateItself(): void
+    {
+        $this->offerRelease();
+        (new AutoUpdate($this->app))->run(time());
+        self::assertFileDoesNotExist($this->folder . '/index.php', 'Off unless the owner switches it on.');
+        self::assertCount(0, $this->app->backups()->all());
+
+        $this->signIn('owner');
+        $this->post('/admin/packages/automatic', ['automatic' => '1']);
+        self::assertTrue($this->app->settings()->bool(AutoUpdate::ON));
+        (new AutoUpdate($this->app))->run(time());
+        self::assertSame('new', file_get_contents($this->folder . '/index.php'));
+        self::assertCount(1, $this->app->backups()->all(), 'A backup first.');
+        self::assertNull($this->app->settings()->get(PackagesController::LATEST));
+        $last = $this->app->settings()->get(AutoUpdate::LAST);
+        self::assertSame([true, '99.0.0', App::VERSION], [$last['ok'] ?? null, $last['version'] ?? null, $last['from'] ?? null]);
+        self::assertStringContainsString('Lumos zaktualizował się sam do 99.0.0', $this->get('/admin/packages')->body);
+        self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM audit_log WHERE action = 'package.installed'"));
+        self::assertTrue(self::$db->lock('lumos_update'), 'The update lock is let go.');
+        self::$db->unlock('lumos_update');
+
+        $this->post('/admin/packages/automatic', ['automatic' => '']);
+        self::assertFalse($this->app->settings()->bool(AutoUpdate::ON));
+    }
+
+    public function testAFailedAutomaticUpdateIsShownAndChangesNothing(): void
+    {
+        $this->app->settings()->set(AutoUpdate::ON, true);
+        $this->app->fetchUpdate = static fn (string $url): ?string => $url === Updates::FEED
+            ? (string) json_encode(['tag_name' => 'v99.0.0', 'assets' => [['browser_download_url' => self::ZIP]]])
+            : null;
+        (new AutoUpdate($this->app))->run(time());
+        self::assertFileDoesNotExist($this->folder . '/index.php');
+        self::assertFileDoesNotExist($this->folder . '/storage/packages/update.zip', 'Nothing is left behind.');
+        $last = $this->app->settings()->get(AutoUpdate::LAST);
+        self::assertSame([false, 'The release cannot be downloaded now. Try again later.'], [$last['ok'] ?? null, $last['reason'] ?? null]);
+        $this->signIn('owner');
+        self::assertStringContainsString('Nie można teraz pobrać wydania. Spróbuj później.', $this->get('/admin/packages')->body);
+    }
+
+    public function testASiteNoxManagesNeverUpdatesItself(): void
+    {
+        $this->offerRelease();
+        $this->app->settings()->set(AutoUpdate::ON, true);
+        $this->app->nox()->connect(time());
+        (new AutoUpdate($this->app))->run(time());
+        self::assertFileDoesNotExist($this->folder . '/index.php', 'Nox decides, after an approved change.');
+
+        $this->signIn('owner');
+        self::assertStringContainsString('Tę stronę aktualizuje Nox.', $this->get('/admin/packages')->body);
+        self::assertStringNotContainsString('name="automatic"', $this->get('/admin/packages')->body);
+        $this->post('/admin/packages/automatic', ['automatic' => '']);
+        self::assertTrue($this->app->settings()->bool(AutoUpdate::ON), 'Not changed here.');
+
+        // Nor by hand: the release is found, but only Nox installs it.
+        $this->post('/admin/packages/check');
+        self::assertStringNotContainsString('href="/admin/update"', $this->get('/admin/packages')->body);
+        self::assertSame(302, $this->get('/admin/update')->status);
+        self::assertSame(403, $this->post('/admin/update/backup')->status);
+        self::assertSame(403, $this->post('/admin/update/download')->status);
+        self::assertCount(0, $this->app->backups()->all());
+    }
+
+    /** The feed offers 99.0.0, and its zip downloads. */
+    private function offerRelease(): void
+    {
+        $release = $this->release();
+        $this->app->fetchUpdate = static function (string $url, ?string $file) use ($release): ?string {
+            if ($url === Updates::FEED) {
+                return (string) json_encode(['tag_name' => 'v99.0.0', 'assets' => [['browser_download_url' => self::ZIP]]]);
+            }
+
+            return $url === self::ZIP && $file !== null && copy($release, $file) ? '' : null;
+        };
+    }
+
     /** Takes the last migration back, as if Lumos had been updated and its database had not. */
     private function undoLast(): void
     {
@@ -221,9 +298,10 @@ final class UpdateTest extends DatabaseTestCase
         return $this->app->handle(new Request('GET', $path, '', cookies: $this->cookies()));
     }
 
-    private function post(string $path): Response
+    /** @param array<string, string> $body */
+    private function post(string $path, array $body = []): Response
     {
-        return $this->app->handle(new Request('POST', $path, '', body: [Csrf::FIELD => $this->app->csrf()->token()]));
+        return $this->app->handle(new Request('POST', $path, '', body: [Csrf::FIELD => $this->app->csrf()->token()] + $body));
     }
 
     /** @return array<string, string> */

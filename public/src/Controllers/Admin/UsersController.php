@@ -115,6 +115,27 @@ final class UsersController extends Controller
         return $this->invitePage($target, false);
     }
 
+    /**
+     * Lets the first Microsoft sign-in with their email take over the account of someone who has never signed in, as
+     * an import does (EntraController), or stops it.
+     *
+     * @param array<string, string> $params
+     */
+    public function entraClaim(Request $request, array $params): Response
+    {
+        $target = $this->target($params);
+        $claim = $request->input('claim') === '1';
+        if ($claim && ($target->lastLoginAt !== null || $target->isOwner() || !in_array('entra', $this->app->modules()->enabled(), true))) {
+            $refused = $this->t('Only someone who has never signed in can be connected this way.');
+
+            return $this->redirectWith('/admin/users/' . $target->id, 'danger', $refused);
+        }
+        $this->app->users()->setEntraClaim($target->id, $claim);
+        $this->audit($claim ? 'user.entra_claim_armed' : 'user.entra_claim_cleared', 'user:' . $target->id);
+
+        return $this->redirectWith('/admin/users/' . $target->id, 'success', $this->t('The changes to %s are saved.', $target->name));
+    }
+
     /** @param array<string, string> $params */
     public function resetTwoFactor(Request $request, array $params): Response
     {
@@ -204,6 +225,7 @@ final class UsersController extends Controller
             'errors' => $errors,
             'old' => $old,
             'secured' => $target !== null && $this->twoFactor()->isEnabled($target),
+            'entra' => in_array('entra', $this->app->modules()->enabled(), true),
         ], $status);
     }
 }

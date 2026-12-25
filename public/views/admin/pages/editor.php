@@ -459,6 +459,11 @@ $strings = [
     'publishedMessage' => $isTemplate ? $t->t('The template is published: posts are drawn with it.') : $t->t('The page is published.'),
     'remove' => $t->t('Delete'),
     'restored' => $t->t('The saved version is in the editor. Save to keep it.'),
+    'copyFrom' => $t->t('You have unsaved changes from %s.'),
+    'copyChanged' => $t->t('Saved again since then: restoring merges your changes in.'),
+    'copyRestored' => $t->t('Your unsaved changes are back. Save to keep them.'),
+    'copyRestore' => $t->t('Restore'),
+    'copyDiscard' => $t->t('Discard'),
     'save' => $t->t('Save'),
     'saved' => $t->t('Saved'),
     'savedMessage' => $isTemplate ? $t->t('The template is saved.') : $t->t('The page is saved.'),
@@ -537,7 +542,7 @@ $data = $config + [
     <div class="ed__actions">
         <button class="button button--ghost button--small button--icon" type="button" data-ed-undo aria-label="<?= $this->t('Undo') ?>" title="<?= $this->t('Undo') ?>"><?= $this->icon('arrow-uturn-left') ?></button>
         <button class="button button--ghost button--small button--icon" type="button" data-ed-redo aria-label="<?= $this->t('Redo') ?>" title="<?= $this->t('Redo') ?>"><?= $this->icon('arrow-uturn-right') ?></button>
-        <button class="button button--ghost button--small" type="button" data-ed-preview aria-pressed="false"><?= $this->icon('eye') ?> <?= $this->t('Preview') ?></button>
+        <button class="button button--ghost button--small" type="button" data-ed-preview aria-pressed="false"><?= $this->icon('eye') ?> <span class="ed__label"><?= $this->t('Preview') ?></span></button>
         <button class="button button--secondary button--small" type="button" data-ed-save><?= $this->t('Save') ?></button>
         <?php if ($config['can']['publish'] ?? false) : ?>
         <button class="button button--secondary button--small" type="button" data-ed-reject hidden><?= $this->t('Reject') ?></button>

@@ -136,6 +136,58 @@ final class EntraSignInTest extends DatabaseTestCase
         self::assertSame(0, (int) self::$db->value("SELECT COUNT(*) FROM user_sessions WHERE method = 'entra'"));
     }
 
+    public function testAnImportedUserIsTakenOverByTheirFirstMicrosoftSignInOnly(): void
+    {
+        $id = $this->imported(true);
+
+        self::assertSame('/admin', $this->signIn()->header('Location'));
+        self::assertSame($id, $this->app->auth()->user()?->id);
+        self::assertSame($id, (int) self::$db->value('SELECT user_id FROM entra_accounts WHERE object_id = ?', [FakeEntra::ADA]));
+        self::assertFalse($this->app->users()->find($id)?->entraClaim, 'The claim is used up.');
+        self::assertSame(1, (int) self::$db->value("SELECT COUNT(*) FROM audit_log WHERE action = 'user.entra_claimed'"));
+        self::assertStringContainsString('Your account moved here from the old site.', $this->get('/admin')->body);
+        self::assertSame('editor', $this->app->users()->find($id)?->roleSlug, 'Its group decides, as for every connected account.');
+
+        $this->signOut();
+        $other = ['oid' => '0badbad0-0000-4000-8000-000000000000'];
+        self::assertSame(403, $this->signIn($other)->status, 'Another Microsoft account with her email is refused.');
+        self::assertSame('/admin', $this->signIn()->header('Location'), 'Hers goes on signing in.');
+        self::assertSame(1, (int) self::$db->value('SELECT COUNT(*) FROM entra_accounts'));
+    }
+
+    public function testAnImportedUserWithoutTheClaimOrWhoSignedInBeforeIsRefused(): void
+    {
+        $id = $this->imported(false);
+        self::assertSame(403, $this->signIn()->status);
+
+        $this->app->users()->setEntraClaim($id, true);
+        $this->app->users()->recordLogin($id);
+        self::assertSame(403, $this->signIn()->status);
+        self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM entra_accounts'));
+        self::assertTrue($this->app->users()->find($id)?->entraClaim);
+    }
+
+    public function testASignInFromAnotherTenantClaimsNothing(): void
+    {
+        $id = $this->imported(true);
+        $other = '99999999-2222-3333-4444-555555555555';
+
+        $refused = $this->signIn(['tid' => $other, 'iss' => 'https://login.microsoftonline.com/' . $other . '/v2.0']);
+        self::assertSame(403, $refused->status);
+        self::assertSame(0, (int) self::$db->value('SELECT COUNT(*) FROM entra_accounts'));
+        self::assertTrue($this->app->users()->find($id)?->entraClaim);
+    }
+
+    /** Ada, brought in by an import as an author, who has never signed in. */
+    private function imported(bool $claim): int
+    {
+        $users = $this->app->users();
+        $id = $users->create('Ada@Example.com', 'Ada', (int) (new Roles(self::$db))->idOf('author'));
+        $users->markImported($id, null, $claim);
+
+        return $id;
+    }
+
     public function testAForgedReturnIsRefused(): void
     {
         $this->get('/admin/login/entra');

@@ -33,6 +33,8 @@ use Dotify\Lumos\Translator;
  * Each step is a class of its own (ImportTerms, ImportEntries, ImportLinks and the rest), which returns whether there
  * is more of it; Importer keeps the run and the helpers the steps share.
  *
+ * @phpstan-import-type Person from ImportUsers
+ * @phpstan-import-type Script from ImportScripts
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
@@ -40,7 +42,7 @@ use Dotify\Lumos\Translator;
  *                           identity?: array{name: string, favicon: int, timezone: string},
  *                           discussion?: array{open: bool, registered: bool},
  *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>, language?: string,
- *                           fonts?: list<string>,
+ *                           fonts?: list<string>, roster?: list<Person>, picks?: array<int, string>, entra?: bool, scripts?: list<Script>,
  *                           items?: list<array{kind: string, id: int, title: string, what: string}>,
  *                           started_at: string, finished_at: string|null}
  */
@@ -58,8 +60,9 @@ final class Importer
      * and the kit come first: when the kit does not arrive, the import stops before it writes any content.
      */
     public const STEPS = [
-        'templates', 'category', 'tag', 'media', 'calculators', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'comments',
-        'links', 'redirects', 'fonts', 'done',
+        'templates', 'category', 'tag', 'media', 'users', 'calculators', 'page', 'post', 'custom', 'parents', 'parts', 'menus', 'comments',
+        'submissions',
+        'links', 'redirects', 'fonts', 'scripts', 'done',
     ];
 
     /**
@@ -67,7 +70,7 @@ final class Importer
      * ponytail: a list of the ones seen; a site with another plugin's type gets it as a content type to delete.
      */
     private const NOT_CONTENT = '/^(attachment|revision|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|'
-        . 'wp_|acf-|elementor_|e-|ea_|jetpack|ppma|wpcf7|wpforms|jet-|elementskit|cost-calc)/';
+        . 'wp_|acf-|elementor_|e-|ea_|jetpack|ppma|wpcf7|wpforms|jet-|elementskit|cost-calc|flamingo|polylang_mo|wpcode)/';
 
     /** Seconds a media step takes new files for; the rest wait for the next step, so a slow site never runs one into the limit. */
     public const STEP_SECONDS = 20;
@@ -135,6 +138,8 @@ final class Importer
                 'media' => (int) ($manifest['media'] ?? 0),
                 'page' => (int) ($counts['page'] ?? 0),
                 'post' => (int) ($counts['post'] ?? 0),
+                // An exporter older than 1.4 does not count them, and has no users to send.
+                ...(isset($manifest['users']) ? ['user' => (int) $manifest['users']] : []),
             ],
             'counts' => [],
             'problems' => [],
@@ -163,12 +168,38 @@ final class Importer
             'started_at' => Database::now(),
             'finished_at' => null,
         ];
+        $scripts = ImportScripts::fromManifest($manifest);
+        if ($scripts !== []) {
+            $state['scripts'] = $scripts;
+        }
         if ($state['kit'] > 0 && !in_array('elementor_library', $state['types'], true)) {
             throw new ValidationException(['kit' => ImportTemplates::NO_KIT]);
+        }
+        // A real import waits for the admin to choose who comes over (choose); a dry run takes everyone.
+        if (!$dry && ($state['totals']['user'] ?? 0) > 0) {
+            $state['roster'] = (new ImportUsers($this, $this->app, $this->client))->roster();
         }
         $this->app->settings()->set(self::STATE, $state);
 
         return $state;
+    }
+
+    /**
+     * Who of the old site's people comes over, and as what (a role's slug, or ImportUsers::MEMBER); the rest stay
+     * behind. The import goes on from here.
+     *
+     * @param array<int, string> $picks by their id on the old site
+     */
+    public static function choose(App $app, array $picks, bool $entra): void
+    {
+        $state = self::state($app);
+        if ($state === null || !isset($state['roster'])) {
+            return;
+        }
+        unset($state['roster']);
+        $state['picks'] = $picks;
+        $state['entra'] = $entra;
+        $app->settings()->set(self::STATE, $state);
     }
 
     /**
@@ -180,10 +211,14 @@ final class Importer
     public function step(): array
     {
         $state = self::state($this->app) ?? throw new \LogicException('No import is running.');
+        if (isset($state['roster'])) {
+            return $state;
+        }
         $this->dry = $state['dry'] ?? false;
         $more = match ($state['step']) {
             'category', 'tag' => (new ImportTerms($this, $this->app, $this->client))->terms($state),
             'media' => (new ImportMedia($this, $this->app, $this->client, $this->userId))->media($state),
+            'users' => (new ImportUsers($this, $this->app, $this->client))->users($state),
             'calculators' => (new ImportCalculators($this, $this->app, $this->client))->calculators($state),
             'templates' => (new ImportTemplates($this, $this->app, $this->client))->templates($state),
             'page', 'post' => (new ImportEntries($this, $this->app, $this->client, $this->userId, $this->layouts))->entries($state),
@@ -192,9 +227,11 @@ final class Importer
             'parts' => (new ImportParts($this, $this->app, $this->userId, $this->layouts))->parts($state),
             'menus' => (new ImportMenus($this, $this->app, $this->client))->menus($state),
             'comments' => (new ImportComments($this, $this->app, $this->client))->comments($state),
+            'submissions' => (new ImportSubmissions($this, $this->app, $this->client))->submissions($state),
             'links' => (new ImportLinks($this, $this->app, $this->userId))->links($state),
             'redirects' => (new ImportRedirects($this, $this->app, $this->client))->redirects($state),
             'fonts' => (new ImportFonts($this, $this->app))->fonts($state),
+            'scripts' => (new ImportScripts($this, $this->client))->scripts($state),
             default => false,
         };
         if (!$more && $state['step'] !== 'done') {

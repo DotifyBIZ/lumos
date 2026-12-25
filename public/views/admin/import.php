@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Dotify\Lumos\Import\ImportScripts;
+
 /**
  * Importing a WordPress site: the exporter's address and token, then the steps as they run
  * (assets/import.js), then the report of what came in and what did not; after a dry run, what would.
@@ -11,6 +13,8 @@ declare(strict_types=1);
  * @var list<string> $steps
  * @var string $address
  * @var array<string, string> $errors already translated
+ * @var list<array{slug: string, name: string, system: bool}> $roles the roles an imported person may get
+ * @var bool $entra whether Microsoft sign-in is on
  */
 $t = $this->translator();
 $this->layout('admin/layout', ['title' => $t->t('Import')]);
@@ -18,6 +22,8 @@ $labels = [
     'category' => $t->t('Categories'),
     'tag' => $t->t('Tags'),
     'media' => $t->t('Media'),
+    'users' => $t->t('Users'),
+    'user' => $t->t('Users'),
     'calculators' => $t->t('Calculators'),
     'calculator' => $t->t('Calculators'),
     'templates' => $t->t('Templates'),
@@ -32,6 +38,8 @@ $labels = [
     'links' => $t->t('Links'),
     'comments' => $t->t('Comments'),
     'comment' => $t->t('Comments'),
+    'submissions' => $t->t('Submissions'),
+    'submission' => $t->t('Submissions'),
     'redirects' => $t->t('Redirects'),
     'redirect' => $t->t('Redirects'),
     'fonts' => $t->t('Fonts'),
@@ -40,10 +48,18 @@ $labels = [
     'part' => $t->t('Headers and footers'),
     'parts' => $t->t('Headers and footers'),
     'setting' => $t->t('Settings'),
+    'scripts' => $t->t('Page scripts'),
 ];
 $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-invalid="true" aria-describedby="' . $key . '-error"' : '';
 $finished = $state !== null && $state['finished_at'] !== null;
 $dry = $state !== null && ($state['dry'] ?? false);
+$choosing = isset($state['roster']);
+$places = ['head' => $t->t('Head'), 'body' => $t->t('Body'), 'foot' => $t->t('Foot'), 'snippet' => $t->t('Code snippet')];
+$tools = [
+    'ga4' => $t->t('Google Analytics 4'), 'gtm' => $t->t('Google Tag Manager'), 'matomo' => $t->t('Matomo'), 'pixel' => $t->t('Meta Pixel'),
+    'hotjar' => $t->t('Hotjar'), 'clarity' => $t->t('Microsoft Clarity'), 'linkedin' => $t->t('LinkedIn Insight Tag'),
+];
+$categories = ['statistics' => $t->t('Statistics'), 'marketing' => $t->t('Marketing')];
 $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => $t->t('Skipped')];
 ?>
 <header class="page__header">
@@ -95,11 +111,14 @@ $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => 
                 <span class="badge badge--success"><?= $this->t('Done') ?></span>
                 <?php endif; ?>
             </div>
-            <?php if (!$finished) : ?>
+            <?php if ($choosing) : ?>
+            <?= $this->insert('admin/import-users', ['roster' => $state['roster'], 'roles' => $roles, 'entra' => $entra]) ?>
+            <?php elseif (!$finished) : ?>
             <progress class="progress" max="<?= count($steps) - 1 ?>" value="<?= (int) array_search($state['step'], $steps, true) ?>" data-import-progress></progress>
             <p class="text-sm" data-import-status aria-live="polite"><?= $this->e($labels[$state['step']] ?? '') ?></p>
             <div class="alert alert--danger" role="alert" data-import-error hidden><?= $this->icon('x-circle') ?><div><p class="alert__text"></p></div></div>
             <?php endif; ?>
+            <?php if (!$choosing) : ?>
             <div class="table-wrap">
                 <table class="table">
                     <thead>
@@ -123,6 +142,7 @@ $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => 
                     </tbody>
                 </table>
             </div>
+            <?php endif; ?>
             <?php $widgets = $state['widgets'] ?? []; arsort($widgets); ?>
             <?php if ($finished && $widgets !== []) : ?>
             <h3 class="card__title"><?= $this->t('Widgets not converted yet') ?></h3>
@@ -152,6 +172,39 @@ $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => 
                 </table>
             </div>
             <?php endif; ?>
+            <?php if ($finished && ($state['scripts'] ?? []) !== []) : ?>
+            <h3 class="card__title"><?= $this->t('Page scripts') ?></h3>
+            <ul class="stack import-scripts">
+                <?php foreach ($state['scripts'] as $index => $script) : ?>
+                <li class="import-scripts__item stack">
+                    <div class="cluster">
+                        <span class="table__primary"><?= $this->e($script['title'] !== '' ? $script['title'] : $places[$script['where']]) ?></span>
+                        <?php foreach ($script['tools'] as $found) : ?>
+                        <span class="badge badge--accent"><?= $this->e($tools[$found['tool']]) ?> <?= $this->e($found['id']) ?></span>
+                        <span class="badge badge--neutral"><?= $this->e($categories[ImportScripts::CATEGORY[$found['tool']]]) ?></span>
+                        <?php endforeach; ?>
+                        <?php if ($script['tools'] === []) : ?>
+                        <span class="badge badge--warning"><?= $this->t('Unknown code') ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <code class="import-scripts__code"><?= $this->e($script['excerpt']) ?></code>
+                    <?php if ($script['done'] !== null) : ?>
+                    <span class="badge <?= $script['done'] === 'added' ? 'badge--success' : 'badge--neutral' ?>"><?= $script['done'] === 'added' ? $this->t('Added') : $this->t('Left out') ?></span>
+                    <?php elseif (!$dry) : ?>
+                    <form class="form-actions" method="post" action="<?= $this->url('/admin/import/scripts/' . $index) ?>">
+                        <?= $this->insert('partials/csrf') ?>
+                        <?php if (ImportScripts::addable($script)) : ?>
+                        <button class="button button--primary" type="submit" name="do" value="add"><?= $this->t('Add') ?></button>
+                        <?php else : ?>
+                        <span class="badge badge--neutral" title="<?= $this->t('Lumos loads only Google Analytics, Tag Manager and the Meta pixel.') ?>"><?= $this->t('Cannot be added') ?></span>
+                        <?php endif; ?>
+                        <button class="button button--secondary" type="submit" name="do" value="leave"><?= $this->t('Leave out') ?></button>
+                    </form>
+                    <?php endif; ?>
+                </li>
+                <?php endforeach; ?>
+            </ul>
+            <?php endif; ?>
             <?php if ($finished && $state['problems'] !== []) : ?>
             <h3 class="card__title"><?= $this->t('Not imported') ?></h3>
             <div class="table-wrap">
@@ -168,16 +221,19 @@ $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => 
                 </table>
             </div>
             <?php endif; ?>
-            <form method="post" action="<?= $this->url('/admin/import/clear') ?>"
+            <form<?= $choosing ? ' class="form-actions"' : '' ?> method="post" action="<?= $this->url('/admin/import/clear') ?>"
                 <?= $finished || $dry ? '' : 'data-confirm="' . $this->t('Stop the import? What came in so far stays.') . '"' ?>>
                 <?= $this->insert('partials/csrf') ?>
+                <?php if ($choosing) : ?>
+                <button class="button button--primary" type="submit" form="import-users"><?= $this->icon('arrow-down-tray') ?> <?= $this->t('Continue') ?></button>
+                <?php endif; ?>
                 <button class="button <?= $finished ? 'button--secondary' : 'button--ghost' ?>" type="submit">
                     <?= $finished ? ($dry ? $this->t('Close') : $this->t('Import again')) : $this->t('Stop') ?>
                 </button>
             </form>
         </div>
     </section>
-    <?php if (!$finished) : ?>
+    <?php if (!$finished && !$choosing) : ?>
     <script type="application/json" id="import-config"><?= json_encode([
         'step' => $this->url('/admin/import/step'),
         'steps' => $steps,

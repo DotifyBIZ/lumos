@@ -15,6 +15,10 @@ use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Import\Client;
 use Dotify\Lumos\Import\Importer;
+use Dotify\Lumos\Import\ImportScripts;
+use Dotify\Lumos\Import\ImportSubmissions;
+use Dotify\Lumos\Import\ImportUsers;
+use Dotify\Lumos\Tests\Unit\LegacyHashTest;
 
 /** A whole import from a WordPress site, read through an exporter that answers from memory. */
 final class ImportTest extends DatabaseTestCase
@@ -572,6 +576,207 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['The comments of the site were not read. Update Lumos Exporter on the site.'], $reasons);
     }
 
+    public function testThePageScriptsAreListedNotCopiedAndTheAdminDecides(): void
+    {
+        $state = $this->import();
+        $scripts = $state['scripts'] ?? self::fail('No scripts listed.');
+
+        self::assertSame(['head', 'foot', 'snippet', 'snippet'], array_column($scripts, 'where'), 'Blank code and drafts are not listed.');
+        self::assertSame([['tool' => 'ga4', 'id' => 'G-ABC123XYZ']], $scripts[0]['tools']);
+        self::assertSame([['tool' => 'pixel', 'id' => '1234567890']], $scripts[1]['tools']);
+        self::assertSame([['tool' => 'hotjar', 'id' => '3456789']], $scripts[2]['tools']);
+        self::assertSame([], $scripts[3]['tools'], 'Unknown code is listed as it is.');
+        self::assertSame(['', '', 'Hotjar', 'Chat'], array_column($scripts, 'title'));
+        self::assertSame('', $this->app->consent()->tools()['ga4'], 'Nothing is copied by itself.');
+
+        self::assertNull(ImportScripts::decide($this->app, 0, true));
+        self::assertNull(ImportScripts::decide($this->app, 1, true));
+        self::assertNull(ImportScripts::decide($this->app, 2, false));
+        $tools = $this->app->consent()->tools();
+        self::assertSame(['G-ABC123XYZ', '1234567890'], [$tools['ga4'], $tools['pixel']]);
+        self::assertSame(['added', 'added', 'left', null], array_column(Importer::state($this->app)['scripts'] ?? [], 'done'));
+
+        // A tool already set to another ID is not replaced.
+        $this->app->consent()->save(['ga4' => 'G-OTHER1234', 'gtm' => '', 'matomo_url' => '', 'matomo_site' => '', 'pixel' => '']);
+        self::assertNotNull(ImportScripts::decide($this->app, 0, true));
+        self::assertSame('G-OTHER1234', $this->app->consent()->tools()['ga4']);
+    }
+
+    public function testKnownTrackersAreRecognisedByTheirIds(): void
+    {
+        $id = static fn (string $code): array => ImportScripts::recognise($code);
+
+        $gtm = "<script>(function(w,d,s,l,i){j.src='https://www.googletagmanager.com/gtm.js?id=GTM-ABC1234'})</script>";
+        self::assertSame([['tool' => 'gtm', 'id' => 'GTM-ABC1234']], $id($gtm));
+        $clarity = '<script>(function(c,l,a,r,i,t,y){})(window, document, "clarity", "script", "abcde12345");</script>';
+        self::assertSame([['tool' => 'clarity', 'id' => 'abcde12345']], $id($clarity));
+        self::assertSame([['tool' => 'linkedin', 'id' => '123456']], $id('<script>_linkedin_partner_id = "123456";</script>'));
+        self::assertSame([], $id('<script>console.log("G-NOTATRACKER")</script>'));
+
+        $matomo = '<script>var _paq = window._paq = window._paq || []; (function() { var u="//stats.example.com/";'
+            . ' _paq.push([\'setTrackerUrl\', u+\'matomo.php\']); _paq.push([\'setSiteId\', \'3\']); })();</script>';
+        self::assertSame([['tool' => 'matomo', 'id' => 'https://stats.example.com/ 3']], $id($matomo));
+    }
+
+    public function testAnOldMatomoIsAddedWithItsAddressAndSite(): void
+    {
+        $code = '<script>var u="https://stats.example.com/"; _paq.push(["setSiteId", "3"]);</script>';
+        $script = ImportScripts::script('head', '', $code) ?? self::fail('No script.');
+        $this->app->settings()->set(Importer::STATE, ['scripts' => [$script]]);
+
+        self::assertNull(ImportScripts::decide($this->app, 0, true));
+        $tools = $this->app->consent()->tools();
+        self::assertSame(['https://stats.example.com/', '3'], [$tools['matomo_url'], $tools['matomo_site']]);
+    }
+
+    public function testAnExporterWithoutScriptsListsNone(): void
+    {
+        $state = $this->import([], [], false, static function (array $site): array {
+            unset($site['manifest']['options'], $site['entries:wpcode']);
+            unset($site['manifest']['counts']['wpcode']);
+
+            return $site;
+        });
+
+        self::assertNotNull($state['finished_at']);
+        self::assertArrayNotHasKey('scripts', $state);
+    }
+
+    public function testFormSubmissionsComeInWithTheirDatesAndAreNotDuplicated(): void
+    {
+        $state = $this->import();
+        $calendar = $this->app->entries()->findByPath('pl', '/kalendarz') ?? self::fail('No calendar.');
+        $list = $this->app->forms()->listing(1)['items'];
+
+        self::assertSame(['created' => 2, 'updated' => 0, 'skipped' => 0], $state['counts']['submission']);
+        self::assertCount(2, $list, 'The one in the bin stays behind.');
+        [$loose, $matched] = $list;
+        self::assertSame(
+            [$calendar->id, 'Zapisy', $calendar->title, '2025-04-05 06:07:08'],
+            [$matched['content_id'], $matched['form'], $matched['page'], $matched['created_at']],
+        );
+        self::assertSame(
+            [
+                ['label' => 'Imię', 'value' => 'Ola'],
+                ['label' => 'E-mail', 'value' => 'ola@example.com'],
+                ['label' => 'Dzień', 'value' => 'Niedziela'],
+            ],
+            $matched['data'],
+        );
+        self::assertSame([null, 'Newsletter', '/gdzies/'], [$loose['content_id'], $loose['form'], $loose['page']]);
+        self::assertSame([['label' => 'email', 'value' => 'ktos@example.com']], $loose['data']);
+        $kept = self::$db->value("SELECT COUNT(*) FROM import_map WHERE kind = 'submission' AND data LIKE '%ola@%'");
+        self::assertSame(0, (int) $kept, 'Their answers are not kept in the map.');
+
+        Importer::clear($this->app);
+        $again = $this->import();
+        self::assertSame(['created' => 0, 'updated' => 2, 'skipped' => 0], $again['counts']['submission']);
+        self::assertCount(2, $this->app->forms()->listing(1)['items']);
+    }
+
+    public function testAnExporterWithoutSubmissionsIsNotedAndTheImportGoesOn(): void
+    {
+        $state = $this->import([], [], false, static function (array $site): array {
+            unset($site['submissions']);
+
+            return $site;
+        });
+
+        self::assertNotNull($state['finished_at']);
+        self::assertArrayNotHasKey('submission', $state['counts']);
+        $noted = array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'submission');
+        self::assertSame([ImportSubmissions::NO_SUBMISSIONS], array_column($noted, 'reason'));
+        self::assertSame([], $this->app->forms()->listing(1)['items']);
+    }
+
+    public function testAnExporterWithoutUsersIsNotedAndTheImportGoesOn(): void
+    {
+        $state = $this->import();
+
+        self::assertNotNull($state['finished_at']);
+        self::assertArrayNotHasKey('user', $state['counts']);
+        $noted = array_filter($state['problems'], static fn (array $problem): bool => $problem['kind'] === 'user');
+        self::assertSame([ImportUsers::NO_USERS], array_column($noted, 'reason'));
+    }
+
+    public function testThePeopleChosenComeInWithTheirPasswordsAndWriteTheirPosts(): void
+    {
+        $users = $this->app->users();
+        $roles = new Roles(self::$db);
+        // Here already, under another case: linked, and nothing of it changes.
+        $known = $users->create('redaktor@example.com', 'Redaktor tutaj', (int) $roles->idOf('author'), 'correct horse battery staple');
+        $knownHash = $users->find($known)?->passwordHash;
+        $people = static function (array $site): array {
+            $site['manifest']['users'] = 5;
+            $site['users'] = ['pages' => [[
+                ['id' => 1, 'login' => 'ania', 'email' => 'ania@example.com', 'name' => 'Ania Nowak', 'roles' => ['administrator'],
+                    'posts' => 1, 'avatar' => 30, 'description' => "Pisze <b>o kawie</b>.\r\nCodziennie.", 'locale' => 'pl_PL',
+                    'password' => LegacyHashTest::WORDPRESS],
+                ['id' => 2, 'login' => 'red', 'email' => 'Redaktor@Example.com', 'name' => 'Redaktor', 'roles' => ['editor'],
+                    'password' => LegacyHashTest::PHPASS],
+            ], [
+                ['id' => 3, 'login' => 'czytelnik', 'email' => 'czytelnik@example.com', 'name' => '', 'first_name' => 'Jan',
+                    'last_name' => 'Czytelnik', 'roles' => ['subscriber'], 'password' => LegacyHashTest::PHPASS],
+                ['id' => 4, 'login' => 'gosc', 'email' => 'gosc@example.com', 'name' => 'Gość', 'roles' => ['customer'],
+                    'password' => null],
+                ['id' => 5, 'login' => 'autor', 'email' => 'autor@example.com', 'name' => 'Autor', 'roles' => ['contributor'],
+                    'password' => null],
+            ]]];
+            $site['entries:post']['items'][0]['author_id'] = 1;
+
+            return $site;
+        };
+        $rosters = [];
+        $chosen = static function (array $roster) use (&$rosters): array {
+            $rosters[] = $roster;
+
+            // Gość stays behind; Autor becomes an editor.
+            return [1 => 'admin', 2 => 'editor', 3 => 'member', 5 => 'editor'];
+        };
+
+        $before = $this->snapshot();
+        $dry = $this->import([], [], true, $people);
+        self::assertSame($before, $this->snapshot(), 'A dry run writes nothing.');
+        self::assertSame(['created' => 4, 'updated' => 1, 'skipped' => 0], $dry['counts']['user'], 'Everyone, as the list starts.');
+        Importer::clear($this->app);
+
+        $state = $this->import([], [], false, $people, null, $chosen);
+        self::assertSame(['admin', 'editor', 'member', 'member', 'author'], array_column($rosters[0], 'pick'), 'The roles they become.');
+        self::assertSame([false, true, false, false, false], array_column($rosters[0], 'here'), 'Who is here already.');
+        self::assertArrayNotHasKey('password', $rosters[0][0], 'The list keeps no hash.');
+        self::assertSame(['created' => 3, 'updated' => 1, 'skipped' => 0], $state['counts']['user']);
+        self::assertStringNotContainsString('$P$', (string) json_encode($state), 'The state keeps no hash.');
+        self::assertStringNotContainsString('$P$', (string) self::$db->value('SELECT GROUP_CONCAT(data) FROM import_map'));
+
+        $ania = $users->findByEmail('ania@example.com') ?? self::fail('Ania came in.');
+        self::assertSame(['admin', null, true, 'pl'], [$ania->roleSlug, $ania->passwordHash, $ania->welcome, $ania->locale]);
+        self::assertTrue($ania->entraClaim);
+        self::assertSame(LegacyHashTest::WORDPRESS, $users->legacyHash($ania));
+        self::assertSame("Pisze o kawie.\nCodziennie.", $ania->bio);
+        self::assertNotNull($ania->pictureId);
+        self::assertNotNull($this->app->media()->image((int) $ania->pictureId), 'Her picture, the logo that came in.');
+        $redaktor = $users->find($known) ?? self::fail();
+        self::assertSame(['author', $knownHash, false], [$redaktor->roleSlug, $redaktor->passwordHash, $redaktor->welcome]);
+        self::assertNull(self::$db->value('SELECT legacy_hash FROM users WHERE id = ?', [$known]));
+        self::assertSame('editor', $users->findByEmail('autor@example.com')?->roleSlug);
+        self::assertNull($users->findByEmail('gosc@example.com'));
+        self::assertNull($this->app->members()->byEmail('gosc@example.com'));
+        $member = $this->app->members()->byEmail('czytelnik@example.com') ?? self::fail('Jan came in as a member.');
+        self::assertSame(['Jan Czytelnik', true, ''], [$member['name'], $member['welcome'], $member['password_hash']]);
+        self::assertNotNull($member['confirmed_at']);
+        self::assertNull($users->findByEmail('czytelnik@example.com'));
+
+        $post = $this->app->entries()->findByPath('pl', '/witaj') ?? self::fail();
+        self::assertSame([$ania->id, ''], [$post->authorId, $post->authorName], 'Her post is hers.');
+
+        // Again: nobody twice.
+        Importer::clear($this->app);
+        $again = $this->import([], [], false, $people, null, $chosen);
+        self::assertSame(['created' => 0, 'updated' => 4, 'skipped' => 0], $again['counts']['user']);
+        self::assertSame(3, (int) self::$db->value('SELECT COUNT(*) FROM users'));
+        self::assertSame(1, (int) self::$db->value('SELECT COUNT(*) FROM members'));
+    }
+
     public function testAStepEndsWhenItsTimeIsSpentAndTheNextOneGoesOn(): void
     {
         // Each reading of the clock is 100 s later: a step takes one file, entry or font, then stops.
@@ -734,6 +939,7 @@ final class ImportTest extends DatabaseTestCase
      * @param list<array<string, mixed>> $pages more pages on the old site
      * @param \Closure|null $change changes the old site's routes before the import reads them
      * @param \Closure|null $clock the importer's clock, in seconds
+     * @param \Closure|null $choose who of the old site's people comes over, from the list the admin sees; else everyone
      * @return array<string, mixed> the finished state
      */
     private function import(
@@ -742,6 +948,7 @@ final class ImportTest extends DatabaseTestCase
         bool $dry = false,
         ?\Closure $change = null,
         ?\Closure $clock = null,
+        ?\Closure $choose = null,
     ): array {
         $site = self::site($renamed);
         if ($change !== null) {
@@ -758,7 +965,7 @@ final class ImportTest extends DatabaseTestCase
             public function get(string $route, array $query = []): array
             {
                 $key = implode(':', [$route, ...array_values(array_intersect_key($query, ['type' => 1, 'taxonomy' => 1]))]);
-                $answer = $this->site[$key] ?? ($route === 'comments'
+                $answer = $this->site[$key] ?? (in_array($route, ['comments', 'users', 'submissions'], true)
                     ? throw new \Dotify\Lumos\Exceptions\ValidationException(['route' => 'No such route.'])
                     : throw new \LogicException('Not on the site: ' . $key));
                 if (isset($answer['pages'])) {
@@ -785,6 +992,10 @@ final class ImportTest extends DatabaseTestCase
         };
         $importer = new Importer($this->app, $client, null, $clock);
         $state = $importer->start('https://old.example.com/', $dry);
+        if (isset($state['roster'])) {
+            $picks = array_column($state['roster'], 'pick', 'id');
+            Importer::choose($this->app, $choose === null ? $picks : $choose($state['roster']), true);
+        }
         for ($steps = 0; $state['finished_at'] === null; $steps++) {
             self::assertLessThan(50, $steps, 'The import never finished.');
             $state = $importer->step();
@@ -813,10 +1024,17 @@ final class ImportTest extends DatabaseTestCase
                 // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
                 'counts' => [
                     'page' => 4, 'post' => 1, 'elementor_library' => 7, 'wydarzenie' => 2, 'acf-field-group' => 2, 'cost-calc' => 2,
-                    'cost-calc-templates' => 3,
+                    'cost-calc-templates' => 3, 'wpcode' => 3,
                 ],
                 'media' => 2,
                 'kit' => 49,
+                // Insert Headers and Footers: code the old site adds to every page.
+                'options' => ['scripts' => [
+                    'head' => '<script async src="https://www.googletagmanager.com/gtag/js?id=G-ABC123XYZ"></script>'
+                        . "\n<script>gtag('config', 'G-ABC123XYZ');</script>",
+                    'body' => '  ',
+                    'foot' => "<script>fbq('init', '1234567890');</script>",
+                ]],
             ],
             'entries:elementor_library' => ['items' => [
                 ['id' => 49, 'status' => 'publish', 'title' => 'Kit', 'elementor' => [
@@ -1042,6 +1260,13 @@ final class ImportTest extends DatabaseTestCase
                     'event-hyperlink' => 'https://fb.me/e/1', '_x' => 'y', 'ppma_x' => 'z',
                 ],
             ]]],
+            // WPCode's snippets: an active tracker, a script that is not known, one in draft.
+            'entries:wpcode' => ['items' => [
+                ['id' => 80, 'status' => 'publish', 'title' => 'Hotjar',
+                    'content' => '<script>h._hjSettings={hjid:3456789,hjsv:6};</script>'],
+                ['id' => 81, 'status' => 'publish', 'title' => 'Chat', 'content' => '<script src="https://chat.example/w.js"></script>'],
+                ['id' => 82, 'status' => 'draft', 'title' => 'Old', 'content' => '<script>old()</script>'],
+            ]],
             // Approved ones, as the exporter gives them: the reply after its parent, one on a post that is not here.
             'comments' => ['items' => [
                 ['id' => 1, 'post' => 20, 'parent' => 0, 'author' => 'Jan', 'url' => 'https://jan.example', 'date' => '2025-03-02 08:30:00',
@@ -1052,6 +1277,19 @@ final class ImportTest extends DatabaseTestCase
                     'content' => 'Gdzie?'],
             ]],
 
+            // Elementor Pro's: one on the calendar's form, one on a form that did not come in, one in the bin.
+            'submissions' => ['pages' => [[
+                ['id' => 7, 'post' => 12, 'element' => 'k4', 'form' => 'Zapisy', 'page' => 'https://old.example.com/kalendarz/',
+                    'user' => 0,
+                    'status' => 'new', 'date' => '2025-04-05 06:07:08',
+                    'values' => ['name' => 'Ola', 'email' => 'ola@example.com', 'dzien' => 'Niedziela']],
+                ['id' => 8, 'post' => 999, 'element' => 'zz', 'form' => 'Newsletter', 'page' => 'https://old.example.com/gdzies/',
+                    'user' => 3,
+                    'status' => 'read', 'date' => '2025-04-06 10:00:00', 'values' => ['email' => 'ktos@example.com']],
+            ], [
+                ['id' => 9, 'post' => 12, 'element' => 'k4', 'form' => 'Zapisy', 'page' => '', 'user' => 0, 'status' => 'trash',
+                    'date' => '2025-04-07 10:00:00', 'values' => ['name' => 'Spam']],
+            ]]],
             // Redirection's, Rank Math's and Yoast Premium's, as the exporter gives them.
             'redirects' => ['pages' => [[
                 [

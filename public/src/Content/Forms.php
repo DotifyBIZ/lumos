@@ -188,6 +188,38 @@ final class Forms
     }
 
     /**
+     * A submission from the site this one replaces, with the date it was sent; $id, when an import brought it in
+     * before, is updated instead of added again.
+     *
+     * @param list<array{label: string, value: string}> $answers
+     */
+    public function import(?int $id, ?int $contentId, string $block, string $form, string $page, array $answers, string $createdAt): int
+    {
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $createdAt);
+        $row = [
+            'content_id' => $contentId,
+            'block' => substr($block, 0, 64),
+            'form' => mb_substr($form, 0, 190),
+            'page' => mb_substr($page, 0, 300),
+            'data' => json_encode(
+                array_map(static fn (array $answer): array => [
+                    'label' => mb_substr($answer['label'], 0, 300),
+                    'value' => mb_substr($answer['value'], 0, self::MAX_ANSWER),
+                ], $answers),
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+            ),
+            'created_at' => $date === false ? Database::now() : $date->format('Y-m-d H:i:s'),
+        ];
+        if ($id !== null) {
+            $this->db->update('form_submissions', $row, ['id' => $id]);
+
+            return $id;
+        }
+
+        return $this->db->insert('form_submissions', $row);
+    }
+
+    /**
      * Newest first, a page at a time.
      *
      * @return array{items: list<Submission>, more: bool}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Entra;
 
 use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Controllers\Admin\Controller;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\ValidationException;
@@ -120,7 +121,10 @@ final class EntraController extends Controller
             return $this->refuse('Your Microsoft account is in no group that may use this admin.');
         }
         $user = $users->find($this->linkedUser($person['tid'], $person['oid']) ?? 0);
-        if ($user === null) {
+        $claimed = $user === null ? $this->claim($person) : null;
+        if ($claimed !== null) {
+            $user = $claimed;
+        } elseif ($user === null) {
             if ($users->findByEmail($person['email']) !== null) {
                 return $this->refuse(
                     'An account with your email address already exists. Sign in to it and connect Microsoft under Your account.'
@@ -148,8 +152,35 @@ final class EntraController extends Controller
             $user = $users->find($user->id) ?? $user;
         }
         $this->app->auth()->login($user, 'entra');
+        if ($users->welcomed($user->id)) {
+            $this->app->session()->flash('success', $this->t('Welcome! Your account moved here from the old site.'));
+        }
 
         return $this->app->redirect('/admin');
+    }
+
+    /**
+     * An imported account waiting for its first Microsoft sign-in (Importer): the account with its email in this
+     * tenant, which Entra checked, takes it over, once, and only while nobody has signed in to it. Every other
+     * account with the email stays refused (#263).
+     *
+     * @param array{email: string, tid: string, oid: string} $person
+     */
+    private function claim(array $person): ?User
+    {
+        $users = $this->app->users();
+        $user = $users->findByEmail($person['email']);
+        if (
+            $user === null || !$user->entraClaim || $user->lastLoginAt !== null || !$user->isActive() || $user->isOwner()
+            || $this->app->db()->value('SELECT 1 FROM entra_accounts WHERE user_id = ?', [$user->id]) !== null
+            || !$users->takeEntraClaim($user->id)
+        ) {
+            return null;
+        }
+        $this->remember($user->id, $person['tid'], $person['oid']);
+        $this->app->audit()->record($user->id, 'user.entra_claimed', 'user:' . $user->id, $this->app->request()->ip());
+
+        return $users->find($user->id);
     }
 
     /** Connects the Microsoft account to the user who started it, if they are still the one signed in. */

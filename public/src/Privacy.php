@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dotify\Lumos;
 
 use Dotify\Lumos\Auth\Users;
+use Dotify\Lumos\Content\Drafts;
 use Dotify\Lumos\Database\Database;
 
 /**
@@ -48,6 +49,7 @@ final class Privacy
         $this->db->run("UPDATE audit_log SET ip = '' WHERE ip <> '' AND created_at < ?", [$days]);
         $this->db->run('DELETE FROM user_sessions WHERE last_seen_at < ?', [$days]);
         $this->db->run('DELETE FROM login_attempts WHERE created_at < ?', [$days]);
+        $this->db->run('DELETE FROM content_drafts WHERE saved_at < ?', [gmdate('Y-m-d H:i:s', $now - Drafts::KEEP_FOR)]);
         $this->db->run(
             'DELETE FROM members WHERE confirmed_at IS NULL AND created_at < ?',
             [gmdate('Y-m-d H:i:s', $now - self::UNCONFIRMED_DAYS * 86400)],

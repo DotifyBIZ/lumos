@@ -38,8 +38,20 @@
     track.addEventListener('scroll', mark, { passive: true });
     if (options.autoplay && !still) {
       let timer = 0;
-      const start = () => { window.clearInterval(timer); timer = window.setInterval(() => go(index() + 1), options.delay); };
+      let paused = false;
+      const start = () => { window.clearInterval(timer); if (!paused) timer = window.setInterval(() => go(index() + 1), options.delay); };
       const stop = () => window.clearInterval(timer);
+      // A visible way to stop the movement for good (WCAG 2.2.2), not only while pointing at it.
+      const pause = box.querySelector('.l-carousel__pause');
+      if (pause) {
+        const labels = [pause.getAttribute('aria-label'), pause.dataset.lPlay];
+        pause.hidden = false;
+        pause.addEventListener('click', () => {
+          paused = !paused;
+          box.classList.toggle('is-paused', paused);
+          pause.setAttribute('aria-label', labels[paused ? 1 : 0]);
+        });
+      }
       box.addEventListener('pointerenter', stop);
       box.addEventListener('pointerleave', start);
       box.addEventListener('focusin', stop);

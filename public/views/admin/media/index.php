@@ -14,7 +14,8 @@ declare(strict_types=1);
  * @var int $maxMb
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Media')]);
-$accept = '.' . implode(',.', array_keys(\Dotify\Lumos\Media\Media::TYPES));
+// image/* has a phone offer its camera as well as the library; capture is left out, which would force the camera.
+$accept = 'image/*,application/pdf';
 $query = static fn (int $number): array => array_filter(['q' => $search, 'page' => $number]);
 $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 1048576, 1) . ' MB' : max(1, (int) round($bytes / 1024)) . ' KB';
 ?>
@@ -29,7 +30,7 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
     </form>
 </header>
 <form class="stack" method="post" action="<?= $this->url('/admin/media') ?>" enctype="multipart/form-data" data-upload
-    data-failed="<?= $this->t('The upload failed.') ?>">
+    data-failed="<?= $this->t('The upload failed.') ?>" data-progress="<?= $this->t('Uploading %d of %d') ?>">
     <?= $this->insert('partials/csrf') ?>
     <div class="dropzone" data-dropzone>
         <?= $this->icon('cloud-arrow-up') ?>
@@ -38,6 +39,7 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
         <?= $this->insert('partials/file-pick', ['id' => 'files', 'name' => 'files[]', 'label' => $this->translator()->t('Choose files'), 'accept' => $accept, 'multiple' => true, 'attributes' => 'data-upload-input']) ?>
         <button class="button button--primary" type="submit" data-upload-submit><?= $this->icon('arrow-up-tray', 'icon icon--sm') ?> <?= $this->t('Upload') ?></button>
     </div>
+    <p class="text-sm" role="status" data-upload-status hidden></p>
     <p class="field__error" role="alert" data-upload-error hidden></p>
 </form>
 <?php if ($items === []) : ?>
