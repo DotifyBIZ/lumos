@@ -55,7 +55,7 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
         ?>
     <a class="media-tile" href="<?= $this->url('/admin/media/' . $item['id']) ?>">
         <?php if ($item['width'] !== null) : ?>
-        <img class="media-tile__thumb" src="<?= $url ?>" alt="<?= $this->e($item['alt']) ?>" width="<?= $item['width'] ?>" height="<?= $item['height'] ?>" loading="lazy">
+        <img class="media-tile__thumb" src="<?= $url ?>"<?= $this->srcset($item['id'], '(min-width: 600px) 152px, 45vw') ?> alt="<?= $this->e($item['alt']) ?>" width="<?= $item['width'] ?>" height="<?= $item['height'] ?>" loading="lazy">
         <?php else : ?>
         <span class="media-tile__thumb cluster"><?= $this->icon('document', 'icon icon--lg') ?></span>
         <?php endif; ?>

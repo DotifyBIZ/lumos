@@ -303,7 +303,10 @@ a.table__primary:hover,a.table__primary:focus-visible{color:var(--color-text);te
 .table-note a{color:inherit;text-decoration:none}
 .table-note a:hover,.table-note a:focus-visible{color:var(--color-accent-text);text-decoration:underline}
 .bulkbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-bottom:var(--space-3)}
+.bulkbar[hidden]{display:none}
+.table__title{display:inline-flex;align-items:baseline;gap:var(--space-2)}.table__title>.muted{white-space:nowrap}
 .bulkbar__count{margin-right:var(--space-2);font-size:var(--text-sm);color:var(--color-text-muted);min-width:7rem}
+@media (max-width:39.99rem){.bulkbar__label{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.bulkbar__count{min-width:0}}
 .table__num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;width:1%}
 .table__actions{text-align:right;white-space:nowrap;width:1%}
 .table-wrap:has(.matrix){max-height:30rem}
@@ -383,7 +386,7 @@ a.tabs__tab{display:inline-flex;align-items:center;text-decoration:none}
 .post-editor__text blockquote{margin-left:0;padding-left:var(--space-4);border-left:3px solid var(--color-accent)}
 .post-editor__side{position:sticky;top:var(--space-5)}
 /* A light checkerboard behind the picture, so a dark or transparent logo shows in either appearance. */
-.image-field__preview{display:block;align-self:flex-start;width:auto;max-width:100%;height:auto;max-height:12rem;padding:.5rem;border-radius:var(--radius-md);background:repeating-conic-gradient(#e8e8e8 0 25%,#fff 0 50%) 0 0/16px 16px}
+.image-field__preview{display:block;align-self:flex-start;width:auto;max-width:100%;height:auto;max-height:12rem;border-radius:var(--radius-md);background:repeating-conic-gradient(#e8e8e8 0 25%,#fff 0 50%) 0 0/16px 16px}
 .post-editor__yours{margin-top:var(--space-2);font-size:var(--text-sm)}
 .post-editor__yours summary{cursor:pointer;font-weight:600}
 .post-editor__yours > div{margin-top:var(--space-2);padding:var(--space-3);border-radius:var(--radius-md);background:var(--color-surface-sunken)}

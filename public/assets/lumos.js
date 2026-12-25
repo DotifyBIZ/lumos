@@ -94,7 +94,8 @@
     const count = bulk.querySelector('[data-bulk-count]');
     const sync = () => {
       const ticked = boxes().filter((box) => box.checked).length;
-      bulk.querySelectorAll('button').forEach((button) => { button.disabled = ticked === 0; });
+      // The actions show once a row is ticked, as a toolbar for the selection.
+      bulk.hidden = ticked === 0;
       count.textContent = ticked === 0 ? '' : count.dataset.template.replace('%d', String(ticked));
       if (all) {
         all.checked = ticked > 0 && ticked === boxes().length;

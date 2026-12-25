@@ -46,6 +46,9 @@ final class TypesController extends Controller
     public function delete(Request $request, array $params): Response
     {
         $type = $this->type($params);
+        if (in_array($type['key'], ['page', 'post'], true)) {
+            throw HttpException::notFound();
+        }
         if ($this->count($type['key']) > 0) {
             return $this->form($type, [], ['form' => $this->t('Delete its entries first.')], 422);
         }
@@ -73,6 +76,12 @@ final class TypesController extends Controller
             ] : [], is_array($request->body['fields'] ?? null) ? $request->body['fields'] : [])),
         ];
         try {
+            if ($type !== null && in_array($type['key'], ['page', 'post'], true)) {
+                Types::saveFields($this->app->settings(), $type['key'], $input['fields']);
+                $this->audit('type.saved', 'type:' . $type['key']);
+
+                return $this->redirectWith('/admin/types/' . $type['key'], 'success', $this->t('%s is saved.', $type['plural']));
+            }
             $saved = Types::save(
                 $this->app->settings(),
                 $type['key'] ?? null,
@@ -94,7 +103,16 @@ final class TypesController extends Controller
      */
     private function type(array $params): array
     {
-        return Types::find($this->app->settings(), $params['key'] ?? '') ?? throw HttpException::notFound();
+        $key = $params['key'] ?? '';
+        // Posts and pages are not added types: only their fields are set here.
+        if ($key === 'post' || $key === 'page') {
+            return [
+                'key' => $key, 'name' => '', 'plural' => $this->t($key === 'post' ? 'Posts' : 'Pages'),
+                'base' => '', 'public' => true, 'fields' => Types::fieldsOf($this->app->settings(), $key),
+            ];
+        }
+
+        return Types::find($this->app->settings(), $key) ?? throw HttpException::notFound();
     }
 
     /** How many entries a type has, in every language. */
@@ -114,6 +132,13 @@ final class TypesController extends Controller
 
         return $this->page('admin/types', [
             'type' => $type,
+            'builtIn' => array_map(
+                fn (string $key): array => [
+                    'key' => $key, 'plural' => $this->t($key === 'post' ? 'Posts' : 'Pages'), 'base' => '', 'public' => true,
+                    'count' => $this->count($key),
+                ],
+                ['post', 'page'],
+            ),
             'types' => array_map(fn (array $one): array => $one + ['count' => $this->count($one['key'])], array_values($types)),
             'values' => [
                 'name' => is_string($old['name'] ?? null) ? $old['name'] : $type['name'] ?? '',

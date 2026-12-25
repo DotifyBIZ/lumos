@@ -249,7 +249,7 @@ final class Elementor
                 'section' => $this->section($element),
                 'container' => $this->container($element),
                 // A widget at the top, as some imports leave them: a section of its own.
-                'widget' => $this->wrap($this->widgets([$element])),
+                'widget' => $this->wrap($this->widgets([$element], false)),
                 default => null,
             };
             if ($section !== null) {
@@ -320,7 +320,7 @@ final class Elementor
         foreach (self::children($element) as $child) {
             if (($child['elType'] ?? null) === 'section' && !$inner) {
                 // An inner section among the widgets: what came before it is a run of blocks of its own.
-                array_push($children, ...$this->widgets($widgets));
+                array_push($children, ...$this->widgets($widgets, $inner));
                 $widgets = [];
                 $section = $this->section($child, true);
                 if ($section !== null) {
@@ -330,7 +330,7 @@ final class Elementor
                 $widgets[] = $child;
             }
         }
-        array_push($children, ...$this->widgets($widgets));
+        array_push($children, ...$this->widgets($widgets, $inner));
 
         $style = $this->box($settings, 'column');
         $size = is_numeric($settings['_inline_size'] ?? null) ? (float) $settings['_inline_size'] : null;
@@ -442,14 +442,21 @@ final class Elementor
 
     /**
      * @param list<array<mixed>> $elements
+     * @param bool $inner whether a section may not stand here: in an inner section or a container
      * @return list<Node>
      */
-    private function widgets(array $elements): array
+    private function widgets(array $elements, bool $inner = true): array
     {
         $blocks = [];
         foreach ($elements as $element) {
-            if (($element['elType'] ?? null) === 'widget') {
+            if (($element['elType'] ?? null) !== 'widget') {
+                continue;
+            }
+            $tree = ($element['widgetType'] ?? null) === 'global' ? $this->globalTree($element, $inner) : null;
+            if ($tree === null) {
                 $blocks[] = $this->widget($element);
+            } else {
+                array_push($blocks, ...$tree);
             }
         }
 
@@ -537,6 +544,91 @@ final class Elementor
     }
 
     /**
+     * The first element of a global widget's template, with the template's id; null when there is none or the
+     * template is already being converted, which would loop.
+     *
+     * @param array<mixed> $element
+     * @return array{int, array<mixed>|null}
+     */
+    private function templateRoot(array $element): array
+    {
+        $id = self::settings($element)['templateID'] ?? null;
+        $id = is_numeric($id) ? (int) $id : 0;
+        $elements = $id > 0 && $this->template !== null && !isset($this->resolving[$id]) ? ($this->template)($id) : null;
+        $first = is_array($elements) ? ($elements[0] ?? null) : null;
+
+        return [$id, is_array($first) ? $first : null];
+    }
+
+    /**
+     * A global widget whose template is a section or a container, as that tree where the widget stood. A container
+     * fits anywhere a block does. A section fits only in a column that is not in an inner section already; where it
+     * does not (inside a container or an inner section) its widgets stand in order instead, which keeps the content
+     * and loses only the columns. Its ids take the widget's id in front, so two uses of one template do not meet.
+     * Null for any other global widget.
+     *
+     * @param array<mixed> $element
+     * @return list<Node>|null
+     */
+    private function globalTree(array $element, bool $inner): ?array
+    {
+        [$id, $root] = $this->templateRoot($element);
+        $type = $root['elType'] ?? null;
+        if ($root === null || ($type !== 'section' && $type !== 'container')) {
+            return null;
+        }
+        $root = self::prefixed($root, is_string($element['id'] ?? null) ? strtolower($element['id']) : '');
+        $root['id'] = $element['id'] ?? $root['id'] ?? null;
+        $this->resolving[$id] = true;
+        try {
+            if ($type === 'container') {
+                return [$this->container($root, true)];
+            }
+            if (!$inner) {
+                $section = $this->section($root, true);
+
+                return $section === null ? [] : [$section];
+            }
+
+            return $this->widgets(self::leaves($root));
+        } finally {
+            unset($this->resolving[$id]);
+        }
+    }
+
+    /**
+     * An element tree with each id led by the outer id, as many characters as an id may have.
+     *
+     * @param array<mixed> $element
+     * @return array<mixed>
+     */
+    private static function prefixed(array $element, string $outer): array
+    {
+        if (is_string($element['id'] ?? null)) {
+            $element['id'] = substr($outer . $element['id'], 0, 16);
+        }
+        $element['elements'] = array_map(static fn (array $child): array => self::prefixed($child, $outer), self::children($element));
+
+        return $element;
+    }
+
+    /**
+     * The widgets under an element, in order.
+     *
+     * @param array<mixed> $element
+     * @return list<array<mixed>>
+     */
+    private static function leaves(array $element): array
+    {
+        $leaves = [];
+        foreach (self::children($element) as $child) {
+            array_push($leaves, ...(($child['elType'] ?? null) === 'widget' ? [$child] : self::leaves($child)));
+        }
+
+        return $leaves;
+    }
+
+    /**
      * A global widget as the widget of the template it points at, under its own id. One whose template is not
      * there, is not a widget, or leads back to itself stays a global widget, which is then reported as missing.
      *
@@ -545,11 +637,8 @@ final class Elementor
      */
     private function globalWidget(array $element): array
     {
-        $id = self::settings($element)['templateID'] ?? null;
-        $id = is_numeric($id) ? (int) $id : 0;
-        $elements = $id > 0 && $this->template !== null && !isset($this->resolving[$id]) ? ($this->template)($id) : null;
-        $first = is_array($elements) ? ($elements[0] ?? null) : null;
-        if (!is_array($first) || ($first['elType'] ?? null) !== 'widget') {
+        [$id, $first] = $this->templateRoot($element);
+        if ($first === null || ($first['elType'] ?? null) !== 'widget') {
             return $element;
         }
         $this->resolving[$id] = true;

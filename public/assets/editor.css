@@ -6,7 +6,7 @@
 
 .ed__bar{grid-column:1/-1;display:flex;align-items:center;gap:var(--space-3);min-height:3.5rem;padding:var(--space-2) var(--space-4);background:var(--color-surface);border-bottom:1px solid var(--color-border)}
 .ed__name{min-width:0;overflow:hidden;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
-.ed__devices{display:flex;gap:var(--space-1);margin-inline:auto;padding:2px;border-radius:var(--radius-md);background:var(--color-surface-sunken)}
+.ed__devices{display:flex;gap:var(--space-1);margin-inline:auto;padding:2px;border-radius:var(--radius-full);background:var(--color-surface-sunken)}
 .ed__devices [aria-pressed="true"]{background:var(--color-surface-raised);color:var(--color-accent-text);box-shadow:var(--shadow-sm)}
 .ed__actions{display:flex;align-items:center;gap:var(--space-2)}
 

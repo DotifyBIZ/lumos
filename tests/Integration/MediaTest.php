@@ -336,6 +336,21 @@ final class MediaTest extends DatabaseTestCase
         );
     }
 
+    public function testTheMediaGridListsTheCopiesOfAnImage(): void
+    {
+        self::requireGd();
+        $item = $this->app->media()->storeFile($this->picture(1000, 500, 'jpg'), 'big.jpg', null);
+        $this->signIn('editor');
+
+        $page = $this->get('/admin/media');
+
+        $base = '/uploads/' . substr($item['path'], 0, -4);
+        self::assertStringContainsString(
+            'srcset="' . $base . '-480w.jpg 480w, ' . $base . '-960w.jpg 960w, ' . $base . '.jpg 1000w"',
+            $page->body,
+        );
+    }
+
     public function testListingSearchesAndPages(): void
     {
         $png = $this->source(base64_decode(self::PNG), 'a.png');

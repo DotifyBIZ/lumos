@@ -11,6 +11,8 @@ use Dotify\Lumos\Auth\TwoFactor;
 use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Fields;
+use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Exceptions\HttpException;
@@ -18,7 +20,11 @@ use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Csrf;
 
-/** What every admin controller shares. */
+/**
+ * What every admin controller shares.
+ *
+ * @phpstan-import-type Field from Fields
+ */
 abstract class Controller
 {
     public function __construct(protected readonly App $app)
@@ -319,5 +325,48 @@ abstract class Controller
         }
 
         return $found;
+    }
+
+    /**
+     * The image or file each media field holds, as the form shows it, by input name.
+     *
+     * @param list<Field>           $fields
+     * @param array<string, string> $values
+     * @return array<string, array{id: int, src: string, name: string}>
+     */
+    protected function fieldFiles(array $fields, array $values): array
+    {
+        $files = [];
+        foreach (Fields::inputs($fields, $values) as $field) {
+            $id = (int) ($values[$field['name']] ?? 0);
+            $item = in_array($field['kind'], ['image', 'file'], true) ? $this->app->media()->find($id) : null;
+            if ($item !== null) {
+                $files[$field['name']] = ['id' => $item['id'], 'src' => Media::urlPath($item), 'name' => $item['filename']];
+            }
+        }
+
+        return $files;
+    }
+
+    /**
+     * The entries each entry field may point to, in the entry's language, by content type: id => title.
+     *
+     * @param list<Field> $fields
+     * @return array<string, array<int, string>>
+     */
+    protected function fieldChoices(array $fields, string $locale): array
+    {
+        $choices = [];
+        foreach ($fields as $field) {
+            if ($field['kind'] === 'entry' && !isset($choices[$field['options'][0]])) {
+                $rows = array_filter(
+                    $this->app->entries()->listing($field['options'][0]),
+                    static fn (array $row): bool => $row['locale'] === $locale,
+                );
+                $choices[$field['options'][0]] = array_column($rows, 'title', 'id');
+            }
+        }
+
+        return $choices;
     }
 }

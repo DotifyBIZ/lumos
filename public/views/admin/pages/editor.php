@@ -453,6 +453,7 @@ $strings = [
     'foldNever' => $t->t('Never'),
     'prefix' => $t->t('Before the number'),
     'previewFailed' => $t->t('The preview could not be loaded. Save the page and reload the editor.'),
+    'postImage' => $t->t('Post image'),
     'publish' => $t->t('Publish'),
     'published' => $t->t('Published'),
     'publishedMessage' => $isTemplate ? $t->t('The template is published: posts are drawn with it.') : $t->t('The page is published.'),

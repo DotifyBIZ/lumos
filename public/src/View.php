@@ -22,6 +22,8 @@ final class View
 
     private ?string $layout = null;
 
+    private bool $firstImageDrawn = false;
+
     /** @var array<string, mixed> */
     private array $layoutData = [];
 
@@ -173,6 +175,21 @@ final class View
         $candidates = array_map(fn (array $image): string => $this->url($image['src']) . ' ' . $image['width'] . 'w', $set);
 
         return ' srcset="' . implode(', ', $candidates) . '" sizes="' . $this->e($sizes) . '"';
+    }
+
+    /**
+     * The loading attributes of a content image, with a space before them: the first one drawn on the page is the
+     * likely largest paint, so it loads at once with high priority; the others wait when $lazy.
+     */
+    public function loading(bool $lazy): string
+    {
+        if (!$this->firstImageDrawn) {
+            $this->firstImageDrawn = true;
+
+            return ' fetchpriority="high"';
+        }
+
+        return $lazy ? ' loading="lazy"' : '';
     }
 
     /** Where the site lives below the host, such as /lumos; empty at the root. */

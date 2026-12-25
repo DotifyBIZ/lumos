@@ -7,11 +7,13 @@ declare(strict_types=1);
  *
  * @var \Dotify\Lumos\View $this
  * @var array{key: string, name: string, plural: string, base: string, public: bool}|null $type the one edited; null for a new one
+ * @var list<array{key: string, plural: string, base: string, public: bool, count: int}> $builtIn posts and pages, whose fields are set here
  * @var list<array{key: string, name: string, plural: string, base: string, public: bool, count: int}> $types
  * @var array{name: string, plural: string, base: string, public: bool, fields: list<array<string, mixed>>} $values
  * @var array<string, string> $errors already translated
  */
 $t = $this->translator();
+$fixed = in_array($type['key'] ?? '', ['page', 'post'], true);
 // What an entry field may point to: pages, posts and every content type.
 $targets = ['page' => $t->t('Pages'), 'post' => $t->t('Posts')] + array_column($types, 'plural', 'key');
 $this->layout('admin/layout', ['title' => $type === null ? $t->t('Content types') : $type['plural']]);
@@ -25,7 +27,7 @@ $error = fn (string $key): string => $this->insert('partials/error', ['message' 
         <?php endif; ?>
         <h1 class="page__title"><?= $type === null ? $this->t('Content types') : $this->e($type['plural']) ?></h1>
     </div>
-    <?php if ($type !== null) : ?>
+    <?php if ($type !== null && !in_array($type['key'], ['post', 'page'], true)) : ?>
     <div class="page__actions">
         <a class="button button--secondary" href="<?= $this->url('/admin/content/' . $type['key']) ?>"><?= $this->t('Entries') ?></a>
     </div>
@@ -35,7 +37,7 @@ $error = fn (string $key): string => $this->insert('partials/error', ['message' 
     <?php if (isset($errors['form'])) : ?>
     <div class="alert alert--danger" role="alert"><?= $this->icon('x-circle') ?><div><p class="alert__text"><?= $this->e($errors['form']) ?></p></div></div>
     <?php endif; ?>
-    <?php if ($type === null && $types !== []) : ?>
+    <?php if ($type === null) : ?>
     <div class="table-wrap">
         <table class="table">
             <thead>
@@ -47,11 +49,12 @@ $error = fn (string $key): string => $this->insert('partials/error', ['message' 
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($types as $one) : ?>
+                <?php foreach ([...$builtIn, ...$types] as $one) : ?>
                 <tr>
                     <td><a class="table__primary" href="<?= $this->url('/admin/types/' . $one['key']) ?>"><?= $this->e($one['plural']) ?></a></td>
-                    <td><code>/<?= $this->e($one['base']) ?></code></td>
-                    <td><a href="<?= $this->url('/admin/content/' . $one['key']) ?>"><?= $one['count'] ?></a></td>
+                    <td><?= $one['base'] === '' ? '' : '<code>/' . $this->e($one['base']) . '</code>' ?></td>
+                    <td><a href="<?= $this->url(['post' => '/admin/posts', 'page' => '/admin/pages'][$one['key']] ?? '/admin/content/' . $one['key']) ?>"><?=
+                        $one['count'] ?></a></td>
                     <td><span class="badge badge--<?= $one['public'] ? 'success' : 'neutral' ?>"><?= $one['public'] ? $this->t('Public') : $this->t('Internal') ?></span></td>
                 </tr>
                 <?php endforeach; ?>
@@ -65,6 +68,7 @@ $error = fn (string $key): string => $this->insert('partials/error', ['message' 
             <?php if ($type === null) : ?>
             <h2 class="card__title"><?= $this->t('New content type') ?></h2>
             <?php endif; ?>
+            <?php if (!$fixed) : ?>
             <div class="grid grid--2">
                 <div class="field">
                     <label class="field__label" for="name"><?= $this->t('Name of one') ?></label>
@@ -91,6 +95,7 @@ $error = fn (string $key): string => $this->insert('partials/error', ['message' 
                 <input class="switch" type="checkbox" name="public" value="1"<?= $values['public'] ? ' checked' : '' ?>>
                 <span><?= $this->t('Public') ?></span>
             </label>
+            <?php endif; ?>
             <p class="field__label" id="fields-label"><?= $this->t('Fields') ?></p>
             <?= $error('fields') ?>
             <div class="table-wrap">
@@ -146,7 +151,7 @@ $error = fn (string $key): string => $this->insert('partials/error', ['message' 
             </div>
         </form>
     </section>
-    <?php if ($type !== null) : ?>
+    <?php if ($type !== null && !$fixed) : ?>
     <form method="post" action="<?= $this->url('/admin/types/' . $type['key'] . '/delete') ?>"
         data-confirm="<?= $this->t('Delete “%s”? This cannot be undone.', $type['plural']) ?>">
         <?= $this->insert('partials/csrf') ?>
