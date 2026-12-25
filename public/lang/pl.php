@@ -732,7 +732,7 @@ return [
     'Where the selected part is' => 'Położenie zaznaczonego elementu',
     'Before the number' => 'Przed liczbą',
     'The preview could not be loaded. Save the page and reload the editor.' => 'Nie można wczytać podglądu. Zapisz stronę i wczytaj edytor ponownie.',
-    'Publish' => 'Opublikuj dnia',
+    'Publish' => 'Opublikuj',
     'Published' => 'Opublikowano',
     'The page is published.' => 'Strona została opublikowana.',
     'Saved' => 'Zapisano',
