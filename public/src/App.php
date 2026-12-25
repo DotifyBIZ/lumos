@@ -350,6 +350,7 @@ final class App
             $this->uploadsDirectory ?? $this->root . '/uploads',
             Media::limitBytes($this->settings()->int('media.max_upload_mb', 20)),
             max(1, $this->settings()->int('media.max_upload_mb', 20)) * 1048576,
+            log: $this->log,
         );
     }
 

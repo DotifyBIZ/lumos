@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Media;
 
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Logger;
 
 /**
  * The media library: files under the uploads folder and one database row each.
@@ -38,8 +39,14 @@ final class Media
     /** The types that get copies; GIF, SVG and AVIF stay as they are. */
     private const COPIED = ['image/jpeg', 'image/png', 'image/webp'];
 
-    /** The most pixels an image may have to get copies: GD holds the whole picture in memory. */
-    private const MAX_PIXELS = 40_000_000;
+    /**
+     * The most that memory_limit is raised to for one image: GD holds the whole picture, 4 bytes a pixel, so this is
+     * about 110 MP. An image that needs more keeps sending the original.
+     */
+    private const MAX_MEMORY = 512 * 1048576;
+
+    /** The seconds one request spends on copies; the images left over get theirs from the "images" task. */
+    private const COPY_SECONDS = 10;
 
     private const MAX_SLUG = 80;
 
@@ -57,11 +64,15 @@ final class Media
         UPLOAD_ERR_EXTENSION => 'The server stopped the upload.',
     ];
 
+    /** The seconds this request has spent on copies (COPY_SECONDS). */
+    private float $copyTime = 0.0;
+
     /**
      * @param int      $maxBytes     the largest upload: the media setting, and no more than PHP accepts in a request
      * @param int|null $maxFileBytes the largest file already on this server, such as an import's download: the media
      *                               setting alone, as PHP's upload limits do not apply to it; $maxBytes when null
      * @param bool     $copies       whether images get smaller copies, when the server has GD
+     * @param Logger|null $log       where an image too large for copies is noted
      */
     public function __construct(
         private readonly Database $db,
@@ -69,6 +80,7 @@ final class Media
         private readonly int $maxBytes,
         private readonly ?int $maxFileBytes = null,
         private readonly bool $copies = true,
+        private readonly ?Logger $log = null,
     ) {
     }
 
@@ -159,7 +171,8 @@ final class Media
     }
 
     /**
-     * Makes the copies of up to $count images that have not had them yet, such as those uploaded before GD was there.
+     * Makes the copies of up to $count images that have not had them yet, such as those uploaded before GD was there,
+     * for as long as COPY_SECONDS allows: a large photo takes seconds.
      *
      * @return int the images tried
      */
@@ -172,11 +185,31 @@ final class Media
             "SELECT * FROM media WHERE sizes IS NULL AND mime IN ('" . implode("', '", self::COPIED) . "')"
             . ' ORDER BY id LIMIT ' . max(1, $count),
         );
+        $tried = 0;
         foreach ($rows as $row) {
-            $this->makeCopies(self::item($row));
+            if (!$this->makeCopies(self::item($row))) {
+                break;
+            }
+            $tried++;
         }
 
-        return count($rows);
+        return $tried;
+    }
+
+    /**
+     * The memory_limit, in bytes, that copying an image of $pixels needs, its largest copy being $copyPixels, when PHP
+     * allows $limit (0 for no limit) and $used is taken: 0 when $limit is enough, null when even MAX_MEMORY is not.
+     * The picture and its largest copy are held at once, 4 bytes a pixel, with a tenth more for GD's rows and the
+     * file reader; the source is freed before the smaller copies are made from the largest.
+     */
+    public static function memoryFor(int $pixels, int $copyPixels, int $limit, int $used): ?int
+    {
+        $needed = $used + (int) ceil(($pixels + $copyPixels) * 4 * 1.1);
+        if ($needed <= ($limit > 0 ? $limit : self::MAX_MEMORY)) {
+            return 0;
+        }
+
+        return $limit > 0 && $needed <= self::MAX_MEMORY ? (int) ceil($needed / 1048576) * 1048576 : null;
     }
 
     /** An SVG of the library as an icon a page holds inline (Svg::inline()); null when it is not one. */
@@ -411,65 +444,142 @@ final class Media
     }
 
     /**
-     * Makes the smaller copies of a JPEG, PNG or WebP beside it, as photo-480w.jpg, in its own type, and records their
-     * widths. A copy no lighter than the image is not kept. Without GD nothing is recorded, so makeMissingCopies() makes
-     * them once GD is there.
+     * Makes the smaller copies of a JPEG, PNG or WebP (copy()), unless this request has spent COPY_SECONDS on copies:
+     * then the image is left to makeMissingCopies().
+     *
+     * @param Item $item
+     * @return bool false when the time was spent and nothing was done
+     */
+    private function makeCopies(array $item): bool
+    {
+        if (!in_array($item['mime'], self::COPIED, true) || !$this->makesCopies()) {
+            return true;
+        }
+        if ($this->copyTime >= self::COPY_SECONDS) {
+            return false;
+        }
+        $start = microtime(true);
+        try {
+            $this->copy($item);
+        } finally {
+            $this->copyTime += microtime(true) - $start;
+        }
+
+        return true;
+    }
+
+    /**
+     * Makes the smaller copies of an image beside it, as photo-480w.jpg, in its own type, and records their widths. A
+     * copy no lighter than the image is not kept. A JPEG that its EXIF turns gets upright copies, as GD drops the EXIF,
+     * and its row gets the size it shows at. The largest copy is made from the picture, which is then freed, and the
+     * smaller ones from that copy; memory_limit is raised for it when PHP allows (memoryFor()).
      *
      * @param Item $item
      */
-    private function makeCopies(array $item): void
+    private function copy(array $item): void
     {
-        if (!in_array($item['mime'], self::COPIED, true) || !$this->makesCopies()) {
-            return;
-        }
         // Recorded first, so a picture that stops PHP is not tried again.
         $this->db->update('media', ['sizes' => '[]'], ['id' => $item['id']]);
         $file = $this->uploadsRoot . '/' . $item['path'];
-        $width = (int) $item['width'];
-        $height = (int) $item['height'];
-        $widths = array_filter(self::WIDTHS, static fn (int $copy): bool => $copy < $width);
-        $memory = self::parseSize((string) ini_get('memory_limit'));
-        if (
-            $widths === [] || $width * $height > self::MAX_PIXELS
-            || ($memory > 0 && memory_get_usage() + $width * $height * 6 > $memory)
-            || ($item['mime'] === 'image/jpeg' && !self::upright($file))
-        ) {
+        $size = @getimagesize($file, $info);
+        if ($size === false) {
             return;
         }
-        $image = match ($item['mime']) {
-            'image/jpeg' => @imagecreatefromjpeg($file),
-            'image/png' => @imagecreatefrompng($file),
-            default => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($file) : false,
-        };
-        if ($image === false) {
+        [$width, $height] = $size; // as stored
+        $orientation = $item['mime'] === 'image/jpeg' ? self::orientation($info['APP1'] ?? '') : 1;
+        $quarter = $orientation >= 5; // turned a quarter: it shows its height as its width
+        [$shownWidth, $shownHeight] = $quarter ? [$height, $width] : [$width, $height];
+        $widths = array_values(array_filter(self::WIDTHS, static fn (int $copy): bool => $copy < $shownWidth));
+        if ($widths === []) {
             return;
         }
-        $made = [];
-        foreach ($widths as $copyWidth) {
-            $target = $this->uploadsRoot . '/' . self::copyPath($item['path'], $copyWidth);
-            if (file_exists($target)) {
-                continue; // the name of another file
-            }
-            $copy = imagecreatetruecolor($copyWidth, max(1, (int) round($height * $copyWidth / $width)));
-            if ($copy === false) {
-                continue;
-            }
-            imagealphablending($copy, false);
-            imagesavealpha($copy, true);
-            imagecopyresampled($copy, $image, 0, 0, 0, 0, $copyWidth, imagesy($copy), $width, $height);
-            $saved = match ($item['mime']) {
-                'image/jpeg' => imagejpeg($copy, $target, 82),
-                'image/png' => imagepng($copy, $target),
-                default => imagewebp($copy, $target, 82),
+        $heightAt = static fn (int $copyWidth): int => max(1, (int) round($shownHeight * $copyWidth / $shownWidth));
+        $largest = $widths[count($widths) - 1];
+        $limit = (string) ini_get('memory_limit');
+        $memory = self::memoryFor($width * $height, $largest * $heightAt($largest), self::parseSize($limit), memory_get_usage(true));
+        if ($memory === null || ($memory > 0 && @ini_set('memory_limit', (string) $memory) === false)) {
+            $this->log?->warning('An image is too large for smaller copies', ['path' => $item['path'], 'pixels' => $width * $height]);
+
+            return;
+        }
+        try {
+            $image = match ($item['mime']) {
+                'image/jpeg' => @imagecreatefromjpeg($file),
+                'image/png' => @imagecreatefrompng($file),
+                default => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($file) : false,
             };
-            if ($saved && filesize($target) < $item['size']) {
-                chmod($target, 0644);
-                $made[] = $copyWidth;
-            } elseif (is_file($target)) {
-                unlink($target);
+            $top = $image === false ? null : self::resized(
+                $image,
+                $quarter ? $heightAt($largest) : $largest,
+                $quarter ? $largest : $heightAt($largest),
+            );
+            unset($image); // the picture is the bulk of the memory
+            $top = $top === null ? null : self::upright($top, $orientation);
+            if ($top === null) {
+                return;
+            }
+            $made = [];
+            foreach ($widths as $copyWidth) {
+                $target = $this->uploadsRoot . '/' . self::copyPath($item['path'], $copyWidth);
+                if (file_exists($target)) {
+                    continue; // the name of another file
+                }
+                $copy = $copyWidth === $largest ? $top : self::resized($top, $copyWidth, $heightAt($copyWidth));
+                if ($copy === null) {
+                    continue;
+                }
+                $saved = match ($item['mime']) {
+                    'image/jpeg' => imagejpeg($copy, $target, 82),
+                    'image/png' => imagepng($copy, $target),
+                    default => imagewebp($copy, $target, 82),
+                };
+                if ($saved && filesize($target) < $item['size']) {
+                    chmod($target, 0644);
+                    $made[] = $copyWidth;
+                } elseif (is_file($target)) {
+                    unlink($target);
+                }
+            }
+            $this->db->update(
+                'media',
+                ['sizes' => json_encode($made), 'width' => $shownWidth, 'height' => $shownHeight],
+                ['id' => $item['id']],
+            );
+        } finally {
+            unset($image, $top, $copy);
+            if ($memory > 0) {
+                @ini_set('memory_limit', $limit);
             }
         }
-        $this->db->update('media', ['sizes' => json_encode($made)], ['id' => $item['id']]);
+    }
+
+    /** $image resampled to $width × $height, keeping its transparency; null when GD cannot make it. */
+    private static function resized(\GdImage $image, int $width, int $height): ?\GdImage
+    {
+        $copy = imagecreatetruecolor(max(1, $width), max(1, $height));
+        if ($copy === false) {
+            return null;
+        }
+        imagealphablending($copy, false);
+        imagesavealpha($copy, true);
+        imagecopyresampled($copy, $image, 0, 0, 0, 0, $width, $height, imagesx($image), imagesy($image));
+
+        return $copy;
+    }
+
+    /** $image turned and mirrored as an EXIF orientation from 2 to 8 says, so it shows upright without the EXIF. */
+    private static function upright(\GdImage $image, int $orientation): ?\GdImage
+    {
+        $angle = [3 => 180, 5 => 270, 6 => 270, 7 => 90, 8 => 90][$orientation] ?? 0; // anticlockwise
+        $turned = $angle === 0 ? $image : imagerotate($image, $angle, 0);
+        if ($turned === false) {
+            return null;
+        }
+        if (in_array($orientation, [2, 4, 5, 7], true)) {
+            imageflip($turned, $orientation === 4 ? IMG_FLIP_VERTICAL : IMG_FLIP_HORIZONTAL);
+        }
+
+        return $turned;
     }
 
     /** Where the copy of a stored file at a width is: 2026/12/photo.jpg at 480 is 2026/12/photo-480w.jpg. */
@@ -487,15 +597,13 @@ final class Media
     }
 
     /**
-     * Whether a JPEG shows as it is stored. One that its EXIF turns gets no copies: GD drops the EXIF, so a copy would
-     * show on its side. Read from the EXIF block itself, as hosts may lack the exif extension.
+     * A JPEG's EXIF orientation, from its APP1 block: 1 when it shows as stored, up to 8. Read from the block itself,
+     * as hosts may lack the exif extension.
      */
-    private static function upright(string $file): bool
+    private static function orientation(string $exif): int
     {
-        @getimagesize($file, $info);
-        $exif = $info['APP1'] ?? '';
         if (!str_starts_with($exif, "Exif\0\0")) {
-            return true;
+            return 1;
         }
         $tiff = substr($exif, 6);
         $little = str_starts_with($tiff, 'II');
@@ -509,11 +617,13 @@ final class Media
         for ($entry = 0, $count = min(200, $read($directory, 2)); $entry < $count; $entry++) {
             $at = $directory + 2 + $entry * 12;
             if ($read($at, 2) === 0x0112) {
-                return $read($at + 8, 2) <= 1; // the orientation: 1 is as stored
+                $orientation = $read($at + 8, 2);
+
+                return $orientation >= 1 && $orientation <= 8 ? $orientation : 1;
             }
         }
 
-        return true;
+        return 1;
     }
 
     /**

@@ -188,19 +188,100 @@ final class MediaTest extends DatabaseTestCase
         self::assertSame(127, imagecolorsforindex($copy, $corner)['alpha']);
     }
 
-    public function testAJpegThatItsExifTurnsGetsNoCopies(): void
+    /** @return array<string, array{int, string, string}> an EXIF orientation, and the corners at the top of what shows */
+    public static function orientations(): array
+    {
+        return [
+            'mirrored' => [2, 'green', 'red'],
+            'upside down' => [3, 'white', 'blue'],
+            'mirrored upside down' => [4, 'blue', 'white'],
+            'mirrored and turned a quarter' => [5, 'red', 'blue'],
+            'turned a quarter clockwise' => [6, 'blue', 'red'],
+            'mirrored and turned back a quarter' => [7, 'white', 'green'],
+            'turned a quarter anticlockwise' => [8, 'green', 'white'],
+        ];
+    }
+
+    #[DataProvider('orientations')]
+    public function testAJpegThatItsExifTurnsGetsUprightCopies(int $orientation, string $topLeft, string $topRight): void
     {
         self::requireGd();
-        $path = $this->picture(1000, 500, 'jpg');
-        // An APP1 block after the start marker: EXIF, big-endian, one entry, orientation 6 (turned a quarter).
-        $exif = "Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+        // Stored 1000 × 600 in quarters: red and green above, blue and white below.
+        $image = imagecreatetruecolor(1000, 600) ?: self::fail();
+        foreach ([[0, 0, 0xFF0000], [500, 0, 0x00FF00], [0, 300, 0x0000FF], [500, 300, 0xFFFFFF]] as [$x, $y, $colour]) {
+            imagefilledrectangle($image, $x, $y, $x + 499, $y + 299, $colour);
+        }
+        $path = $this->dir . '/source/turned.jpg';
+        imagejpeg($image, $path, 95);
+        // An APP1 block after the start marker: EXIF, big-endian, one entry, the orientation.
+        $exif = "Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0" . chr($orientation) . "\0\0\0\0\0\0";
         $bytes = (string) file_get_contents($path);
         file_put_contents($path, "\xFF\xD8\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . substr($bytes, 2));
 
         $item = $this->app->media()->storeFile($path, 'turned.jpg', null);
 
-        self::assertSame([], $this->app->media()->srcset($item['id']));
-        self::assertFileDoesNotExist($this->dir . '/uploads/' . substr($item['path'], 0, -4) . '-480w.jpg');
+        $quarter = $orientation >= 5; // it shows 600 × 1000
+        self::assertSame($quarter ? [480, 600] : [480, 960, 1000], array_column($this->app->media()->srcset($item['id']), 'width'));
+        self::assertEquals(
+            ['width' => $quarter ? 600 : 1000, 'height' => $quarter ? 1000 : 600],
+            self::$db->one('SELECT width, height FROM media WHERE id = ?', [$item['id']]),
+            'The size it shows at.',
+        );
+        $copy = imagecreatefromjpeg($this->dir . '/uploads/' . substr($item['path'], 0, -4) . '-480w.jpg') ?: self::fail();
+        self::assertSame([480, $quarter ? 800 : 288], [imagesx($copy), imagesy($copy)]);
+        $colour = static function (int $x, int $y) use ($copy): string {
+            $rgb = imagecolorsforindex($copy, (int) imagecolorat($copy, $x, $y));
+            $key = ($rgb['red'] > 127 ? 'r' : '') . ($rgb['green'] > 127 ? 'g' : '') . ($rgb['blue'] > 127 ? 'b' : '');
+
+            return ['r' => 'red', 'g' => 'green', 'b' => 'blue', 'rgb' => 'white'][$key] ?? $key;
+        };
+        self::assertSame([$topLeft, $topRight], [$colour(20, 20), $colour(459, 20)]);
+    }
+
+    public function testTheMemoryForCopiesComesFromTheLimit(): void
+    {
+        $mb = 1048576;
+        $photo = 8160 * 6144; // a 50 MP phone photo
+        $copy = 1600 * 1205;
+
+        self::assertSame(0, Media::memoryFor($photo, $copy, 256 * $mb, 8 * $mb), 'A 256 MB limit is enough.');
+        self::assertSame(227 * $mb, Media::memoryFor($photo, $copy, 128 * $mb, 8 * $mb), 'A lower one is raised.');
+        self::assertSame(0, Media::memoryFor($photo, $copy, 0, 8 * $mb), 'No limit.');
+        self::assertNull(Media::memoryFor(16000 * 12500, $copy, 256 * $mb, 8 * $mb), 'Not raised past 512 MB for 200 MP.');
+        self::assertNull(Media::memoryFor(16000 * 12500, $copy, 0, 8 * $mb), 'Not even with no limit.');
+        self::assertSame(0, Media::memoryFor(16000 * 12500, $copy, 2048 * $mb, 8 * $mb), 'Unless the host gives it.');
+    }
+
+    public function testTheMemoryLimitIsRaisedForAPhotoAndPutBack(): void
+    {
+        self::requireGd();
+        $path = $this->picture(2000, 2000, 'jpg'); // about 18 MB in GD
+        $before = (string) ini_get('memory_limit');
+        $low = (string) (memory_get_usage(true) + 8 * 1048576);
+        try {
+            ini_set('memory_limit', $low);
+            $item = $this->app->media()->storeFile($path, 'big.jpg', null);
+            $after = ini_get('memory_limit');
+        } finally {
+            ini_set('memory_limit', $before);
+        }
+
+        self::assertSame([480, 960, 1600, 2000], array_column($this->app->media()->srcset($item['id']), 'width'));
+        self::assertSame($low, $after);
+    }
+
+    public function testARequestThatSpentItsTimeOnCopiesLeavesTheRestToTheTask(): void
+    {
+        self::requireGd();
+        $media = $this->app->media();
+        (new \ReflectionProperty(Media::class, 'copyTime'))->setValue($media, 10.0);
+
+        $item = $media->storeFile($this->picture(1000, 500, 'jpg'), 'late.jpg', null);
+
+        self::assertNull(self::$db->value('SELECT sizes FROM media WHERE id = ?', [$item['id']]));
+        self::assertSame(0, $media->makeMissingCopies(20));
+        self::assertSame(1, (new Media(self::$db, $this->dir . '/uploads', 1048576))->makeMissingCopies(20), 'The next run.');
+        self::assertSame([480, 960, 1000], array_column($media->srcset($item['id']), 'width'));
     }
 
     public function testDeletingRemovesTheCopies(): void
