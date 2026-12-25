@@ -1856,6 +1856,8 @@ return [
     'Nothing waiting.' => 'Nic nie czeka.',
     // Users from a WordPress site (ImportUsers) and their first sign-in.
     'Users and members can come in from a WordPress site with their passwords.' => 'Użytkownicy i konta odwiedzających mogą przyjść ze strony WordPress razem z hasłami.',
+    'The form submissions of the site were not read. Update Lumos Exporter on the site.' =>
+        'Nie odczytano zgłoszeń z formularzy witryny. Zaktualizuj Lumos Exporter na witrynie.',
     'The users of the site were not read. Update Lumos Exporter on the site.' =>
         'Nie odczytano użytkowników witryny. Zaktualizuj Lumos Exporter na witrynie.',
     'WordPress role' => 'Rola w WordPressie',
