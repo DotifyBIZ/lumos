@@ -969,6 +969,7 @@ final class App
         $r->get('/admin/account', [Admin\AccountController::class, 'show'], $admin);
         $r->post('/admin/account', [Admin\AccountController::class, 'saveProfile'], $confirm);
         $r->post('/admin/account/password', [Admin\AccountController::class, 'changePassword'], $admin);
+        $r->post('/admin/account/language', [Admin\AccountController::class, 'saveLanguage'], $admin);
         $r->get('/admin/account/two-factor', [Admin\AccountController::class, 'totpSetup'], $admin);
         $r->post('/admin/account/two-factor', [Admin\AccountController::class, 'enableTotp'], $confirm);
         $r->post('/admin/account/two-factor/disable', [Admin\AccountController::class, 'disableTotp'], $confirm);

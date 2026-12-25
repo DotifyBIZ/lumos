@@ -129,6 +129,18 @@ $sections = \Dotify\Lumos\AdminNav::sections(is_array($items) ? $items : [], $us
                     <div class="menu__list">
                         <p class="menu__item text-sm muted"><?= $this->e($user->email) ?></p>
                         <a class="menu__item" href="<?= $this->url('/admin/account') ?>"><?= $this->icon('user-circle') ?> <?= $this->t('Your account') ?></a>
+                        <?php $languages = \Dotify\Lumos\Translator::available($app->languageDirectories()); ?>
+                        <?php if (count($languages) > 1) : ?>
+                        <form method="post" action="<?= $this->url('/admin/account/language') ?>" aria-label="<?= $this->t('Language of the admin') ?>">
+                            <?= $this->insert('partials/csrf') ?>
+                            <input type="hidden" name="back" value="<?= $this->e($path) ?>">
+                            <?php foreach ($languages as $code => $language) : ?>
+                            <button class="menu__item" type="submit" name="locale" value="<?= $this->e($code) ?>" lang="<?= $this->e($code) ?>"<?= $user->locale === $code ? ' aria-current="true"' : '' ?>>
+                                <?= $this->icon($user->locale === $code ? 'check' : 'language') ?> <?= $this->e($language) ?>
+                            </button>
+                            <?php endforeach; ?>
+                        </form>
+                        <?php endif; ?>
                         <form method="post" action="<?= $this->url('/admin/logout') ?>">
                             <?= $this->insert('partials/csrf') ?>
                             <button class="menu__item" type="submit"><?= $this->icon('arrow-right-on-rectangle') ?> <?= $this->t('Sign out') ?></button>
