@@ -64,6 +64,30 @@ final class ElementorTest extends TestCase
         self::assertSame('', SiteStyle::css(null));
     }
 
+    public function testAGlobalWidgetIsConvertedFromItsTemplate(): void
+    {
+        $heading = ['id' => 'tpl', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => 'Shared']];
+        $templates = [
+            7 => [$heading],
+            8 => [['id' => 'a', 'elType' => 'widget', 'widgetType' => 'global', 'settings' => ['templateID' => 7]]],
+            9 => [['id' => 'b', 'elType' => 'widget', 'widgetType' => 'global', 'settings' => ['templateID' => 9]]],
+        ];
+        $converter = new Elementor(static fn (int $id): ?array => null, template: static fn (int $id): ?array => $templates[$id] ?? null);
+        $global = static fn (string $id, int $template): array => [
+            'id' => $id, 'elType' => 'widget', 'widgetType' => 'global', 'settings' => ['templateID' => $template],
+        ];
+        $layout = $converter->layout([['id' => 's1', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c1', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $global('g1', 7), $global('g2', 8), $global('g3', 9), $global('g4', 99),
+            ]],
+        ]]]);
+        $blocks = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['heading', 'heading', 'missing', 'missing'], array_column($blocks, 'type'));
+        self::assertStringContainsString('Shared', $blocks[0]['content']['html']);
+        self::assertSame('g1', $blocks[0]['id']);
+        self::assertSame(['global' => 2], $converter->missing, 'A loop and a missing template are reported.');
+    }
+
     public function testAButtonThatSetsNoStyleOfItsOwnTakesTheKits(): void
     {
         $converter = new Elementor(static fn (int $id): ?array => null, ['accent' => '#F07E2E'], [], theme: self::kit());

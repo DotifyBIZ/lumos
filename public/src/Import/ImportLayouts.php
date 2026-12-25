@@ -160,8 +160,14 @@ final class ImportLayouts
         };
 
         $category = fn (int $sourceId): ?int => $this->run->mapped($state['site'], 'category', $sourceId);
+        // A global widget's template: the elements the old site sent for it, from the templates step.
+        $templates = [];
+        foreach ($this->run->maps($state['site'], 'template') as $row) {
+            $templates[(int) ($row['item']['id'] ?? 0)] = $row['item']['elementor']['data'] ?? null;
+        }
+        $template = static fn (int $id): ?array => is_array($templates[$id] ?? null) ? $templates[$id] : null;
 
-        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster, $category, $theme);
+        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster, $category, $theme, $template);
     }
 
     /**
