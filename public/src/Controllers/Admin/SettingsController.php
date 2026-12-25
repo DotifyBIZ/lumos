@@ -41,7 +41,12 @@ final class SettingsController extends Controller
         $who = $request->input('comments_who') === 'signed-in' ? 'signed-in' : 'everyone';
         $schema = array_key_exists($request->input('schema'), Schema::KINDS) ? $request->input('schema') : 'none';
         $robots = trim(str_replace("\r\n", "\n", $request->input('robots')));
-        $locales = array_values(array_unique(preg_split('/[\s,]+/', $request->input('languages'), -1, PREG_SPLIT_NO_EMPTY) ?: []));
+        // One select per language in the form; a comma-separated string is still read.
+        $submitted = $request->inputArray('languages') ?: preg_split('/[\s,]+/', $request->input('languages'), -1, PREG_SPLIT_NO_EMPTY);
+        $locales = array_values(array_unique(array_filter(array_map(
+            static fn (mixed $code): string => is_scalar($code) ? trim((string) $code) : '',
+            $submitted ?: [],
+        ), static fn (string $code): bool => $code !== '')));
 
         $errors = [];
         if ($name === '' || mb_strlen($name) > 190) {
@@ -151,6 +156,7 @@ final class SettingsController extends Controller
 
         return $this->page('admin/settings', [
             'errors' => $errors,
+            'available' => Translator::available($this->app->languageDirectories()),
             'values' => [
                 'site_name' => $settings->string('site.name'),
                 'languages' => implode(', ', $locales),

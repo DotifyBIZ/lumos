@@ -290,4 +290,62 @@
       send([...(event.dataTransfer?.files ?? [])]);
     });
   });
+
+  // The language list in Settings: each row gets move and remove buttons, and the list a button to add a row.
+  document.querySelectorAll('[data-language-list]').forEach((list) => {
+    const rows = list.querySelector('[data-language-rows]');
+    const labels = JSON.parse(list.dataset.languageList || '{}');
+    const button = (name, icon, label) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'button button--ghost button--small button--icon';
+      el.dataset.languageAction = name;
+      el.title = label;
+      el.setAttribute('aria-label', label);
+      el.innerHTML = `<svg class="icon icon--sm" aria-hidden="true"><use href="${labels.icons}#${icon}"/></svg>`;
+      return el;
+    };
+    const refresh = () => {
+      const all = [...rows.querySelectorAll('[data-language-row]')];
+      all.forEach((row, i) => {
+        row.querySelector('select').setAttribute('aria-label', labels.language.replace('%d', i + 1));
+        row.querySelector('[data-language-action="up"]').disabled = i === 0;
+        row.querySelector('[data-language-action="down"]').disabled = i === all.length - 1;
+        row.querySelector('[data-language-action="remove"]').disabled = all.length === 1;
+      });
+    };
+    const decorate = (row) => row.append(
+      button('up', 'chevron-up', labels.up),
+      button('down', 'chevron-down', labels.down),
+      button('remove', 'x-mark', labels.remove),
+    );
+    rows.querySelectorAll('[data-language-row]').forEach(decorate);
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'button button--ghost button--small';
+    add.innerHTML = `<svg class="icon icon--sm" aria-hidden="true"><use href="${labels.icons}#plus"/></svg> `;
+    add.append(labels.add);
+    add.addEventListener('click', () => {
+      const row = rows.lastElementChild.cloneNode(true);
+      row.querySelectorAll('[data-language-action]').forEach((el) => el.remove());
+      row.querySelector('select').value = '';
+      decorate(row);
+      rows.append(row);
+      refresh();
+      row.querySelector('select').focus();
+    });
+    rows.after(add);
+    rows.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target.closest('[data-language-action]') : null;
+      const row = target?.closest('[data-language-row]');
+      if (!target || !row) return;
+      const action = target.dataset.languageAction;
+      if (action === 'up') row.previousElementSibling?.before(row);
+      if (action === 'down') row.nextElementSibling?.after(row);
+      if (action === 'remove') row.remove();
+      refresh();
+      (rows.contains(target) ? target : rows.querySelector('select'))?.focus();
+    });
+    refresh();
+  });
 })();

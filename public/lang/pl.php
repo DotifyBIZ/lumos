@@ -771,6 +771,8 @@ return [
     'Delete the page “%s”' => 'Usuń stronę „%s”',
     'Create and open the editor' => 'Utwórz i otwórz edytor',
     'Languages' => 'Języki',
+    'Language %d' => 'Język %d',
+    'Add a language' => 'Dodaj język',
     'Front page' => 'Strona główna',
     'None: the welcome page' => 'Brak: strona powitalna',
     'Theme' => 'Motyw',
