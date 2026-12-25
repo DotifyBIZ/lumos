@@ -47,7 +47,7 @@ final class Styles
         'font' => '(?:var\(--l-[a-z0-9-]{1,40}\)|' . self::FONT . '(?:, ?' . self::FONT . '){0,5})',
         'shadow' => '(?:none|(?:inset )?' . self::LENGTH . ' ' . self::LENGTH . '(?: ' . self::LENGTH . '(?: ' . self::LENGTH . ')?)? '
             . self::COLOR . '(?: inset)?)',
-        'image' => '(?:none|url\(\/uploads\/(?!.*\.\.)[A-Za-z0-9\/._-]{1,190}\)|' . self::GRADIENT . ')',
+        'image' => '(?:none|post-image|url\(\/uploads\/(?!.*\.\.)[A-Za-z0-9\/._-]{1,190}\)|' . self::GRADIENT . ')',
         'columns' => 'repeat\((?:[1-9]|1[0-2]),minmax\(0,1fr\)\)',
         'time' => '(?:\d{1,5}ms|0)',
     ];

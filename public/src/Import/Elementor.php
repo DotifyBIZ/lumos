@@ -1499,8 +1499,15 @@ final class Elementor
             $this->put($style, 'desktop', 'background-color', $this->color($settings, $prefix . 'background_color'), $type);
             $image = is_array($settings[$prefix . 'background_image'] ?? null) ? $settings[$prefix . 'background_image'] : [];
             $found = is_numeric($image['id'] ?? null) ? ($this->media)((int) $image['id']) : null;
-            if ($found !== null) {
+            // Elementor's featured image of the shown post: drawn from the post, and nothing without one.
+            $tag = $settings['__dynamic__'][$prefix . 'background_image'] ?? null;
+            $dynamic = is_string($tag) && str_contains($tag, 'name="post-featured-image"');
+            if ($dynamic) {
+                $this->put($style, 'desktop', 'background-image', 'post-image', $type);
+            } elseif ($found !== null) {
                 $this->put($style, 'desktop', 'background-image', 'url(' . $found['src'] . ')', $type);
+            }
+            if ($dynamic || $found !== null) {
                 foreach (['position', 'repeat', 'size', 'attachment'] as $property) {
                     $value = $settings[$prefix . 'background_' . $property] ?? null;
                     $this->put($style, 'desktop', 'background-' . $property, is_string($value) && $value !== '' ? $value : null, $type);
