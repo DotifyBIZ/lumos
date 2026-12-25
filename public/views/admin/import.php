@@ -56,7 +56,7 @@ $dry = $state !== null && ($state['dry'] ?? false);
 $choosing = isset($state['roster']);
 $places = ['head' => $t->t('Head'), 'body' => $t->t('Body'), 'foot' => $t->t('Foot'), 'snippet' => $t->t('Code snippet')];
 $tools = [
-    'ga4' => $t->t('Google Analytics 4'), 'gtm' => $t->t('Google Tag Manager'), 'pixel' => $t->t('Meta Pixel'),
+    'ga4' => $t->t('Google Analytics 4'), 'gtm' => $t->t('Google Tag Manager'), 'matomo' => $t->t('Matomo'), 'pixel' => $t->t('Meta Pixel'),
     'hotjar' => $t->t('Hotjar'), 'clarity' => $t->t('Microsoft Clarity'), 'linkedin' => $t->t('LinkedIn Insight Tag'),
 ];
 $categories = ['statistics' => $t->t('Statistics'), 'marketing' => $t->t('Marketing')];
