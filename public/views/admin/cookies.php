@@ -3,10 +3,16 @@
 declare(strict_types=1);
 
 /**
- * Cookies (CookiesController): the outside tools loaded after consent, the banner, and what visitors allowed.
+ * Cookies (CookiesController): the outside tools loaded after consent, the banner with its preview, and what visitors
+ * allowed. The preview (assets/consent-builder.js) is the site's own banner markup, drawn for each language.
  *
  * @var \Dotify\Lumos\View $this
  * @var array<string, string> $values
+ * @var array{layout: string, background: string, color: string, button_background: string, button_color: string, font: string, buttons: string, texts: array<string, array{title: string, text: string}>} $design
+ * @var list<string> $low the colour pairs under 4.5:1
+ * @var string $themeCss the theme's stylesheet, or ''
+ * @var array<string, \Dotify\Lumos\Translator> $languages the site's languages, the main one first
+ * @var list<array{family: string, faces: list<array{style: string, weight: string, range: string, src: string}>}> $fonts
  * @var array<string, string> $errors
  * @var list<array{id: int, title: string}> $pages
  * @var int $version
@@ -20,6 +26,19 @@ $input = fn (string $key, string $label, string $placeholder): string => '<div c
     . '<label class="field__label" for="' . $key . '">' . $this->e($label) . '</label>'
     . '<input class="input" id="' . $key . '" name="' . $key . '" value="' . $this->e($values[$key]) . '" placeholder="'
     . $this->e($placeholder) . '" autocomplete="off" spellcheck="false"' . $invalid($key) . '>' . $error($key) . '</div>';
+/** @param array<string, string> $options */
+$select = function (string $key, string $label, array $options) use ($design, $invalid, $error): string {
+    $html = '';
+    foreach ($options as $value => $name) {
+        $html .= '<option value="' . $this->e((string) $value) . '"' . ((string) $value === $design[$key] ? ' selected' : '') . '>' . $this->e($name) . '</option>';
+    }
+
+    return '<div class="field"><label class="field__label" for="' . $key . '">' . $this->e($label) . '</label><select class="select" id="' . $key
+        . '" name="' . $key . '" data-field="' . $key . '"' . $invalid($key) . '>' . $html . '</select>' . $error($key) . '</div>';
+};
+$color = fn (string $key, string $label): string => '<div class="field consent-builder__color"><input class="brand__color" type="color" id="' . $key
+    . '" name="' . $key . '" value="' . $this->e($design[$key]) . '" data-field="' . $key . '"' . $invalid($key) . '><label class="field__label" for="'
+    . $key . '">' . $this->e($label) . '</label>' . $error($key) . '</div>';
 $yes = fn (bool $allowed): string => $allowed ? $this->t('Yes') : $this->t('No');
 ?>
 <header class="page__header">
@@ -43,38 +62,98 @@ $yes = fn (bool $allowed): string => $allowed ? $this->t('Yes') : $this->t('No')
             </div>
         </section>
         <section class="card">
-            <div class="card__body form">
-                <h2 class="card__title"><?= $this->t('Banner') ?></h2>
-                <div class="field">
-                    <label class="field__label" for="title"><?= $this->t('Title') ?></label>
-                    <input class="input" id="title" name="title" maxlength="120" value="<?= $this->e($values['title']) ?>"
-                        placeholder="<?= $this->t('Cookies') ?>"<?= $invalid('title') ?>>
-                    <?= $error('title') ?>
-                </div>
-                <div class="field">
-                    <label class="field__label" for="text"><?= $this->t('Text') ?></label>
-                    <textarea class="textarea" id="text" name="text" rows="3" maxlength="600"
-                        placeholder="<?= $this->t('We would like to use cookies to see how the site is used and to measure our ads. You decide.') ?>"
-                        <?= $invalid('text') ?>><?= $this->e($values['text']) ?></textarea>
-                    <?= $error('text') ?>
-                </div>
-                <div class="field">
-                    <label class="field__label" for="page"><?= $this->t('Privacy policy') ?></label>
-                    <select class="select" id="page" name="page"<?= $invalid('page') ?>>
-                        <option value="0"><?= $this->t('None') ?></option>
-                        <?php foreach ($pages as $page) : ?>
-                        <option value="<?= $page['id'] ?>"<?= $values['page'] === (string) $page['id'] ? ' selected' : '' ?>><?= $this->e($page['title']) ?></option>
+            <div class="card__body form" data-consent-builder data-css="<?= $this->asset('assets/consent.css') ?>"
+                data-theme="<?= $themeCss === '' ? '' : $this->asset($themeCss) ?>"
+                data-fonts="<?= $this->e((string) json_encode(['stacks' => \Dotify\Lumos\Consent::FONTS, 'families' => $fonts], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?>">
+                <div class="cluster cluster--between">
+                    <h2 class="card__title"><?= $this->t('Banner') ?></h2>
+                    <?php if (count($languages) > 1) : ?>
+                    <div class="consent-builder__switch" role="group" aria-label="<?= $this->t('Language') ?>">
+                        <?php foreach (array_keys($languages) as $i => $code) : ?>
+                        <button class="button button--secondary button--small" type="button" data-language="<?= $this->e($code) ?>"
+                            aria-pressed="<?= $i === 0 ? 'true' : 'false' ?>"><?= $this->e(strtoupper($code)) ?></button>
                         <?php endforeach; ?>
-                    </select>
-                    <?= $error('page') ?>
+                    </div>
+                    <?php endif; ?>
                 </div>
-                <input type="hidden" name="button" value="">
-                <label class="check" title="<?= $this->t('Or link to #cookie-settings from a menu') ?>">
-                    <input class="switch" type="checkbox" name="button" value="1"<?= $values['button'] === '1' ? ' checked' : '' ?>>
-                    <span><?= $this->t('Button to change the choice') ?></span>
-                </label>
-                <div class="cluster">
-                    <button class="button button--primary" type="submit"><?= $this->t('Save') ?></button>
+                <div class="consent-builder">
+                    <div class="form">
+                        <?php foreach (array_keys($languages) as $i => $code) : ?>
+                        <?php $badge = count($languages) > 1 ? ' <span class="badge badge--neutral">' . $this->e(strtoupper($code)) . '</span>' : ''; ?>
+                        <div class="form" data-words="<?= $this->e($code) ?>"<?= $i === 0 ? '' : ' hidden' ?> lang="<?= $this->e($code) ?>">
+                            <div class="field">
+                                <label class="field__label" for="title-<?= $this->e($code) ?>"><?= $this->t('Title') ?><?= $badge ?></label>
+                                <input class="input" id="title-<?= $this->e($code) ?>" name="title[<?= $this->e($code) ?>]" maxlength="120"
+                                    value="<?= $this->e($design['texts'][$code]['title'] ?? '') ?>" placeholder="<?= $this->e($languages[$code]->t('Cookies')) ?>"
+                                    data-field="title"<?= $invalid('title-' . $code) ?>>
+                                <?= $error('title-' . $code) ?>
+                            </div>
+                            <div class="field">
+                                <label class="field__label" for="text-<?= $this->e($code) ?>"><?= $this->t('Text') ?><?= $badge ?></label>
+                                <textarea class="textarea" id="text-<?= $this->e($code) ?>" name="text[<?= $this->e($code) ?>]" rows="3" maxlength="600"
+                                    placeholder="<?= $this->e($languages[$code]->t('We would like to use cookies to see how the site is used and to measure our ads. You decide.')) ?>"
+                                    data-field="text"<?= $invalid('text-' . $code) ?>><?= $this->e($design['texts'][$code]['text'] ?? '') ?></textarea>
+                                <?= $error('text-' . $code) ?>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                        <div class="field">
+                            <label class="field__label" for="page"><?= $this->t('Privacy policy') ?></label>
+                            <select class="select" id="page" name="page" data-field="page"<?= $invalid('page') ?>>
+                                <option value="0"><?= $this->t('None') ?></option>
+                                <?php foreach ($pages as $page) : ?>
+                                <option value="<?= $page['id'] ?>"<?= $values['page'] === (string) $page['id'] ? ' selected' : '' ?>><?= $this->e($page['title']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?= $error('page') ?>
+                        </div>
+                        <div class="grid grid--2">
+                            <?= $select('layout', $this->t('Layout'), [
+                                'bar' => $this->t('Bar'), 'box' => $this->t('Box'), 'corner' => $this->t('Corner'), 'center' => $this->t('Centred'),
+                            ]) ?>
+                            <?= $select('buttons', $this->t('Button style'), [
+                                'rounded' => $this->t('Rounded'), 'pill' => $this->t('Pill'), 'square' => $this->t('Square'), 'outline' => $this->t('Outline'),
+                            ]) ?>
+                        </div>
+                        <?= $select('font', $this->t('Font'), ['' => $this->t('Theme font'), 'system-ui' => $this->t('System font'), 'Georgia' => 'Georgia']
+                            + array_combine(array_column($fonts, 'family'), array_column($fonts, 'family'))) ?>
+                        <div class="grid grid--2">
+                            <?= $color('background', $this->t('Background')) ?>
+                            <?= $color('color', $this->t('Text colour')) ?>
+                            <?= $color('button_background', $this->t('Buttons')) ?>
+                            <?= $color('button_color', $this->t('Button text')) ?>
+                        </div>
+                        <div class="alert alert--warning" role="status" data-low="text"<?= in_array('text', $low, true) ? '' : ' hidden' ?>>
+                            <?= $this->icon('exclamation-triangle') ?><div><p class="alert__text"><?= $this->t('Text contrast is below 4.5:1.') ?></p></div>
+                        </div>
+                        <div class="alert alert--warning" role="status" data-low="buttons"<?= in_array('buttons', $low, true) ? '' : ' hidden' ?>>
+                            <?= $this->icon('exclamation-triangle') ?><div><p class="alert__text"><?= $this->t('Button contrast is below 4.5:1.') ?></p></div>
+                        </div>
+                        <input type="hidden" name="button" value="">
+                        <label class="check" title="<?= $this->t('Or link to #cookie-settings from a menu') ?>">
+                            <input class="switch" type="checkbox" name="button" value="1"<?= $values['button'] === '1' ? ' checked' : '' ?>>
+                            <span><?= $this->t('Button to change the choice') ?></span>
+                        </label>
+                        <div class="cluster">
+                            <button class="button button--primary" type="submit"><?= $this->t('Save') ?></button>
+                        </div>
+                    </div>
+                    <div class="consent-builder__preview">
+                        <div class="consent-builder__switch" role="group" aria-label="<?= $this->t('Width') ?>">
+                            <button class="button button--secondary button--icon button--small" type="button" data-width="desktop" aria-pressed="true"
+                                title="<?= $this->t('Desktop') ?>" aria-label="<?= $this->t('Desktop') ?>"><?= $this->icon('computer-desktop', 'icon icon--sm') ?></button>
+                            <button class="button button--secondary button--icon button--small" type="button" data-width="phone" aria-pressed="false"
+                                title="<?= $this->t('Phone') ?>" aria-label="<?= $this->t('Phone') ?>"><?= $this->icon('device-phone-mobile', 'icon icon--sm') ?></button>
+                        </div>
+                        <div class="consent-builder__stage">
+                            <iframe class="consent-builder__frame" title="<?= $this->t('Preview') ?>" tabindex="-1" data-preview></iframe>
+                        </div>
+                        <?php foreach ($languages as $code => $translator) : ?>
+                        <template data-banner="<?= $this->e($code) ?>"><?= $this->insert('partials/consent', [
+                            'design' => $design, 't' => $translator, 'policy' => '#', 'button' => false,
+                        ]) ?></template>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
             </div>
         </section>
@@ -121,3 +200,4 @@ $yes = fn (bool $allowed): string => $allowed ? $this->t('Yes') : $this->t('No')
         </div>
     </section>
 </div>
+<script src="<?= $this->asset('assets/consent-builder.js') ?>" defer></script>
