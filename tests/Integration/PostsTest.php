@@ -794,6 +794,19 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('background-color:#123456', $page, 'With its own styles.');
     }
 
+    public function testTheTemplateEditorOffersThePostImageAsABackground(): void
+    {
+        $this->signIn('admin');
+        $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        $this->app->entries()->create('post', 'pl', ['title' => 'Kawa', 'status' => Entries::PUBLISHED], null);
+
+        $editor = $this->get('/admin/pages/' . $template->id)->body;
+        self::assertStringContainsString('"postImage":"Obraz wpisu"', $editor);
+        self::assertStringContainsString('"template":true', $editor, 'The editor knows it edits the post template.');
+        self::assertStringContainsString("'post-image'", (string) file_get_contents(__DIR__ . '/../../public/assets/editor.js'));
+    }
+
     public function testASectionInThePostTemplateUsesThePostsImageAsItsBackground(): void
     {
         $this->signIn('admin');

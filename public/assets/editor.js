@@ -1012,6 +1012,11 @@
             if (item) { apply(`url(${item.path})`); renderPanel(); }
           },
         }, path ? S.change : S.choose),
+        // A post template can draw the shown post's featured image.
+        config.template ? h('button', {
+          type: 'button', class: `button button--${value === 'post-image' ? 'primary' : 'secondary'} button--small`,
+          'aria-pressed': String(value === 'post-image'), onclick: () => { apply('post-image'); renderPanel(); },
+        }, S.postImage) : null,
         value ? h('button', { type: 'button', class: 'button button--ghost button--small', onclick: () => { apply(''); renderPanel(); } }, S.remove) : null));
     return [control, null];
   };

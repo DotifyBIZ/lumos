@@ -682,6 +682,7 @@ return [
     'Bulleted list' => 'Lista punktowana',
     'Change' => 'Zmień',
     'Choose an image' => 'Wybierz obraz',
+    'Post image' => 'Obraz wpisu',
     'Clear' => 'Wyczyść',
     'Close' => 'Zamknij',
     'Popup' => 'Wyskakujące okno',
