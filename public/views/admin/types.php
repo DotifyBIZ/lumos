@@ -27,9 +27,9 @@ $error = fn (string $key): string => $this->insert('partials/error', ['message' 
         <?php endif; ?>
         <h1 class="page__title"><?= $type === null ? $this->t('Content types') : $this->e($type['plural']) ?></h1>
     </div>
-    <?php if ($type !== null) : ?>
+    <?php if ($type !== null && !in_array($type['key'], ['post', 'page'], true)) : ?>
     <div class="page__actions">
-        <a class="button button--secondary" href="<?= $this->url(['post' => '/admin/posts', 'page' => '/admin/pages'][$type['key']] ?? '/admin/content/' . $type['key']) ?>"><?= $this->t('Entries') ?></a>
+        <a class="button button--secondary" href="<?= $this->url('/admin/content/' . $type['key']) ?>"><?= $this->t('Entries') ?></a>
     </div>
     <?php endif; ?>
 </header>
