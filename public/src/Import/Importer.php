@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Dotify\Lumos\Import;
 
 use Dotify\Lumos\App;
-use Dotify\Lumos\Calculator\Calculators;
 use Dotify\Lumos\Content\Comments;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
@@ -84,9 +83,6 @@ final class Importer
      */
     private const NOT_CONTENT = '/^(attachment|revision|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|'
         . 'wp_|acf-|elementor_|e-|ea_|jetpack|ppma|wpcf7|wpforms|jet-|elementskit|cost-calc)/';
-
-    /** Said when the manifest names a kit that does not come in: its branding would be lost without a word. */
-    private const NO_KIT = 'The Elementor kit of the site could not be read. Update Lumos Exporter on the site to 1.1.1 or later.';
 
     /** Said when the exporter has no comments route: it is older than the one that reads them. */
     private const NO_COMMENTS = 'The comments of the site were not read. Update Lumos Exporter on the site.';
@@ -191,7 +187,7 @@ final class Importer
             'finished_at' => null,
         ];
         if ($state['kit'] > 0 && !in_array('elementor_library', $state['types'], true)) {
-            throw new ValidationException(['kit' => self::NO_KIT]);
+            throw new ValidationException(['kit' => ImportTemplates::NO_KIT]);
         }
         $this->app->settings()->set(self::STATE, $state);
 
@@ -211,8 +207,8 @@ final class Importer
         $more = match ($state['step']) {
             'category', 'tag' => (new ImportTerms($this, $this->app, $this->client))->terms($state),
             'media' => (new ImportMedia($this, $this->app, $this->client, $this->userId))->media($state),
-            'calculators' => $this->calculators($state),
-            'templates' => $this->templates($state),
+            'calculators' => (new ImportCalculators($this, $this->app, $this->client))->calculators($state),
+            'templates' => (new ImportTemplates($this, $this->app, $this->client))->templates($state),
             'page', 'post' => $this->entries($state),
             'custom' => $this->custom($state),
             'parents' => $this->parents($state),
@@ -242,53 +238,6 @@ final class Importer
     // ---- The steps: each returns whether there is more of it ----------------------------------------
 
     /**
-     * Elementor's templates and kit, kept as the site sent them: the kit's colours and fonts for the pages that
-     * follow, the templates for the Theme Builder to place. The kit's Theme Style becomes the site's (SiteStyle).
-     *
-     * @param State $state
-     */
-    private function templates(array &$state): bool
-    {
-        if (!in_array('elementor_library', $state['types'] ?? [], true)) {
-            return false;
-        }
-        $list = $this->client->get('entries', ['type' => 'elementor_library', 'page' => $state['page']]);
-        foreach (self::items($list) as $item) {
-            $this->map($state['site'], 'template', $item, 0);
-            $settings = $item['elementor']['settings'] ?? null;
-            if ((int) ($item['id'] ?? 0) === ($state['kit'] ?? 0) && is_array($settings) && $settings !== []) {
-                $state['kit_read'] = true;
-                // The kit's colours become the brand's, which the converted layouts point at; the site's own stay.
-                $palette = $this->app->palette();
-                $colors = array_column($palette->all(), null, 'key');
-                foreach (Elementor::palette($settings) as $color) {
-                    $colors[$color['key']] = $color;
-                }
-                try {
-                    $style = Elementor::theme($settings);
-                    if (!$this->dry) {
-                        $palette->save(array_values($colors));
-                        $this->app->settings()->set(SiteStyle::SETTING, $style);
-                    }
-                    $this->count($state, 'setting', 'updated', $item);
-                } catch (ValidationException $exception) {
-                    $this->note($state, 'template', $item, $exception->first());
-                }
-            }
-        }
-
-        if ($this->next($state, $list)) {
-            return true;
-        }
-        // Nothing but templates is written by now: the steps after this one bring in the content.
-        if (($state['kit'] ?? 0) > 0 && !($state['kit_read'] ?? false)) {
-            throw new ValidationException(['kit' => self::NO_KIT]);
-        }
-
-        return false;
-    }
-
-    /**
      * The entries of the site's own post types, one type after another: offset counts the types done.
      *
      * @param State $state
@@ -306,50 +255,6 @@ final class Importer
         $state['page'] = 1;
 
         return isset($custom[$state['offset']]);
-    }
-
-    /**
-     * Stylemix's cost calculators as calculators of the Calculator module, before the pages that place them; its
-     * templates stay behind. Without the module they are left out, and the report says how to bring them.
-     *
-     * @param State $state
-     */
-    private function calculators(array &$state): bool
-    {
-        if (!in_array('cost-calc', $state['types'] ?? [], true)) {
-            return false;
-        }
-        if (!in_array('calculator', $this->app->modules()->enabled(), true)) {
-            $reason = 'Cost calculators need the Calculator module. Turn it on under Modules and import again.';
-            $this->problem($state, 'calculator', ['title' => 'Cost Calculator'], $reason);
-
-            return false;
-        }
-        $list = $this->client->get('entries', ['type' => 'cost-calc', 'page' => $state['page']]);
-        $calculators = new Calculators($this->app->db());
-        foreach (self::items($list) as $item) {
-            if (($item['status'] ?? '') !== 'publish') {
-                $this->count($state, 'calculator', 'skipped');
-                continue;
-            }
-            [$definition, $left] = Calculators::fromStylemix(is_array($item['fields'] ?? null) ? $item['fields'] : []);
-            $name = trim((string) ($item['title'] ?? '')) ?: 'Calculator';
-            $id = $this->mapped($state['site'], 'calculator', (int) ($item['id'] ?? 0));
-            $id = $id !== null && $calculators->find($id) !== null ? $id : null;
-            $this->count($state, 'calculator', $id === null ? 'created' : 'updated', $item);
-            if (!$this->dry) {
-                $id ??= $calculators->create($name);
-                $calculators->save($id, $name, $definition);
-            }
-            $this->map($state['site'], 'calculator', $item, $id ?? 0);
-            $this->note($state, 'calculator', $item, 'Set its currency: the plugin kept it in its own settings.');
-            foreach ($left as $field) {
-                $named = ['id' => $item['id'] ?? 0, 'title' => $name . ' – ' . $field];
-                $this->note($state, 'calculator', $named, 'This field could not come in.');
-            }
-        }
-
-        return $this->next($state, $list);
     }
 
     /**
