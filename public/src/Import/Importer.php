@@ -6,9 +6,6 @@ namespace Dotify\Lumos\Import;
 
 use Dotify\Lumos\App;
 use Dotify\Lumos\Content\Entry;
-use Dotify\Lumos\Content\Redirects;
-use Dotify\Lumos\Content\SiteStyle;
-use Dotify\Lumos\Controllers\SiteController;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Translator;
@@ -32,6 +29,9 @@ use Dotify\Lumos\Translator;
  * A dry run takes the same steps and writes nothing: it reads the site, converts the layouts and checks what it would
  * store, asks for each new media file without downloading it, and names what it counts. What it would map it keeps
  * apart in import_map, and forgets at the end.
+ *
+ * Each step is a class of its own (ImportTerms, ImportEntries, ImportLinks and the rest), which returns whether there
+ * is more of it; Importer keeps the run and the helpers the steps share.
  *
  * @phpstan-type State array{site: string, address: string, name: string, step: string, page: int, offset: int,
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
@@ -193,8 +193,8 @@ final class Importer
             'menus' => (new ImportMenus($this, $this->app, $this->client))->menus($state),
             'comments' => (new ImportComments($this, $this->app, $this->client))->comments($state),
             'links' => (new ImportLinks($this, $this->app, $this->userId))->links($state),
-            'redirects' => $this->redirects($state),
-            'fonts' => $this->fonts($state),
+            'redirects' => (new ImportRedirects($this, $this->app, $this->client))->redirects($state),
+            'fonts' => (new ImportFonts($this, $this->app))->fonts($state),
             default => false,
         };
         if (!$more && $state['step'] !== 'done') {
@@ -212,184 +212,13 @@ final class Importer
         return $state;
     }
 
-    // ---- The steps: each returns whether there is more of it ----------------------------------------
-
-    /**
-     * The redirects of Redirection, Rank Math and Yoast Premium as the site's own, all permanent. Patterns, and those
-     * that answer with an error rather than lead on, stay behind; the report names them. One there already is kept.
-     * First, each published entry's old address leads to where it is now, as /news/post/ does to /post.
-     *
-     * @param State $state
-     */
-    private function redirects(array &$state): bool
-    {
-        $list = $this->client->get('redirects', ['page' => $state['page']]);
-        $redirects = $this->app->redirects();
-        $locales = $this->app->contentLocales();
-        $base = rtrim((string) parse_url($state['address'], PHP_URL_PATH), '/');
-        // An address on the old site as a path here; one written below its home as well.
-        $here = function (string $address) use ($state, $base): string {
-            if (str_starts_with($address, $state['address']) || preg_match('~^[a-z][a-z0-9+.-]*:~i', $address) === 1) {
-                return $this->localUrl($state, $address);
-            }
-            $path = '/' . ltrim($address, '/');
-
-            return $base !== '' && str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : $path;
-        };
-        // On every page, so a redirect on a later one leads straight to where an entry is now too.
-        $moved = [];
-        foreach ($this->maps($state['site'], null, ['page', 'post', 'entry']) as $row) {
-            $entry = $this->app->entries()->find($row['target']);
-            $old = $here((string) ($row['item']['address'] ?? ''));
-            if ($entry !== null && $entry->status === 'published' && str_starts_with($old, '/') && !str_contains($old, '?')) {
-                $home = $entry->locale === $locales[0] ? '' : '/' . $entry->locale;
-                $moved[rtrim($old, '/')] = ['from' => $old, 'to' => $home . $entry->path];
-            }
-        }
-        // The entries' and the archives' own old addresses come in once, with the first page.
-        $own = $state['page'] === 1 ? [...array_values($moved), ...$this->archiveRedirects($state)] : [];
-        foreach ([...$own, ...self::items($list)] as $item) {
-            $from = rawurldecode($here((string) ($item['from'] ?? '')));
-            $to = trim((string) ($item['to'] ?? ''));
-            $to = $to === '' ? '' : $here($to);
-            // Straight to the page: Lumos's own addresses end without a slash.
-            $to = str_starts_with($to, '/') && !str_contains($to, '?') ? (rtrim($to, '/') ?: '/') : $to;
-            // An entry's old address, as one of its redirects leads to it: where it is now, in one step.
-            $to = $moved[$to]['to'] ?? $to;
-            $named = ['title' => $from . ' → ' . $to];
-            if (rtrim($from, '/') === rtrim($to, '/') || rtrim($from, '/') === '') {
-                continue;
-            }
-            if (($item['match'] ?? 'exact') !== 'exact' || $to === '') {
-                $this->problem($state, 'redirect', $named, 'Only a redirect from one address to another comes in.');
-                continue;
-            }
-            [$locale, $path] = Redirects::split($locales, $from);
-            if ($redirects->find($locale, $path) !== null) {
-                $this->count($state, 'redirect', 'skipped', $named);
-                continue;
-            }
-            try {
-                if (!$this->dry) {
-                    $redirects->add($locales, $from, $to);
-                }
-                $this->count($state, 'redirect', 'created', $named);
-            } catch (ValidationException $exception) {
-                $this->problem($state, 'redirect', $named, $exception->first());
-            }
-        }
-
-        return $this->next($state, $list);
-    }
-
-    /**
-     * Each category's and tag's old archive address, and its /page/N/ forms, to the archive here. The address is the
-     * term's link when the exporter sends it, else WordPress's own base with the parents above (/category/a/b).
-     * ponytail: WordPress's ten posts a page is assumed; a site that shows more has the pages beyond it unredirected.
-     *
-     * @param State $state
-     * @return list<array{from: string, to: string}>
-     */
-    private function archiveRedirects(array $state): array
-    {
-        $db = $this->app->db();
-        $home = $this->app->contentLocales()[0];
-        $made = [];
-        foreach (['category', 'tag'] as $kind) {
-            $rows = $this->maps($state['site'], $kind);
-            $byId = [];
-            foreach ($rows as $row) {
-                $byId[(int) ($row['item']['id'] ?? 0)] = $row['item'];
-            }
-            foreach ($rows as $row) {
-                $term = $db->one('SELECT locale, slug FROM terms WHERE id = ?', [$row['target']]);
-                if ($term === null) {
-                    continue;
-                }
-                $old = (string) ($row['item']['link'] ?? '');
-                if ($old === '') {
-                    $slugs = [];
-                    for ($up = $row['item'], $n = 0; $up !== [] && $n < 10; $up = $byId[(int) ($up['parent'] ?? 0)] ?? [], $n++) {
-                        array_unshift($slugs, rawurldecode((string) ($up['slug'] ?? '')));
-                    }
-                    $old = '/' . $kind . '/' . implode('/', $slugs);
-                }
-                $to = ($term['locale'] === $home ? '' : '/' . $term['locale']) . '/' . $kind . '/' . $term['slug'];
-                $posts = (int) $db->value(
-                    "SELECT COUNT(*) FROM content_terms ct JOIN content c ON c.id = ct.content_id
-                     WHERE ct.term_id = ? AND c.type = 'post' AND c.status = 'published'",
-                    [$row['target']],
-                );
-                $made[] = ['from' => $old, 'to' => $to];
-                $pages = max(1, (int) ceil($posts / SiteController::PER_PAGE));
-                for ($n = 2; $n <= (int) ceil($posts / 10); $n++) {
-                    $at = min($n, $pages);
-                    $made[] = ['from' => rtrim($old, '/') . '/page/' . $n, 'to' => $to . ($at > 1 ? '?page=' . $at : '')];
-                }
-            }
-        }
-
-        return $made;
-    }
+    // ---- Helpers -----------------------------------------------------------------------------------
 
     /** Seconds by the importer's clock: a test gives its own. */
     public function now(): float
     {
         return ($this->clock ?? static fn (): float => microtime(true))();
     }
-
-    /**
-     * The fonts the imported layouts and the kit's style use, kept on this site (Fonts), one family a step. A family
-     * Google Fonts does not have is noted; its text shows in the theme's font.
-     *
-     * @param State $state
-     */
-    private function fonts(array &$state): bool
-    {
-        if ($this->dry) {
-            return false;
-        }
-        // The families are read from every imported layout once, on the first step, and kept in the state.
-        if (!isset($state['fonts'])) {
-            $families = [];
-            $bodies = [$this->app->settings()->get(SiteStyle::SETTING)];
-            foreach ($this->maps($state['site'], null, ['page', 'post', 'entry', 'part', 'single', 'missing']) as $row) {
-                $bodies[] = $this->app->entries()->find($row['target'])?->body;
-            }
-            foreach ($bodies as $body) {
-                $json = $body === null ? '' : (string) json_encode($body, self::JSON);
-                preg_match_all('/font-family":"\\\\"([A-Za-z0-9 ]{1,60})\\\\"/', $json, $match);
-                foreach ($match[1] as $family) {
-                    $families[$family] = true;
-                }
-            }
-            $families = array_map(strval(...), array_keys($families));
-            sort($families);
-            $state['fonts'] = $families;
-
-            return $families !== [];
-        }
-        $began = $this->now();
-        $taken = 0;
-        $fonts = $this->app->fonts();
-        while (($family = $state['fonts'][$state['offset']] ?? null) !== null) {
-            if ($taken++ > 0 && $this->now() - $began >= self::STEP_SECONDS) {
-                return true;
-            }
-            $state['offset']++;
-            try {
-                $had = $fonts->has($family);
-                $fonts->add($family);
-                $this->count($state, 'font', $had ? 'updated' : 'created');
-            } catch (ValidationException $exception) {
-                $this->problem($state, 'font', ['name' => $family], $exception->first());
-            }
-        }
-
-        return false;
-    }
-
-    // ---- Helpers -----------------------------------------------------------------------------------
 
     /** Whether this is a dry run, as the state says. */
     public function dry(): bool
