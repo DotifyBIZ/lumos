@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Controllers\Admin;
 
+use Dotify\Lumos\Auth\LegacyHash;
 use Dotify\Lumos\Auth\User;
 use Dotify\Lumos\Auth\Users;
+use Dotify\Lumos\Exceptions\LumosException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Security\Crypto;
+use Dotify\Lumos\Security\Spam;
 use Dotify\Lumos\Security\WebAuthn\WebAuthnException;
 use Dotify\Lumos\Utils\Base64Url;
 
@@ -48,16 +51,30 @@ final class LoginController extends Controller
             ], 429);
         }
 
+        $users = $this->app->users();
         $valid = password_verify($password, $user->passwordHash ?? Users::dummyHash());
+        // An imported account without a password here yet: the old site's, checked after the same wait (LegacyHash).
+        $legacy = $user === null ? null : $users->legacyHash($user);
+        if ($legacy !== null) {
+            $valid = LegacyHash::verify($password, $legacy);
+        }
         if (!$valid || $user === null || !$user->isActive()) {
             $throttle->record($key, $ip, false);
+            if ($user !== null && $user->isActive() && $user->welcome && $user->passwordHash === null && $legacy === null) {
+                return $this->mailPasswordLink($user, $email);
+            }
 
             return $this->page('auth/login', [
                 'email' => $email,
                 'error' => $this->t('That email and password do not match an account.'),
             ], 422);
         }
-        $this->app->users()->rehashIfNeeded($user, $password);
+        if ($legacy !== null) {
+            $users->adoptLegacy($user->id, $password);
+            $this->app->audit()->record($user->id, 'user.password_imported', 'user:' . $user->id, $ip);
+            $user = $users->find($user->id) ?? $user;
+        }
+        $users->rehashIfNeeded($user, $password);
 
         if ($this->twoFactor()->isEnabled($user)) {
             $this->app->auth()->beginSecondStep($user);
@@ -65,8 +82,54 @@ final class LoginController extends Controller
             return $this->app->redirect('/admin/login/verify');
         }
         $throttle->record($key, $ip, true);
+        $signedIn = $this->signIn($user, 'password');
+        if (!$users->welcomed($user->id)) {
+            return $signedIn;
+        }
+        try {
+            $users->assertPassword($password, $user->email);
+            $welcome = ['success', 'Welcome! Your account moved here from the old site, and your password works as before.'];
+        } catch (ValidationException) {
+            $welcome = ['warning', 'Welcome! Your account moved here from the old site. Choose a new password of at least 12 characters.'];
+        }
 
-        return $this->signIn($user, 'password');
+        return $this->redirectWith('/admin/account', $welcome[0], $this->t($welcome[1]));
+    }
+
+    /**
+     * An imported account with no password from the old site gets a link to set one, by mail, as it asks; what the
+     * page says is what the members' "forgot your password" says, whether or not anything was sent.
+     */
+    private function mailPasswordLink(User $user, string $email): Response
+    {
+        $spam = new Spam($this->app->db(), $this->app->crypto(), $this->app->log);
+        $ip = $this->app->request()->ip();
+        if (!$spam->busy('password-link', $ip)) {
+            $spam->sent('password-link', $ip);
+            $site = $this->app->settings()->string('site.name', 'Lumos');
+            $link = rtrim($this->app->settings()->string('site.url', $this->app->request()->origin()), '/')
+                . self::passwordLink($this->app->crypto(), $user, $user);
+            $subject = $this->t('Set your password at %s', $site);
+            $text = $this->t(
+                "Hello %s,\n\nyour account moved to the new %s site. Open this link to set your password:\n\n%s\n\n"
+                . "The link works for 7 days. If you did not try to sign in, ignore this message.",
+                $user->name,
+                $site,
+                $link,
+            );
+            // Sent once the page has gone, so how long the answer takes tells nothing.
+            $this->app->afterResponse(function () use ($user, $subject, $text): void {
+                try {
+                    $this->app->mailer()->send($user->email, $subject, $text);
+                } catch (LumosException $exception) {
+                    $this->app->log->error('A set-password link could not be sent', ['message' => $exception->getMessage()]);
+                }
+            });
+        }
+
+        $sent = $this->t('If an account uses this address, we sent it a link to set a new password.');
+
+        return $this->redirectWith('/admin/login', 'info', $sent);
     }
 
     public function secondStep(): Response

@@ -1000,6 +1000,7 @@ final class App
         $r->get('/admin/users/{id:\d+}', [Admin\UsersController::class, 'edit'], $users);
         $r->post('/admin/users/{id:\d+}', [Admin\UsersController::class, 'update'], $users + ['confirm' => true]);
         $r->post('/admin/users/{id:\d+}/invite', [Admin\UsersController::class, 'invite'], $users + ['confirm' => true]);
+        $r->post('/admin/users/{id:\d+}/entra-claim', [Admin\UsersController::class, 'entraClaim'], $users + ['confirm' => true]);
         $r->post('/admin/users/{id:\d+}/reset-two-factor', [Admin\UsersController::class, 'resetTwoFactor'], $users + ['confirm' => true]);
         $r->post('/admin/users/{id:\d+}/delete', [Admin\UsersController::class, 'delete'], $users + ['confirm' => true]);
 
@@ -1169,6 +1170,7 @@ final class App
         $r->post('/admin/tokens', [Admin\TokensController::class, 'create'], $tokens + ['confirm' => true]);
         $r->post('/admin/tokens/{id:\d+}/revoke', [Admin\TokensController::class, 'revoke'], $tokens);
         $r->post('/admin/import', [Admin\ImportController::class, 'start'], $import + ['confirm' => true]);
+        $r->post('/admin/import/users', [Admin\ImportController::class, 'users'], $import + ['confirm' => true]);
         $r->post('/admin/import/step', [Admin\ImportController::class, 'step'], $import);
         $r->post('/admin/import/clear', [Admin\ImportController::class, 'clear'], $import);
         $r->get('/admin/media', [Admin\MediaController::class, 'index'], $admin);

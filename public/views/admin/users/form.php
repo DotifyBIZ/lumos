@@ -11,6 +11,7 @@ declare(strict_types=1);
  * @var array<string, string> $errors already translated
  * @var array<string, mixed> $old
  * @var bool $secured
+ * @var bool $entra whether Microsoft sign-in is on
  */
 /** @var \Dotify\Lumos\App $app */
 $app = $this->get('app');
@@ -88,6 +89,17 @@ $roleId = $value('role_id', (string) ($target->roleId ?? ''));
                     <button class="button button--secondary button--small" type="submit"><?= $this->icon('link', 'icon icon--sm') ?> <?= $this->t('Make a sign-in link') ?></button>
                 </form>
             </div>
+            <?php if ($entra && !$target->isOwner() && $target->lastLoginAt === null) : ?>
+            <div class="cluster cluster--between">
+                <p><?= $target->entraClaim ? $this->t('Their first Microsoft sign-in connects to this account.') : $this->t('Let their first Microsoft sign-in connect to this account.') ?></p>
+                <form method="post" action="<?= $this->url('/admin/users/' . $target->id . '/entra-claim') ?>"
+                    <?= $target->entraClaim ? '' : 'data-confirm="' . $this->t('Let the first Microsoft sign-in with %s take over this account?', $target->email) . '"' ?>>
+                    <?= $this->insert('partials/csrf') ?>
+                    <input type="hidden" name="claim" value="<?= $target->entraClaim ? '0' : '1' ?>">
+                    <button class="button button--secondary button--small" type="submit"><?= $this->icon('microsoft', 'icon icon--sm') ?> <?= $target->entraClaim ? $this->t('Stop') : $this->t('Allow') ?></button>
+                </form>
+            </div>
+            <?php endif; ?>
             <?php if ($secured) : ?>
             <div class="cluster cluster--between">
                 <p><?= $this->t('Lost their phone and passkeys? Removing them lets them sign in with the password alone and set them up again.') ?></p>
