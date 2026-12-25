@@ -794,6 +794,28 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('background-color:#123456', $page, 'With its own styles.');
     }
 
+    public function testASectionInThePostTemplateUsesThePostsImageAsItsBackground(): void
+    {
+        $this->signIn('admin');
+        $this->get('/admin/posts/template');
+        $template = $this->app->entries()->findByPath('pl', Entries::POST_TEMPLATE) ?? self::fail('Not made');
+        $body = Layout::clean(['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'style' => ['desktop' => [
+            'background-color' => '#123456', 'background-image' => 'post-image', 'background-size' => 'cover',
+        ]], 'children' => [['id' => 'c', 'type' => 'column', 'children' => []]]]]], null, true, true, static fn (int $id): ?array => null);
+        $this->app->entries()->update($template, ['body' => $body, 'status' => Entries::PUBLISHED]);
+        $this->app->entries()->create('post', 'pl', [
+            'title' => 'Kawa', 'image_id' => $this->image(), 'status' => Entries::PUBLISHED,
+        ], null);
+        $this->app->entries()->create('post', 'pl', ['title' => 'Herbata', 'status' => Entries::PUBLISHED], null);
+
+        self::assertStringContainsString(
+            '.l-n-s{background-color:#123456;background-image:url(/uploads/2026/12/kawa.jpg);background-size:cover}',
+            $this->get('/kawa')->body,
+        );
+        $plain = $this->get('/herbata')->body;
+        self::assertStringContainsString('.l-n-s{background-color:#123456;background-size:cover}', $plain, 'Without an image, the colour.');
+    }
+
     public function testAHeadingInThePostTemplateTakesItsWordsFromThePost(): void
     {
         $this->signIn('admin');

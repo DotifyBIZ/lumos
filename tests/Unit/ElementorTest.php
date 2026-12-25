@@ -1469,6 +1469,26 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testASectionTakesThePostsImageAsItsBackgroundKeepingItsLook(): void
+    {
+        $tag = '[elementor-tag id="a1" name="post-featured-image" settings="%7B%7D"]';
+        $converter = self::converter();
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [
+            'background_background' => 'classic', 'background_color' => '#112233', 'background_position' => 'center center',
+            'background_repeat' => 'no-repeat', 'background_size' => 'cover', 'background_overlay_background' => 'classic',
+            'background_overlay_color' => '#000000', '__dynamic__' => ['background_image' => $tag],
+        ], 'elements' => [['id' => 'c', 'elType' => 'column', 'settings' => ['_column_size' => 100], 'elements' => []]]]]);
+        $layout = Layout::clean($layout, null, true, true, self::images(...));
+
+        $style = $layout['sections'][0]['style']['desktop'];
+        self::assertSame(
+            ['#112233', 'post-image', 'center center', 'no-repeat', 'cover'],
+            [$style['background-color'], $style['background-image'], $style['background-position'], $style['background-repeat'],
+                $style['background-size']],
+        );
+        self::assertArrayHasKey('overlay.background-color', $style);
+    }
+
     public function testATextFilledFromTheEntryKeepsItsSource(): void
     {
         $tag = static fn (string $name, array $options = []): string

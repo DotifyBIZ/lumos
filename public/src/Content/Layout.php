@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Content;
 
+use Dotify\Lumos\App;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\View;
 
@@ -388,7 +389,8 @@ final class Layout
             return '';
         }
         $class = '';
-        if (is_array($node['style'] ?? null) && $node['style'] !== [] && self::css($type, $node['id'], $node['style'], $rules, $base)) {
+        $style = $node['style'] ?? null;
+        if (is_array($style) && $style !== [] && self::css($type, $node['id'], $style, $rules, $base, $view)) {
             $class = ' l-n-' . $node['id'];
         }
         // The id is checked above, so it is safe in an attribute.
@@ -436,7 +438,7 @@ final class Layout
      * @param array<mixed>          $style
      * @param array<string, string> $rules
      */
-    private static function css(string $type, string $id, array $style, array &$rules, string $base): bool
+    private static function css(string $type, string $id, array $style, array &$rules, string $base, View $view): bool
     {
         try {
             $style = Styles::clean($style, Blocks::parts($type));
@@ -452,7 +454,17 @@ final class Layout
                     continue;
                 }
                 $property = $rule['property'];
-                if ($property === 'background-image' && str_starts_with($value, 'url(/')) {
+                if ($property === 'background-image' && $value === 'post-image') {
+                    // The shown post's featured image; without one the rule is left out and the colour shows.
+                    $post = $view->get('post');
+                    $app = $view->get('app');
+                    $image = $post instanceof Entry && $post->imageId !== null && $app instanceof App
+                        ? $app->media()->image($post->imageId) : null;
+                    if ($image === null) {
+                        continue;
+                    }
+                    $value = 'url(' . $base . implode('/', array_map('rawurlencode', explode('/', $image['src']))) . ')';
+                } elseif ($property === 'background-image' && str_starts_with($value, 'url(/')) {
                     $value = 'url(' . $base . substr($value, 4);
                 }
                 $hover = $rule['hover'] ? ':hover' : '';
