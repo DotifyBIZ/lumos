@@ -422,7 +422,7 @@ a.tabs__tab{display:inline-flex;align-items:center;text-decoration:none}
 .empty__actions{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-3);margin-top:var(--space-5)}
 
 /* --- stat --- */
-.stat-grid{display:grid;gap:var(--space-4);grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}
+.stat-grid{display:grid;gap:var(--space-4);grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))}
 .stat{display:flex;flex-direction:column;gap:var(--space-1);padding:var(--space-5);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm)}
 .stat__label{order:0;font-size:var(--text-sm);font-weight:600;color:var(--color-text-muted)}
 .stat__value{order:1;font-family:var(--font-display);font-variation-settings:"SOFT" 70;font-size:var(--text-4xl);font-weight:520;line-height:1.1;font-variant-numeric:tabular-nums}

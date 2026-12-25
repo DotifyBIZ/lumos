@@ -8,8 +8,6 @@ declare(strict_types=1);
  * @var list<array{icon: string, text: string, href: string}> $todos what waits for the user, each row a link to where it is handled
  * @var bool $databaseFailed whether a database change failed, shown to owners
  * @var array{count: int, items: list<array{title: string, href: string, scheduled: bool}>} $drafts unpublished entries, the latest few
- * @var int $comments comments waiting for approval
- * @var int $submissions form submissions of the last 7 days
  * @var int $visits page views of the last 7 days
  * @var list<array{id: int, created_at: string, action: string, subject: string, ip: string, user: string|null, details: array<string, mixed>}> $activity
  */
@@ -54,20 +52,9 @@ $t = $this->translator();
         <?php endforeach; ?>
     </ul>
     <?php endif; ?>
-    <?php if ($drafts['count'] + $comments + $submissions + $visits > 0) : ?>
+    <?php if ($visits > 0) : ?>
     <div class="stat-grid">
-        <?php foreach ([
-            [$drafts['count'], '/admin/pages', $t->t('Drafts')],
-            [$comments, '/admin/comments', $t->t('Awaiting approval')],
-            [$submissions, '/admin/submissions', $t->t('New submissions')],
-            [$visits, '/admin/statistics', $t->t('Page views in 7 days')],
-        ] as [$count, $href, $label]) :
-            if ($count === 0) {
-                continue;
-            }
-            ?>
-        <a class="stat card--interactive" href="<?= $this->url($href) ?>"><span class="stat__label"><?= $this->e($label) ?></span><span class="stat__value"><?= $count ?></span></a>
-        <?php endforeach; ?>
+        <a class="stat card--interactive" href="<?= $this->url('/admin/statistics') ?>"><span class="stat__label"><?= $t->t('Page views in 7 days') ?></span><span class="stat__value"><?= $visits ?></span></a>
     </div>
     <?php endif; ?>
     <?php if ($drafts['items'] !== [] || $activity !== []) : ?>

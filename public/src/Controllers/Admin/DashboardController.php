@@ -78,6 +78,11 @@ final class DashboardController extends Controller
         $add($review, $pages, $plural('%d page to review', '%d pages to review', $pages), '/admin/pages');
         $add($review, $posts, $plural('%d post to review', '%d posts to review', $posts), '/admin/posts');
         $add('archive-box', (int) $noBackup, $tr->t('There is no backup from the last 7 days.'), '/admin/backups');
+        // A newer release the last check found (no request to GitHub here); a site Nox manages updates through Nox.
+        $latest = $this->app->settings()->get(PackagesController::LATEST);
+        $newer = $user->isOwner() && !$this->app->nox()->connected() && is_array($latest)
+            && version_compare((string) ($latest['version'] ?? ''), App::VERSION, '>') ? (string) $latest['version'] : '';
+        $add('arrow-path', (int) ($newer !== ''), $tr->t('Lumos %s is out.', $newer), '/admin/update');
         $add(
             'exclamation-triangle',
             $problems,
@@ -91,8 +96,6 @@ final class DashboardController extends Controller
             'secured' => $this->twoFactor()->isEnabled($user),
             'databaseFailed' => $user->isOwner() && is_array($this->app->settings()->get(App::MIGRATION_FAILED)),
             'drafts' => $drafts,
-            'comments' => $comments,
-            'submissions' => $submissions,
             'visits' => $user->can('content.view') ? $this->app->statistics()->summary(7, $now)['views'] : 0,
             'activity' => $user->can('audit.view') ? $this->app->audit()->recent(5) : [],
         ]);
