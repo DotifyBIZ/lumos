@@ -20,7 +20,11 @@
   const page = {
     title: config.title, slug: config.slug, parent_id: config.parentId, status: config.status, frame: config.frame, show_title: config.showTitle,
     members_only: config.membersOnly, publish_at: config.publishAt, unpublish_at: config.unpublishAt, seo: { ...config.seo },
+    // The values of the fields its type has, by input name.
+    fields: { ...config.fields },
   };
+  // The inputs of those fields: more once a repeater's row has something in it.
+  let customInputs = config.inputs;
   // The social image's address, for its preview in the panel.
   let seoImage = config.seoImage;
   // How the saved page uses its focus keyword: each check, passed or not.
@@ -1137,6 +1141,53 @@
       type: 'button', class: 'ed__widget', onclick: () => addWidget('module', kind),
     }, icon(kind.icon || 'puzzle-piece'), h('span', {}, kind.label)))),
   );
+  // The fields its type has: the value of each by its input name, a group or a repeater's row under its name.
+  const customFields = (settings) => {
+    let group = '';
+    return customInputs.flatMap((item) => {
+      const set = (value) => {
+        if (value === '') delete page.fields[item.name];
+        else page.fields[item.name] = value;
+        settings();
+      };
+      const value = page.fields[item.name] ?? '';
+      let control;
+      if (item.kind === 'image' || item.kind === 'file') {
+        control = field(item.label, h('div', { class: 'ed__image' },
+          value !== '' && item.src ? h('img', { src: config.base + item.src, alt: '' }) : null,
+          h('div', { class: 'ed__row' },
+            h('button', {
+              type: 'button', class: 'button button--secondary button--small',
+              onclick: async () => {
+                const chosen = await pickImage();
+                if (!chosen) return;
+                item.src = chosen.path;
+                set(String(chosen.id));
+                renderPanel();
+              },
+            }, value === '' ? S.choose : S.change),
+            value === '' ? null : h('button', {
+              type: 'button', class: 'button button--ghost button--small', onclick: () => { set(''); renderPanel(); },
+            }, S.remove))));
+      } else if (item.kind === 'bool') {
+        control = h('label', { class: 'check' }, h('input', {
+          class: 'checkbox', type: 'checkbox', checked: value === '1', onchange: (event) => set(event.target.checked ? '1' : ''),
+        }), item.label);
+      } else if (item.kind === 'choice' || item.kind === 'entry') {
+        const select = h('select', { class: 'select', onchange: () => set(select.value) },
+          h('option', { value: '' }), item.options.map(([option, text]) => h('option', { value: option, selected: option === value }, text)));
+        control = field(item.label, select, select);
+      } else {
+        const type = { number: 'number', date: 'date' }[item.kind] ?? 'text';
+        const input = h('input', { class: 'input', type, step: type === 'number' ? 'any' : false, value, oninput: () => set(input.value.trim()) });
+        control = field(item.label, input, input);
+      }
+      const heading = item.group !== '' && item.group !== group ? h('p', { class: 'ed__heading' }, item.group) : null;
+      group = item.group;
+
+      return [heading, control];
+    });
+  };
   const pagePanel = () => {
     const settings = () => { version++; updateBar(); };
     const parent = h('select', {
@@ -1168,6 +1219,7 @@
         });
         return field(text, input, input);
       })),
+      ...(config.template ? [] : customFields(settings)),
       // What search engines and link previews show: the page's own title, summary and image unless set here.
       config.template ? null : h('p', { class: 'ed__heading' }, S.search),
       ...(config.template ? [] : (() => {
@@ -2300,7 +2352,7 @@ text-align:center;cursor:pointer}`;
     try {
       const result = await post(config.urls.save, {
         title: page.title, slug: page.slug, parent_id: page.parent_id, status, frame: page.frame, show_title: page.show_title, members_only: page.members_only,
-        publish_at: page.publish_at, unpublish_at: page.unpublish_at, seo: page.seo, body, updated_at: updatedAt, base,
+        publish_at: page.publish_at, unpublish_at: page.unpublish_at, seo: page.seo, fields: page.fields, body, updated_at: updatedAt, base,
       });
       const before = page.status;
       // The frame and the title are drawn by the theme around the layout: the page shows them once saved.
@@ -2308,6 +2360,7 @@ text-align:center;cursor:pointer}`;
       const { saved } = result;
       updatedAt = result.updatedAt;
       base = saved;
+      customInputs = result.inputs;
       keywordChecks = result.keyword;
       drawChecks();
       stale = false;
@@ -2379,6 +2432,7 @@ text-align:center;cursor:pointer}`;
     page.publish_at = fields.publish_at ?? page.publish_at;
     page.unpublish_at = fields.unpublish_at ?? page.unpublish_at;
     page.seo = { ...(fields.seo ?? page.seo) };
+    page.fields = { ...(fields.fields ?? page.fields) };
     if (selected && !find(selected)) selected = null;
     changed(true);
   };

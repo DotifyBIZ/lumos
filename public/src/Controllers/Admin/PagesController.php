@@ -7,10 +7,12 @@ namespace Dotify\Lumos\Controllers\Admin;
 use Dotify\Lumos\Content\Compare;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Fields;
 use Dotify\Lumos\Content\Keyword;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Merge;
 use Dotify\Lumos\Content\ThemeParts;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Exceptions\HttpException;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
@@ -163,6 +165,8 @@ final class PagesController extends Controller
                 'publishAt' => $this->zoned($entry->publishAt),
                 'unpublishAt' => $this->zoned($entry->unpublishAt),
                 'seo' => (object) $entry->seo,
+                'fields' => (object) $entry->fields,
+                'inputs' => $this->inputs($entry),
                 'keyword' => (object) Keyword::of($entry),
                 'excerpt' => $entry->excerpt,
                 'seoImage' => isset($entry->seo['image']) ? $this->app->media()->image($entry->seo['image'])['src'] ?? null : null,
@@ -239,9 +243,11 @@ final class PagesController extends Controller
         $publishAt = $input['publish_at'] ?? $this->zoned($entry->publishAt);
         $unpublishAt = $input['unpublish_at'] ?? $this->zoned($entry->unpublishAt);
         $seo = $input['seo'] ?? $entry->seo;
+        $defined = $entry->type === self::TYPE ? Types::fieldsOf($this->app->settings(), self::TYPE) : [];
+        $sent = $input['fields'] ?? $entry->fields;
         if (
             !is_string($title) || !is_string($slug) || !is_string($status) || !is_string($frame) || !is_bool($showTitle) || !is_array($seo)
-            || !is_bool($membersOnly) || !is_string($publishAt) || !is_string($unpublishAt)
+            || !is_bool($membersOnly) || !is_string($publishAt) || !is_string($unpublishAt) || !is_array($sent)
             || !array_key_exists('parent_id', $input) || !(is_int($parentId) || $parentId === null)
         ) {
             return $this->invalid(Layout::unreadable());
@@ -259,6 +265,14 @@ final class PagesController extends Controller
             'frame' => $frame, 'show_title' => $showTitle, 'members_only' => $membersOnly, 'seo' => Entries::seo($seo),
             'publish_at' => $publishAt, 'unpublish_at' => $unpublishAt,
         ];
+        if ($defined !== []) {
+            // As the form of a post sends them: by input name, the filled ones, checked when saved (Fields::values).
+            $mine['fields'] = array_map(
+                static fn (mixed $value): string => trim((string) $value),
+                array_filter($sent, static fn (mixed $value): bool => is_scalar($value) && trim((string) $value) !== ''),
+            );
+            ksort($mine['fields']);
+        }
         $merged = false;
         $clash = null;
         // Checked and merged on the stored page while it is locked, so a save that came in between is never overwritten.
@@ -280,13 +294,30 @@ final class PagesController extends Controller
             }
             if ($stale) {
                 $theirs = $this->fields($current);
-                $byField = Merge::fields(array_intersect_key($base, $theirs), $mine, $theirs);
+                $own = ['fields' => 1];
+                $byField = Merge::fields(array_intersect_key($base, $theirs), array_diff_key($mine, $own), array_diff_key($theirs, $own));
                 // Checked against the page it was edited from; the merge is checked against the stored page below.
                 $byNode = Merge::layout($base['body'], $this->clean($body, $base['body']), $current->body);
                 $fields = $byField['values'] + ['parent_id' => null];
+                // The fields of its type merge each by itself, as the page's other settings do.
+                $custom = Merge::fields(
+                    is_array($base['fields'] ?? null) ? $base['fields'] : [],
+                    $mine['fields'] ?? $theirs['fields'],
+                    $theirs['fields'],
+                );
+                $fields = isset($mine['fields']) ? $fields + ['fields' => $custom['values']] : $fields;
+                $byField['conflicts'] = [...$byField['conflicts'], ...($custom['conflicts'] === [] ? [] : ['fields'])];
                 $body = $byNode['document'];
                 $conflicts = ['fields' => $byField['conflicts'], 'nodes' => $byNode['conflicts']];
                 $merged = true;
+            }
+            if (isset($fields['fields'])) {
+                $fields['fields'] = Fields::values(
+                    Types::fieldsOf($this->app->settings(), self::TYPE),
+                    $fields['fields'],
+                    fn (int $id): ?array => $this->app->media()->find($id),
+                    fn (int $id): ?string => $this->app->entries()->find($id)?->type,
+                );
             }
             $moves = $fields['slug'] !== $current->slug || $fields['parent_id'] !== $current->parentId;
             if ($moves && !$user->can('content.publish') && $this->app->entries()->hasPublishedBelow($current)) {
@@ -383,6 +414,7 @@ final class PagesController extends Controller
             'updatedAt' => $shown->updatedAt,
             'preview' => $this->previewUrl($saved),
             'saved' => $this->fields($shown) + ['body' => $shown->body],
+            'inputs' => $this->inputs($shown),
             'keyword' => (object) Keyword::of($shown),
             'merged' => $merged,
             'review' => ['at' => $saved->pendingAt, 'by' => $this->nameOf($saved->pendingBy)],
@@ -391,7 +423,7 @@ final class PagesController extends Controller
 
     /**
      * @return array{title: string, slug: string, parent_id: int|null, status: string, frame: string, show_title: bool, members_only: bool,
-     *               publish_at: string, unpublish_at: string,
+     *               publish_at: string, unpublish_at: string, fields: array<string, string>,
      *               seo: array{title?: string, description?: string, image?: int, noindex?: bool, keyword?: string}}
      *         what the editor's page settings change
      */
@@ -401,7 +433,38 @@ final class PagesController extends Controller
             'title' => $entry->title, 'slug' => $entry->slug, 'parent_id' => $entry->parentId, 'status' => $entry->status,
             'frame' => $entry->frame, 'show_title' => $entry->showTitle, 'members_only' => $entry->membersOnly, 'seo' => $entry->seo,
             'publish_at' => $this->zoned($entry->publishAt), 'unpublish_at' => $this->zoned($entry->unpublishAt),
+            'fields' => $entry->fields,
         ];
+    }
+
+    /**
+     * The inputs of the fields its type has (Fields), for the editor to draw: by name, with the choices a field has
+     * as [value, text] and what a group or a repeater's row is called.
+     *
+     * @return list<array{name: string, label: string, kind: string, options: list<array{string, string}>, group: string, src: string|null}>
+     */
+    private function inputs(Entry $entry): array
+    {
+        $defined = $entry->type === self::TYPE ? Types::fieldsOf($this->app->settings(), self::TYPE) : [];
+        $files = $this->fieldFiles($defined, $entry->fields);
+        $choices = $this->fieldChoices($defined, $entry->locale);
+        $labels = array_column($defined, 'label', 'key');
+        $inputs = [];
+        foreach (Fields::inputs($defined, $entry->fields) as $input) {
+            $entries = $choices[$input['options'][0] ?? ''] ?? [];
+            $options = [];
+            foreach ($input['kind'] === 'entry' ? $entries : array_combine($input['options'], $input['options']) as $value => $text) {
+                $options[] = [(string) $value, $text];
+            }
+            $group = $input['in'] === '' ? '' : ($labels[$input['in']] ?? '') . ($input['row'] === null ? '' : ' ' . ($input['row'] + 1));
+            $inputs[] = [
+                'name' => $input['name'], 'label' => $input['label'], 'kind' => $input['kind'], 'options' => $options,
+                'group' => $group,
+                'src' => $files[$input['name']]['src'] ?? null,
+            ];
+        }
+
+        return $inputs;
     }
 
     /**
