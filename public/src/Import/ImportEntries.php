@@ -142,6 +142,11 @@ final class ImportEntries
                     );
                 }
                 $this->run->count($state, $type, $current === null ? 'created' : 'updated', $item);
+                // Written by someone who came over in the users step: theirs, under their name here.
+                $author = $this->run->mapped($state['site'], 'user', (int) ($item['author_id'] ?? 0));
+                if ($entry !== null && $author !== null && $author > 0) {
+                    $this->app->db()->update('content', ['author_id' => $author, 'author_name' => ''], ['id' => $entry->id]);
+                }
             } catch (ValidationException $exception) {
                 $this->run->problem($state, $type, $item, $exception->first());
                 continue;

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Controllers\Admin;
 
+use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Import\Client;
 use Dotify\Lumos\Import\Importer;
+use Dotify\Lumos\Import\ImportUsers;
 
 /**
  * Importing a WordPress site (ADR 0004): the address and token of its Lumos
@@ -40,6 +42,10 @@ final class ImportController extends Controller
             $settings->setSecret(Importer::TOKEN, $token);
             $dry = $request->input('dry') === '1';
             $state = (new Importer($this->app, new Client($address, $token, $local), $this->user()->id))->start($address, $dry);
+            if (isset($state['roster']) && !$this->user()->can('users.manage')) {
+                // Only someone who may manage users brings any over.
+                Importer::choose($this->app, [], false);
+            }
         } catch (ValidationException $exception) {
             $settings->setSecret(Importer::TOKEN, '');
 
@@ -48,6 +54,33 @@ final class ImportController extends Controller
         if (!$dry) {
             $this->audit('import.started', 'import:' . $state['site']);
         }
+
+        return $this->app->redirect('/admin/import');
+    }
+
+    /**
+     * Who of the old site's people comes over, and as what, before the real import goes on: a role this user may give,
+     * or a member of the site. Unticked, they stay behind.
+     */
+    public function users(Request $request): Response
+    {
+        $state = Importer::state($this->app);
+        if ($state === null || !isset($state['roster']) || !$this->user()->can('users.manage')) {
+            return $this->app->redirect('/admin/import');
+        }
+        $allowed = [...array_column($this->roles(), 'slug'), ImportUsers::MEMBER];
+        $ticked = is_array($request->body['pick'] ?? null) ? array_map(intval(...), $request->body['pick']) : [];
+        $chosen = is_array($request->body['role'] ?? null) ? $request->body['role'] : [];
+        $picks = [];
+        foreach ($state['roster'] as $person) {
+            if (in_array($person['id'], $ticked, true)) {
+                // One that is not theirs to give: the least, a member.
+                $role = $chosen[$person['id']] ?? $person['pick'];
+                $picks[$person['id']] = is_string($role) && in_array($role, $allowed, true) ? $role : ImportUsers::MEMBER;
+            }
+        }
+        Importer::choose($this->app, $picks, $request->input('entra') === '1' && $this->entra());
+        $this->audit('import.users_chosen', 'import:' . $state['site'], ['users' => count($picks)]);
 
         return $this->app->redirect('/admin/import');
     }
@@ -101,6 +134,25 @@ final class ImportController extends Controller
     }
 
     /**
+     * The roles an imported person may get: those this user may give, but the owner's, which is given by hand.
+     *
+     * @return list<array{id: int, slug: string, name: string, description: string, permissions: list<string>, system: bool, users: int}>
+     */
+    private function roles(): array
+    {
+        $roles = (new Roles($this->app->db()))->all();
+        $user = $this->user();
+
+        return array_values(array_filter($roles, static fn (array $role): bool => $role['slug'] !== Roles::OWNER && $user->mayGive($role)));
+    }
+
+    /** Whether Microsoft sign-in is on, so imported users may claim their accounts with it. */
+    private function entra(): bool
+    {
+        return in_array('entra', $this->app->modules()->enabled(), true);
+    }
+
+    /**
      * @param array<string, mixed>|null $state
      * @param array<string, string>     $errors already translated
      */
@@ -111,6 +163,8 @@ final class ImportController extends Controller
             'steps' => Importer::STEPS,
             'address' => $address,
             'errors' => $errors,
+            'roles' => $this->roles(),
+            'entra' => $this->entra(),
         ], $status);
     }
 }

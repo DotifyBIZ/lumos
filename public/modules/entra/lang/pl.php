@@ -31,4 +31,5 @@ return [
     'Your Microsoft account is connected.' => 'Twoje konto Microsoft jest połączone.',
     'Microsoft sign-in finds people by their Microsoft account, not by email.'
         => 'Logowanie przez Microsoft rozpoznaje osoby po koncie Microsoft, a nie po adresie e-mail.',
+    'Welcome! Your account moved here from the old site.' => 'Witaj! Twoje konto przeniesiono tu ze starej strony.',
 ];

@@ -51,10 +51,23 @@ is JSON with `"v": 1`. A list comes 50 items at a time, as
 | `media` | Attachments: id, address, type, size in pixels, alt text, title, caption, date |
 | `menus` | Menus with their items and the theme locations they fill |
 | `redirects` | Redirects from Redirection, Rank Math and Yoast Premium: from, to, status code |
+| `users` | Since exporter 1.4.0: users in id order: id, login, email, display, first and last name, nickname, bio, locale, website, registration date in UTC, roles, post count, avatar (a media id) and `password`, the hash WordPress keeps, sent only when the request came over HTTPS (else `null`). Entries carry `author_id`, comments `user`, and the manifest counts `users` |
 
 Lumos downloads each media file from its public address. Each file is checked
 as an upload is: images and sanitised SVG go in, and other files are listed in
 the import report.
+
+Before an import that writes anything starts, the admin chooses who of the
+old site's users comes over, and as what: a role, or a visitor account. A
+person whose email Lumos has already is linked to that account, which does
+not change. A new account keeps the WordPress hash, and no password of its
+own, until its first sign-in: Lumos checks the password against the hash
+(WordPress 6.8's bcrypt of an HMAC, bcrypt, phpass, or an old MD5), then
+stores its own hash and forgets the old one. An account that came without a
+hash it can check is mailed a link to set its password when it tries to sign
+in. The hash is kept on the account only: never in the import's state, its
+map, its report or the log. An exporter older than 1.4.0 has no `users`
+route: the import goes on without users, and its report says so.
 
 Lumos remembers which source item became which Lumos item. Running an import
 again then updates what it brought in before instead of copying it. Links
@@ -68,5 +81,9 @@ between entries are rewritten once all of them are in.
   allows.
 - The token gives read access to drafts and private entries for a day. It is
   made by an administrator of the old site and can be revoked at once.
+- With the users route, the token also gives the password hashes of the old
+  site's users, over HTTPS only. A hash is as good as the password to an
+  offline guesser, so a token for a site with many accounts is a secret to
+  guard as well as the database it reads.
 - A change to the protocol is a new version (`/lumos-export/v2/`). Lumos keeps
   reading the versions that plugins in the field still speak.

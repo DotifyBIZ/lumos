@@ -109,8 +109,14 @@ final class AccountController
                 'email' => 'Too many attempts. Try again in a few minutes.',
             ])], 429);
         }
-        $member = $this->app->members()->check($email, $request->input('password'));
+        $members = $this->app->members();
+        $member = $members->check($email, $request->input('password'));
         $throttle->record($key, $request->ip(), $member !== null);
+        $waiting = $member === null ? $members->byEmail($email) : null;
+        if ($waiting !== null && $members->awaitsPassword($waiting)) {
+            // Imported with no password from the old site: told as "forgot your password" tells it, and throttled the same.
+            return $this->forgot($request);
+        }
         if ($member === null) {
             return $this->screen('sign-in', ['back' => $back, 'email' => $email, 'errors' => $this->said([
                 'email' => 'The email or password is not right.',
@@ -122,6 +128,16 @@ final class AccountController
             return $this->screen('notice', ['notice' => $this->t('Confirm your address first: we sent you the link again.')]);
         }
         $this->enter($member['id']);
+        if ($members->welcomed($member['id'])) {
+            try {
+                $this->app->users()->assertPassword($request->input('password'), $member['email']);
+                $welcome = 'Welcome! Your account moved here from the old site, and your password works as before.';
+            } catch (ValidationException) {
+                $welcome = 'Welcome! Your account moved here from the old site. Choose a new password of at least 12 characters.';
+            }
+
+            return $this->done('/account', $welcome);
+        }
 
         return Response::redirect($this->app->url($back), 303);
     }

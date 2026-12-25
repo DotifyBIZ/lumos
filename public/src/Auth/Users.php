@@ -112,11 +112,76 @@ final class Users
     public function setPassword(int $id, string $password, string $email): void
     {
         $this->assertPassword($password, $email);
-        $this->db->update(
-            'users',
-            ['password_hash' => self::hash($password), 'password_changed_at' => Database::now(), 'updated_at' => Database::now()],
-            ['id' => $id],
-        );
+        $this->db->update('users', [
+            'password_hash' => self::hash($password), 'legacy_hash' => null, 'welcome' => 0,
+            'password_changed_at' => Database::now(), 'updated_at' => Database::now(),
+        ], ['id' => $id]);
+    }
+
+    /**
+     * Marks an account an import made: the old site's password hash, when it is one Lumos can check (LegacyHash),
+     * the welcome it gets at its first sign-in, and whether a Microsoft sign-in may claim it.
+     */
+    public function markImported(int $id, ?string $legacyHash, bool $entraClaim): void
+    {
+        $this->db->update('users', [
+            'legacy_hash' => $legacyHash !== null && LegacyHash::usable($legacyHash) ? $legacyHash : null,
+            'welcome' => 1,
+            'entra_claim' => $entraClaim ? 1 : 0,
+            'updated_at' => Database::now(),
+        ], ['id' => $id]);
+    }
+
+    /** Brings an imported account that has not signed in yet up to date with the old site; any other stays as it is. */
+    public function refreshImported(User $user, string $name, ?string $legacyHash): void
+    {
+        if ($user->welcome && $user->passwordHash === null) {
+            $this->db->update('users', [
+                'name' => $this->validName($name),
+                'legacy_hash' => $legacyHash !== null && LegacyHash::usable($legacyHash) ? $legacyHash : null,
+                'updated_at' => Database::now(),
+            ], ['id' => $user->id]);
+        }
+    }
+
+    /** The old site's password hash of an imported account that has no password here yet. */
+    public function legacyHash(User $user): ?string
+    {
+        if ($user->passwordHash !== null) {
+            return null;
+        }
+        $hash = $this->db->value('SELECT legacy_hash FROM users WHERE id = ?', [$user->id]);
+
+        return is_string($hash) ? $hash : null;
+    }
+
+    /**
+     * After the old site's password was right: it becomes the password here, even one shorter than Lumos asks for,
+     * which the welcome asks to change, and the old hash is forgotten.
+     */
+    public function adoptLegacy(int $id, string $password): void
+    {
+        $this->db->update('users', [
+            'password_hash' => self::hash($password), 'legacy_hash' => null,
+            'password_changed_at' => Database::now(), 'updated_at' => Database::now(),
+        ], ['id' => $id]);
+    }
+
+    /** Whether this was the first sign-in of an imported account, which ends its welcome. */
+    public function welcomed(int $id): bool
+    {
+        return $this->db->run('UPDATE users SET welcome = 0 WHERE id = ? AND welcome = 1', [$id])->rowCount() > 0;
+    }
+
+    /** Whether this account was waiting for its first Microsoft sign-in, which only one sign-in can take. */
+    public function takeEntraClaim(int $id): bool
+    {
+        return $this->db->run('UPDATE users SET entra_claim = 0 WHERE id = ? AND entra_claim = 1', [$id])->rowCount() > 0;
+    }
+
+    public function setEntraClaim(int $id, bool $claim): void
+    {
+        $this->db->update('users', ['entra_claim' => $claim ? 1 : 0, 'updated_at' => Database::now()], ['id' => $id]);
     }
 
     /** Stores a new hash when the algorithm or its cost has changed since the password was set. */
