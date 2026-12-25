@@ -78,6 +78,20 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('Nowa usługa', $this->get('/admin/posts')->body);
     }
 
+    public function testAPostEditorShowsAndSavesTheFieldsOfPosts(): void
+    {
+        $this->signIn('editor');
+        Types::saveFields($this->app->settings(), 'post', [['label' => 'Ocena', 'kind' => 'number']]);
+        $post = $this->app->entries()->create('post', 'pl', [
+            'title' => 'Cygaro', 'body' => self::text('<p>Tekst</p>'), 'fields' => ['ocena' => '90'],
+        ], null);
+
+        self::assertStringContainsString('name="fields[ocena]"', $this->get('/admin/posts/' . $post->id)->body);
+        self::assertStringContainsString('value="90"', $this->get('/admin/posts/' . $post->id)->body);
+        $this->save($post, ['fields' => ['ocena' => '94']]);
+        self::assertSame(['ocena' => '94'], $this->reload($post)->fields);
+    }
+
     public function testASaveMadeMeanwhileMerges(): void
     {
         [$post, $opened] = $this->opened();

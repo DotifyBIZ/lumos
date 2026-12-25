@@ -18,7 +18,8 @@ if ($block['images'] === []) {
 <div class="l-gallery__grid"<?php if ($block['lightbox']) : ?> data-l-lightbox data-l-close="<?= $this->t('Close') ?>"
     data-l-previous="<?= $this->t('Previous image') ?>" data-l-next="<?= $this->t('Next image') ?>"<?php endif; ?>>
     <?php foreach ($block['images'] as $image) :
-        $img = '<img class="l-gallery__img" src="' . $this->url($image['src']) . '" alt="' . $this->e($image['alt']) . '"'
+        $img = '<img class="l-gallery__img" src="' . $this->url($image['src']) . '"' . $this->srcset($image['media'], '(min-width: 768px) 50vw, 100vw')
+            . ' alt="' . $this->e($image['alt']) . '"'
             . (isset($image['width'], $image['height']) ? ' width="' . $image['width'] . '" height="' . $image['height'] . '"' : '')
             . ($lazy ? ' loading="lazy"' : '') . ' decoding="async">';
         ?>

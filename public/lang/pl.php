@@ -583,6 +583,7 @@ return [
     'Only posts in the same category' => 'Tylko wpisy z tej samej kategorii',
     'People get a short bio and a picture.' => 'Osoby mają krótki biogram i zdjęcie.',
     'Categories keep their parent from an import.' => 'Kategorie zachowują kategorię nadrzędną z importu.',
+    'Images get smaller copies for small screens.' => 'Obrazy dostają mniejsze kopie dla małych ekranów.',
     'Imported posts keep their author\'s name.' => 'Zaimportowane wpisy zachowują nazwisko autora.',
     // Months as they read after the day, in a date: 19 listopada 2020.
     'January' => 'stycznia',
@@ -1718,6 +1719,8 @@ return [
     'Page cache' => 'Pamięć podręczna stron',
     'Failed sign-ins in 24 hours' => 'Nieudane logowania w ciągu 24 godzin',
     'Pending database updates' => 'Oczekujące zmiany w bazie danych',
+    'Smaller image copies' => 'Mniejsze kopie obrazów',
+    'Not available' => 'Niedostępne',
     'Good' => 'Dobrze',
     'Warning' => 'Uwaga',
     'Problem' => 'Problem',

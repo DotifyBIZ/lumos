@@ -7,12 +7,15 @@ namespace Dotify\Lumos\Tests\Integration;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
 use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Csrf;
+use Dotify\Lumos\Translator;
+use Dotify\Lumos\View;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -145,6 +148,115 @@ final class MediaTest extends DatabaseTestCase
         self::assertNull($media->find($item['id']));
     }
 
+    public function testALargeJpegGetsSmallerCopiesThatItsSrcsetLists(): void
+    {
+        self::requireGd();
+        $media = $this->app->media();
+
+        $item = $media->storeFile($this->picture(2000, 1000, 'jpg'), 'Wide.jpg', null);
+
+        $base = '/uploads/' . substr($item['path'], 0, -4);
+        self::assertSame([
+            ['src' => $base . '-480w.jpg', 'width' => 480],
+            ['src' => $base . '-960w.jpg', 'width' => 960],
+            ['src' => $base . '-1600w.jpg', 'width' => 1600],
+            ['src' => $base . '.jpg', 'width' => 2000],
+        ], $media->srcset($item['id']));
+        self::assertSame([960, 480, IMAGETYPE_JPEG], array_slice(getimagesize($this->dir . $base . '-960w.jpg') ?: [], 0, 3));
+    }
+
+    public function testANarrowImageGetsOnlyTheCopiesBelowItsWidth(): void
+    {
+        self::requireGd();
+        $media = $this->app->media();
+
+        $item = $media->storeFile($this->picture(600, 400, 'jpg'), 'narrow.jpg', null);
+        $tiny = $media->storeFile($this->picture(300, 200, 'jpg'), 'tiny.jpg', null);
+
+        self::assertSame([480, 600], array_column($media->srcset($item['id']), 'width'));
+        self::assertSame([], $media->srcset($tiny['id']), 'Nothing is smaller than 480.');
+        self::assertSame('[]', self::$db->value('SELECT sizes FROM media WHERE id = ?', [$tiny['id']]), 'Tried, so not tried again.');
+    }
+
+    public function testAPngCopyKeepsItsTransparency(): void
+    {
+        self::requireGd();
+
+        $item = $this->app->media()->storeFile($this->picture(1000, 500, 'png'), 'clear.png', null);
+
+        $copy = imagecreatefrompng($this->dir . '/uploads/' . substr($item['path'], 0, -4) . '-480w.png') ?: self::fail();
+        $corner = imagecolorat($copy, 10, 10);
+        self::assertIsInt($corner);
+        self::assertSame(127, imagecolorsforindex($copy, $corner)['alpha']);
+    }
+
+    public function testAJpegThatItsExifTurnsGetsNoCopies(): void
+    {
+        self::requireGd();
+        $path = $this->picture(1000, 500, 'jpg');
+        // An APP1 block after the start marker: EXIF, big-endian, one entry, orientation 6 (turned a quarter).
+        $exif = "Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+        $bytes = (string) file_get_contents($path);
+        file_put_contents($path, "\xFF\xD8\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . substr($bytes, 2));
+
+        $item = $this->app->media()->storeFile($path, 'turned.jpg', null);
+
+        self::assertSame([], $this->app->media()->srcset($item['id']));
+        self::assertFileDoesNotExist($this->dir . '/uploads/' . substr($item['path'], 0, -4) . '-480w.jpg');
+    }
+
+    public function testDeletingRemovesTheCopies(): void
+    {
+        self::requireGd();
+        $media = $this->app->media();
+        $item = $media->storeFile($this->picture(1000, 500, 'webp'), 'a.webp', null);
+        $copy = $this->dir . '/uploads/' . substr($item['path'], 0, -5) . '-480w.webp';
+        self::assertFileExists($copy);
+
+        $media->delete($item['id']);
+
+        self::assertFileDoesNotExist($copy);
+        self::assertSame([], glob($this->dir . '/uploads/*/*/*') ?: []);
+    }
+
+    public function testWithoutGdNothingIsCopiedAndNoSrcsetIsPrinted(): void
+    {
+        $without = new Media(self::$db, $this->dir . '/uploads', 1048576, null, false);
+        $png = function_exists('imagecreatetruecolor')
+            ? $this->picture(1000, 500, 'png')
+            : $this->source(base64_decode(self::PNG), 'a.png');
+
+        $item = $without->storeFile($png, 'a.png', null);
+
+        self::assertSame([$item['path']], array_map(
+            fn (string $file): string => substr(str_replace('\\', '/', $file), strlen($this->dir . '/uploads/')),
+            glob($this->dir . '/uploads/*/*/*') ?: [],
+        ));
+        self::assertNull(self::$db->value('SELECT sizes FROM media WHERE id = ?', [$item['id']]), 'Left for when GD is there.');
+        self::assertStringNotContainsString('srcset', $this->drawImage($item['id']));
+    }
+
+    public function testCopiesMissingFromBeforeAreMadeInBatchesAndThenPrinted(): void
+    {
+        self::requireGd();
+        $without = new Media(self::$db, $this->dir . '/uploads', 1048576, null, false);
+        $first = $without->storeFile($this->picture(1000, 500, 'jpg'), 'one.jpg', null);
+        $second = $without->storeFile($this->picture(1000, 500, 'jpg'), 'two.jpg', null);
+        $without->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'a.png', null);
+
+        self::assertSame(1, $this->app->media()->makeMissingCopies(1));
+        self::assertSame(2, $this->app->media()->makeMissingCopies(20), 'The second JPEG, and the PNG too small for copies.');
+        self::assertSame(0, $this->app->media()->makeMissingCopies(20));
+
+        self::assertSame([480, 960, 1000], array_column($this->app->media()->srcset($second['id']), 'width'));
+        $base = '/uploads/' . substr($first['path'], 0, -4);
+        self::assertStringContainsString(
+            '<img class="l-image__img" src="' . $base . '.jpg" srcset="' . $base . '-480w.jpg 480w, ' . $base . '-960w.jpg 960w, '
+            . $base . '.jpg 1000w" sizes="(min-width: 1140px) 1140px, 100vw" alt=""',
+            $this->drawImage($first['id']),
+        );
+    }
+
     public function testListingSearchesAndPages(): void
     {
         $png = $this->source(base64_decode(self::PNG), 'a.png');
@@ -196,6 +308,47 @@ final class MediaTest extends DatabaseTestCase
         self::assertStringContainsString('loading="lazy"', $page->body);
         self::assertStringContainsString('cat &lt;b&gt;.png', $page->body);
         self::assertStringNotContainsString('cat <b>.png', $page->body);
+    }
+
+    public function testTheDetailsPageShowsTheFileAndSavesItsDescription(): void
+    {
+        $item = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'cat <b>.png', null);
+        $this->signIn('admin');
+
+        $page = $this->get('/admin/media/' . $item['id']);
+
+        self::assertSame(200, $page->status);
+        self::assertStringContainsString('cat &lt;b&gt;.png', $page->body);
+        self::assertStringContainsString('1 × 1', $page->body);
+        self::assertStringContainsString('action="/admin/media/' . $item['id'] . '/alt"', $page->body);
+        self::assertStringContainsString('/admin/media/' . $item['id'] . '/delete', $page->body);
+        self::assertStringContainsString('href="/admin/media/' . $item['id'] . '"', $this->get('/admin/media')->body);
+
+        $saved = $this->post('/admin/media/' . $item['id'] . '/alt', ['alt' => 'A cat']);
+        self::assertSame(302, $saved->status);
+        self::assertStringEndsWith('/admin/media/' . $item['id'], $saved->header('Location') ?? '');
+        self::assertSame('A cat', $this->app->media()->find($item['id'])['alt'] ?? null);
+    }
+
+    public function testTheDetailsPageOffersOnlyWhatThePersonMayDo(): void
+    {
+        $item = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'a.png', null);
+        $this->signIn('author');
+
+        $body = $this->get('/admin/media/' . $item['id'])->body;
+
+        self::assertStringNotContainsString('/alt"', $body);
+        self::assertStringNotContainsString('/delete', $body);
+    }
+
+    public function testTheDetailsPageNeedsPermissionAndAFile(): void
+    {
+        $item = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'a.png', null);
+        $this->signIn('viewer');
+        self::assertSame(403, $this->get('/admin/media/' . $item['id'])->status);
+
+        $this->signIn('editor');
+        self::assertSame(404, $this->get('/admin/media/999999')->status);
     }
 
     public function testTheUploadAreaHasOurOwnButtonAndKeepsTheInputLabelled(): void
@@ -603,6 +756,53 @@ final class MediaTest extends DatabaseTestCase
     private function jpeg(): string
     {
         return "\xFF\xD8\xFF\xC0\x00\x0B\x08\x00\x02\x00\x03\x01\x01\x11\x00\xFF\xD9";
+    }
+
+    private static function requireGd(): void
+    {
+        if (!function_exists('imagecreatetruecolor')) {
+            self::markTestSkipped('GD is not loaded.');
+        }
+    }
+
+    /**
+     * A picture made with GD, a gradient so that its copies are lighter; a PNG has a transparent corner.
+     *
+     * @param int<1, max> $width
+     * @param int<1, max> $height
+     */
+    private function picture(int $width, int $height, string $type): string
+    {
+        $image = imagecreatetruecolor($width, $height) ?: self::fail();
+        for ($x = 0; $x < $width; $x++) {
+            imageline($image, $x, 0, $x, $height - 1, (int) imagecolorallocate($image, min(255, intdiv($x * 255, $width)), 80, 160));
+        }
+        $path = $this->dir . '/source/' . bin2hex(random_bytes(4)) . '.' . $type;
+        match ($type) {
+            'jpg' => imagejpeg($image, $path, 95),
+            'webp' => imagewebp($image, $path, 95),
+            default => (function () use ($image, $path): void {
+                imagealphablending($image, false);
+                imagesavealpha($image, true);
+                imagefilledrectangle($image, 0, 0, 99, 99, (int) imagecolorallocatealpha($image, 0, 0, 0, 127));
+                imagepng($image, $path);
+            })(),
+        };
+
+        return $path;
+    }
+
+    /** An image block of the library image, drawn as the site draws it. */
+    private function drawImage(int $id): string
+    {
+        $image = ['id' => 'i1', 'type' => 'image', 'content' => ['media' => $id]];
+        $document = ['v' => 1, 'sections' => [['id' => 's1', 'type' => 'section', 'style' => [], 'children' => [
+            ['id' => 'c1', 'type' => 'column', 'style' => [], 'children' => [$image]],
+        ]]]];
+        $media = $this->app->media();
+        $clean = Layout::clean($document, null, true, true, static fn (int $image): ?array => $media->image($image));
+
+        return Layout::render($clean, new View([LUMOS_ROOT . '/views'], new Translator('en', []), '', ['app' => $this->app]))['html'];
     }
 
     private function source(string $content, string $name): string
