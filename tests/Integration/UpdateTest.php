@@ -191,6 +191,9 @@ final class UpdateTest extends DatabaseTestCase
         self::assertCount(0, $this->app->backups()->all());
 
         $this->signIn('owner');
+        $screen = $this->get('/admin/packages')->body;
+        self::assertStringContainsString('value="1" data-autosubmit>', $screen, 'The switch saves when flipped.');
+        self::assertStringContainsString('<noscript><button', $screen, 'Without the script, a button saves it.');
         $this->post('/admin/packages/automatic', ['automatic' => '1']);
         self::assertTrue($this->app->settings()->bool(AutoUpdate::ON));
         (new AutoUpdate($this->app))->run(time());
