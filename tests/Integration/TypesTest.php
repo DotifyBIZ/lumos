@@ -173,6 +173,33 @@ final class TypesTest extends DatabaseTestCase
         self::assertStringNotContainsString('Szkic', $page, 'A draft is not shown.');
     }
 
+    public function testPostsAndPagesGetTheirFieldsOnTheTypesScreen(): void
+    {
+        $this->signIn('admin');
+        $list = $this->get('/admin/types')->body;
+        self::assertStringContainsString('href="/admin/types/post"', $list);
+        self::assertStringContainsString('href="/admin/types/page"', $list);
+        $form = $this->get('/admin/types/page')->body;
+        self::assertStringNotContainsString('name="base"', $form, 'Only the fields: pages are not added types.');
+
+        foreach (['post' => 'Ocena', 'page' => 'Podtytuł'] as $key => $label) {
+            $kind = $key === 'post' ? 'number' : 'text';
+            $saved = $this->post('/admin/types/' . $key, ['fields' => [['key' => '', 'label' => $label, 'kind' => $kind]]]);
+            self::assertSame(302, $saved->status, $key);
+            $stored = Types::fieldsOf($this->app->settings(), $key)[0] ?? [];
+            self::assertSame([$key === 'post' ? 'ocena' : 'podtytul', $kind], [$stored['key'] ?? null, $stored['kind'] ?? null], $key);
+        }
+        self::assertStringContainsString('value="Podtytuł"', $this->get('/admin/types/page')->body);
+        $refused = $this->post('/admin/types/page', ['fields' => [['label' => 'Rodzaj', 'kind' => 'choice', 'options' => '']]]);
+        self::assertSame(422, $refused->status, 'Checked as an added type is.');
+        self::assertStringContainsString('id="fields-error"', $refused->body);
+        self::assertSame(404, $this->post('/admin/types/page/delete', [])->status);
+        self::assertSame([], Types::all($this->app->settings()));
+
+        $this->signIn('editor');
+        self::assertSame(403, $this->get('/admin/types/page')->status);
+    }
+
     public function testRefusesWhatItCannotUse(): void
     {
         $this->signIn('editor');

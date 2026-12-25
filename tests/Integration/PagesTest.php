@@ -11,6 +11,7 @@ use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Content\Redirects;
+use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
@@ -379,6 +380,50 @@ final class PagesTest extends DatabaseTestCase
         );
         self::assertSame('#b4610e', $page->body['sections'][0]['children'][0]['children'][1]['style']['desktop']['title.color']);
         self::assertSame($page->body, $this->json($saved)['saved']['body'], 'The editor takes in the merge.');
+    }
+
+    public function testThePageEditorShowsAndSavesTheFieldsOfPages(): void
+    {
+        $editor = $this->signIn('editor');
+        Types::saveFields($this->app->settings(), 'page', [
+            ['label' => 'Podtytuł', 'kind' => 'text'], ['label' => 'Ocena', 'kind' => 'number'],
+        ]);
+        $opened = $this->opened(['h1' => 'Witaj']);
+        $page = $this->entries()->find($opened['id']) ?? self::fail('Not created');
+        $this->signIn('admin');
+        self::assertSame(200, $this->save($page, ['fields' => ['podtytul' => 'Kim jesteśmy']])->status);
+        $page = $this->reload($page);
+        self::assertSame(['podtytul' => 'Kim jesteśmy'], $page->fields);
+        $live = $this->json($this->postJson('/admin/pages/' . $page->id . '/live', ['epoch' => null, 'seq' => -1]));
+        self::assertArrayNotHasKey('fields', $live['state']['fields'], 'Not edited together: an open editor never takes a value back.');
+        $html = $this->get('/admin/pages/' . $page->id)->body;
+        self::assertStringContainsString('"podtytul":"Kim jesteśmy"', $html);
+        self::assertStringContainsString('"label":"Ocena"', $html);
+
+        // The value is checked as an added type's are.
+        $bad = $this->save($page, ['fields' => ['ocena' => 'dużo']]);
+        self::assertSame(422, $bad->status);
+
+        // Someone saved the other field meanwhile: each field merges by itself.
+        $this->signInAs($editor);
+        // Earlier than any save in the test, whose times have whole seconds.
+        self::$db->update('content', ['updated_at' => '2026-01-01 10:00:00'], ['id' => $page->id]);
+        $page = $this->reload($page);
+        $base = $this->input($page) + ['fields' => ['podtytul' => 'Kim jesteśmy']];
+        self::assertSame(200, $this->save($page, ['fields' => ['podtytul' => 'Kim jesteśmy', 'ocena' => '90']])->status);
+        $mine = $this->postJson('/admin/pages/' . $page->id, [
+            'fields' => ['podtytul' => 'Zespół'], 'base' => $base + ['body' => $page->body],
+        ] + $base);
+        self::assertSame(200, $mine->status);
+        self::assertTrue($this->json($mine)['merged']);
+        self::assertEquals(['ocena' => '90', 'podtytul' => 'Zespół'], $this->reload($page)->fields);
+
+        // The same field changed on both sides: theirs is kept and nothing is saved.
+        $held = $this->postJson('/admin/pages/' . $page->id, [
+            'fields' => ['podtytul' => 'Inny'], 'base' => $base + ['body' => $page->body],
+        ] + $base);
+        self::assertSame(409, $held->status);
+        self::assertSame('Zespół', $this->reload($page)->fields['podtytul']);
     }
 
     public function testAClashIsHeldToBeChecked(): void
