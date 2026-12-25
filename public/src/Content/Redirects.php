@@ -82,7 +82,8 @@ final class Redirects
         if (preg_match('#^/admin(/|$)#', $from) === 1) {
             throw new ValidationException(['from' => 'The admin\'s addresses cannot lead elsewhere.']);
         }
-        $site = str_starts_with($to, '/') && !str_starts_with($to, '//');
+        // Not //host, and not /\host either, which browsers read the same way.
+        $site = preg_match('#^/(?![/\\\\])#', $to) === 1;
         if (strlen($to) > 1000 || Html::url($to) === null || !($site || preg_match('#^https?://[^/\s]+#i', $to) === 1)) {
             throw new ValidationException(['to' => 'Enter a path on this site or an address that starts with https://.']);
         }

@@ -67,6 +67,8 @@ final class PagesTest extends DatabaseTestCase
             ['/c', '/c', 'nie może prowadzić do samego siebie'],
             ['/admin/x', '/o-nas', 'Adresy panelu'],
             ['/d', 'javascript:alert(1)', 'zaczynający się od https://'],
+            ['/e', '//evil.example', 'zaczynający się od https://'],
+            ['/f', '/\\evil.example', 'zaczynający się od https://'],
             ['/a', '/o-nas', 'już prowadzi gdzie indziej'],
         ];
         foreach ($refusals as [$from, $to, $message]) {
