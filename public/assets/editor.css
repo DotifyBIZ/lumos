@@ -93,3 +93,14 @@
 .ed__palette{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .ed__chip{width:22px;height:22px;padding:0;border:1px solid var(--color-border);border-radius:50%;cursor:pointer}
 @media (max-width:900px){.ed{grid-template-columns:300px minmax(0,1fr)}}
+/* A phone shows the panel or, in preview, the page: one at a time, each the full width. */
+@media (max-width:39.99rem){
+  .ed,.ed--preview{grid-template-columns:minmax(0,1fr)}
+  .ed__bar{flex-wrap:wrap;gap:var(--space-2);padding:var(--space-2) var(--space-3)}
+  .ed__name{flex:1}
+  .ed__devices{display:none}
+  .ed__actions{flex-wrap:wrap;width:100%;justify-content:flex-end}
+  .ed__label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .ed__panel{border-right:0}
+  .ed:not(.ed--preview) .ed__stage,.ed--preview .ed__panel{display:none}
+}

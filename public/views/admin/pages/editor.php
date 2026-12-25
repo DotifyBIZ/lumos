@@ -537,7 +537,7 @@ $data = $config + [
     <div class="ed__actions">
         <button class="button button--ghost button--small button--icon" type="button" data-ed-undo aria-label="<?= $this->t('Undo') ?>" title="<?= $this->t('Undo') ?>"><?= $this->icon('arrow-uturn-left') ?></button>
         <button class="button button--ghost button--small button--icon" type="button" data-ed-redo aria-label="<?= $this->t('Redo') ?>" title="<?= $this->t('Redo') ?>"><?= $this->icon('arrow-uturn-right') ?></button>
-        <button class="button button--ghost button--small" type="button" data-ed-preview aria-pressed="false"><?= $this->icon('eye') ?> <?= $this->t('Preview') ?></button>
+        <button class="button button--ghost button--small" type="button" data-ed-preview aria-pressed="false"><?= $this->icon('eye') ?> <span class="ed__label"><?= $this->t('Preview') ?></span></button>
         <button class="button button--secondary button--small" type="button" data-ed-save><?= $this->t('Save') ?></button>
         <?php if ($config['can']['publish'] ?? false) : ?>
         <button class="button button--secondary button--small" type="button" data-ed-reject hidden><?= $this->t('Reject') ?></button>
