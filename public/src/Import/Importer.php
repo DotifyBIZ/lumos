@@ -510,9 +510,7 @@ final class Importer
             if ($seo !== []) {
                 $input['seo'] = $seo;
             }
-            if ($kind !== null) {
-                [$kind, $input['fields']] = $this->fields($state, $item, $kind);
-            }
+            [$kind, $input['fields']] = $this->fields($state, $item, $kind);
             try {
                 $mapped = $this->mapped($state['site'], $type, $id);
                 $current = $mapped === null ? null : $entries->find($mapped);
@@ -534,12 +532,12 @@ final class Importer
                 for ($n = 2;; $n++) {
                     try {
                         if ($this->dry) {
-                            $entries->check($kind['key'] ?? $type, $locale, $input, $current);
+                            $entries->check($kind['key'], $locale, $input, $current);
                             $entry = null;
                         } elseif ($current !== null) {
                             $entry = $entries->update($current, $input, null, $this->userId);
                         } else {
-                            $entry = $entries->create($kind['key'] ?? $type, $locale, $input, $this->userId);
+                            $entry = $entries->create($kind['key'], $locale, $input, $this->userId);
                         }
                         break;
                     } catch (ValidationException $exception) {
