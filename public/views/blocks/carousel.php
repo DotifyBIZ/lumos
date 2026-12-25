@@ -34,6 +34,10 @@ $options = ['autoplay' => $block['autoplay'], 'delay' => $block['delay'], 'loop'
     <button class="l-carousel__arrow l-carousel__arrow--next" type="button" data-l-step="1" aria-label="<?= $this->t('Next image') ?>"
         hidden><?= Icons::html('chevron-right', $this) ?></button>
     <?php endif; ?>
+    <?php if ($block['autoplay']) : ?>
+    <button class="l-carousel__pause" type="button" aria-label="<?= $this->t('Pause the slideshow') ?>"
+        data-l-play="<?= $this->t('Play the slideshow') ?>" hidden><?= Icons::html('pause-solid', $this) ?><?= Icons::html('play-solid', $this) ?></button>
+    <?php endif; ?>
     <?php if ($block['dots']) : ?>
     <div class="l-carousel__dots" data-l-label="<?= $this->t('Image') ?>" hidden></div>
     <?php endif; ?>

@@ -17,3 +17,9 @@
 .l-carousel__dots[hidden]{display:none}
 .l-carousel__dot{width:8px;height:8px;padding:0;border:0;border-radius:50%;background:currentColor;opacity:.2;cursor:pointer}
 .l-carousel__dot[aria-current="true"]{opacity:1}
+.l-carousel__pause{position:absolute;top:10px;right:10px;display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#ffffff;cursor:pointer}
+.l-carousel__pause[hidden]{display:none}
+.l-carousel__pause svg{width:16px;height:16px}
+.l-carousel__pause svg+svg,.is-paused .l-carousel__pause svg:first-child{display:none}
+.is-paused .l-carousel__pause svg+svg{display:block}
+.l-carousel__pause:focus-visible{outline:2px solid #ffffff;outline-offset:2px;box-shadow:0 0 0 4px #000000}
