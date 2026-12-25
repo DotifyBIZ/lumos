@@ -36,6 +36,16 @@ final class PostsTest extends DatabaseTestCase
         $this->app->settings()->set('site.timezone', 'Europe/Warsaw');
     }
 
+    public function testThePostEditorKeepsItsActionsInOneBarForPhones(): void
+    {
+        $this->signIn('editor');
+
+        $body = $this->get('/admin/posts/new')->body;
+
+        self::assertMatchesRegularExpression('~post-editor__actions">\s*<button[^>]*>Zapisz</button>\s*<button[^>]*>\s*Opublikuj~', $body);
+        self::assertStringContainsString('post-editor__image', $body, 'The main image can come first on a phone.');
+    }
+
     public function testAnEditorWritesAndPublishesAPost(): void
     {
         $this->signIn('editor');

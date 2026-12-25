@@ -404,6 +404,17 @@ final class MediaTest extends DatabaseTestCase
         self::assertStringNotContainsString('cat <b>.png', $page->body);
     }
 
+    public function testTheMediaUploadOffersTheCameraAndTheLibraryWithoutForcingTheCamera(): void
+    {
+        $this->signIn('editor');
+
+        $body = $this->get('/admin/media')->body;
+
+        self::assertMatchesRegularExpression('~<input[^>]*type="file"[^>]*\bmultiple\b[^>]*accept="image/\*,application/pdf"~', $body);
+        self::assertStringNotContainsString('capture', $body, 'capture would allow the camera only.');
+        self::assertStringContainsString('data-upload-status', $body, 'The upload shows which file it is on.');
+    }
+
     public function testTheDetailsPageShowsTheFileAndSavesItsDescription(): void
     {
         $item = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'cat <b>.png', null);
