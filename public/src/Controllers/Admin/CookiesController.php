@@ -8,10 +8,11 @@ use Dotify\Lumos\Consent;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Translator;
 
 /**
- * Cookies (settings.manage): the outside tools the site loads after consent, the banner's words and policy page,
- * asking everyone again, and the record of what visitors allowed.
+ * Cookies (settings.manage): the outside tools the site loads after consent, the banner's look, words and policy
+ * page with a preview in each of the site's languages, asking everyone again, and the record of what visitors allowed.
  */
 final class CookiesController extends Controller
 {
@@ -23,15 +24,10 @@ final class CookiesController extends Controller
     public function update(Request $request): Response
     {
         [$tools, $errors] = Consent::check($request->body, $this->app->translator());
-        $title = trim($request->input('title'));
-        $text = trim($request->input('text'));
+        $consent = $this->app->consent();
+        [$design, $wrong] = $consent->checkDesign($request->body);
+        $errors += array_map(fn (string $message): string => $this->t($message), $wrong);
         $page = (int) $request->input('page');
-        if (mb_strlen($title) > 120) {
-            $errors['title'] = $this->t('Use at most 120 characters.');
-        }
-        if (mb_strlen($text) > 600) {
-            $errors['text'] = $this->t('Use at most 600 characters.');
-        }
         if ($page !== 0 && !in_array($page, array_column($this->pages(), 'id'), true)) {
             $errors['page'] = $this->t('Choose a published page.');
         }
@@ -39,9 +35,8 @@ final class CookiesController extends Controller
             return $this->form($errors, $request->body, 422);
         }
         $settings = $this->app->settings();
-        $this->app->consent()->save($tools);
-        $settings->set('consent.title', $title);
-        $settings->set('consent.text', $text);
+        $consent->save($tools);
+        $settings->set('consent.design', $design);
         $settings->set('consent.page', $page);
         $settings->set('consent.button', $request->input('button') === '1');
         $this->audit('consent.updated', 'settings', ['tools' => implode(', ', array_keys(array_filter($tools)))]);
@@ -66,17 +61,36 @@ final class CookiesController extends Controller
         $consent = $this->app->consent();
         $settings = $this->app->settings();
         $values = $consent->tools() + [
-            'title' => $settings->string('consent.title'),
-            'text' => $settings->string('consent.text'),
             'page' => (string) $settings->int('consent.page'),
             'button' => $settings->bool('consent.button', true) ? '1' : '',
         ];
         foreach ($values as $key => $value) {
             $values[$key] = $old === [] ? $value : (is_string($old[$key] ?? null) ? $old[$key] : '');
         }
+        // What was sent, as far as it holds, so the preview shows what the owner tried.
+        $design = $old === [] ? $consent->design() : $consent->checkDesign($old)[0];
+        $fonts = $this->app->fonts();
+        $uploads = rtrim($this->app->view()->url('/uploads'), '/');
+        // The theme's stylesheet under the preview, for its type and page colours.
+        $theme = 'themes/' . $this->app->theme() . '/assets/theme.css';
+        $languages = [];
+        foreach ($this->app->contentLocales() as $locale) {
+            $languages[$locale] = new Translator($locale, $this->app->languageDirectories());
+        }
 
         return $this->page('admin/cookies', [
             'values' => $values,
+            'design' => $design,
+            'low' => Consent::lowContrast($design),
+            'themeCss' => is_file($this->app->root . '/' . $theme) ? $theme : '',
+            'languages' => $languages,
+            'fonts' => array_map(static fn (array $font): array => [
+                'family' => $font['family'],
+                'faces' => array_map(static fn (array $face): array => [
+                    'style' => $face['style'], 'weight' => $face['weight'], 'range' => $face['range'],
+                    'src' => $uploads . '/' . $face['file'],
+                ], $font['faces']),
+            ], $fonts->all()),
             'errors' => $errors,
             'pages' => $this->pages(),
             'version' => $consent->version(),
