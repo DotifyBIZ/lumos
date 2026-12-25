@@ -470,6 +470,12 @@ final class App
                 'schedule' => ['label' => 'Scheduled publishing', 'every' => 60, 'run' => function (): void {
                     (new Schedule($this))->apply(Database::now());
                 }],
+                // A batch of the images that have no copies yet, such as a library from before them.
+                'images' => ['label' => 'Smaller image copies', 'every' => 300, 'run' => function (): void {
+                    if ($this->media()->makeMissingCopies(20) > 0) {
+                        $this->pageCache?->clear();
+                    }
+                }],
                 'backup' => ['label' => 'Daily backup', 'every' => 86400, 'run' => function (): void {
                     if ($this->settings()->bool('backups.daily', true)) {
                         $name = $this->backups()->create(time());
@@ -969,6 +975,7 @@ final class App
         $r->get('/admin/account', [Admin\AccountController::class, 'show'], $admin);
         $r->post('/admin/account', [Admin\AccountController::class, 'saveProfile'], $confirm);
         $r->post('/admin/account/password', [Admin\AccountController::class, 'changePassword'], $admin);
+        $r->post('/admin/account/language', [Admin\AccountController::class, 'saveLanguage'], $admin);
         $r->get('/admin/account/two-factor', [Admin\AccountController::class, 'totpSetup'], $admin);
         $r->post('/admin/account/two-factor', [Admin\AccountController::class, 'enableTotp'], $confirm);
         $r->post('/admin/account/two-factor/disable', [Admin\AccountController::class, 'disableTotp'], $confirm);
@@ -1166,6 +1173,7 @@ final class App
         // An upload larger than post_max_size arrives empty, with no token: the controller checks it itself.
         $r->post('/admin/media', [Admin\MediaController::class, 'upload'], $media + ['csrf' => false]);
         $r->get('/admin/media/library', [Admin\MediaController::class, 'library'], $admin);
+        $r->get('/admin/media/{id:\d+}', [Admin\MediaController::class, 'show'], $admin);
         $r->post('/admin/media/{id:\d+}/alt', [Admin\MediaController::class, 'alt'], $admin);
         $r->get('/admin/media/{id:\d+}/delete', [Admin\MediaController::class, 'confirmDelete'], $admin + ['permission' => 'media.manage']);
         $r->post(

@@ -235,7 +235,7 @@ final class Entries
      * with a term, only the entries filed under it.
      *
      * @return list<array{title: string, path: string, published_at: string, excerpt: string, author: string, category: string,
-     *                    image: array{src: string, width: int|null, height: int|null}|null}>
+     *                    image: array{src: string, media: int, width: int|null, height: int|null}|null}>
      */
     public function latest(string $type, string $locale, int $count, ?int $termId = null, int $offset = 0, string $order = 'newest'): array
     {
@@ -252,7 +252,7 @@ final class Entries
             $in = ' AND c.id IN (SELECT content_id FROM content_terms WHERE term_id IN (' . implode(', ', $ids) . '))';
         }
         $rows = $this->db->all(
-            'SELECT c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.width, m.height, ' . self::CARD . '
+            'SELECT c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.id AS media, m.width, m.height, ' . self::CARD . '
              FROM content c LEFT JOIN media m ON m.id = c.image_id LEFT JOIN users u ON u.id = c.author_id
              WHERE c.type = :type AND c.locale = :locale AND c.status = :status AND c.published_at <= :now'
             . $in
@@ -273,7 +273,7 @@ final class Entries
      *
      * @param list<int> $ids
      * @return list<array{title: string, path: string, published_at: string, excerpt: string, author: string, category: string,
-     *                    image: array{src: string, width: int|null, height: int|null}|null}>
+     *                    image: array{src: string, media: int, width: int|null, height: int|null}|null}>
      */
     public function cards(array $ids): array
     {
@@ -281,7 +281,7 @@ final class Entries
             return [];
         }
         $rows = $this->db->all(
-            'SELECT c.id, c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.width, m.height, ' . self::CARD . '
+            'SELECT c.id, c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.id AS media, m.width, m.height, ' . self::CARD . '
              FROM content c LEFT JOIN media m ON m.id = c.image_id LEFT JOIN users u ON u.id = c.author_id
              WHERE c.id IN (' . implode(', ', array_map(intval(...), $ids)) . ')',
         );
@@ -302,7 +302,7 @@ final class Entries
     /**
      * @param array<string, mixed> $row
      * @return array{title: string, path: string, published_at: string, excerpt: string, author: string, category: string,
-     *               image: array{src: string, width: int|null, height: int|null}|null}
+     *               image: array{src: string, media: int, width: int|null, height: int|null}|null}
      */
     private static function card(array $row): array
     {
@@ -315,6 +315,7 @@ final class Entries
             'category' => (string) ($row['category'] ?? ''),
             'image' => $row['image'] === null ? null : [
                 'src' => '/uploads/' . $row['image'],
+                'media' => (int) $row['media'],
                 'width' => $row['width'] === null ? null : (int) $row['width'],
                 'height' => $row['height'] === null ? null : (int) $row['height'],
             ],

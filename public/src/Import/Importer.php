@@ -50,6 +50,7 @@ use Dotify\Lumos\Utils\Slug;
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
  *                           front: array{shows: string, page: int}, logo?: int, kit?: int, kit_read?: bool, types?: list<string>,
  *                           identity?: array{name: string, favicon: int, timezone: string},
+ *                           discussion?: array{open: bool, registered: bool},
  *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>, language?: string,
  *                           fonts?: list<string>,
  *                           items?: list<array{kind: string, id: int, title: string, what: string}>,
@@ -175,6 +176,11 @@ final class Importer
                 'timezone' => is_string($site['timezone'] ?? null) ? trim($site['timezone']) : '',
             ],
             'types' => array_map(strval(...), array_keys($counts)),
+            // Whether new posts took comments and only from registered users: an older exporter does not say.
+            ...(is_array($site['comments'] ?? null) ? ['discussion' => [
+                'open' => ($site['comments']['open'] ?? false) === true,
+                'registered' => ($site['comments']['registered'] ?? false) === true,
+            ]] : []),
             'custom' => array_values(array_filter(
                 array_map(strval(...), array_keys($counts)),
                 static fn (string $type): bool => !in_array($type, ['post', 'page'], true) && preg_match(self::NOT_CONTENT, $type) !== 1
@@ -460,7 +466,14 @@ final class Importer
         $type = $wordpress === null ? $state['step'] : 'entry';
         $list = $this->client->get('entries', ['type' => $wordpress ?? $type, 'page' => $state['page']]);
         $entries = $this->app->entries();
+        // Posts and pages keep their fields apart from the added types' (Types::fieldsOf), but are mapped the same way.
         $kind = null;
+        if ($wordpress === null) {
+            $kind = [
+                'key' => $type, 'name' => '', 'plural' => '', 'base' => '', 'public' => true,
+                'fields' => Types::fieldsOf($this->app->settings(), $type),
+            ];
+        }
         foreach (self::items($list) as $item) {
             if ($wordpress !== null) {
                 $kind ??= $this->type($state, $wordpress, $item);
@@ -497,15 +510,16 @@ final class Importer
                 $input['excerpt'] = mb_substr(trim(strip_tags((string) ($item['excerpt'] ?? ''))), 0, 1000);
                 $input['published_at'] = is_string($item['date'] ?? null) ? $item['date'] : null;
                 $input['author_name'] = is_string($item['author'] ?? null) ? $item['author'] : '';
+                if (is_bool($item['comments'] ?? null)) {
+                    $input['comments'] = $item['comments'];
+                }
             }
             // Kept as they are here when the old site has none.
             $seo = $this->seo($state, is_array($item['seo'] ?? null) ? $item['seo'] : [], $input['title']);
             if ($seo !== []) {
                 $input['seo'] = $seo;
             }
-            if ($kind !== null) {
-                [$kind, $input['fields']] = $this->fields($state, $item, $kind);
-            }
+            [$kind, $input['fields']] = $this->fields($state, $item, $kind);
             try {
                 $mapped = $this->mapped($state['site'], $type, $id);
                 $current = $mapped === null ? null : $entries->find($mapped);
@@ -527,12 +541,12 @@ final class Importer
                 for ($n = 2;; $n++) {
                     try {
                         if ($this->dry) {
-                            $entries->check($kind['key'] ?? $type, $locale, $input, $current);
+                            $entries->check($kind['key'], $locale, $input, $current);
                             $entry = null;
                         } elseif ($current !== null) {
                             $entry = $entries->update($current, $input, null, $this->userId);
                         } else {
-                            $entry = $entries->create($kind['key'] ?? $type, $locale, $input, $this->userId);
+                            $entry = $entries->create($kind['key'], $locale, $input, $this->userId);
                         }
                         break;
                     } catch (ValidationException $exception) {
@@ -665,10 +679,15 @@ final class Importer
                 static fn (array $row): array => isset($widened[$row['key']]) ? ['kind' => 'text', 'options' => ''] + $row : $row,
                 Fields::rows($type['fields']),
             );
-            $type = Types::save($this->app->settings(), $type['key'], [
-                'name' => $type['name'], 'plural' => $type['plural'], 'base' => $type['base'], 'public' => $type['public'],
-                'fields' => [...$rows, ...$added],
-            ], true, $this->app->contentLocales());
+            $rows = [...$rows, ...$added];
+            if (in_array($type['key'], ['page', 'post'], true)) {
+                $type['fields'] = Types::saveFields($this->app->settings(), $type['key'], $rows);
+            } else {
+                $type = Types::save($this->app->settings(), $type['key'], [
+                    'name' => $type['name'], 'plural' => $type['plural'], 'base' => $type['base'], 'public' => $type['public'],
+                    'fields' => $rows,
+                ], true, $this->app->contentLocales());
+            }
             // A key made twice gets a suffix: values follow the key the type kept for each label.
             $kept = array_column($type['fields'], 'key', 'label');
             foreach ($added as $field) {
@@ -1447,7 +1466,8 @@ final class Importer
 
     /**
      * The site's name, icon and time zone, which WordPress keeps and Elementor's site identity writes. Lumos keeps no
-     * tagline, so that stays behind. A dry run counts them and writes nothing.
+     * tagline, so that stays behind. Comments are turned on when the old site took them. A dry run counts them and
+     * writes nothing.
      *
      * @param State $state
      */
@@ -1466,6 +1486,16 @@ final class Importer
         if ($icon !== null && ($this->dry || $this->app->media()->image($icon) !== null)) {
             if (!$this->dry) {
                 $settings->set('site.favicon', $icon);
+            }
+            $this->count($state, 'setting', 'updated');
+        }
+        // Comments: turned on when the old site took them on new posts, for whoever it took them from. A site whose
+        // comments are already on keeps its own choice.
+        $discussion = $state['discussion'] ?? null;
+        if ($discussion !== null && $discussion['open'] && !$settings->bool('comments.enabled')) {
+            if (!$this->dry) {
+                $settings->set('comments.enabled', true);
+                $settings->set('comments.who', $discussion['registered'] ? 'signed-in' : 'everyone');
             }
             $this->count($state, 'setting', 'updated');
         }

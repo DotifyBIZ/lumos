@@ -441,10 +441,11 @@ final class PostsController extends Controller
         if (array_key_exists('seo', $form)) {
             $input['seo'] = self::seo($form);
         }
-        if ($this->kind !== null) {
+        $defined = Types::fieldsOf($this->app->settings(), $this->type);
+        if ($defined !== []) {
             $media = fn (int $id): ?array => $this->app->media()->find($id);
             $entries = fn (int $id): ?string => $this->app->entries()->find($id)?->type;
-            $input['fields'] = Fields::values($this->kind['fields'], self::fields($form), $media, $entries);
+            $input['fields'] = Fields::values($defined, self::fields($form), $media, $entries);
         }
 
         return $input;
@@ -788,6 +789,7 @@ final class PostsController extends Controller
             ? array_map(intval(...), $old['categories'])
             : array_column(array_filter($filed, static fn (array $term): bool => $term['taxonomy'] === 'category'), 'id');
 
+        $defined = Types::fieldsOf($this->app->settings(), $this->type);
         $fieldValues = is_array($old['fields'] ?? null) ? self::fields($old) : $entry->fields ?? [];
         $seo = array_key_exists('seo', $old) ? self::seo($old) : $entry->seo ?? [];
         $seoImageId = $seo['image'] ?? 0;
@@ -820,10 +822,10 @@ final class PostsController extends Controller
             'seoImage' => $seoImage,
             'keyword' => $entry === null ? [] : Keyword::of($entry->proposed()),
             'categories' => $this->type === 'post' ? $this->app->terms()->all('category', $locale) : [],
-            'fields' => $this->kind['fields'] ?? [],
+            'fields' => $defined,
             'fieldValues' => $fieldValues,
-            'fieldFiles' => $this->files($this->kind['fields'] ?? [], $fieldValues),
-            'fieldChoices' => $this->choices($this->kind['fields'] ?? [], $locale),
+            'fieldFiles' => $this->files($defined, $fieldValues),
+            'fieldChoices' => $this->choices($defined, $locale),
             'translations' => $entry === null ? [] : $this->translationChoices($entry),
             'chosen' => $chosen,
             'image' => $image === null ? null : $image + ['id' => $imageId],

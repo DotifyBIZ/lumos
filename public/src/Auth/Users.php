@@ -81,6 +81,12 @@ final class Users
         ], ['id' => $id]);
     }
 
+    /** The language of the admin for this user; null for the site's. */
+    public function setLocale(int $id, ?string $locale): void
+    {
+        $this->db->update('users', ['locale' => $locale, 'updated_at' => Database::now()], ['id' => $id]);
+    }
+
     /** A short bio in plain text, and a picture from the media library (its id; null for none). */
     public function updateAbout(int $id, string $bio, ?int $pictureId, Media $media): void
     {

@@ -24,6 +24,9 @@ final class Types
 {
     public const SETTING = 'content.types';
 
+    /** The fields of posts and pages, by type: they are not added types, so they are kept apart. */
+    public const BUILT_IN_FIELDS = 'content.fields';
+
     /** The keys Lumos itself stores entries under. */
     public const BUILT_IN = ['page', 'post', 'template'];
 
@@ -62,6 +65,37 @@ final class Types
         }
 
         return $types;
+    }
+
+    /**
+     * The fields of a type: an added type's, or those of posts and pages.
+     *
+     * @return list<Field>
+     */
+    public static function fieldsOf(Settings $settings, string $key): array
+    {
+        if (!in_array($key, ['page', 'post'], true)) {
+            return self::find($settings, $key)['fields'] ?? [];
+        }
+        $stored = $settings->get(self::BUILT_IN_FIELDS);
+
+        return self::fields(is_array($stored) ? $stored[$key] ?? [] : []);
+    }
+
+    /**
+     * Sets the fields of posts or of pages.
+     *
+     * @param list<array<string, mixed>> $rows as Fields::define() takes them
+     * @return list<Field>
+     * @throws ValidationException
+     */
+    public static function saveFields(Settings $settings, string $key, array $rows): array
+    {
+        $fields = Fields::define($rows, ['page', 'post', ...array_keys(self::all($settings))]);
+        $stored = $settings->get(self::BUILT_IN_FIELDS);
+        $settings->set(self::BUILT_IN_FIELDS, array_merge(is_array($stored) ? $stored : [], [$key => $fields]));
+
+        return $fields;
     }
 
     /** @return Type|null */
