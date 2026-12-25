@@ -458,34 +458,28 @@ final class SiteController
         return $languages;
     }
 
-    /** The cookie banner's style and script, with what the script needs to know: the tools, the words, the policy. */
-    private function banner(View $view, Consent $consent, string $home): string
+    /**
+     * The cookie banner: its look as CSS variables, allowed by their hash, its closed markup in a template, and its
+     * script with what it needs to know: the question's version, where answers go and the tools to load.
+     *
+     * @param array<string, list<string>> $csp
+     */
+    private function banner(View $view, Consent $consent, string $home, array &$csp): string
     {
         $settings = $this->app->settings();
         $policy = $this->linked($settings->int('consent.page'), $home);
-        $config = [
-            'v' => $consent->version(),
-            'url' => $view->url('/consent'),
-            'tools' => $consent->tools(),
-            'button' => $settings->bool('consent.button', true),
-            'policy' => $policy === null || $policy['path'] === '' ? '' : $view->url($policy['path']),
-            't' => [
-                'title' => $settings->string('consent.title') !== '' ? $settings->string('consent.title') : $view->t('Cookies'),
-                'text' => $settings->string('consent.text') !== '' ? $settings->string('consent.text') : $view->t(
-                    'We would like to use cookies to see how the site is used and to measure our ads. You decide.',
-                ),
-                'policy' => $view->t('Privacy policy'),
-                'statistics' => $view->t('Statistics'),
-                'marketing' => $view->t('Marketing'),
-                'accept' => $view->t('Accept all'),
-                'reject' => $view->t('Reject all'),
-                'choose' => $view->t('Choose'),
-                'save' => $view->t('Save choice'),
-                'settings' => $view->t('Cookie settings'),
-            ],
-        ];
+        $design = $consent->design();
+        $css = Consent::css($design);
+        $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $css, true)) . "'";
+        $config = ['v' => $consent->version(), 'url' => $view->url('/consent'), 'tools' => $consent->tools()];
 
-        return '<link rel="stylesheet" href="' . $view->asset('assets/consent.css') . '">'
+        return '<link rel="stylesheet" href="' . $view->asset('assets/consent.css') . '"><style>' . $css . '</style>'
+            . '<template id="l-consent">' . $view->insert('partials/consent', [
+                'design' => $design,
+                't' => $view->translator(),
+                'policy' => $policy === null || $policy['path'] === '' ? '' : $view->url($policy['path']),
+                'button' => $settings->bool('consent.button', true),
+            ]) . '</template>'
             . '<script src="' . $view->asset('assets/consent.js') . '" data-config="'
             . $view->e((string) json_encode($config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) . '" defer></script>';
     }
@@ -984,8 +978,8 @@ final class SiteController
         $csp = [];
         $consent = $this->app->consent();
         if (!$editor && $consent->used()) {
-            $head .= $this->banner($view, $consent, $home);
             $csp = $consent->csp();
+            $head .= $this->banner($view, $consent, $home, $csp);
         }
         // Search engines learn the entry's versions in other languages, each linking all the others and itself.
         $own = array_filter($languages, static fn (array $language): bool => $language['own']);

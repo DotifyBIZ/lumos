@@ -7,6 +7,7 @@ namespace Dotify\Lumos\Tests\Integration;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
+use Dotify\Lumos\Consent;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
@@ -17,7 +18,14 @@ final class ConsentTest extends DatabaseTestCase
 {
     private const VISITOR = '0123456789abcdef0123456789abcdef';
 
+    /** The tools part of the form, with one tool so the site shows the banner. */
+    private const FORM = [
+        'ga4' => 'G-ABC123XYZ', 'gtm' => '', 'matomo_url' => '', 'matomo_site' => '', 'pixel' => '', 'page' => '0', 'button' => '1',
+    ];
+
     private App $app;
+
+    private ?int $admin = null;
 
     protected function setUp(): void
     {
@@ -37,7 +45,7 @@ final class ConsentTest extends DatabaseTestCase
         $this->signIn();
         $saved = $this->post('/admin/cookies', [
             'ga4' => 'g-abc123xyz', 'gtm' => '', 'matomo_url' => 'https://stats.example.com', 'matomo_site' => '3',
-            'pixel' => '123456789012345', 'title' => '', 'text' => '', 'page' => '0', 'button' => '1',
+            'pixel' => '123456789012345', 'page' => '0', 'button' => '1',
         ]);
         self::assertSame(302, $saved->status);
         self::assertSame('G-ABC123XYZ', $this->app->consent()->tools()['ga4']);
@@ -52,7 +60,7 @@ final class ConsentTest extends DatabaseTestCase
         self::assertIsArray($config);
         self::assertSame(2, $config['v']);
         self::assertSame(['G-ABC123XYZ', 'https://stats.example.com/'], [$config['tools']['ga4'], $config['tools']['matomo_url']]);
-        self::assertSame('Akceptuj wszystkie', $config['t']['accept']);
+        self::assertStringContainsString('data-consent="accept">Akceptuj wszystkie<', $page->body);
         $csp = (string) $page->header('Content-Security-Policy');
         self::assertStringContainsString('https://www.googletagmanager.com', $csp);
         self::assertStringContainsString('https://stats.example.com', $csp);
@@ -109,7 +117,7 @@ final class ConsentTest extends DatabaseTestCase
         $this->signIn();
         $refused = $this->post('/admin/cookies', [
             'ga4' => 'UA-1234-5', 'gtm' => 'GTM-1', 'matomo_url' => 'http://stats.example.com', 'matomo_site' => '',
-            'pixel' => 'abc', 'title' => '', 'text' => '', 'page' => '999', 'button' => '',
+            'pixel' => 'abc', 'page' => '999', 'button' => '',
         ]);
         self::assertSame(422, $refused->status);
         foreach (['ga4', 'gtm', 'matomo_url', 'pixel', 'page'] as $field) {
@@ -118,13 +126,126 @@ final class ConsentTest extends DatabaseTestCase
         self::assertFalse($this->app->consent()->used());
     }
 
+    public function testTheBannerIsDrawnAsTheOwnerMadeItInEachLayout(): void
+    {
+        $this->app->consent()->save(['ga4' => 'G-ABC123XYZ', 'gtm' => '', 'matomo_url' => '', 'matomo_site' => '', 'pixel' => '']);
+        $this->signIn();
+        foreach (Consent::LAYOUTS as $layout) {
+            $saved = $this->post('/admin/cookies', self::FORM + [
+                'layout' => $layout, 'buttons' => 'pill', 'font' => 'georgia', 'background' => '#FFF8E7', 'color' => '#222222',
+                'button_background' => '#0b5394', 'button_color' => '#ffffff', 'title' => ['pl' => 'Ciasteczka'],
+                'text' => ['pl' => 'Pytamy <b>grzecznie</b>.'],
+            ]);
+            self::assertSame(302, $saved->status, $layout);
+            $page = $this->visit('/kawa');
+            self::assertStringContainsString('<dialog class="l-consent l-consent--' . $layout . ' l-consent--pill"', $page->body, $layout);
+        }
+        self::assertStringContainsString('>Ciasteczka</h2>', $page->body);
+        self::assertStringContainsString('Pytamy &lt;b&gt;grzecznie&lt;/b&gt;.', $page->body, 'The words are text, not markup.');
+        $css = '.l-consent,.l-consent__open{--lc-bg:#fff8e7;--lc-fg:#222222;--lc-btn:#0b5394;--lc-btn-fg:#ffffff;--lc-font:'
+            . Consent::FONTS['Georgia'] . '}';
+        self::assertStringContainsString('<style>' . $css . '</style>', $page->body);
+        $hash = "'sha256-" . base64_encode(hash('sha256', $css, true)) . "'";
+        self::assertStringContainsString($hash, (string) $page->header('Content-Security-Policy'), 'Allowed by its hash.');
+        // The categories stay the three the site loads tools by: necessary always, statistics and marketing as chosen.
+        preg_match_all('#<input type="checkbox"([^>]*)>#', $page->body, $boxes);
+        self::assertSame([' checked disabled', ' name="s"', ' name="m"'], $boxes[1]);
+        self::assertStringContainsString('<template id="l-consent"><dialog', $page->body, 'Closed until the script opens it.');
+        self::assertSame(1, substr_count($page->body, 'data-consent="reject"'));
+
+        $this->post('/admin/cookies', self::FORM + ['font' => 'system-ui']);
+        self::assertSame('system-ui', $this->app->consent()->design()['font']);
+    }
+
+    public function testAWrongBannerIsRefusedAndNothingIsSaved(): void
+    {
+        $this->signIn();
+        $refused = $this->post('/admin/cookies', self::FORM + [
+            'layout' => 'popup', 'buttons' => 'shiny', 'font' => 'Comic Sans', 'background' => 'red', 'color' => '#12345',
+            'button_background' => 'url(x)', 'button_color' => '#ffffff;}', 'title' => ['pl' => str_repeat('a', 121)],
+            'text' => ['pl' => str_repeat('a', 601)],
+        ]);
+        self::assertSame(422, $refused->status);
+        $fields = ['layout', 'buttons', 'font', 'background', 'color', 'button_background', 'button_color', 'title-pl', 'text-pl'];
+        foreach ($fields as $field) {
+            self::assertStringContainsString('id="' . $field . '-error"', $refused->body, $field);
+        }
+        self::assertNull($this->app->settings()->get('consent.design'));
+    }
+
+    public function testTheDefaultsTakeTheBrandsColoursThatCanBeRead(): void
+    {
+        $defaults = $this->app->consent()->design();
+        self::assertSame(['box', '#ffffff', '#1f2328', '#1f2328', '#ffffff', '', 'rounded'], array_values(array_slice($defaults, 0, 7)));
+
+        $this->app->palette()->save([
+            ['name' => 'Primary', 'value' => '#FC0'],
+            ['name' => 'Accent', 'value' => '#0B5394'],
+            ['name' => 'Text', 'value' => '#333333'],
+        ]);
+        $design = $this->app->consent()->design();
+        self::assertSame('#0b5394', $design['button_background'], 'A yellow too light for white words is passed over.');
+        self::assertSame('#333333', $design['color']);
+        self::assertSame([], Consent::lowContrast($design));
+    }
+
+    public function testColoursThatAreHardToReadAreFlagged(): void
+    {
+        self::assertEqualsWithDelta(21.0, Consent::contrast('#000000', '#ffffff'), 0.01);
+        self::assertEqualsWithDelta(4.54, Consent::contrast('#767676', '#ffffff'), 0.01);
+        $design = $this->app->consent()->design();
+        self::assertSame(['text'], Consent::lowContrast(['color' => '#aaaaaa'] + $design));
+        self::assertSame(['buttons'], Consent::lowContrast(['button_color' => '#3a3f44'] + $design));
+        self::assertSame(
+            ['buttons'],
+            Consent::lowContrast(['buttons' => 'outline', 'button_background' => '#ffffff'] + $design),
+            'An outline button\'s words are its colour on the background.',
+        );
+
+        $this->signIn();
+        $this->post('/admin/cookies', self::FORM + ['color' => '#aaaaaa']);
+        $screen = $this->app->handle(new Request('GET', '/admin/cookies', ''));
+        self::assertStringContainsString('role="status" data-low="text">', $screen->body, 'Saved, with a warning.');
+        self::assertStringContainsString('data-low="buttons" hidden', $screen->body);
+    }
+
+    public function testEachLanguageHasItsOwnWordsAndAPreview(): void
+    {
+        $this->app->settings()->set('content.locales', ['pl', 'en']);
+        $this->app->settings()->set('consent.title', 'Stary tytuł');
+        $this->app->entries()->create('page', 'en', ['title' => 'Coffee', 'status' => Entries::PUBLISHED], null);
+        $this->app->consent()->save(['ga4' => 'G-ABC123XYZ', 'gtm' => '', 'matomo_url' => '', 'matomo_site' => '', 'pixel' => '']);
+        self::assertSame('Stary tytuł', $this->app->consent()->design()['texts']['pl']['title'], 'The words from before stay.');
+
+        $this->signIn();
+        $screen = $this->app->handle(new Request('GET', '/admin/cookies', ''));
+        self::assertStringContainsString('data-language="en"', $screen->body);
+        self::assertStringContainsString('<template data-banner="pl"><dialog', $screen->body);
+        self::assertStringContainsString('data-consent="accept">Accept all<', $screen->body, 'The English preview speaks English.');
+        $this->post('/admin/cookies', self::FORM + ['title' => ['pl' => 'Ciasteczka', 'en' => 'Cookies, briefly'], 'text' => ['pl' => '']]);
+
+        $english = $this->visit('/en/coffee');
+        self::assertStringContainsString('>Cookies, briefly</h2>', $english->body);
+        self::assertStringContainsString('data-consent="reject">Reject all<', $english->body);
+        self::assertStringContainsString('>Ciasteczka</h2>', $this->visit('/kawa')->body);
+    }
+
+    private function visit(string $path): Response
+    {
+        $this->app->auth()->logout();
+        $page = $this->app->handle(new Request('GET', $path, ''));
+        $this->signIn();
+
+        return $page;
+    }
+
     /** @param array<string, string> $body */
     private function answer(array $body): Response
     {
         return $this->app->handle(new Request('POST', '/consent', '', body: $body));
     }
 
-    /** @param array<string, string> $body */
+    /** @param array<string, mixed> $body */
     private function post(string $path, array $body): Response
     {
         return $this->app->handle(new Request('POST', $path, '', body: [Csrf::FIELD => $this->app->csrf()->token()] + $body));
@@ -133,7 +254,7 @@ final class ConsentTest extends DatabaseTestCase
     private function signIn(): void
     {
         $roleId = (int) (new Roles(self::$db))->idOf(Roles::ADMIN);
-        $id = $this->app->users()->create('admin@example.com', 'Admin', $roleId, 'correct horse battery staple');
+        $id = $this->admin ??= $this->app->users()->create('admin@example.com', 'Admin', $roleId, 'correct horse battery staple');
         $this->app->handle(new Request('GET', '/admin/login', ''));
         $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');
     }
