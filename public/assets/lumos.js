@@ -124,7 +124,7 @@
   });
   on('input[data-pick]', 'change', (event, box) => { if (box.form) pickSync(box.form); });
 
-  on('select[data-autosubmit]', 'change', (event, select) => select.form?.requestSubmit());
+  on('select[data-autosubmit], input[data-autosubmit]', 'change', (event, field) => field.form?.requestSubmit());
 
   // An image from the media library (partials/image-field.php): chosen in a dialog, kept as its id.
   document.querySelectorAll('[data-image-field]').forEach((root) => {

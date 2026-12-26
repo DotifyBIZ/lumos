@@ -68,7 +68,7 @@ final class Layout
     /** @var list<string> */
     private array $kept = [];
 
-    /** @param \Closure(int): (array{src: string, width: int|null, height: int|null}|null) $image */
+    /** @param \Closure(int, bool=): (array{src: string, width: int|null, height: int|null}|null) $image */
     private function __construct(private readonly bool $design, private readonly bool $html, private readonly \Closure $image)
     {
     }
@@ -81,7 +81,7 @@ final class Layout
      * @param array<mixed>|null $stored the stored document; null for a new entry
      * @param bool              $design the author may change styles (content.design)
      * @param bool              $html   the author may write raw HTML (content.html)
-     * @param \Closure(int): (array{src: string, width: int|null, height: int|null}|null) $image finds an uploaded image
+     * @param \Closure(int, bool=): (array{src: string, width: int|null, height: int|null}|null) $image finds an uploaded image
      * @return array{v: int, sections: list<array<string, mixed>>}
      */
     public static function clean(mixed $input, ?array $stored, bool $design, bool $html, \Closure $image): array

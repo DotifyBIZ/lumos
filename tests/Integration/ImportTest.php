@@ -81,7 +81,10 @@ final class ImportTest extends DatabaseTestCase
         $root = $this->app->terms()->find('category', 'pl', 'wszystko')['id'] ?? 0;
         $parent = $this->app->db()->value('SELECT parent_id FROM terms WHERE id = ?', [$child]);
         self::assertSame($root, (int) $parent, 'A category keeps its parent.');
-        self::assertSame('This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.', $state['problems'][0]['reason']);
+        self::assertSame(
+            'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG, PDF or Lottie JSON.',
+            $state['problems'][0]['reason'],
+        );
 
         $entries = $this->app->entries();
         $about = $entries->findByPath('pl', '/o-nas') ?? self::fail('The page did not come in.');
@@ -529,7 +532,7 @@ final class ImportTest extends DatabaseTestCase
         }
         self::assertSame($state['widgets'], $dry['widgets'], 'The widgets it cannot convert yet.');
         self::assertContains(['kind' => 'page', 'id' => 10, 'title' => 'O nas', 'what' => 'created'], $dry['items']);
-        $refused = 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.';
+        $refused = 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG, PDF or Lottie JSON.';
         self::assertContains(['kind' => 'media', 'id' => 31, 'title' => 'Program', 'reason' => $refused], $dry['problems']);
 
         // After the import, what it brought in is updated.
@@ -627,6 +630,21 @@ final class ImportTest extends DatabaseTestCase
         self::assertNull(ImportScripts::decide($this->app, 0, true));
         $tools = $this->app->consent()->tools();
         self::assertSame(['https://stats.example.com/', '3'], [$tools['matomo_url'], $tools['matomo_site']]);
+    }
+
+    public function testTheReportShowsAMatomoByItsHostAndSite(): void
+    {
+        $state = $this->import();
+        $code = '<script>var u="https://stats.example.com/"; _paq.push(["setSiteId", "3"]);</script>';
+        $state['scripts'] = [ImportScripts::script('head', '', $code) ?? self::fail('No script.')];
+        $this->app->settings()->set(Importer::STATE, $state);
+        $role = (int) (new Roles(self::$db))->idOf('owner');
+        $owner = $this->app->users()->create('boss@example.com', 'Boss', $role, 'correct horse battery staple');
+        $this->app->handle(new Request('GET', '/admin/login', ''));
+        $this->app->auth()->login($this->app->users()->find($owner) ?? self::fail(), 'password');
+
+        $screen = $this->app->handle(new Request('GET', '/admin/import', ''))->body;
+        self::assertStringContainsString('Matomo stats.example.com · 3</span>', $screen);
     }
 
     public function testAnExporterWithoutScriptsListsNone(): void

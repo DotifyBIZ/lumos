@@ -2,18 +2,40 @@ site_name: Lumos
 
 nav:
   - Overview: index.md
+  - For editors:
+      - Getting started: editors/index.md
+      - Pages and posts: editors/pages-and-posts.md
+      - Media: editors/media.md
+      - Menus: editors/menus.md
+      - Forms and comments: editors/forms-and-comments.md
+      - Po polsku:
+          - Dla redaktorów: editors/index.pl.md
+          - Strony i wpisy: editors/pages-and-posts.pl.md
+          - Media: editors/media.pl.md
+          - Menu: editors/menus.pl.md
+          - Formularze i komentarze: editors/forms-and-comments.pl.md
   - For admins:
-      - Deployment: deployment.md
+      - Overview: admins/index.md
+      - Installation: admins/installation.md
+      - Updates and backups: admins/updates.md
+      - Settings: admins/settings.md
+      - Importing a WordPress site: admins/wordpress-import.md
+      - Privacy and cookies: admins/privacy-and-cookies.md
+      - Security: admins/security.md
+      - Monitoring: admins/monitoring.md
+  - For developers:
+      - Local development: developers/index.md
+      - Modules and themes: developers/modules-and-themes.md
+      - Release: developers/release.md
   - For the owner:
       - Ownership: ownership.md
-  - For developers:
-      - Local development: development.md
   - Decisions:
       - Overview: adr/README.md
       - 0001 No framework, no runtime dependencies: adr/0001-no-framework-no-runtime-dependencies.md
       - 0002 Structure inside the document root: adr/0002-structure-inside-the-document-root.md
       - 0003 Page bodies are layouts: adr/0003-page-bodies-are-layouts.md
       - 0004 WordPress sites move in through an exporter: adr/0004-wordpress-sites-move-in-through-an-exporter.md
+      - 0005 A bundled Lottie player: adr/0005-a-bundled-lottie-player.md
 
 plugins:
   - techdocs-core

@@ -13,6 +13,7 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Csrf;
 
 /** The site settings screen, and the languages it will not let go of. */
@@ -270,6 +271,46 @@ final class SettingsTest extends DatabaseTestCase
             self::$db->pdo()->rollBack();
         }
     }
+
+    public function testTheLargestFileCanBeSet(): void
+    {
+        $this->signIn('admin');
+        $form = (string) preg_replace('/\s+/', ' ', $this->get('/admin/settings')->body);
+        self::assertStringContainsString('name="largest_mb" min="1" max="512" required value="20"', $form);
+
+        $this->post(['largest_mb' => '64'] + $this->valid());
+        self::assertSame(64, $this->app->settings()->int(Media::LARGEST));
+        $this->post($this->valid());
+        self::assertSame(64, $this->app->settings()->int(Media::LARGEST), 'A form without it keeps the limit.');
+
+        foreach (['0', '513', '2.5', 'many'] as $wrong) {
+            $response = $this->post(['largest_mb' => $wrong] + $this->valid());
+            self::assertSame(422, $response->status, $wrong);
+            self::assertStringContainsString('Podaj rozmiar od 1 do 512 MB.', $response->body);
+        }
+        self::assertSame(64, $this->app->settings()->int(Media::LARGEST));
+    }
+
+    public function testOtherAddressesCanBeSentToTheSitesOwn(): void
+    {
+        $this->app->settings()->set('site.url', 'https://www.example.com');
+        $at = fn (string $host, bool $secure, string $method = 'GET', array $query = []): Response => $this->app->handle(
+            new Request($method, '/o-nas', '', query: $query, secure: $secure, host: $host),
+        );
+        self::assertNotSame(301, $at('old.example.org', true)->status, 'Off unless the owner chooses it.');
+
+        $this->signIn('admin');
+        self::assertStringContainsString('Przekierowuj inne adresy na https://www.example.com', $this->get('/admin/settings')->body);
+        $this->post(['one_address' => '1'] + $this->valid());
+        self::assertTrue($this->app->settings()->bool(App::ONE_ADDRESS));
+
+        $moved = $at('old.example.org', true, 'GET', ['a' => 'b c']);
+        self::assertSame([301, 'https://www.example.com/o-nas?a=b+c'], [$moved->status, $moved->header('Location')]);
+        self::assertSame('https://www.example.com/o-nas', $at('www.example.com', false)->header('Location'), 'Plain HTTP too.');
+        self::assertNotSame(301, $at('www.example.com', true)->status, 'Its own address stays.');
+        self::assertNotSame(301, $at('old.example.org', true, 'POST')->status, 'A form sent elsewhere is not resent.');
+    }
+
     /** @return array<string, string> a form that saves */
     private function valid(): array
     {

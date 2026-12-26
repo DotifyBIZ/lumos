@@ -67,7 +67,7 @@ issue in them is one pull request. A pull request closes its issue
   one they are skipped; with `LUMOS_TEST_DB_REQUIRED=1`, as in CI, they fail.
 - **Deployed by:** not from here. A site's own repository takes a Lumos
   release, adds its theme and modules, and uploads `public/` to the document
-  root. See [Deployment](docs/deployment.md).
+  root. See [Deployment](docs/admins/installation.md).
 
 ### Rules that keep it safe
 

@@ -16,7 +16,7 @@ For the team that owns Lumos in the catalog.
 |---|---|
 | PHP 8.2 or newer | Runs Lumos. |
 | MySQL 8.0 or MariaDB 10.6 or newer | All site data. |
-| Apache with `mod_rewrite`, or nginx | Keeps the code inside the document root private. See [Deployment](deployment.md). |
+| Apache with `mod_rewrite`, or nginx | Keeps the code inside the document root private. See [Installation](admins/installation.md). |
 | Fraunces (SIL Open Font License) | The admin's display font, shipped in `public/assets/fonts/`. |
 | Heroicons (MIT License) | The admin's icons, shipped in `public/assets/icons.svg`. |
 

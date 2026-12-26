@@ -57,7 +57,7 @@ use Dotify\Lumos\Utils\Ip;
  */
 final class App
 {
-    public const VERSION = '0.8.0';
+    public const VERSION = '0.9.0';
 
     /** The migration folders as the last run found them (migrationFingerprint()). */
     public const MIGRATED = 'migrations.fingerprint';
@@ -67,6 +67,9 @@ final class App
 
     /** Seconds after a failed run before a request tries again. */
     public const RETRY_MIGRATION = 300;
+
+    /** Whether a page asked for at another address (a second domain, plain HTTP) moves to the site's own. */
+    public const ONE_ADDRESS = 'site.one_address';
 
     public readonly Events $events;
 
@@ -261,6 +264,11 @@ final class App
                 if ($updating !== null) {
                     return $this->finish($updating, $area);
                 }
+                // Pages are kept only at the site's own address, so another one always reaches this.
+                $moved = $area === 'site' ? $this->toOwnAddress($request) : null;
+                if ($moved !== null) {
+                    return $this->finish($moved, $area);
+                }
             }
 
             $response = $this->finish($this->dispatch($request, $match->route, $match->params), $area);
@@ -349,8 +357,8 @@ final class App
         return $this->media ??= new Media(
             $this->db(),
             $this->uploadsDirectory ?? $this->root . '/uploads',
-            Media::limitBytes($this->settings()->int('media.max_upload_mb', 20)),
-            max(1, $this->settings()->int('media.max_upload_mb', 20)) * 1048576,
+            Media::limitBytes($this->settings()->int(Media::LARGEST, 20)),
+            max(1, $this->settings()->int(Media::LARGEST, 20)) * 1048576,
             log: $this->log,
         );
     }
@@ -928,6 +936,24 @@ final class App
     private function visitor(): ?User
     {
         return isset($this->request()->cookies[$this->session()->cookieName()]) ? $this->auth()->user() : null;
+    }
+
+    /**
+     * When the owner chose one address, a page asked for at another (a second domain, plain HTTP) moves there for good.
+     * Only GET and HEAD: a form sent elsewhere is not resent.
+     */
+    private function toOwnAddress(Request $request): ?Response
+    {
+        if (!in_array($request->method, ['GET', 'HEAD'], true) || !$this->settings()->bool(self::ONE_ADDRESS)) {
+            return null;
+        }
+        $url = rtrim($this->settings()->string('site.url'), '/');
+        if ($url === '' || $this->atOwnAddress($request)) {
+            return null;
+        }
+        $query = $request->query === [] ? '' : '?' . http_build_query($request->query);
+
+        return Response::redirect($url . $request->path . $query, 301);
     }
 
     private function atOwnAddress(Request $request): bool

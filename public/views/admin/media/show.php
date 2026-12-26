@@ -24,13 +24,13 @@ $size = $item['size'] >= 1048576 ? round($item['size'] / 1048576, 1) . ' MB' : m
 <section class="card">
     <div class="card__body stack">
         <a href="<?= $url ?>" target="_blank" rel="noopener">
-            <?php if ($item['width'] !== null) : ?>
+            <?php if (str_starts_with($item['mime'], 'image/')) : ?>
             <img class="media-detail__preview" src="<?= $url ?>" alt="<?= $this->e($item['alt']) ?>" width="<?= $item['width'] ?>" height="<?= $item['height'] ?>">
             <?php else : ?>
             <span class="media-tile__thumb cluster"><?= $this->icon('document', 'icon icon--lg') ?></span>
             <?php endif; ?>
         </a>
-        <p><?= $item['width'] !== null ? $item['width'] . ' × ' . $item['height'] . ' · ' : '' ?><?= $this->e($size) ?> · <?= $this->e($item['mime']) ?></p>
+        <p><?= $item['width'] !== null ? $item['width'] . ' × ' . $item['height'] . ' · ' : '' ?><?= $this->e($size) ?> · <?= $item['mime'] === 'application/json' ? $this->t('Lottie animation') : $this->e($item['mime']) ?></p>
         <?php if ($mayEdit) : ?>
         <form class="form" method="post" action="<?= $this->url('/admin/media/' . $item['id'] . '/alt') ?>">
             <?= $this->insert('partials/csrf') ?>

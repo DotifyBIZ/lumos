@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Dotify\Lumos\Controllers\Admin;
 
+use Dotify\Lumos\App;
 use Dotify\Lumos\Content\Contact;
 use Dotify\Lumos\Content\Schema;
 use Dotify\Lumos\Controllers\SiteController;
@@ -11,6 +12,7 @@ use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Database\Database;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Translator;
 
 /**
@@ -38,6 +40,8 @@ final class SettingsController extends Controller
         $youtube = $request->input('youtube') === '1';
         $review = $request->input('review') === '1';
         $comments = $request->input('comments') === '1';
+        $oneAddress = $request->input('one_address') === '1';
+        $largest = trim($request->input('largest_mb'));
         $who = $request->input('comments_who') === 'signed-in' ? 'signed-in' : 'everyone';
         $schema = array_key_exists($request->input('schema'), Schema::KINDS) ? $request->input('schema') : 'none';
         $robots = trim(str_replace("\r\n", "\n", $request->input('robots')));
@@ -61,6 +65,13 @@ final class SettingsController extends Controller
         if ($logo > 0 && $this->app->media()->image($logo) === null) {
             $errors['logo'] = $this->t('Choose an image from the media library.');
         }
+        // Left out of the form, the limit stays as it was.
+        $largestMb = $largest === ''
+            ? $this->app->settings()->int(Media::LARGEST, 20)
+            : filter_var($largest, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 512]]);
+        if ($largestMb === false) {
+            $errors['largest_mb'] = $this->t('Enter a size from 1 to 512 MB.');
+        }
         if (mb_strlen($robots) > 5000) {
             $errors['robots'] = $this->t('Keep robots.txt to at most 5000 characters.');
         }
@@ -77,6 +88,8 @@ final class SettingsController extends Controller
             $youtube,
             $review,
             $comments,
+            $oneAddress,
+            $largestMb,
             $who,
             $schema,
             $robots,
@@ -124,6 +137,8 @@ final class SettingsController extends Controller
             $settings->set('privacy.youtube', $youtube);
             $settings->set('content.review', $review);
             $settings->set('comments.enabled', $comments);
+            $settings->set(App::ONE_ADDRESS, $oneAddress);
+            $settings->set(Media::LARGEST, $largestMb);
             $settings->set('comments.who', $who);
             $settings->set('seo.schema', $schema);
             $settings->set('seo.robots', $robots);
@@ -133,6 +148,8 @@ final class SettingsController extends Controller
                 'front_page' => $front?->id,
                 'theme' => $theme,
                 'youtube' => $youtube,
+                'one_address' => $oneAddress,
+                'largest_mb' => $largestMb,
                 'review' => $review,
                 'comments' => $comments ? $who : 'off',
             ]);
@@ -166,6 +183,8 @@ final class SettingsController extends Controller
                 'youtube' => $settings->bool('privacy.youtube') ? '1' : '',
                 'review' => $settings->bool('content.review') ? '1' : '',
                 'comments' => $settings->bool('comments.enabled') ? '1' : '',
+                'one_address' => $settings->bool(App::ONE_ADDRESS) ? '1' : '',
+                'largest_mb' => (string) $settings->int(Media::LARGEST, 20),
                 'comments_who' => $settings->string('comments.who', 'everyone'),
                 'schema' => $settings->string('seo.schema', 'organization'),
                 'robots' => $settings->string('seo.robots', SiteController::ROBOTS),
@@ -182,6 +201,7 @@ final class SettingsController extends Controller
             'tasks' => $this->app->tasks()->all(),
             'runs' => $this->app->tasks()->report(),
             'cron' => '* * * * * php ' . $this->app->root . '/index.php tasks',
+            'address' => rtrim($settings->string('site.url', $this->app->request()->origin()), '/'),
         ], $status);
     }
 

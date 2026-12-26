@@ -18,6 +18,7 @@ declare(strict_types=1);
  * @var array<string, array{label: string, every: int}> $tasks the scheduled tasks (Tasks)
  * @var array<string, array{ran_at: string|null, started_by: string|null, error: string|null}> $runs their last runs
  * @var string $cron the line for the host's crontab
+ * @var string $address the site's own address
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Settings')]);
 $value = static fn (string $key): string => is_string($old[$key] ?? null) ? $old[$key] : $values[$key];
@@ -103,6 +104,12 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                     </select>
                     <?= $this->insert('partials/error', ['message' => $errors['timezone'] ?? null, 'id' => 'timezone-error']) ?>
                 </div>
+                <div class="field">
+                    <label class="field__label" for="largest_mb"><?= $this->t('Largest file (MB)') ?></label>
+                    <input class="input" type="number" id="largest_mb" name="largest_mb" min="1" max="512" required
+                        value="<?= $this->e($value('largest_mb')) ?>"<?= $invalid('largest_mb') ?>>
+                    <?= $this->insert('partials/error', ['message' => $errors['largest_mb'] ?? null, 'id' => 'largest_mb-error']) ?>
+                </div>
             </div>
             <input type="hidden" name="youtube" value="">
             <label class="check" title="<?= $this->t('YouTube then learns of every visitor') ?>">
@@ -113,6 +120,11 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
             <label class="check" title="<?= $this->t('Changes by people who may not publish wait for approval') ?>">
                 <input class="switch" type="checkbox" name="review" value="1"<?= $value('review') === '1' ? ' checked' : '' ?>>
                 <span><?= $this->t('Review changes before they go live') ?></span>
+            </label>
+            <input type="hidden" name="one_address" value="">
+            <label class="check">
+                <input class="switch" type="checkbox" name="one_address" value="1"<?= $value('one_address') === '1' ? ' checked' : '' ?>>
+                <span><?= $this->t('Send other addresses to %s', $address) ?></span>
             </label>
             <div class="cluster">
                 <input type="hidden" name="comments" value="">

@@ -209,6 +209,7 @@
     gallery: () => ({ images: [], lightbox: true }),
     carousel: () => ({ images: [], arrows: true, dots: true, autoplay: true, delay: 5000, loop: true }),
     video: () => ({ youtube: '', start: 0, media: null, alt: '', url: '' }),
+    lottie: () => ({ media: null, loop: true, label: '' }),
     share: () => ({ networks: ['facebook', 'x', 'linkedin'], labels: true }),
     map: () => ({ address: '', zoom: 14 }),
     search: () => ({ placeholder: '', button: '', live: true }),
@@ -1127,7 +1128,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'], ['account', 'user-circle'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['calendar', 'calendar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'], ['toc', 'queue-list'],
+    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['lottie', 'sparkles'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['calendar', 'calendar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'], ['toc', 'queue-list'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'], ['container', 'rectangle-group'],
     ['html', 'puzzle-piece']];
@@ -1524,6 +1525,25 @@
         return [
           textInput(S.youtubeLink, content.youtube ? `https://youtu.be/${content.youtube}` : '', (value) => set('youtube')(youtubeId(value))),
           imageField(S.cover),
+        ];
+      case 'lottie':
+        return [
+          field(S.types.lottie, h('div', { class: 'ed__image' },
+            content.src ? h('span', { class: 'muted' }, content.src.split('/').pop()) : null,
+            h('button', {
+              type: 'button', class: 'button button--secondary button--small',
+              onclick: async () => {
+                const item = await pickImage(true);
+                if (!item) return;
+                remember();
+                Object.assign(content, { media: item.id, src: item.path });
+                changed(true);
+              },
+            }, content.media ? S.change : S.chooseAnimation))),
+          textInput(S.animationAlt, content.label, set('label')),
+          h('label', { class: 'check' }, h('input', {
+            class: 'checkbox', type: 'checkbox', checked: content.loop, onchange: (event) => set('loop')(event.target.checked),
+          }), S.repeat),
         ];
       case 'image':
         return [
@@ -2244,7 +2264,7 @@ text-align:center;cursor:pointer}`;
   // ---- Media --------------------------------------------------------------------------------
 
   const media = $('[data-ed-media]');
-  const pickImage = () => new Promise((resolve) => {
+  const pickImage = (animation = false) => new Promise((resolve) => {
     const grid = $('[data-ed-media-grid]', media);
     const more = $('[data-ed-media-more]', media);
     const search = $('[data-ed-media-search]', media);
@@ -2266,18 +2286,19 @@ text-align:center;cursor:pointer}`;
         const result = await request(`${config.urls.library}?${new URLSearchParams({ q: search.value.trim(), page: String(next) })}`, {
           headers: { Accept: 'application/json' },
         });
-        for (const item of result.items.filter((entry) => entry.mime.startsWith('image/'))) {
+        for (const item of result.items.filter((entry) => (animation ? entry.mime === 'application/json' : entry.mime.startsWith('image/')))) {
           grid.append(h('button', { type: 'button', class: 'media-tile', onclick: () => finish(item) },
-            h('img', { class: 'media-tile__thumb', src: item.url, alt: '', loading: 'lazy' }),
+            animation ? null : h('img', { class: 'media-tile__thumb', src: item.url, alt: '', loading: 'lazy' }),
             h('span', { class: 'media-tile__name' }, item.filename)));
         }
         next = result.next_page;
         more.hidden = !next;
-        if (!grid.children.length) grid.append(h('p', { class: 'muted' }, S.noImages));
+        if (!grid.children.length) grid.append(h('p', { class: 'muted' }, animation ? S.noAnimations : S.noImages));
       } catch (error) {
         toast(error.message, 'danger');
       }
     };
+    $('.dialog__title', media).textContent = animation ? S.chooseAnimation : S.choose;
     search.value = '';
     search.oninput = () => {
       clearTimeout(wait);

@@ -62,10 +62,10 @@ if (is_array($files)) {
                 <?= $this->insert('partials/csrf') ?>
                 <input type="hidden" name="automatic" value="">
                 <label class="check">
-                    <input class="switch" type="checkbox" name="automatic" value="1"<?= $automatic ? ' checked' : '' ?>>
+                    <input class="switch" type="checkbox" name="automatic" value="1" data-autosubmit<?= $automatic ? ' checked' : '' ?>>
                     <span><?= $this->t('Update automatically') ?></span>
                 </label>
-                <button class="button button--secondary button--small" type="submit"><?= $this->t('Save') ?></button>
+                <noscript><button class="button button--secondary button--small" type="submit"><?= $this->t('Save') ?></button></noscript>
             </form>
             <?php endif; ?>
             <?php if (is_array($last) && is_string($last['version'] ?? null) && is_string($last['at'] ?? null)) : ?>
