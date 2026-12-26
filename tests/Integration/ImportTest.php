@@ -103,7 +103,12 @@ final class ImportTest extends DatabaseTestCase
         $text = (string) json_encode($team->body, JSON_UNESCAPED_SLASHES);
         self::assertStringContainsString('alt=\\"Logo\\"', $text, 'An image in its text, found by the address of its resized copy.');
         self::assertStringContainsString('data-media=\\"' . $logo . '\\"', $text);
-        self::assertStringNotContainsString('gone.png', $text);
+        self::assertStringNotContainsString('gone.gif', $text);
+        $pasted = (int) self::$db->value("SELECT id FROM media WHERE filename = 'Kw9xT.png'");
+        self::assertStringContainsString('alt=\\"Wklejony\\"', $text, 'An image from elsewhere is copied in.');
+        self::assertStringContainsString('data-media=\\"' . $pasted . '\\"', $text);
+        self::assertStringNotContainsString('images.example.org', $text);
+        self::assertStringNotContainsString('<img alt=\\"\\">', $text, 'An image without a file is left out quietly.');
         self::assertStringContainsString('https://old.example.com/o-nas/cennik.pdf', $text, 'Only whole addresses are rewritten.');
         self::assertStringContainsString('href=\\"/o-nas#kontakt\\"', $text, 'A fragment stays after the new address.');
         $html = json_encode($about->body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -808,7 +813,7 @@ final class ImportTest extends DatabaseTestCase
         $state = $this->import([], [], false, null, $clock);
 
         self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['media']);
-        self::assertSame(2, (int) self::$db->value('SELECT COUNT(*) FROM media'), 'The logo and the video poster, once each.');
+        self::assertSame(3, (int) self::$db->value('SELECT COUNT(*) FROM media'), 'Logo, video poster, pasted image: once each.');
         // The links and fonts steps went on in the same way, to the end.
         $about = $this->app->entries()->findByPath('pl', '/o-nas') ?? self::fail('No page.');
         self::assertSame('/witaj', $about->body['sections'][0]['children'][0]['children'][3]['content']['url']);
@@ -1004,6 +1009,7 @@ final class ImportTest extends DatabaseTestCase
                 file_put_contents($path, match (true) {
                     str_ends_with($url, '.png') => $this->png,
                     $url === 'https://i.ytimg.com/vi/O4n1idqdHyY/hqdefault.jpg' => (string) base64_decode(ImportTest::JPEG),
+                    str_starts_with($url, 'https://images.example.org/') => $this->png,
                     default => 'MZ not an image',
                 });
             }
@@ -1221,7 +1227,9 @@ final class ImportTest extends DatabaseTestCase
                     'id' => 11, 'status' => 'draft', 'slug' => 'zespol', 'parent' => 10, 'title' => 'Zespół',
                     'address' => $old . '/o-nas/zespol/',
                     'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo-300x120.png" alt="Logo" class="wp-image-99">'
-                        . '<img src="' . $old . '/wp-content/uploads/2025/03/gone.png"></p>'
+                        . '<img src="' . $old . '/wp-content/uploads/2025/03/gone.gif">'
+                        // Pasted from another site, and an image without a file.
+                        . '<img src="https://images.example.org/pasted/Kw9xT?w=336" alt="Wklejony"><img alt=""></p>'
                         // A file beside a page is not the page; a page with a fragment is.
                         . '<p><a href="' . $old . '/o-nas/cennik.pdf">Cennik</a> <a href="' . $old . '/o-nas/#kontakt">Kontakt</a></p>',
                 ],
