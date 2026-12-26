@@ -1938,4 +1938,5 @@ return [
     'Write each address as https://example.com or https://*.example.com.' =>
         'Wpisz każdy adres jako https://example.com lub https://*.example.com.',
     'A piece of code can use at most %d addresses.' => 'Fragment kodu może używać najwyżej %d adresów.',
+    'Images' => 'Obrazy',
 ];

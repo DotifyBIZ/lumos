@@ -22,8 +22,14 @@ shows the current limit. Lumos checks the content of each file, not only its
 name. An SVG is cleaned before it is kept, and anything that could run as a
 script is removed. A file of another kind is refused.
 
-Lumos makes smaller copies of JPG, PNG and WebP images by itself, so pages load
-faster on phones. You upload one image only.
+Lumos keeps JPG, PNG and WebP images as WebP, the lightest type every browser
+shows, no larger than 2560 pixels on the longest side, and makes smaller copies
+of them, so pages load faster on phones. You upload one image only; the file you
+sent is not kept. A photo loses the place it was taken; a PNG, such as a logo,
+keeps every pixel. GIF, AVIF and SVG stay as they are.
+
+iPhone photos in HEIC: Safari and an iPhone send them as JPG. In another browser,
+the server takes HEIC only if it can read it; otherwise save the photo as JPG.
 
 ## Find a file
 
