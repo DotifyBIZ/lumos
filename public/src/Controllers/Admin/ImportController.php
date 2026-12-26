@@ -87,14 +87,16 @@ final class ImportController extends Controller
     }
 
     /**
-     * What to do with a script the old site had on every page: add its tool to the Cookies page, or leave it out.
+     * What to do with a script the old site had on every page: add its tool to the Cookies page, add it whole as the
+     * site's own code (for someone who may add raw HTML), or leave it out.
      *
      * @param array<string, string> $params
      */
     public function script(Request $request, array $params): Response
     {
-        $add = $request->input('do') === 'add';
-        $error = ImportScripts::decide($this->app, (int) $params['index'], $add);
+        $code = $request->input('do') === 'code' && $this->user()->can('content.html');
+        $add = $request->input('do') === 'add' || $code;
+        $error = ImportScripts::decide($this->app, (int) $params['index'], $add, $code);
         if ($error !== null) {
             return $this->redirectWith('/admin/import', 'danger', $this->t($error));
         }
@@ -185,6 +187,7 @@ final class ImportController extends Controller
             'errors' => $errors,
             'roles' => $this->roles(),
             'entra' => $this->entra(),
+            'html' => $this->user()->can('content.html'),
         ], $status);
     }
 }

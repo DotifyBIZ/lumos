@@ -39,6 +39,7 @@ nav:
       - 0003 Page bodies are layouts: adr/0003-page-bodies-are-layouts.md
       - 0004 WordPress sites move in through an exporter: adr/0004-wordpress-sites-move-in-through-an-exporter.md
       - 0005 A bundled Lottie player: adr/0005-a-bundled-lottie-player.md
+      - 0006 Own code behind consent: adr/0006-own-code-behind-consent.md
 
 plugins:
   - techdocs-core

@@ -610,6 +610,24 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame('G-OTHER1234', $this->app->consent()->tools()['ga4']);
     }
 
+    public function testAnUnknownScriptCanBeAddedWholeAsOwnCode(): void
+    {
+        $hotjar = '<script>(function(h){h.hj=h.hj||function(){};h._hjSettings={hjid:3456789};})(window);</script>';
+        $this->app->settings()->set(Importer::STATE, ['scripts' => [
+            ImportScripts::script('snippet', 'Hotjar tracking', $hotjar) ?? self::fail('No script.'),
+            ImportScripts::script('head', '', '<div id="chat"></div>') ?? self::fail('No script.'),
+        ]]);
+        $scripts = Importer::state($this->app)['scripts'] ?? [];
+        self::assertTrue(ImportScripts::codeable($scripts[0]));
+        self::assertFalse(ImportScripts::codeable($scripts[1]), 'Not only scripts: it cannot wait for consent.');
+
+        self::assertNull(ImportScripts::decide($this->app, 0, true, true));
+        $snippets = $this->app->consent()->snippets();
+        self::assertSame([['Hotjar', 'statistics']], array_map(static fn (array $s): array => [$s['name'], $s['category']], $snippets));
+        self::assertSame($hotjar, $snippets[0]['code']);
+        self::assertSame('added', Importer::state($this->app)['scripts'][0]['done'] ?? null);
+    }
+
     public function testKnownTrackersAreRecognisedByTheirIds(): void
     {
         $id = static fn (string $code): array => ImportScripts::recognise($code);

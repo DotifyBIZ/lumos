@@ -8,6 +8,7 @@ declare(strict_types=1);
  *
  * @var \Dotify\Lumos\View $this
  * @var array<string, string> $values
+ * @var list<array{name: string, category: string, code: string, addresses: string, remove: string}>|null $code the site's own code, null for someone without content.html
  * @var array{layout: string, background: string, color: string, button_background: string, button_color: string, font: string, buttons: string, texts: array<string, array{title: string, text: string}>} $design
  * @var list<string> $low the colour pairs under 4.5:1
  * @var string $themeCss the theme's stylesheet, or ''
@@ -61,6 +62,56 @@ $yes = fn (bool $allowed): string => $allowed ? $this->t('Yes') : $this->t('No')
                 </div>
             </div>
         </section>
+        <?php if ($code !== null) : ?>
+        <section class="card">
+            <div class="card__body form">
+                <h2 class="card__title"><?= $this->t('Your own code') ?></h2>
+                <?= $error('code') ?>
+                <?php foreach ($code as $i => $row) : ?>
+                <?php $id = static fn (string $field): string => 'code_' . $i . '_' . $field; ?>
+                <div class="form consent-code">
+                    <div class="grid grid--2">
+                        <div class="field">
+                            <label class="field__label" for="<?= $id('name') ?>"><?= $this->t('Tool') ?></label>
+                            <input class="input" id="<?= $id('name') ?>" name="code[<?= $i ?>][name]" maxlength="60" value="<?= $this->e($row['name']) ?>"
+                                placeholder="Hotjar" autocomplete="off"<?= $invalid($id('name')) ?>>
+                            <?= $error($id('name')) ?>
+                        </div>
+                        <div class="field">
+                            <label class="field__label" for="<?= $id('category') ?>"><?= $this->t('Category') ?></label>
+                            <select class="select" id="<?= $id('category') ?>" name="code[<?= $i ?>][category]">
+                                <?php foreach (['statistics' => $this->t('Statistics'), 'marketing' => $this->t('Marketing')] as $value => $label) : ?>
+                                <option value="<?= $value ?>"<?= $row['category'] === $value ? ' selected' : '' ?>><?= $label ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="<?= $id('code') ?>"><?= $this->t('Code') ?></label>
+                        <textarea class="input mono" id="<?= $id('code') ?>" name="code[<?= $i ?>][code]" rows="6" spellcheck="false"
+                            placeholder="&lt;script&gt;…&lt;/script&gt;"<?= $invalid($id('code')) ?>><?= $this->e($row['code']) ?></textarea>
+                        <?= $error($id('code')) ?>
+                    </div>
+                    <div class="field">
+                        <label class="field__label" for="<?= $id('addresses') ?>" title="<?= $this->t('Left empty, the addresses in the code') ?>"><?= $this->t('Addresses it may use') ?></label>
+                        <textarea class="input mono" id="<?= $id('addresses') ?>" name="code[<?= $i ?>][addresses]" rows="2" spellcheck="false"
+                            placeholder="https://*.example.com"<?= $invalid($id('addresses')) ?>><?= $this->e($row['addresses']) ?></textarea>
+                        <?= $error($id('addresses')) ?>
+                    </div>
+                    <?php if ($row['code'] !== '') : ?>
+                    <label class="check">
+                        <input type="checkbox" name="code[<?= $i ?>][remove]" value="1"<?= $row['remove'] === '1' ? ' checked' : '' ?>>
+                        <span><?= $this->t('Remove') ?></span>
+                    </label>
+                    <?php endif; ?>
+                </div>
+                <?php endforeach; ?>
+                <div class="cluster">
+                    <button class="button button--primary" type="submit"><?= $this->t('Save') ?></button>
+                </div>
+            </div>
+        </section>
+        <?php endif; ?>
         <section class="card">
             <div class="card__body form" data-consent-builder data-css="<?= $this->asset('assets/consent.css') ?>"
                 data-theme="<?= $themeCss === '' ? '' : $this->asset($themeCss) ?>"

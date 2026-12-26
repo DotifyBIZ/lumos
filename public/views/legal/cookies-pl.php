@@ -17,6 +17,7 @@ declare(strict_types=1);
  * @var bool $stats the site's own statistics
  * @var bool $consent the cookie banner is shown
  * @var array{ga4: string, gtm: string, matomo_url: string, matomo_site: string, pixel: string} $tools
+ * @var array{statistics: list<string>, marketing: list<string>} $own the names of the site's own code, by category
  * @var bool $background YouTube background videos
  * @var bool $videos
  * @var bool $maps
@@ -26,6 +27,8 @@ declare(strict_types=1);
 $or = fn (string $value, string $blank): string => $value !== '' ? $this->e($value) : $blank;
 $google = $tools['ga4'] !== '' || $tools['gtm'] !== '';
 $matomo = (string) parse_url($tools['matomo_url'], PHP_URL_HOST);
+$statistics = $google || $matomo !== '' || $own['statistics'] !== [];
+$item = fn (string $name): string => '<li><strong>' . $this->e($name) . '</strong>: [jego pliki cookie i jak długo są przechowywane].</li>';
 ?>
 <p>Ta polityka wyjaśnia, jakich plików cookie i podobnych technologii, takich jak pamięć przeglądarki, używa strona <?= $this->e($site) ?> (<?= $this->e($url) ?>). Pliki cookie to małe pliki, które strona zapisuje w Twojej przeglądarce. Zgodnie z art. 399 ustawy z dnia 12 lipca 2024 r. – Prawo komunikacji elektronicznej na wszystkie pliki poza niezbędnymi prosimy o Twoją zgodę.</p>
 
@@ -43,26 +46,28 @@ $matomo = (string) parse_url($tools['matomo_url'], PHP_URL_HOST);
 <p>Własne statystyki strony nie używają plików cookie ani pamięci przeglądarki.</p>
 <?php endif; ?>
 
-<?php if ($google || $matomo !== '') : ?>
+<?php if ($statistics) : ?>
 <h2>Statystyczne</h2>
 <p>Pomagają nam sprawdzać, jak korzystasz ze strony. Wczytujemy je tylko za Twoją zgodą.</p>
 <ul>
     <?php if ($tools['ga4'] !== '') : ?><li><strong>Google Analytics</strong> (Google Ireland Ltd.): _ga, _ga_*; do 2 lat.</li><?php endif; ?>
     <?php if ($tools['gtm'] !== '') : ?><li><strong>Google Tag Manager</strong> (Google Ireland Ltd.): wczytuje narzędzia, które w nim ustawiliśmy: [wymień je].</li><?php endif; ?>
     <?php if ($matomo !== '') : ?><li><strong>Matomo</strong> (<?= $this->e($matomo) ?>): _pk_id, przez 13 miesięcy; _pk_ses, przez 30 minut.</li><?php endif; ?>
+    <?= implode('', array_map($item, $own['statistics'])) ?>
 </ul>
 <?php endif; ?>
 
-<?php if ($tools['gtm'] !== '' || $tools['pixel'] !== '') : ?>
+<?php if ($tools['gtm'] !== '' || $tools['pixel'] !== '' || $own['marketing'] !== []) : ?>
 <h2>Marketingowe</h2>
 <p>Służą do mierzenia skuteczności reklam i dopasowywania ich do Ciebie. Wczytujemy je tylko za Twoją zgodą.</p>
 <ul>
     <?php if ($tools['pixel'] !== '') : ?><li><strong>Meta Pixel</strong> (Meta Platforms Ireland Ltd.): _fbp; przez 3 miesiące.</li><?php endif; ?>
     <?php if ($tools['gtm'] !== '') : ?><li>[Narzędzia marketingowe ustawione w Google Tag Managerze i ich pliki cookie.]</li><?php endif; ?>
+    <?= implode('', array_map($item, $own['marketing'])) ?>
 </ul>
 <?php else : ?>
-<h2><?= ($google || $matomo !== '') ? 'Marketingowe' : 'Statystyczne i marketingowe' ?></h2>
-<p>Strona nie używa plików cookie marketingowych<?= !$google && $matomo === '' ? ' ani statystycznych' : '' ?>.</p>
+<h2><?= $statistics ? 'Marketingowe' : 'Statystyczne i marketingowe' ?></h2>
+<p>Strona nie używa plików cookie marketingowych<?= !$statistics ? ' ani statystycznych' : '' ?>.</p>
 <?php endif; ?>
 
 <?php if ($background || $videos || $maps) : ?>
