@@ -19,6 +19,10 @@ nav:
       - Installation: admins/installation.md
       - Updates and backups: admins/updates.md
       - Settings: admins/settings.md
+      - Site design: admins/site-design.md
+      - Content tools: admins/content-tools.md
+      - Calculators: admins/calculators.md
+      - Operations: admins/operations.md
       - Importing a WordPress site: admins/wordpress-import.md
       - Privacy and cookies: admins/privacy-and-cookies.md
       - Security: admins/security.md
@@ -36,6 +40,7 @@ nav:
       - 0003 Page bodies are layouts: adr/0003-page-bodies-are-layouts.md
       - 0004 WordPress sites move in through an exporter: adr/0004-wordpress-sites-move-in-through-an-exporter.md
       - 0005 A bundled Lottie player: adr/0005-a-bundled-lottie-player.md
+      - 0006 Own code behind consent: adr/0006-own-code-behind-consent.md
 
 plugins:
   - techdocs-core

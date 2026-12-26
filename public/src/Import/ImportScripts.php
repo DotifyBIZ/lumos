@@ -11,12 +11,12 @@ use Dotify\Lumos\Consent;
  * The scripts step of an import (Importer): the code the old site adds to every page, from Insert Headers and
  * Footers (head, body, foot) and from WPCode's snippets. None of it is copied. The report lists each with what it
  * looks like (Google Analytics, a Meta pixel...), and the admin adds it or leaves it out (decide). Lumos loads only
- * the tools its Cookies page has, each after the visitor allows its category, so only those are added, by their
- * ID; the rest can only be left out.
+ * the tools its Cookies page has, each after the visitor allows its category, so those are added by their ID; other
+ * scripts can be added whole as the site's own code (Consent::snippets()), for someone who may add raw HTML.
  *
  * @phpstan-import-type State from Importer
  * @phpstan-type Script array{where: string, title: string, tools: list<array{tool: string, id: string}>,
- *                            excerpt: string, done: string|null}
+ *                            excerpt: string, code?: string, done: string|null}
  */
 final class ImportScripts
 {
@@ -36,6 +36,9 @@ final class ImportScripts
         'clarity' => '/clarity\.ms\/tag\/([a-z0-9]{6,20})|[\'"]clarity[\'"]\s*,\s*[\'"]script[\'"]\s*,\s*[\'"]([a-z0-9]{6,20})/i',
         'linkedin' => '/_linkedin_partner_id\s*=\s*[\'"]?(\d{3,12})/',
     ];
+
+    /** What a tool Lumos has no setting for is called on the Cookies page. */
+    private const NAMES = ['hotjar' => 'Hotjar', 'clarity' => 'Microsoft Clarity', 'linkedin' => 'LinkedIn Insight Tag'];
 
     /** Scripts kept for the report; the rest are not listed. */
     private const MAX = 40;
@@ -87,6 +90,8 @@ final class ImportScripts
             'title' => mb_substr($title, 0, 120),
             'tools' => self::recognise($code),
             'excerpt' => mb_substr(trim((string) preg_replace('/\s+/u', ' ', $code)), 0, 240),
+            // ponytail: kept whole only up to what own code may hold; a longer one can only be left out.
+            'code' => mb_strlen($code) <= 20000 ? $code : '',
             'done' => null,
         ];
     }
@@ -133,18 +138,32 @@ final class ImportScripts
 
     /**
      * Adds a script's tools to the site's Cookies, or leaves the script out. A tool already set to another ID is not
-     * replaced: the script stays undecided and the reason is returned.
+     * replaced: the script stays undecided and the reason is returned. As own code, the whole script is added, behind
+     * its tool's category, or marketing for one that is not known.
      *
      * @return string|null why it could not be added
      */
-    public static function decide(App $app, int $index, bool $add): ?string
+    public static function decide(App $app, int $index, bool $add, bool $asCode = false): ?string
     {
         $state = Importer::state($app);
         $script = $state['scripts'][$index] ?? null;
         if ($state === null || $script === null) {
             return null;
         }
-        if ($add) {
+        if ($add && $asCode) {
+            $tool = $script['tools'][0]['tool'] ?? '';
+            $name = self::NAMES[$tool]
+                ?? ($script['title'] !== '' ? mb_substr($script['title'], 0, 60) : $app->translator()->t('Code from the old site'));
+            $rows = [
+                ...$app->consent()->snippets(),
+                ['name' => $name, 'category' => self::CATEGORY[$tool] ?? 'marketing', 'code' => $script['code'] ?? ''],
+            ];
+            [$snippets, $errors] = Consent::checkSnippets($rows, $app->translator());
+            if ($errors !== []) {
+                return (string) reset($errors);
+            }
+            $app->consent()->saveSnippets($snippets);
+        } elseif ($add) {
             $tools = $app->consent()->tools();
             foreach ($script['tools'] as $found) {
                 $key = self::TOOLS[$found['tool']];
@@ -190,5 +209,19 @@ final class ImportScripts
         }
 
         return false;
+    }
+
+    /**
+     * Whether a script can be added whole as the site's own code: it is only scripts, kept whole.
+     *
+     * @param Script $script
+     */
+    public static function codeable(array $script): bool
+    {
+        try {
+            return Consent::parts($script['code'] ?? '') !== [];
+        } catch (\Dotify\Lumos\Exceptions\ValidationException) {
+            return false;
+        }
     }
 }

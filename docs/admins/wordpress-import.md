@@ -35,6 +35,8 @@ public.
    and footers, menus, comments, submissions, links, redirects, fonts and page
    scripts. A step that times out is tried again. **Stop** ends the import;
    what came in stays.
+   Calculators need the [Calculator module](calculators.md#wordpress-import)
+   turned on.
 
 A new user keeps their WordPress password hash and no password of their own
 until their first sign-in, when Lumos checks the password and stores its own
@@ -60,9 +62,10 @@ skipped for each kind of content, then:
   the tool it was recognised as, such as Google Analytics 4 or Matomo.
   Review each one. **Add** puts a recognised tool into the cookie settings (see
   [Privacy and cookies](privacy-and-cookies.md)); **Leave out** drops it.
-  Lumos loads Google Analytics, Tag Manager, Matomo and the Meta Pixel, so
-  Hotjar, Microsoft Clarity, the LinkedIn Insight Tag and unknown code show
-  "Cannot be added".
+  Other code that is only scripts, such as Hotjar, Microsoft Clarity or the
+  LinkedIn Insight Tag, can be added whole with **Add as own code**, by
+  someone who may add raw HTML; it then runs after consent like the other
+  tools. Code with other HTML shows "Cannot be added".
 - **Not imported**: what could not come in and why, such as a file that is
   not an allowed type.
 

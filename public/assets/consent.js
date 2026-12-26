@@ -64,12 +64,24 @@
       f('track', 'PageView');
       add('https://connect.facebook.net/en_US/fbevents.js');
     }
+    // The site's own code for its category, each part in order: a script it loads runs before the code after it.
+    (cfg.code || []).filter((own) => (own.c === 's' ? c.s : c.m)).forEach((own) => own.p.reduce((before, part) => before.then(() => new Promise((next) => {
+      const s = document.createElement('script');
+      if (part.src) {
+        s.src = part.src;
+        s.onload = s.onerror = next;
+      } else {
+        s.textContent = part.code;
+      }
+      document.head.append(s);
+      if (!part.src) next();
+    })), Promise.resolve()));
   };
   // What a tool left behind, on this host and the domains above it.
   const forget = () => {
     const parts = location.hostname.split('.');
     document.cookie.split(';').map((c) => c.split('=')[0].trim())
-      .filter((name) => /^(_ga|_gid|_gat|_gcl|_fbp|_fbc|_pk_|mtm_)/.test(name))
+      .filter((name) => /^(_ga|_gid|_gat|_gcl|_fbp|_fbc|_pk_|mtm_|_hj|_clck|_clsk|_uet|li_|_ttp)/.test(name))
       .forEach((name) => {
         for (let i = 0; i < parts.length - 1; i++) {
           const domain = parts.slice(i).join('.');

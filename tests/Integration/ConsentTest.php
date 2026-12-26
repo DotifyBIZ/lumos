@@ -230,6 +230,96 @@ final class ConsentTest extends DatabaseTestCase
         self::assertStringContainsString('>Ciasteczka</h2>', $this->visit('/kawa')->body);
     }
 
+    public function testPastedCodeIsSplitIntoScriptsAndItsAddressesFound(): void
+    {
+        $pasted = "<!-- Hotjar -->\r\n<script>\n(function(h){h.hj=1})(window);\n</script>\n"
+            . '<script async src="https://static.hotjar.com/c/hotjar-1234.js?sv=6"></script>'
+            . '<noscript><img src="https://px.example.org/x"></noscript>';
+        self::assertSame([
+            ['code' => '(function(h){h.hj=1})(window);'],
+            ['src' => 'https://static.hotjar.com/c/hotjar-1234.js?sv=6'],
+        ], Consent::parts($pasted), 'Comments and the noscript fallback are dropped.');
+        self::assertSame([['code' => 'window.x = 1;']], Consent::parts('window.x = 1;'), 'Plain JavaScript is one part.');
+        self::assertSame(
+            ['https://hotjar.com', 'https://*.hotjar.com', 'https://example.co.uk', 'https://*.example.co.uk'],
+            Consent::addressesIn('s.src="https://static.hotjar.com/c.js"; u="//api.example.co.uk/x"'),
+        );
+        $refused = [
+            '<div>Hi</div><script>a()</script>', '<script src="http://example.com/a.js"></script>', '<script type="module">a()</script>',
+        ];
+        foreach ($refused as $wrong) {
+            try {
+                Consent::parts($wrong);
+                self::fail('Refused: ' . $wrong);
+            } catch (\Dotify\Lumos\Exceptions\ValidationException $exception) {
+                self::assertArrayHasKey('code', $exception->errors);
+            }
+        }
+    }
+
+    public function testOwnCodeRunsAfterConsentAllowedByItsHash(): void
+    {
+        $this->signIn();
+        $code = "<script>window.hj = 'on';</script>\n<script src=\"https://static.hotjar.com/c/hotjar-1234.js\"></script>";
+        $saved = $this->post('/admin/cookies', self::FORM + ['code' => [
+            ['name' => 'Hotjar', 'category' => 'statistics', 'code' => $code, 'addresses' => ''],
+            ['name' => '', 'category' => 'marketing', 'code' => '', 'addresses' => ''],
+        ]]);
+        self::assertSame(302, $saved->status);
+        $snippets = $this->app->consent()->snippets();
+        self::assertSame(['https://hotjar.com', 'https://*.hotjar.com'], $snippets[0]['addresses'], 'Left empty: those in the code.');
+        self::assertCount(1, $snippets, 'An empty row is left out.');
+        self::assertStringContainsString('value="Hotjar"', $this->app->handle(new Request('GET', '/admin/cookies', ''))->body);
+
+        $page = $this->visit('/kawa');
+        $csp = (string) $page->header('Content-Security-Policy');
+        self::assertStringContainsString("'sha256-" . base64_encode(hash('sha256', "window.hj = 'on';", true)) . "'", $csp);
+        self::assertStringContainsString('https://*.hotjar.com', $csp);
+        self::assertStringContainsString('wss://*.hotjar.com', $csp);
+        self::assertStringNotContainsString("window.hj = 'on';</script>", $page->body, 'Not on the page before consent.');
+        preg_match('#data-config="([^"]+)"#', $page->body, $found);
+        $config = json_decode(html_entity_decode($found[1] ?? '', ENT_QUOTES | ENT_HTML5), true);
+        self::assertIsArray($config);
+        $parts = [['code' => "window.hj = 'on';"], ['src' => 'https://static.hotjar.com/c/hotjar-1234.js']];
+        self::assertSame([['c' => 's', 'p' => $parts]], $config['code']);
+
+        // Removed: gone from the page and its policy.
+        $removed = ['name' => 'Hotjar', 'category' => 'statistics', 'code' => $code, 'remove' => '1'];
+        $this->post('/admin/cookies', self::FORM + ['code' => [$removed]]);
+        self::assertSame([], $this->app->consent()->snippets());
+        self::assertStringNotContainsString('hotjar', (string) $this->visit('/kawa')->header('Content-Security-Policy'));
+    }
+
+    public function testWrongCodeIsRefusedAndNothingIsSaved(): void
+    {
+        $this->signIn();
+        $page = $this->post('/admin/cookies', self::FORM + ['code' => [
+            ['name' => '', 'category' => 'statistics', 'code' => '<iframe src="https://example.com"></iframe>', 'addresses' => 'x.com'],
+        ]]);
+        self::assertSame(422, $page->status);
+        self::assertStringContainsString('Paste only scripts: other HTML cannot wait for consent.', $page->body);
+        self::assertStringContainsString('aria-invalid="true" aria-describedby="code_0_code-error"', $page->body);
+        self::assertSame([], $this->app->consent()->snippets());
+        self::assertSame('', $this->app->consent()->tools()['ga4'], 'Nothing else is saved either.');
+    }
+
+    public function testOnlySomeoneWhoMayAddRawHtmlSeesOrChangesOwnCode(): void
+    {
+        $snippet = ['name' => 'Hotjar', 'category' => 'statistics', 'code' => 'window.hj = 1;', 'addresses' => []];
+        $this->app->consent()->saveSnippets([$snippet]);
+        $roles = new Roles(self::$db);
+        $role = $roles->create('Settings', '', ['settings.manage']);
+        $id = $this->app->users()->create('settings@example.com', 'Settings', $role, 'correct horse battery staple');
+        $this->app->handle(new Request('GET', '/admin/login', ''));
+        $this->app->auth()->login($this->app->users()->find($id) ?? self::fail(), 'password');
+
+        $page = $this->app->handle(new Request('GET', '/admin/cookies', ''));
+        self::assertSame(200, $page->status);
+        self::assertStringNotContainsString('name="code[0][code]"', $page->body);
+        self::assertSame(302, $this->post('/admin/cookies', self::FORM + ['code' => []])->status);
+        self::assertCount(1, $this->app->consent()->snippets(), 'Kept: this admin cannot change it.');
+    }
+
     private function visit(string $path): Response
     {
         $this->app->auth()->logout();

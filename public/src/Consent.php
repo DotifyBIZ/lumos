@@ -18,6 +18,7 @@ use Dotify\Lumos\Media\Fonts;
  *
  * @phpstan-type Design array{layout: string, background: string, color: string, button_background: string, button_color: string,
  *     font: string, buttons: string, texts: array<string, array{title: string, text: string}>}
+ * @phpstan-type Snippet array{name: string, category: string, code: string, addresses: list<string>}
  */
 final class Consent
 {
@@ -30,6 +31,15 @@ final class Consent
         'system-ui' => 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',
         'Georgia' => 'Georgia,"Times New Roman",serif',
     ];
+
+    /** The setting with the site's own code for outside tools (snippets()). */
+    public const SNIPPETS = 'consent.code';
+
+    public const MAX_SNIPPETS = 10;
+
+    private const MAX_CODE = 20000;
+
+    private const MAX_ADDRESSES = 20;
 
     private const HEX = '/^#[0-9a-f]{6}$/D';
 
@@ -297,6 +307,189 @@ final class Consent
         }
     }
 
+    /**
+     * The site's own code for tools Lumos does not know, such as Hotjar or LinkedIn: each runs only after the visitor
+     * allows its category. See ADR 0006.
+     *
+     * @return list<Snippet>
+     */
+    public function snippets(): array
+    {
+        $stored = $this->settings->get(self::SNIPPETS);
+        $snippets = [];
+        foreach (is_array($stored) ? $stored : [] as $snippet) {
+            try {
+                [$checked] = self::snippet(is_array($snippet) ? $snippet : []);
+                $snippets[] = $checked;
+            } catch (Exceptions\ValidationException) {
+                // ponytail: one kept before a rule changed is dropped from pages, not repaired; the form shows the rest.
+            }
+        }
+
+        return $snippets;
+    }
+
+    /**
+     * Checks the snippets an admin entered, one row each; a row without code is left out.
+     *
+     * @param array<mixed> $rows
+     * @return array{0: list<Snippet>, 1: array<string, string>} the snippets and an error for each field that is not right
+     */
+    public static function checkSnippets(array $rows, Translator $t): array
+    {
+        $snippets = [];
+        $errors = [];
+        foreach (array_values($rows) as $i => $row) {
+            $row = is_array($row) ? $row : [];
+            if (($row['remove'] ?? '') === '1' || trim(is_string($row['code'] ?? null) ? $row['code'] : '') === '') {
+                continue;
+            }
+            try {
+                [$snippets[]] = self::snippet($row);
+            } catch (Exceptions\ValidationException $exception) {
+                foreach ($exception->errors as $field => $message) {
+                    $errors['code_' . $i . '_' . $field] = $t->t($message, self::MAX_ADDRESSES);
+                }
+            }
+        }
+        if (count($snippets) > self::MAX_SNIPPETS) {
+            $errors['code'] = $t->t('The site can have at most %d pieces of code.', self::MAX_SNIPPETS);
+        }
+
+        return [$snippets, $errors];
+    }
+
+    /**
+     * Saves the snippets. A new one, or one that moved to another category, asks everyone again.
+     *
+     * @param list<Snippet> $snippets
+     */
+    public function saveSnippets(array $snippets): void
+    {
+        $was = array_map(static fn (array $s): string => $s['category'] . "\0" . $s['code'], $this->snippets());
+        $this->settings->set(self::SNIPPETS, $snippets);
+        foreach ($snippets as $snippet) {
+            if (!in_array($snippet['category'] . "\0" . $snippet['code'], $was, true)) {
+                $this->askAgain();
+
+                return;
+            }
+        }
+    }
+
+    /**
+     * The parts of pasted code, in order: the address of a script to load, or code to run. Only scripts can wait for
+     * consent, so other HTML is refused; a <noscript> fallback, which would track without asking, is dropped.
+     *
+     * @return list<array{src: string}|array{code: string}>
+     */
+    public static function parts(string $pasted): array
+    {
+        $pasted = trim(str_replace("\r\n", "\n", $pasted));
+        if (mb_strlen($pasted) > self::MAX_CODE) {
+            throw new Exceptions\ValidationException(['code' => 'Keep the code to at most 20000 characters.']);
+        }
+        if (preg_match('/<\/?[a-z!]/i', $pasted) !== 1) {
+            return $pasted === '' ? [] : [['code' => $pasted]];
+        }
+        $html = (string) preg_replace(['/<!--.*?-->/s', '/<noscript\b.*?<\/noscript\s*>/is'], '', $pasted);
+        $parts = [];
+        $rest = (string) preg_replace_callback('/<script\b([^>]*)>(.*?)<\/script\s*>/is', static function (array $m) use (&$parts): string {
+            $attributes = $m[1];
+            $type = preg_match('/\stype\s*=\s*["\']?([^"\'\s>]*)/i', $attributes, $t) === 1 ? strtolower($t[1]) : '';
+            if (!in_array($type, ['', 'text/javascript', 'application/javascript'], true)) {
+                throw new Exceptions\ValidationException(['code' => 'Only JavaScript can wait for consent.']);
+            }
+            if (preg_match('/\ssrc\s*=\s*["\']?([^"\'\s>]+)/i', $attributes, $src) === 1) {
+                $address = html_entity_decode($src[1]);
+                if (!self::https($address)) {
+                    throw new Exceptions\ValidationException(['code' => 'A script it loads must have an https:// address.']);
+                }
+                $parts[] = ['src' => $address];
+            } elseif (trim($m[2]) !== '') {
+                $parts[] = ['code' => trim($m[2])];
+            }
+
+            return '';
+        }, $html);
+        if (trim($rest) !== '') {
+            throw new Exceptions\ValidationException(['code' => 'Paste only scripts: other HTML cannot wait for consent.']);
+        }
+
+        return $parts;
+    }
+
+    /**
+     * The addresses some code loads from or talks to, as the site's policy must allow them: each host's domain and
+     * the names below it, such as https://*.hotjar.com for static.hotjar.com.
+     *
+     * @return list<string>
+     */
+    public static function addressesIn(string $code): array
+    {
+        preg_match_all('#(?:https:)?//([a-z0-9-]+(?:\.[a-z0-9-]+)+)#i', $code, $hosts);
+        $addresses = [];
+        foreach (array_unique(array_map('strtolower', $hosts[1])) as $host) {
+            $labels = explode('.', $host);
+            // ponytail: two labels, or three under a short second-level name (co.uk); a public-suffix list if that misleads.
+            $keep = count($labels) > 2 && strlen($labels[count($labels) - 1]) === 2
+                && in_array($labels[count($labels) - 2], ['co', 'com', 'org', 'net', 'gov', 'edu', 'ac'], true) ? 3 : 2;
+            $domain = implode('.', array_slice($labels, -$keep));
+            array_push($addresses, 'https://' . $domain, 'https://*.' . $domain);
+        }
+
+        return array_values(array_unique($addresses));
+    }
+
+    /**
+     * One snippet, checked: its name, category, code and the addresses it may use (those in its code when none
+     * are given).
+     *
+     * @param array<mixed> $row
+     * @return array{0: Snippet}
+     */
+    private static function snippet(array $row): array
+    {
+        $text = static fn (string $key): string => is_string($row[$key] ?? null) ? trim($row[$key]) : '';
+        $code = trim(str_replace("\r\n", "\n", $text('code')));
+        $parts = self::parts($code);
+        if ($parts === []) {
+            throw new Exceptions\ValidationException(['code' => 'Paste the code the tool gives you.']);
+        }
+        $name = $text('name');
+        if ($name === '' || mb_strlen($name) > 60) {
+            throw new Exceptions\ValidationException(['name' => 'Name the tool, in at most 60 characters.']);
+        }
+        $category = in_array($text('category'), ['statistics', 'marketing'], true) ? $text('category') : 'marketing';
+        $given = is_array($row['addresses'] ?? null)
+            ? $row['addresses']
+            : preg_split('/[\s,]+/', $text('addresses'), -1, PREG_SPLIT_NO_EMPTY);
+        $addresses = array_values(array_unique(array_filter(array_map(
+            static fn (mixed $a): string => is_string($a) ? strtolower(rtrim(trim($a), '/')) : '',
+            $given ?: [],
+        ))));
+        if ($addresses === []) {
+            $addresses = self::addressesIn($code);
+        }
+        foreach ($addresses as $address) {
+            if (preg_match('#^https://(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$#D', $address) !== 1) {
+                throw new Exceptions\ValidationException([
+                    'addresses' => 'Write each address as https://example.com or https://*.example.com.',
+                ]);
+            }
+        }
+        if (count($addresses) > self::MAX_ADDRESSES) {
+            throw new Exceptions\ValidationException(['addresses' => 'A piece of code can use at most %d addresses.']);
+        }
+
+        return [['name' => $name, 'category' => $category, 'code' => $code, 'addresses' => $addresses]];
+    }
+
+    private static function https(string $address): bool
+    {
+        return str_starts_with($address, 'https://') && filter_var($address, FILTER_VALIDATE_URL) !== false;
+    }
+
     /** The version of the question: a visitor who answered an older one is asked again. */
     public function version(): int
     {
@@ -311,7 +504,7 @@ final class Consent
     /** Whether the site uses any outside tool, and so shows the banner. */
     public function used(): bool
     {
-        return array_filter($this->tools()) !== [];
+        return array_filter($this->tools()) !== [] || $this->snippets() !== [];
     }
 
     /**
@@ -334,6 +527,20 @@ final class Consent
         if ($tools['pixel'] !== '') {
             $csp['script-src'][] = 'https://connect.facebook.net';
             $csp['connect-src'][] = 'https://www.facebook.com';
+        }
+        // The site's own code: what consent.js runs, by its hash, and the addresses its tool uses.
+        foreach ($this->snippets() as $snippet) {
+            foreach (self::parts($snippet['code']) as $part) {
+                if (isset($part['code'])) {
+                    $csp['script-src'][] = "'sha256-" . base64_encode(hash('sha256', $part['code'], true)) . "'";
+                }
+            }
+            foreach ($snippet['addresses'] as $address) {
+                foreach (['script-src', 'connect-src', 'style-src', 'font-src', 'frame-src'] as $directive) {
+                    $csp[$directive][] = $address;
+                }
+                $csp['connect-src'][] = 'wss://' . substr($address, 8);
+            }
         }
 
         return $csp;

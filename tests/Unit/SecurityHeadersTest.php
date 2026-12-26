@@ -28,13 +28,15 @@ final class SecurityHeadersTest extends TestCase
     {
         $response = SecurityHeaders::apply(new Response(), 'site', false, [
             'style-src' => ['https://repo.example.com', "'unsafe-inline'", '*'],
-            'script-src' => ['https://repo.example.com/js/', 'data:'],
+            'script-src' => ['https://repo.example.com/js/', 'data:', 'https://*', 'http://*.example.com'],
+            'connect-src' => ['https://*.example.com', 'wss://*.example.com', 'wss://*'],
             'frame-ancestors' => ['https://evil.example'],
         ]);
         $csp = (string) $response->header('Content-Security-Policy');
 
         self::assertStringContainsString("style-src 'self' https://repo.example.com;", $csp);
         self::assertStringContainsString("script-src 'self' https://repo.example.com/js/;", $csp);
+        self::assertStringContainsString("connect-src 'self' https://*.example.com wss://*.example.com;", $csp, 'Names below a domain.');
         self::assertStringNotContainsString('unsafe-inline', $csp);
         self::assertStringNotContainsString('evil', $csp);
         self::assertNull($response->header('Strict-Transport-Security'));

@@ -1921,4 +1921,21 @@ return [
     'Lumos loads only Google Analytics, Tag Manager and the Meta pixel.' =>
         'Lumos ładuje tylko Google Analytics, Tag Manager i piksel Meta.',
     'A different ID is already set on the Cookies page.' => 'Na stronie Pliki cookie jest już ustawiony inny identyfikator.',
+    'Your own code' => 'Własny kod',
+    'Tool' => 'Narzędzie',
+    'Code' => 'Kod',
+    'Left empty, the addresses in the code' => 'Puste: adresy z kodu',
+    'Addresses it may use' => 'Adresy, których może używać',
+    'Code from the old site' => 'Kod ze starej strony',
+    'Add as own code' => 'Dodaj jako własny kod',
+    'The site can have at most %d pieces of code.' => 'Strona może mieć najwyżej %d fragmentów kodu.',
+    'Keep the code to at most 20000 characters.' => 'Kod może mieć najwyżej 20000 znaków.',
+    'Only JavaScript can wait for consent.' => 'Na zgodę może czekać tylko JavaScript.',
+    'A script it loads must have an https:// address.' => 'Skrypt, który wczytuje, musi mieć adres https://.',
+    'Paste only scripts: other HTML cannot wait for consent.' => 'Wklej tylko skrypty: inny HTML nie może czekać na zgodę.',
+    'Paste the code the tool gives you.' => 'Wklej kod, który daje narzędzie.',
+    'Name the tool, in at most 60 characters.' => 'Nazwij narzędzie, najwyżej 60 znakami.',
+    'Write each address as https://example.com or https://*.example.com.' =>
+        'Wpisz każdy adres jako https://example.com lub https://*.example.com.',
+    'A piece of code can use at most %d addresses.' => 'Fragment kodu może używać najwyżej %d adresów.',
 ];

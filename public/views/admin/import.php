@@ -15,6 +15,7 @@ use Dotify\Lumos\Import\ImportScripts;
  * @var array<string, string> $errors already translated
  * @var list<array{slug: string, name: string, system: bool}> $roles the roles an imported person may get
  * @var bool $entra whether Microsoft sign-in is on
+ * @var bool $html whether the admin may add raw HTML, and so a script as the site's own code
  */
 $t = $this->translator();
 $this->layout('admin/layout', ['title' => $t->t('Import')]);
@@ -196,6 +197,8 @@ $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => 
                         <?= $this->insert('partials/csrf') ?>
                         <?php if (ImportScripts::addable($script)) : ?>
                         <button class="button button--primary" type="submit" name="do" value="add"><?= $this->t('Add') ?></button>
+                        <?php elseif ($html && ImportScripts::codeable($script)) : ?>
+                        <button class="button button--primary" type="submit" name="do" value="code"><?= $this->t('Add as own code') ?></button>
                         <?php else : ?>
                         <span class="badge badge--neutral" title="<?= $this->t('Lumos loads only Google Analytics, Tag Manager and the Meta pixel.') ?>"><?= $this->t('Cannot be added') ?></span>
                         <?php endif; ?>
