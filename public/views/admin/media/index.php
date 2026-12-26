@@ -15,7 +15,7 @@ declare(strict_types=1);
  */
 $this->layout('admin/layout', ['title' => $this->translator()->t('Media')]);
 // image/* has a phone offer its camera as well as the library; capture is left out, which would force the camera.
-$accept = 'image/*,application/pdf';
+$accept = 'image/*,application/pdf,.json';
 $query = static fn (int $number): array => array_filter(['q' => $search, 'page' => $number]);
 $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 1048576, 1) . ' MB' : max(1, (int) round($bytes / 1024)) . ' KB';
 ?>
@@ -35,7 +35,7 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
     <div class="dropzone" data-dropzone>
         <?= $this->icon('cloud-arrow-up') ?>
         <p><strong><?= $this->t('Drop files here') ?></strong></p>
-        <p class="text-sm"><?= $this->t('JPG, PNG, GIF, WebP, AVIF, SVG or PDF, up to %d MB each.', $maxMb) ?></p>
+        <p class="text-sm"><?= $this->t('JPG, PNG, GIF, WebP, AVIF, SVG, PDF or Lottie JSON, up to %d MB each.', $maxMb) ?></p>
         <?= $this->insert('partials/file-pick', ['id' => 'files', 'name' => 'files[]', 'label' => $this->translator()->t('Choose files'), 'accept' => $accept, 'multiple' => true, 'attributes' => 'data-upload-input']) ?>
         <button class="button button--primary" type="submit" data-upload-submit><?= $this->icon('arrow-up-tray', 'icon icon--sm') ?> <?= $this->t('Upload') ?></button>
     </div>
@@ -56,7 +56,7 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
         $url = $this->url(\Dotify\Lumos\Media\Media::urlPath($item));
         ?>
     <a class="media-tile" href="<?= $this->url('/admin/media/' . $item['id']) ?>">
-        <?php if ($item['width'] !== null) : ?>
+        <?php if (str_starts_with($item['mime'], 'image/')) : ?>
         <img class="media-tile__thumb" src="<?= $url ?>"<?= $this->srcset($item['id'], '(min-width: 600px) 152px, 45vw') ?> alt="<?= $this->e($item['alt']) ?>" width="<?= $item['width'] ?>" height="<?= $item['height'] ?>" loading="lazy">
         <?php else : ?>
         <span class="media-tile__thumb cluster"><?= $this->icon('document', 'icon icon--lg') ?></span>

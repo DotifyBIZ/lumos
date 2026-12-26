@@ -21,7 +21,7 @@ use Dotify\Lumos\Logger;
  */
 final class Media
 {
-    /** Extension => the one MIME type its content must have. SVG is rebuilt by Svg; HTML and script are never allowed. */
+    /** Extension => the one MIME type its content must have. SVG is rebuilt by Svg and JSON must be a Lottie animation (lottieSize()); HTML and script are never allowed. */
     public const TYPES = [
         'jpg' => 'image/jpeg',
         'jpeg' => 'image/jpeg',
@@ -31,6 +31,7 @@ final class Media
         'avif' => 'image/avif',
         'svg' => 'image/svg+xml',
         'pdf' => 'application/pdf',
+        'json' => 'application/json',
     ];
 
     /** The widths of the smaller copies of an image (makeCopies()), each made only below the image's own width. */
@@ -139,14 +140,15 @@ final class Media
     }
 
     /**
-     * An image as a page draws it, or null when the file is gone or is not an image.
+     * An image as a page draws it, or null when the file is gone or is not an image; with $animation, a Lottie
+     * animation instead, and nothing else.
      *
      * @return array{src: string, width: int|null, height: int|null}|null
      */
-    public function image(int $id): ?array
+    public function image(int $id, bool $animation = false): ?array
     {
         $item = $this->find($id);
-        if ($item === null || !str_starts_with($item['mime'], 'image/')) {
+        if ($item === null || !str_starts_with($item['mime'], $animation ? 'application/json' : 'image/')) {
             return null;
         }
 
@@ -373,7 +375,9 @@ final class Media
         $extension = strtolower(pathinfo($original, PATHINFO_EXTENSION));
         $mime = self::TYPES[$extension] ?? null;
         if ($mime === null) {
-            throw new ValidationException(['file' => 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.']);
+            throw new ValidationException([
+                'file' => 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG, PDF or Lottie JSON.',
+            ]);
         }
         $size = is_file($path) ? filesize($path) : false;
         if ($size === false || $size === 0) {
@@ -383,8 +387,9 @@ final class Media
             throw new ValidationException(['file' => 'The file is larger than the upload limit.']);
         }
         $isSvg = $extension === 'svg';
-        // libmagic reports SVG inconsistently, so an SVG is judged by Svg::clean alone.
-        if (!$isSvg && (new \finfo(FILEINFO_MIME_TYPE))->file($path) !== $mime) {
+        $isJson = $extension === 'json';
+        // libmagic reports SVG and JSON inconsistently, so they are judged by Svg::clean and lottieSize() alone.
+        if (!$isSvg && !$isJson && (new \finfo(FILEINFO_MIME_TYPE))->file($path) !== $mime) {
             throw new ValidationException(['file' => 'The content of the file does not match its type.']);
         }
         if (self::holdsPhpCode($path)) {
@@ -397,6 +402,9 @@ final class Media
             $cleaned = Svg::clean((string) file_get_contents($path));
             $size = strlen($cleaned);
             [$width, $height] = Svg::size($cleaned);
+        } elseif ($isJson) {
+            [$width, $height] = self::lottieSize((string) file_get_contents($path))
+                ?? throw new ValidationException(['file' => 'This JSON file is not a Lottie animation.']);
         } elseif ($mime !== 'application/pdf') {
             $info = getimagesize($path);
             if ($info === false || $info['mime'] !== $mime || $info[0] < 1 || $info[1] < 1) {
@@ -693,6 +701,30 @@ final class Media
         fclose($handle);
 
         return false;
+    }
+
+    /**
+     * The size of a Lottie animation (Bodymovin JSON), or null when the text is not one: an object with a version,
+     * a frame rate, a first and a last frame, a size and layers.
+     *
+     * @return array{int, int}|null
+     */
+    public static function lottieSize(string $json): ?array
+    {
+        $data = json_decode($json, true);
+        if (!is_array($data) || !is_string($data['v'] ?? null) || !is_array($data['layers'] ?? null)) {
+            return null;
+        }
+        foreach (['fr', 'ip', 'op', 'w', 'h'] as $key) {
+            if (!is_int($data[$key] ?? null) && !is_float($data[$key] ?? null)) {
+                return null;
+            }
+        }
+        $width = (int) round($data['w']);
+        $height = (int) round($data['h']);
+
+        return $data['fr'] > 0 && $data['op'] > $data['ip'] && $width > 0 && $height > 0 && $width <= 20000 && $height <= 20000
+            ? [$width, $height] : null;
     }
 
     private static function isStoredPath(string $path): bool

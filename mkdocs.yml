@@ -35,6 +35,7 @@ nav:
       - 0002 Structure inside the document root: adr/0002-structure-inside-the-document-root.md
       - 0003 Page bodies are layouts: adr/0003-page-bodies-are-layouts.md
       - 0004 WordPress sites move in through an exporter: adr/0004-wordpress-sites-move-in-through-an-exporter.md
+      - 0005 A bundled Lottie player: adr/0005-a-bundled-lottie-player.md
 
 plugins:
   - techdocs-core
