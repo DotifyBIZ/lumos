@@ -40,11 +40,13 @@ FTP mirror deletes what it does not have:
 3. Open the site in a browser. Lumos opens its installer and writes a setup
    code to `config/setup-code.php`. If it says it cannot write its settings,
    let the web server write to `config/`, for example in your host's file
-   manager, and reload the page.
+   manager, and reload the page. The installer starts in your browser's
+   language; change it in the corner above the steps. The site keeps it.
 4. Open `config/setup-code.php` on the server, for example over FTP, copy the
    code and enter it. Only someone who can read the server's files can
    install.
-5. Enter the database's server, port, name, user and password.
+5. Enter the database's name, user and password, and its server and port
+   if your host gives others than `localhost` and `3306`.
 6. Name the site and create the first owner: the one account that can do
    everything.
 

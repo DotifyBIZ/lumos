@@ -105,6 +105,37 @@ final class Translator
         return $languages;
     }
 
+    /**
+     * The first of the browser's languages, in its Accept-Language order, that Lumos has: "pl-PL" takes "pl" when
+     * there is no "pl-PL". Null when none matches.
+     *
+     * @param array<string, string> $available code => name, from available()
+     */
+    public static function preferred(string $acceptLanguage, array $available): ?string
+    {
+        $wanted = [];
+        foreach (explode(',', $acceptLanguage) as $index => $part) {
+            $pieces = explode(';', trim($part));
+            $tag = trim($pieces[0]);
+            $quality = preg_match('/^\s*q=([01](?:\.\d{1,3})?)\s*$/', $pieces[1] ?? 'q=1', $match) === 1 ? (float) $match[1] : 0.0;
+            if ($tag !== '' && $tag !== '*' && $quality > 0) {
+                $wanted[] = [$tag, $quality, $index];
+            }
+        }
+        usort($wanted, static fn (array $a, array $b): int => [$b[1], $a[2]] <=> [$a[1], $b[2]]);
+        foreach ($wanted as [$tag]) {
+            $parts = explode('-', $tag);
+            $full = strtolower($parts[0]) . (isset($parts[1]) ? '-' . strtoupper($parts[1]) : '');
+            foreach ([$full, strtolower($parts[0])] as $code) {
+                if (isset($available[$code])) {
+                    return $code;
+                }
+            }
+        }
+
+        return null;
+    }
+
     /** "pl", "en", "pt-BR": what a language file may be called. */
     public static function isLocaleCode(string $code): bool
     {
