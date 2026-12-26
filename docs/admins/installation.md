@@ -9,6 +9,9 @@ installed, and how the document root is protected. To update a site, see
 - PHP 8.2 or newer, with `ctype`, `curl`, `dom`, `fileinfo`, `json`,
   `mbstring`, `openssl`, `pdo_mysql`, `sodium` and `zip`. Lumos refuses to start
   without them and says which one is missing.
+- Recommended: `gd` with WebP, so images are kept as WebP with smaller copies
+  (without it they stay as uploaded), and Imagick built with HEIC support, so
+  iPhone photos are taken from any browser.
 - MySQL 8.0 or MariaDB 10.6 or newer, with an empty database and a user that
   can create tables in it.
 - Apache with `mod_rewrite`, or nginx with the rules below.

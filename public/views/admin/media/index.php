@@ -30,7 +30,7 @@ $size = static fn (int $bytes): string => $bytes >= 1048576 ? round($bytes / 104
     </form>
 </header>
 <form class="stack" method="post" action="<?= $this->url('/admin/media') ?>" enctype="multipart/form-data" data-upload
-    data-failed="<?= $this->t('The upload failed.') ?>" data-progress="<?= $this->t('Uploading %d of %d') ?>">
+    data-failed="<?= $this->t('The upload failed.') ?>" data-progress="<?= $this->t('Uploading %d of %d') ?>" data-longest="<?= \Dotify\Lumos\Media\Media::LONGEST ?>">
     <?= $this->insert('partials/csrf') ?>
     <div class="dropzone" data-dropzone>
         <?= $this->icon('cloud-arrow-up') ?>

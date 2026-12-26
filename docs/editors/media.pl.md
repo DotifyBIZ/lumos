@@ -22,8 +22,16 @@ pokazuje bieżący limit. Lumos sprawdza zawartość każdego pliku, a nie tylko
 jego nazwę. Plik SVG jest przed zachowaniem oczyszczany, a wszystko, co mogłoby
 uruchomić się jako skrypt, jest usuwane. Plik innego rodzaju jest odrzucany.
 
-Lumos sam tworzy mniejsze kopie obrazów JPG, PNG i WebP, aby strony szybciej
-ładowały się na telefonach. Wysyłasz tylko jeden obraz.
+Lumos zapisuje obrazy JPG, PNG i WebP jako WebP, najlżejszy format, który
+pokazuje każda przeglądarka, najwyżej 2560 pikseli na dłuższym boku, i tworzy
+ich mniejsze kopie, aby strony szybciej ładowały się na telefonach. Wysyłasz
+tylko jeden obraz; wysłany plik nie jest przechowywany. Zdjęcie traci miejsce,
+w którym je zrobiono; plik PNG, na przykład logo, zachowuje każdy piksel. GIF,
+AVIF i SVG zostają bez zmian.
+
+Zdjęcia z iPhone’a w formacie HEIC: Safari i iPhone wysyłają je jako JPG. W innej
+przeglądarce serwer przyjmie HEIC tylko wtedy, gdy potrafi go odczytać; w
+przeciwnym razie zapisz zdjęcie jako JPG.
 
 ## Znajdowanie pliku
 

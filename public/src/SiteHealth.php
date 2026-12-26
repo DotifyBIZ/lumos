@@ -147,9 +147,17 @@ final class SiteHealth
                 'state' => $pending === 0 && !is_array($failed) ? self::GOOD : self::PROBLEM,
                 'value' => is_array($failed) ? (string) ($failed['message'] ?? '') : $pending,
             ],
-            // GD makes the smaller copies of images (Media::makeCopies); without it pages send the originals.
+            // GD makes the smaller copies of images (Media::makeCopies) and keeps them as WebP (Media::webp); without WebP
+            // they stay as uploaded, and without GD pages send the originals.
             'images' => function_exists('imagecreatetruecolor')
-                ? ['state' => self::GOOD, 'value' => 'GD ' . (string) (gd_info()['GD Version'] ?? '')]
+                ? [
+                    'state' => function_exists('imagewebp') ? self::GOOD : self::WARNING,
+                    'value' => implode(' · ', array_filter([
+                        'GD ' . (string) (gd_info()['GD Version'] ?? ''),
+                        function_exists('imagewebp') ? 'WebP' : '',
+                        Media\Media::readsHeic() ? 'HEIC' : '',
+                    ])),
+                ]
                 : ['state' => self::WARNING, 'value' => null],
         ];
     }

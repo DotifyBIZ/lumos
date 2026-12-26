@@ -22,7 +22,7 @@ $labels = [
     'cache' => $t->t('Page cache'),
     'sign_ins' => $t->t('Failed sign-ins in 24 hours'),
     'migrations' => $t->t('Pending database updates'),
-    'images' => $t->t('Smaller image copies'),
+    'images' => $t->t('Images'),
 ];
 $states = [
     'good' => [$t->t('Good'), 'badge--success'],
