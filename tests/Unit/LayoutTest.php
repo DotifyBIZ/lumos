@@ -475,6 +475,33 @@ final class LayoutTest extends TestCase
         self::assertContains('assets/blocks/map.js', $page['scripts']);
     }
 
+    public function testAnAnimationKeepsItsShapeAndLoadsItsScript(): void
+    {
+        // Animation 8 is a Lottie file of 400 by 300; image 7 is not one.
+        $animations = static fn (int $id, bool $animation = false): ?array => $animation && $id === 8
+            ? ['src' => '/uploads/2026/12/hero.json', 'width' => 400, 'height' => 300] : null;
+        $page = Layout::render(Layout::clean(self::page([
+            ['id' => 'a1', 'type' => 'lottie', 'content' => ['media' => 8, 'loop' => true, 'label' => 'A spinning globe']],
+            ['id' => 'a2', 'type' => 'lottie', 'content' => ['media' => 8, 'loop' => false, 'label' => '']],
+            ['id' => 'a3', 'type' => 'lottie', 'content' => ['media' => null, 'loop' => true, 'label' => '']],
+        ]), null, true, true, $animations), self::view());
+        $html = (string) preg_replace('/>\s+</', '><', $page['html']);
+
+        self::assertStringContainsString(
+            '<div class="l-lottie" data-l-src="/uploads/2026/12/hero.json" data-l-loop="1"><div class="l-lottie__stage"'
+            . ' role="img" aria-label="A spinning globe"><svg class="l-lottie__size" width="400" height="300" viewBox="0 0 400 300"',
+            $html,
+        );
+        self::assertStringContainsString('data-l-loop="0"><div class="l-lottie__stage" aria-hidden="true">', $html, 'A decoration.');
+        self::assertSame(2, substr_count($html, 'class="l-lottie"'), 'Without a file, nothing.');
+        self::assertSame(1, substr_count($html, 'l-lottie__pause'), 'Only a looping one can be paused.');
+        self::assertContains('assets/blocks/lottie.js', $page['scripts']);
+        self::assertStringContainsString('.l-lottie{', $page['css']);
+
+        $this->expectException(ValidationException::class);
+        Layout::clean(self::page([['id' => 'a4', 'type' => 'lottie', 'content' => ['media' => 7]]]), null, true, true, $animations);
+    }
+
     public function testAVideoShowsItsCoverAndLoadsYouTubeOnlyWhenPlayed(): void
     {
         $page = Layout::render(Layout::clean(self::page([

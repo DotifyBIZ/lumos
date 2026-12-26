@@ -67,6 +67,30 @@ final class MediaTest extends DatabaseTestCase
         self::assertNull($media->image($png['id'] + 1000));
     }
 
+    public function testALottieAnimationIsStoredWithItsSizeAndOrdinaryJsonIsRefused(): void
+    {
+        $media = $this->app->media();
+        $lottie = (string) json_encode(['v' => '5.7.0', 'fr' => 30, 'ip' => 0, 'op' => 60, 'w' => 400, 'h' => 300, 'layers' => []]);
+
+        $item = $media->storeFile($this->source($lottie, 'a.json'), 'Hero Animation.JSON', null);
+
+        self::assertMatchesRegularExpression('#^\d{4}/\d{2}/hero-animation\.json$#', $item['path']);
+        self::assertSame(['application/json', 400, 300], [$item['mime'], $item['width'], $item['height']]);
+        self::assertSame(['src' => Media::urlPath($item), 'width' => 400, 'height' => 300], $media->image($item['id'], true));
+        self::assertNull($media->image($item['id']), 'It is not an image.');
+        $png = $media->storeFile($this->source(base64_decode(self::PNG), 'b.png'), 'b.png', null);
+        self::assertNull($media->image($png['id'], true), 'An image is not an animation.');
+
+        $this->assertRefused('{"name":"settings","debug":true}', 'config.json');
+        $this->assertRefused('[1,2,3]', 'list.json');
+        $this->assertRefused('{not json', 'broken.json');
+        $base = ['v' => '5.7.0', 'fr' => 30, 'ip' => 0, 'op' => 60, 'w' => 400, 'h' => 300, 'layers' => []];
+        $this->assertRefused((string) json_encode(array_diff_key($base, ['layers' => 1])), 'nolayers.json');
+        $this->assertRefused((string) json_encode(['w' => 0] + $base), 'flat.json');
+        $this->assertRefused(str_replace('"v"', '"x":"<?php echo 1;","v"', $lottie), 'code.json');
+        self::assertCount(2, $media->list()['items']);
+    }
+
     public function testAJpegIsStoredWithItsSize(): void
     {
         $path = $this->source($this->jpeg(), 'p.jpg');
@@ -410,7 +434,10 @@ final class MediaTest extends DatabaseTestCase
 
         $body = $this->get('/admin/media')->body;
 
-        self::assertMatchesRegularExpression('~<input[^>]*type="file"[^>]*\bmultiple\b[^>]*accept="image/\*,application/pdf"~', $body);
+        self::assertMatchesRegularExpression(
+            '~<input[^>]*type="file"[^>]*\bmultiple\b[^>]*accept="image/\*,application/pdf,\.json"~',
+            $body,
+        );
         self::assertStringNotContainsString('capture', $body, 'capture would allow the camera only.');
         self::assertStringContainsString('data-upload-status', $body, 'The upload shows which file it is on.');
     }
