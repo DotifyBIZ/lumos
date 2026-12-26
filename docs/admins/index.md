@@ -9,6 +9,12 @@ These pages are for the people who run a Lumos site and its host.
 - [Settings](settings.md): the Settings screen, users and roles.
 - [Importing a WordPress site](wordpress-import.md): the exporter plugin, the
   import and its report.
+- [Site design](site-design.md): the brand (icon, colours, fonts) and theme
+  parts (headers, footers, popups, synced sections).
+- [Content tools](content-tools.md): content types, categories and tags,
+  redirects, site search, the link check and searching the admin.
+- [Operations](operations.md): mail, health, the activity log, API tokens and
+  modules.
 - [Privacy and cookies](privacy-and-cookies.md): the cookie banner, outside
   analytics, legal pages and how long data is kept.
 - [Security](security.md): admin addresses, request filtering, Microsoft

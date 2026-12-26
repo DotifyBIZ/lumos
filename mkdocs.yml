@@ -19,6 +19,9 @@ nav:
       - Installation: admins/installation.md
       - Updates and backups: admins/updates.md
       - Settings: admins/settings.md
+      - Site design: admins/site-design.md
+      - Content tools: admins/content-tools.md
+      - Operations: admins/operations.md
       - Importing a WordPress site: admins/wordpress-import.md
       - Privacy and cookies: admins/privacy-and-cookies.md
       - Security: admins/security.md
