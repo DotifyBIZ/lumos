@@ -104,6 +104,12 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                     </select>
                     <?= $this->insert('partials/error', ['message' => $errors['timezone'] ?? null, 'id' => 'timezone-error']) ?>
                 </div>
+                <div class="field">
+                    <label class="field__label" for="largest_mb"><?= $this->t('Largest file (MB)') ?></label>
+                    <input class="input" type="number" id="largest_mb" name="largest_mb" min="1" max="512" required
+                        value="<?= $this->e($value('largest_mb')) ?>"<?= $invalid('largest_mb') ?>>
+                    <?= $this->insert('partials/error', ['message' => $errors['largest_mb'] ?? null, 'id' => 'largest_mb-error']) ?>
+                </div>
             </div>
             <input type="hidden" name="youtube" value="">
             <label class="check" title="<?= $this->t('YouTube then learns of every visitor') ?>">

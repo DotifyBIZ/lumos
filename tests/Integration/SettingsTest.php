@@ -13,6 +13,7 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Http\Response;
+use Dotify\Lumos\Media\Media;
 use Dotify\Lumos\Security\Csrf;
 
 /** The site settings screen, and the languages it will not let go of. */
@@ -269,6 +270,25 @@ final class SettingsTest extends DatabaseTestCase
         } finally {
             self::$db->pdo()->rollBack();
         }
+    }
+
+    public function testTheLargestFileCanBeSet(): void
+    {
+        $this->signIn('admin');
+        $form = (string) preg_replace('/\s+/', ' ', $this->get('/admin/settings')->body);
+        self::assertStringContainsString('name="largest_mb" min="1" max="512" required value="20"', $form);
+
+        $this->post(['largest_mb' => '64'] + $this->valid());
+        self::assertSame(64, $this->app->settings()->int(Media::LARGEST));
+        $this->post($this->valid());
+        self::assertSame(64, $this->app->settings()->int(Media::LARGEST), 'A form without it keeps the limit.');
+
+        foreach (['0', '513', '2.5', 'many'] as $wrong) {
+            $response = $this->post(['largest_mb' => $wrong] + $this->valid());
+            self::assertSame(422, $response->status, $wrong);
+            self::assertStringContainsString('Podaj rozmiar od 1 do 512 MB.', $response->body);
+        }
+        self::assertSame(64, $this->app->settings()->int(Media::LARGEST));
     }
 
     public function testOtherAddressesCanBeSentToTheSitesOwn(): void

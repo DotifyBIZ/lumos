@@ -85,6 +85,46 @@ final class ImportClientTest extends TestCase
         }
     }
 
+    public function testADroppedDownloadIsTriedOnceMore(): void
+    {
+        $client = new class ('https://example.com/', 't') extends Client {
+            public int $drops = 1;
+
+            protected function request(string $url, array $headers, \Closure $sink, ?\Closure $onHeader = null, int $timeout = 20): int
+            {
+                $sink('half');
+                if ($this->drops-- > 0) {
+                    throw new ValidationException(['import' => 'The site could not be reached. Check the address and try again.']);
+                }
+                $sink(' and whole');
+
+                return 200;
+            }
+        };
+        $path = (string) tempnam(sys_get_temp_dir(), 'lumos-test-');
+        try {
+            $client->download('https://example.com/a.pdf', $path, 100);
+            self::assertSame('half and whole', file_get_contents($path), 'The broken first try is not kept.');
+
+            $client->drops = 2;
+            try {
+                $client->download('https://example.com/a.pdf', $path, 100);
+                self::fail('A site that stays away passed.');
+            } catch (ValidationException $exception) {
+                self::assertSame('The site could not be reached. Check the address and try again.', $exception->first());
+            }
+            $client->drops = 0;
+            try {
+                $client->download('https://example.com/a.pdf', $path, 5);
+                self::fail('A file over the limit passed.');
+            } catch (ValidationException $exception) {
+                self::assertSame('The file is larger than the largest file set in Settings.', $exception->first());
+            }
+        } finally {
+            @unlink($path);
+        }
+    }
+
     public function testTheSiteIsNamedWithoutItsScheme(): void
     {
         self::assertSame('example.com/blog', (new Client('https://example.com/blog/', 't'))->site());
