@@ -34,7 +34,7 @@ final class HealthController
         return Response::json(['status' => 'ok']);
     }
 
-    /** Every key here is read by the Zabbix template in docs/zabbix-template-lumos.json (ZabbixTemplateTest). */
+    /** Every key here is read by the Zabbix template in docs/admins/zabbix-template-lumos.json (ZabbixTemplateTest). */
     public function metrics(Request $request): Response
     {
         return Response::json($this->figures());

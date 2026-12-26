@@ -165,7 +165,7 @@ final class AdminAccessTest extends DatabaseTestCase
         $read = $this->app->handle(new Request('GET', '/api/v1/metrics', '', headers: ['authorization' => 'Bearer ' . $token]));
         self::assertSame(200, $read->status);
         $metrics = json_decode($read->body, true);
-        $export = json_decode((string) file_get_contents(LUMOS_ROOT . '/../docs/zabbix-template-lumos.json'), true);
+        $export = json_decode((string) file_get_contents(LUMOS_ROOT . '/../docs/admins/zabbix-template-lumos.json'), true);
         self::assertIsArray($metrics);
         self::assertIsArray($export);
         $template = $export['zabbix_export']['templates'][0];
@@ -191,7 +191,7 @@ final class AdminAccessTest extends DatabaseTestCase
         }
         self::assertGreaterThan(10, $read);
 
-        preg_match_all('/"uuid": "([^"]+)"/', (string) file_get_contents(LUMOS_ROOT . '/../docs/zabbix-template-lumos.json'), $uuids);
+        preg_match_all('/"uuid": "([^"]+)"/', (string) file_get_contents(LUMOS_ROOT . '/../docs/admins/zabbix-template-lumos.json'), $uuids);
         self::assertSame($uuids[1], array_unique($uuids[1]), 'Each uuid is used once.');
         foreach ($uuids[1] as $uuid) {
             self::assertMatchesRegularExpression('/^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/', $uuid, 'A version 4 uuid, no dashes.');

@@ -2,7 +2,7 @@
 
 Thank you for helping. This file covers the process. How the code is laid out
 and how to run it are in [AGENTS.md](AGENTS.md) and
-[Local development](docs/development.md).
+[Local development](docs/developers/index.md).
 
 ## Before you start
 

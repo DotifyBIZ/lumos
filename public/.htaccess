@@ -2,7 +2,7 @@
 # Only index.php runs. Only assets/, uploads/ and the assets/ folder of each
 # module and theme are served as files. Every private folder is denied here by
 # path and again by its own .htaccess, so losing either one leaves it closed.
-# On nginx, use the rules in docs/deployment.md instead.
+# On nginx, use the rules in docs/admins/installation.md instead.
 
 Options -Indexes -MultiViews
 DirectoryIndex index.php
