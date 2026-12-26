@@ -180,7 +180,8 @@ $what = ['created' => $t->t('New'), 'updated' => $t->t('Updated'), 'skipped' => 
                     <div class="cluster">
                         <span class="table__primary"><?= $this->e($script['title'] !== '' ? $script['title'] : $places[$script['where']]) ?></span>
                         <?php foreach ($script['tools'] as $found) : ?>
-                        <span class="badge badge--accent"><?= $this->e($tools[$found['tool']]) ?> <?= $this->e($found['id']) ?></span>
+                        <?php $shown = $found['tool'] === 'matomo' ? str_replace(['https://', '/ '], ['', ' · '], $found['id']) : $found['id']; ?>
+                        <span class="badge badge--accent"><?= $this->e($tools[$found['tool']]) ?> <?= $this->e($shown) ?></span>
                         <span class="badge badge--neutral"><?= $this->e($categories[ImportScripts::CATEGORY[$found['tool']]]) ?></span>
                         <?php endforeach; ?>
                         <?php if ($script['tools'] === []) : ?>
