@@ -629,6 +629,21 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['https://stats.example.com/', '3'], [$tools['matomo_url'], $tools['matomo_site']]);
     }
 
+    public function testTheReportShowsAMatomoByItsHostAndSite(): void
+    {
+        $state = $this->import();
+        $code = '<script>var u="https://stats.example.com/"; _paq.push(["setSiteId", "3"]);</script>';
+        $state['scripts'] = [ImportScripts::script('head', '', $code) ?? self::fail('No script.')];
+        $this->app->settings()->set(Importer::STATE, $state);
+        $role = (int) (new Roles(self::$db))->idOf('owner');
+        $owner = $this->app->users()->create('boss@example.com', 'Boss', $role, 'correct horse battery staple');
+        $this->app->handle(new Request('GET', '/admin/login', ''));
+        $this->app->auth()->login($this->app->users()->find($owner) ?? self::fail(), 'password');
+
+        $screen = $this->app->handle(new Request('GET', '/admin/import', ''))->body;
+        self::assertStringContainsString('Matomo stats.example.com · 3</span>', $screen);
+    }
+
     public function testAnExporterWithoutScriptsListsNone(): void
     {
         $state = $this->import([], [], false, static function (array $site): array {
