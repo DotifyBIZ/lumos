@@ -13,6 +13,7 @@ use Dotify\Lumos\Translator;
 /**
  * Cookies (settings.manage): the outside tools the site loads after consent, the banner's look, words and policy
  * page with a preview in each of the site's languages, asking everyone again, and the record of what visitors allowed.
+ * The site's own code for other tools is shown and saved only for someone who may also add raw HTML (content.html).
  */
 final class CookiesController extends Controller
 {
@@ -27,6 +28,12 @@ final class CookiesController extends Controller
         $consent = $this->app->consent();
         [$design, $wrong] = $consent->checkDesign($request->body);
         $errors += array_map(fn (string $message): string => $this->t($message), $wrong);
+        $snippets = null;
+        if ($this->user()->can('content.html')) {
+            $rows = is_array($request->body['code'] ?? null) ? $request->body['code'] : [];
+            [$snippets, $wrong] = Consent::checkSnippets($rows, $this->app->translator());
+            $errors += $wrong;
+        }
         $page = (int) $request->input('page');
         if ($page !== 0 && !in_array($page, array_column($this->pages(), 'id'), true)) {
             $errors['page'] = $this->t('Choose a published page.');
@@ -36,10 +43,16 @@ final class CookiesController extends Controller
         }
         $settings = $this->app->settings();
         $consent->save($tools);
+        if ($snippets !== null) {
+            $consent->saveSnippets($snippets);
+        }
         $settings->set('consent.design', $design);
         $settings->set('consent.page', $page);
         $settings->set('consent.button', $request->input('button') === '1');
-        $this->audit('consent.updated', 'settings', ['tools' => implode(', ', array_keys(array_filter($tools)))]);
+        $this->audit('consent.updated', 'settings', [
+            'tools' => implode(', ', array_keys(array_filter($tools))),
+            'code' => implode(', ', array_column($snippets ?? $consent->snippets(), 'name')),
+        ]);
 
         return $this->redirectWith('/admin/cookies', 'success', $this->t('Settings saved.'));
     }
@@ -78,8 +91,28 @@ final class CookiesController extends Controller
             $languages[$locale] = new Translator($locale, $this->app->languageDirectories());
         }
 
+        // The site's own code as saved and a row for one more, or the rows as they were sent.
+        $code = [];
+        if ($old === []) {
+            foreach ($consent->snippets() as $snippet) {
+                $code[] = ['addresses' => implode("\n", $snippet['addresses'])] + $snippet + ['remove' => ''];
+            }
+            if (count($code) < Consent::MAX_SNIPPETS) {
+                $code[] = ['name' => '', 'category' => 'marketing', 'code' => '', 'addresses' => '', 'remove' => ''];
+            }
+        } else {
+            foreach (is_array($old['code'] ?? null) ? array_values($old['code']) : [] as $row) {
+                $row = is_array($row) ? $row : [];
+                $code[] = array_map(
+                    static fn (string $key): string => is_string($row[$key] ?? null) ? $row[$key] : '',
+                    ['name' => 'name', 'category' => 'category', 'code' => 'code', 'addresses' => 'addresses', 'remove' => 'remove'],
+                );
+            }
+        }
+
         return $this->page('admin/cookies', [
             'values' => $values,
+            'code' => $this->user()->can('content.html') ? $code : null,
             'design' => $design,
             'low' => Consent::lowContrast($design),
             'themeCss' => is_file($this->app->root . '/' . $theme) ? $theme : '',

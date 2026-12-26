@@ -692,3 +692,4 @@ html[data-theme="dark"] .chart{--chart-bar:#c98a12}
   /* Media: the grid starts below the upload box. */
   .media-grid{margin-top:var(--space-5)}
 }
+.consent-code+.consent-code{border-top:1px solid var(--color-border);padding-top:var(--space-4)}

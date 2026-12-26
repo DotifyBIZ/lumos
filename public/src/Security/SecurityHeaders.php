@@ -120,13 +120,14 @@ final class SecurityHeaders
     }
 
     /**
-     * An extra source must be an https origin or path, or the hash of one inline
-     * script or style. Keywords that weaken the policy ('unsafe-inline',
-     * 'unsafe-eval', *, data: for scripts) are refused.
+     * An extra source must be an https origin or path, the names below a domain
+     * (https://*.example.com), a wss origin for a tool's live connection, or the
+     * hash of one inline script or style. Keywords that weaken the policy
+     * ('unsafe-inline', 'unsafe-eval', *, data: for scripts) are refused.
      */
     public static function isAllowedSource(string $source): bool
     {
-        return preg_match('#^https://[a-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?$#i', $source) === 1
+        return preg_match('#^(https|wss)://(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*(:\d+)?(/[A-Za-z0-9._~/-]*)?$#i', $source) === 1
             || preg_match("#^'sha(256|384|512)-[A-Za-z0-9+/]+={0,2}'$#D", $source) === 1;
     }
 

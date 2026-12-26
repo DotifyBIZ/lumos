@@ -178,6 +178,14 @@ final class PrivacyTest extends DatabaseTestCase
         self::assertStringContainsString('The site uses no marketing cookies.', $text);
         self::assertStringNotContainsString('Google Ads', $text);
 
+        // The site's own code is listed by its name, under its category.
+        $linkedin = ['name' => 'LinkedIn Insight Tag', 'category' => 'marketing', 'code' => 'window.li = 1;', 'addresses' => []];
+        $this->app->consent()->saveSnippets([$linkedin]);
+        $text = $this->text($this->draft(['document' => 'cookies', 'locale' => 'en']));
+        self::assertStringContainsString('<h2>Marketing</h2>', $text);
+        self::assertStringContainsString('<strong>LinkedIn Insight Tag</strong>: [its cookies and how long they last].', $text);
+        $this->app->consent()->saveSnippets([]);
+
         $statement = $this->draft(['document' => 'accessibility']);
         self::assertSame('Deklaracja dostępności', $statement->title);
         $text = $this->text($statement);

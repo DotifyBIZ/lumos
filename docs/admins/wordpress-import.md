@@ -62,9 +62,10 @@ skipped for each kind of content, then:
   the tool it was recognised as, such as Google Analytics 4 or Matomo.
   Review each one. **Add** puts a recognised tool into the cookie settings (see
   [Privacy and cookies](privacy-and-cookies.md)); **Leave out** drops it.
-  Lumos loads Google Analytics, Tag Manager, Matomo and the Meta Pixel, so
-  Hotjar, Microsoft Clarity, the LinkedIn Insight Tag and unknown code show
-  "Cannot be added".
+  Other code that is only scripts, such as Hotjar, Microsoft Clarity or the
+  LinkedIn Insight Tag, can be added whole with **Add as own code**, by
+  someone who may add raw HTML; it then runs after consent like the other
+  tools. Code with other HTML shows "Cannot be added".
 - **Not imported**: what could not come in and why, such as a file that is
   not an allowed type.
 

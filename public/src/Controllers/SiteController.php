@@ -460,7 +460,8 @@ final class SiteController
 
     /**
      * The cookie banner: its look as CSS variables, allowed by their hash, its closed markup in a template, and its
-     * script with what it needs to know: the question's version, where answers go and the tools to load.
+     * script with what it needs to know: the question's version, where answers go, the tools to load and the site's own
+     * code, by category (s or m).
      *
      * @param array<string, list<string>> $csp
      */
@@ -471,7 +472,10 @@ final class SiteController
         $design = $consent->design();
         $css = Consent::css($design);
         $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $css, true)) . "'";
-        $config = ['v' => $consent->version(), 'url' => $view->url('/consent'), 'tools' => $consent->tools()];
+        $config = ['v' => $consent->version(), 'url' => $view->url('/consent'), 'tools' => $consent->tools(), 'code' => array_map(
+            static fn (array $snippet): array => ['c' => $snippet['category'][0], 'p' => Consent::parts($snippet['code'])],
+            $consent->snippets(),
+        )];
 
         return '<link rel="stylesheet" href="' . $view->asset('assets/consent.css') . '"><style>' . $css . '</style>'
             . '<template id="l-consent">' . $view->insert('partials/consent', [

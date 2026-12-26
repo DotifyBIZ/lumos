@@ -37,6 +37,28 @@ chosen there is linked from the banner. The Content-Security-Policy allows the
 tools' hosts only while they are set. Tags that Tag Manager adds as custom
 HTML need inline scripts, which the policy refuses.
 
+### Your own code
+
+For a tool Lumos has no setting for, such as Hotjar, Microsoft Clarity or the
+LinkedIn Insight Tag, paste the code its vendor gives under Settings › Cookies ›
+**Your own code**. The card is there only for someone who may also add raw
+HTML. Each piece has:
+
+- **Tool**: its name, shown in the generated cookie and privacy policies.
+- **Category**: statistics or marketing. The code runs only after the visitor
+  allows that category, on every page.
+- **Code**: scripts only, inline or `<script src="https://…">`. Other HTML is
+  refused, because it cannot wait for consent; a `<noscript>` part is dropped.
+- **Addresses it may use**: the hosts the tool loads from and talks to, such
+  as `https://*.hotjar.com`. Left empty, Lumos takes them from the code. If the
+  tool reports blocked requests in the browser console, add their hosts here.
+
+A site can have ten pieces. The Content-Security-Policy allows each inline
+script by its hash and only the addresses listed, so the rest of the policy
+stays strict ([ADR 0006](../adr/0006-own-code-behind-consent.md)). Adding a
+piece, or moving it to another category, asks every visitor again. **Remove**
+and **Save** take it off every page.
+
 ## Privacy
 
 Under Settings › Privacy an owner sets how long the site keeps form

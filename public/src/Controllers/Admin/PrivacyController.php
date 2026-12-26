@@ -137,6 +137,10 @@ final class PrivacyController extends Controller
         $db = $this->app->db();
         $contact = Contact::all($settings);
         $tools = $this->app->consent()->tools();
+        $own = ['statistics' => [], 'marketing' => []];
+        foreach ($this->app->consent()->snippets() as $snippet) {
+            $own[$snippet['category']][] = $snippet['name'];
+        }
         $google = $tools['ga4'] !== '' || $tools['gtm'] !== '';
         // A block of this type anywhere: on a page, a post, a template or a part, draft or published.
         $uses = static fn (string $type): bool
@@ -160,12 +164,15 @@ final class PrivacyController extends Controller
                 $tools['ga4'] !== '' ? 'Google Analytics' : '',
                 $tools['gtm'] !== '' ? 'Google Tag Manager' : '',
                 $tools['matomo_url'] !== '' ? 'Matomo' : '',
+                ...$own['statistics'],
             ])),
             'marketing' => array_values(array_filter([
                 $tools['pixel'] !== '' ? 'Meta Pixel' : '',
                 $tools['gtm'] !== '' ? '[Google Tag Manager]' : '',
+                ...$own['marketing'],
             ])),
             'tools' => $tools,
+            'own' => $own,
             'background' => $settings->bool('privacy.youtube'),
             'videos' => $uses('video'),
             'maps' => $uses('map'),
