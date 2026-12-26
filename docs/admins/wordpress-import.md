@@ -35,6 +35,8 @@ public.
    and footers, menus, comments, submissions, links, redirects, fonts and page
    scripts. A step that times out is tried again. **Stop** ends the import;
    what came in stays.
+   Calculators need the [Calculator module](calculators.md#wordpress-import)
+   turned on.
 
 A new user keeps their WordPress password hash and no password of their own
 until their first sign-in, when Lumos checks the password and stores its own
