@@ -37,6 +37,9 @@ final class Media
     private const WIDTHS = [480, 960, 1600];
 
     /** The types that get copies; GIF, SVG and AVIF stay as they are. */
+    /** The setting with the largest file in MB: uploads also stay within PHP's limits, imports do not. */
+    public const LARGEST = 'media.max_upload_mb';
+
     private const COPIED = ['image/jpeg', 'image/png', 'image/webp'];
 
     /**

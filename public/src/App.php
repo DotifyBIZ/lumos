@@ -357,8 +357,8 @@ final class App
         return $this->media ??= new Media(
             $this->db(),
             $this->uploadsDirectory ?? $this->root . '/uploads',
-            Media::limitBytes($this->settings()->int('media.max_upload_mb', 20)),
-            max(1, $this->settings()->int('media.max_upload_mb', 20)) * 1048576,
+            Media::limitBytes($this->settings()->int(Media::LARGEST, 20)),
+            max(1, $this->settings()->int(Media::LARGEST, 20)) * 1048576,
             log: $this->log,
         );
     }
