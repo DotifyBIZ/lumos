@@ -555,6 +555,25 @@ body.auth{margin:0}
   .auth__hero{position:sticky;top:0;height:100vh;padding:var(--space-10) var(--space-9)}
   .auth__main{padding:var(--space-10) var(--space-8)}
 }
+/* installer: the light grows with each step, from where the last one left it */
+.auth--light-1{--light:.6;--light-scale:.85;--light-from:0;--light-scale-from:.6}
+.auth--light-2{--light:.82;--light-scale:.97;--light-from:.6;--light-scale-from:.85}
+.auth--light-3{--light:1;--light-scale:1.1;--light-from:.82;--light-scale-from:.97}
+[class*="auth--light-"] .auth__glow{opacity:var(--light);scale:var(--light-scale);animation:brighten 1.6s var(--ease) both}
+@keyframes brighten{from{opacity:var(--light-from);scale:var(--light-scale-from)}}
+.install-language{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-2);margin-bottom:calc(var(--space-2) * -1);color:var(--color-text-muted)}
+.install-language__select{appearance:none;min-height:2.75rem;padding:0 1.6rem 0 .25rem;border:0;border-radius:var(--radius-sm);background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right .3rem center/.65rem;color:inherit;font:inherit;font-size:var(--text-sm);font-weight:600;cursor:pointer}
+.install-language__select:hover{color:var(--color-text)}
+.install-language__select option{background:var(--color-surface);color:var(--color-text)}
+.input--code{min-height:3.5rem;font-family:var(--font-mono);font-size:var(--text-xl);font-weight:600;letter-spacing:.12em;text-align:center;text-transform:uppercase}
+.input--code::placeholder{letter-spacing:.12em}
+.field-pair{display:grid;grid-template-columns:minmax(0,1fr) 6.5rem;gap:var(--space-4)}
+.reveal{position:relative}
+.reveal .input{padding-right:3rem}
+.reveal__button{position:absolute;top:50%;right:.25rem;display:grid;place-items:center;width:2.5rem;height:2.5rem;transform:translateY(-50%);border:0;border-radius:var(--radius-sm);background:none;color:var(--color-text-muted);cursor:pointer}
+.reveal__button:hover{color:var(--color-text)}
+.reveal__button .icon:last-child,.reveal__button[aria-pressed="true"] .icon:first-child{display:none}
+.reveal__button[aria-pressed="true"] .icon:last-child{display:block}
 .passkey-button{display:flex;align-items:center;justify-content:center;gap:var(--space-3);width:100%;min-height:3.5rem;padding:0 var(--space-5);border:1.5px solid var(--color-accent-text);border-radius:var(--radius-full);background:var(--color-accent-soft);color:var(--color-accent-text);font-size:var(--text-base);font-weight:700;text-decoration:none;transition:background var(--duration-fast),box-shadow var(--duration-fast)}
 .passkey-button:hover{background:var(--color-accent);color:var(--color-accent-contrast);box-shadow:var(--shadow-md)}
 .passkey-button .icon{width:1.5rem;height:1.5rem}

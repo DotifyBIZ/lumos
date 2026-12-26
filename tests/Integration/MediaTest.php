@@ -21,6 +21,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 /** The media library: what may be uploaded, how it is stored, and who may do what with it. */
 final class MediaTest extends DatabaseTestCase
 {
+    /** A GIF of 1 by 1 pixel. */
+    private const GIF = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
     private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
     private App $app;
@@ -46,9 +49,9 @@ final class MediaTest extends DatabaseTestCase
     {
         $item = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 'a.png'), 'Holiday Photo.PNG', null);
 
-        self::assertMatchesRegularExpression('#^\d{4}/\d{2}/holiday-photo\.png$#', $item['path']);
-        self::assertSame('Holiday Photo.PNG', $item['filename']);
-        self::assertSame('image/png', $item['mime']);
+        self::assertMatchesRegularExpression('#^\d{4}/\d{2}/holiday-photo\.' . self::kept('png') . '$#', $item['path']);
+        self::assertSame('Holiday Photo.PNG', $item['filename'], 'The name it was sent with.');
+        self::assertSame('image/' . self::kept('png'), $item['mime']);
         self::assertSame([1, 1], [$item['width'], $item['height']]);
         self::assertFileExists($this->dir . '/uploads/' . $item['path']);
         self::assertSame('/uploads/' . $item['path'], Media::urlPath($item));
@@ -157,9 +160,10 @@ final class MediaTest extends DatabaseTestCase
         $second = $media->storeFile($png, '../../etc/shell.php.png', null);
         $third = $media->storeFile($png, 'SHELL PHP.png', null);
 
-        self::assertMatchesRegularExpression('#^\d{4}/\d{2}/shell-php\.png$#', $first['path']);
-        self::assertMatchesRegularExpression('#/shell-php-2\.png$#', $second['path']);
-        self::assertMatchesRegularExpression('#/shell-php-3\.png$#', $third['path']);
+        $png = self::kept('png');
+        self::assertMatchesRegularExpression('#^\d{4}/\d{2}/shell-php\.' . $png . '$#', $first['path']);
+        self::assertMatchesRegularExpression('#/shell-php-2\.' . $png . '$#', $second['path']);
+        self::assertMatchesRegularExpression('#/shell-php-3\.' . $png . '$#', $third['path']);
         self::assertSame('shell.php.png', $second['filename'], 'The directories of the sent name are dropped.');
     }
 
@@ -189,14 +193,16 @@ final class MediaTest extends DatabaseTestCase
 
         $item = $media->storeFile($this->picture(2000, 1000, 'jpg'), 'Wide.jpg', null);
 
-        $base = '/uploads/' . substr($item['path'], 0, -4);
+        $jpg = self::kept('jpg');
+        $base = '/uploads/' . self::base($item['path']);
         self::assertSame([
-            ['src' => $base . '-480w.jpg', 'width' => 480],
-            ['src' => $base . '-960w.jpg', 'width' => 960],
-            ['src' => $base . '-1600w.jpg', 'width' => 1600],
-            ['src' => $base . '.jpg', 'width' => 2000],
+            ['src' => $base . '-480w.' . $jpg, 'width' => 480],
+            ['src' => $base . '-960w.' . $jpg, 'width' => 960],
+            ['src' => $base . '-1600w.' . $jpg, 'width' => 1600],
+            ['src' => $base . '.' . $jpg, 'width' => 2000],
         ], $media->srcset($item['id']));
-        self::assertSame([960, 480, IMAGETYPE_JPEG], array_slice(getimagesize($this->dir . $base . '-960w.jpg') ?: [], 0, 3));
+        $type = $jpg === 'webp' ? IMAGETYPE_WEBP : IMAGETYPE_JPEG;
+        self::assertSame([960, 480, $type], array_slice(getimagesize($this->dir . $base . '-960w.' . $jpg) ?: [], 0, 3));
     }
 
     public function testANarrowImageGetsOnlyTheCopiesBelowItsWidth(): void
@@ -218,7 +224,8 @@ final class MediaTest extends DatabaseTestCase
 
         $item = $this->app->media()->storeFile($this->picture(1000, 500, 'png'), 'clear.png', null);
 
-        $copy = imagecreatefrompng($this->dir . '/uploads/' . substr($item['path'], 0, -4) . '-480w.png') ?: self::fail();
+        $copy = imagecreatefromstring((string) file_get_contents($this->copy($item['path'], 'png')));
+        $copy = $copy ?: self::fail();
         $corner = imagecolorat($copy, 10, 10);
         self::assertIsInt($corner);
         self::assertSame(127, imagecolorsforindex($copy, $corner)['alpha']);
@@ -257,13 +264,15 @@ final class MediaTest extends DatabaseTestCase
         $item = $this->app->media()->storeFile($path, 'turned.jpg', null);
 
         $quarter = $orientation >= 5; // it shows 600 × 1000
-        self::assertSame($quarter ? [480, 600] : [480, 960, 1000], array_column($this->app->media()->srcset($item['id']), 'width'));
+        $widths = array_column($this->app->media()->srcset($item['id']), 'width');
+        self::assertSame([480, $quarter ? 600 : 1000], [$widths[0] ?? 0, $widths[count($widths) - 1] ?? 0], 'From a copy to the image.');
         self::assertEquals(
             ['width' => $quarter ? 600 : 1000, 'height' => $quarter ? 1000 : 600],
             self::$db->one('SELECT width, height FROM media WHERE id = ?', [$item['id']]),
             'The size it shows at.',
         );
-        $copy = imagecreatefromjpeg($this->dir . '/uploads/' . substr($item['path'], 0, -4) . '-480w.jpg') ?: self::fail();
+        $copy = imagecreatefromstring((string) file_get_contents($this->copy($item['path'], 'jpg')));
+        $copy = $copy ?: self::fail();
         self::assertSame([480, $quarter ? 800 : 288], [imagesx($copy), imagesy($copy)]);
         $colour = static function (int $x, int $y) use ($copy): string {
             $rgb = imagecolorsforindex($copy, (int) imagecolorat($copy, $x, $y));
@@ -272,6 +281,50 @@ final class MediaTest extends DatabaseTestCase
             return ['r' => 'red', 'g' => 'green', 'b' => 'blue', 'rgb' => 'white'][$key] ?? $key;
         };
         self::assertSame([$topLeft, $topRight], [$colour(20, 20), $colour(459, 20)]);
+    }
+
+    public function testAPhotoIsKeptAsAWebpNoLargerThanTheLongestSideAndTheSentFileIsNot(): void
+    {
+        self::requireWebp();
+        $path = $this->picture(3000, 1500, 'jpg');
+        // An EXIF block, as a phone writes the place a photo was taken.
+        $exif = "Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x01\0\0\0\0\0\0GPS-Warszawa";
+        $bytes = (string) file_get_contents($path);
+        file_put_contents($path, "\xFF\xD8\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . substr($bytes, 2));
+
+        $item = $this->app->media()->storeFile($path, 'Holiday.jpg', null);
+
+        self::assertMatchesRegularExpression('#^\d{4}/\d{2}/holiday\.webp$#', $item['path']);
+        self::assertSame(['image/webp', Media::LONGEST, 1280], [$item['mime'], $item['width'], $item['height']]);
+        $stored = $this->dir . '/uploads/' . $item['path'];
+        self::assertSame([Media::LONGEST, 1280, IMAGETYPE_WEBP], array_slice(getimagesize($stored) ?: [], 0, 3));
+        self::assertSame(filesize($stored), $item['size']);
+        self::assertStringNotContainsString('Warszawa', (string) file_get_contents($stored), 'Where it was taken is not kept.');
+        $files = array_map('basename', glob($this->dir . '/uploads/*/*/*') ?: []);
+        sort($files);
+        self::assertSame(['holiday-1600w.webp', 'holiday-480w.webp', 'holiday-960w.webp', 'holiday.webp'], $files, 'No JPEG is kept.');
+    }
+
+    public function testAPngIsKeptAsAWebpWithoutLossAndAWebpThatFitsAsItWasSent(): void
+    {
+        self::requireWebp();
+        $png = $this->app->media()->storeFile($this->picture(800, 400, 'png'), 'logo.png', null);
+        $head = (string) file_get_contents($this->dir . '/uploads/' . $png['path'], false, null, 0, 64);
+        self::assertStringContainsString('VP8L', $head, 'Saved without loss.');
+
+        $sent = $this->picture(800, 400, 'webp');
+        $webp = $this->app->media()->storeFile($sent, 'photo.webp', null);
+        self::assertFileEquals($sent, $this->dir . '/uploads/' . $webp['path']);
+
+        $gif = $this->app->media()->storeFile($this->source(base64_decode(self::GIF), 'a.gif'), 'moving.gif', null);
+        self::assertSame('image/gif', $gif['mime'], 'A GIF may move: it stays as it is.');
+    }
+
+    public function testAHeicPhotoIsTakenOnlyWhereTheServerCanReadIt(): void
+    {
+        self::assertSame(Media::readsHeic(), Media::takes('heic'));
+        self::assertTrue(Media::takes('jpg'));
+        self::assertFalse(Media::takes('exe'));
     }
 
     public function testTheMemoryForCopiesComesFromTheLimit(): void
@@ -380,9 +433,9 @@ final class MediaTest extends DatabaseTestCase
 
         $page = $this->get('/admin/media');
 
-        $base = '/uploads/' . substr($item['path'], 0, -4);
+        [$base, $jpg] = ['/uploads/' . self::base($item['path']), self::kept('jpg')];
         self::assertStringContainsString(
-            'srcset="' . $base . '-480w.jpg 480w, ' . $base . '-960w.jpg 960w, ' . $base . '.jpg 1000w"',
+            'srcset="' . $base . '-480w.' . $jpg . ' 480w, ' . $base . '-960w.' . $jpg . ' 960w, ' . $base . '.' . $jpg . ' 1000w"',
             $page->body,
         );
     }
@@ -563,7 +616,7 @@ final class MediaTest extends DatabaseTestCase
         $media = new Media(self::$db, $this->dir . '/uploads', 10, 1048576);
         $path = $this->source(base64_decode(self::PNG), 'a.png');
         self::assertSame(1048576, $media->maxFileBytes());
-        self::assertSame('image/png', $media->storeFile($path, 'a.png', null)['mime'], 'Larger than an upload may be, within the setting.');
+        self::assertSame('image/' . self::kept('png'), $media->storeFile($path, 'a.png', null)['mime'], 'Larger than an upload may be.');
     }
 
     public function testOnlyManagersDeleteAndTheyConfirmFirst(): void
@@ -636,11 +689,12 @@ final class MediaTest extends DatabaseTestCase
         $media = $this->app->media();
         $directory = $this->dir . '/uploads/' . gmdate('Y/m');
         mkdir($directory, 0755, true);
-        file_put_contents($directory . '/dup.png', 'left by something else');
+        $type = self::kept('png');
+        file_put_contents($directory . '/dup.' . $type, 'left by something else');
         $other = new Media(self::$db, $this->dir . '/uploads', 1048576);
         // A row whose file is missing, as when another request has claimed the name and is still writing.
         self::$db->insert('media', [
-            'path' => gmdate('Y/m') . '/dup-2.png', 'filename' => 'x.png', 'mime' => 'image/png', 'size' => 1,
+            'path' => gmdate('Y/m') . '/dup-2.' . $type, 'filename' => 'x.png', 'mime' => 'image/png', 'size' => 1,
             'created_at' => gmdate('Y-m-d H:i:s'),
         ]);
 
@@ -648,9 +702,9 @@ final class MediaTest extends DatabaseTestCase
         $second = $other->storeFile($png, 'dup.png', null);
 
         self::assertNotSame($first['path'], $second['path']);
-        self::assertMatchesRegularExpression('#/dup-3\.png$#', $first['path']);
-        self::assertMatchesRegularExpression('#/dup-4\.png$#', $second['path']);
-        self::assertSame('left by something else', file_get_contents($directory . '/dup.png'));
+        self::assertMatchesRegularExpression('#/dup-3\.' . self::kept('png') . '$#', $first['path']);
+        self::assertMatchesRegularExpression('#/dup-4\.' . self::kept('png') . '$#', $second['path']);
+        self::assertSame('left by something else', file_get_contents($directory . '/dup.' . $type));
         self::assertFileExists($this->dir . '/uploads/' . $first['path']);
         self::assertFileExists($this->dir . '/uploads/' . $second['path']);
         self::assertSame(3, (int) self::$db->value('SELECT COUNT(*) FROM media'));
@@ -660,7 +714,7 @@ final class MediaTest extends DatabaseTestCase
     {
         $png = base64_decode(self::PNG);
         $item = $this->app->media()->storeFile($this->source($png . '<?= x ?>' . random_bytes(8), 'a.png'), 'tag.png', null);
-        self::assertSame('image/png', $item['mime']);
+        self::assertSame('image/' . self::kept('png'), $item['mime']);
 
         $this->assertRefused($png . '<?php system($_GET[0]);', 'code.png');
         $this->assertRefused($png . '<?PHP system($_GET[0]);', 'code2.png');
@@ -900,6 +954,31 @@ final class MediaTest extends DatabaseTestCase
     private function jpeg(): string
     {
         return "\xFF\xD8\xFF\xC0\x00\x0B\x08\x00\x02\x00\x03\x01\x01\x11\x00\xFF\xD9";
+    }
+
+    /** The type a JPEG or PNG is kept as: WebP where GD writes it (Media::webp()), as CI's does. */
+    private static function kept(string $extension): string
+    {
+        return function_exists('imagewebp') ? 'webp' : $extension;
+    }
+
+    /** Where the 480w copy of a stored image sent as $extension is. */
+    private function copy(string $path, string $extension): string
+    {
+        return $this->dir . '/uploads/' . self::base($path) . '-480w.' . self::kept($extension);
+    }
+
+    /** A stored path without its extension. */
+    private static function base(string $path): string
+    {
+        return (string) preg_replace('/\.[a-z0-9]+$/', '', $path);
+    }
+
+    private static function requireWebp(): void
+    {
+        if (!function_exists('imagewebp')) {
+            self::markTestSkipped('GD cannot write WebP.');
+        }
     }
 
     private static function requireGd(): void

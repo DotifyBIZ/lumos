@@ -82,4 +82,16 @@ final class TranslatorTest extends TestCase
         self::assertTrue(Translator::isLocaleCode('pt-BR'));
         self::assertSame('Save', (new Translator('../de', [$this->directory]))->t('Save'));
     }
+
+    public function testPicksTheBrowsersFirstLanguageThatExists(): void
+    {
+        $available = ['en' => 'English', 'pl' => 'Polski', 'pt-BR' => 'Português'];
+
+        self::assertSame('pl', Translator::preferred('pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7', $available));
+        self::assertSame('en', Translator::preferred('de-DE,de;q=0.9,en;q=0.5', $available));
+        self::assertSame('pt-BR', Translator::preferred('pt-br', $available));
+        self::assertSame('pl', Translator::preferred('en;q=0.4, pl', $available));
+        self::assertNull(Translator::preferred('de, fr;q=0.8, pl;q=0', $available));
+        self::assertNull(Translator::preferred('', $available));
+    }
 }

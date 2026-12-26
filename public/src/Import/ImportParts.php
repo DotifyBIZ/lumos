@@ -63,7 +63,8 @@ final class ImportParts
             ] + ($missing ? ['frame' => 'full', 'show_title' => false] : []);
             $map = $single ? 'single' : ($missing ? 'missing' : 'part');
             // A part still holding widgets Lumos lacks waits as a draft, so the theme's own keeps showing until it is whole.
-            if (str_contains(json_encode($input['body'], Importer::JSON), '"type":"missing"')) {
+            // One that was a draft on the old site too is no news.
+            if ($input['status'] === Entries::PUBLISHED && str_contains(json_encode($input['body'], Importer::JSON), '"type":"missing"')) {
                 $input['status'] = Entries::DRAFT;
                 $this->run->note($state, 'part', $item, 'Some of its widgets are not converted yet, so it waits as a draft.');
             }

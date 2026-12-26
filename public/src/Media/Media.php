@@ -43,6 +43,12 @@ final class Media
 
     private const COPIED = ['image/jpeg', 'image/png', 'image/webp'];
 
+    /** The longest side, in pixels, a stored photo or picture keeps (webp()). */
+    public const LONGEST = 2560;
+
+    /** The quality of a photo saved as WebP; a PNG is saved without loss. */
+    private const QUALITY = 80;
+
     /**
      * The most that memory_limit is raised to for one image: GD holds the whole picture, 4 bytes a pixel, so this is
      * about 110 MP. An image that needs more keeps sending the original.
@@ -373,6 +379,15 @@ final class Media
     {
         $original = self::cleanName($originalName);
         $extension = strtolower(pathinfo($original, PATHINFO_EXTENSION));
+        // A HEIC photo, on a server that can read it, comes in as the JPEG it holds, and from there as any photo.
+        $jpeg = in_array($extension, ['heic', 'heif'], true) ? $this->fromHeic($path, $uploaded) : null;
+        if ($jpeg !== null) {
+            try {
+                return $this->store($jpeg, pathinfo($original, PATHINFO_FILENAME) . '.jpg', $userId, false);
+            } finally {
+                @unlink($jpeg);
+            }
+        }
         $mime = self::TYPES[$extension] ?? null;
         if ($mime === null) {
             throw new ValidationException(['file' => self::refusal($extension)]);
@@ -410,7 +425,39 @@ final class Media
             }
             [$width, $height] = $info;
         }
+        // A JPEG, PNG or WebP is kept as a WebP no larger than LONGEST; the file that was sent is not kept.
+        $webp = in_array($mime, self::COPIED, true) ? $this->webp($path, $mime, (int) $width, (int) $height) : null;
+        if ($webp !== null) {
+            [$path, $width, $height] = $webp;
+            [$mime, $extension, $uploaded] = ['image/webp', 'webp', false];
+            $size = (int) filesize($path);
+        }
+        try {
+            return $this->place($path, $original, $extension, $mime, $size, $width, $height, $cleaned, $userId, $uploaded);
+        } finally {
+            if ($webp !== null) {
+                @unlink($webp[0]);
+            }
+        }
+    }
 
+    /**
+     * Takes a name for a checked file and puts it there: the cleaned markup of an SVG, never its original bytes.
+     *
+     * @return Item
+     */
+    private function place(
+        string $path,
+        string $original,
+        string $extension,
+        string $mime,
+        int $size,
+        ?int $width,
+        ?int $height,
+        ?string $cleaned,
+        ?int $userId,
+        bool $uploaded,
+    ): array {
         $directory = gmdate('Y/m');
         $folder = $this->uploadsRoot . '/' . $directory;
         if (!is_dir($folder) && !mkdir($folder, 0755, true) && !is_dir($folder)) {
@@ -445,6 +492,109 @@ final class Media
         $this->makeCopies($item);
 
         return $item;
+    }
+
+    /**
+     * A JPEG, PNG or WebP as a WebP: upright, no larger than LONGEST, without its EXIF (the place a photo was taken
+     * among it). A photo is saved at QUALITY, a PNG without loss. Null leaves the file as it is: the server cannot
+     * write WebP, the picture is too large for the memory PHP allows, or it is a WebP that is already small enough.
+     *
+     * @return array{0: string, 1: int, 2: int}|null a temporary file, to be removed, and its width and height
+     */
+    private function webp(string $path, string $mime, int $width, int $height): ?array
+    {
+        if (!$this->makesCopies() || !function_exists('imagewebp') || (imagetypes() & IMG_WEBP) === 0) {
+            return null;
+        }
+        @getimagesize($path, $info);
+        $orientation = $mime === 'image/jpeg' ? self::orientation($info['APP1'] ?? '') : 1;
+        $quarter = $orientation >= 5;
+        [$shownWidth, $shownHeight] = $quarter ? [$height, $width] : [$width, $height];
+        $scale = min(1, self::LONGEST / max($shownWidth, $shownHeight));
+        if ($mime === 'image/webp' && $scale >= 1) {
+            return null;
+        }
+        [$newWidth, $newHeight] = [max(1, (int) round($shownWidth * $scale)), max(1, (int) round($shownHeight * $scale))];
+        $limit = (string) ini_get('memory_limit');
+        $memory = self::memoryFor($width * $height, $newWidth * $newHeight, self::parseSize($limit), memory_get_usage(true));
+        if ($memory === null || ($memory > 0 && @ini_set('memory_limit', (string) $memory) === false)) {
+            $this->log?->warning('An image is too large to save as WebP', ['pixels' => $width * $height]);
+
+            return null;
+        }
+        $target = (string) tempnam(sys_get_temp_dir(), 'lumos-webp-');
+        $saved = false;
+        try {
+            $image = match ($mime) {
+                'image/jpeg' => @imagecreatefromjpeg($path),
+                'image/png' => @imagecreatefrompng($path),
+                default => @imagecreatefromwebp($path),
+            };
+            $picture = $image === false ? null : ($scale >= 1 ? $image : self::resized(
+                $image,
+                $quarter ? $newHeight : $newWidth,
+                $quarter ? $newWidth : $newHeight,
+            ));
+            unset($image); // the picture is the bulk of the memory
+            $picture = $picture === null ? null : self::upright($picture, $orientation);
+            if ($picture !== null && (imageistruecolor($picture) || imagepalettetotruecolor($picture))) {
+                imagesavealpha($picture, true);
+                $saved = imagewebp($picture, $target, $mime === 'image/png' ? IMG_WEBP_LOSSLESS : self::QUALITY)
+                    && (int) filesize($target) > 0;
+            }
+        } finally {
+            unset($image, $picture);
+            if ($memory > 0) {
+                @ini_set('memory_limit', $limit);
+            }
+            if (!$saved) {
+                @unlink($target);
+            }
+        }
+
+        return $saved ? [$target, $newWidth, $newHeight] : null;
+    }
+
+    /**
+     * A HEIC or HEIF photo as a JPEG, upright and without its EXIF, when the server's Imagick can read HEIC; null
+     * otherwise, and the photo is refused (refusal()). Only a file that is one by its content is read, by the HEIC
+     * coder alone, so a file that only says it is HEIC never reaches another of ImageMagick's coders.
+     *
+     * @return string|null a temporary file, to be removed
+     */
+    private function fromHeic(string $path, bool $uploaded): ?string
+    {
+        $size = is_file($path) ? (int) filesize($path) : 0;
+        if (!self::readsHeic() || $size === 0 || $size > ($uploaded ? $this->maxBytes : $this->maxFileBytes())) {
+            return null;
+        }
+        if (!in_array((new \finfo(FILEINFO_MIME_TYPE))->file($path), ['image/heic', 'image/heif'], true)) {
+            return null;
+        }
+        $target = (string) tempnam(sys_get_temp_dir(), 'lumos-heic-');
+        try {
+            $photo = new \Imagick();
+            $photo->readImage('heic:' . $path);
+            $photo->setIteratorIndex(0);
+            $photo->autoOrient();
+            $photo->stripImage();
+            $photo->setImageFormat('jpeg');
+            $photo->setImageCompressionQuality(92);
+            $photo->writeImage('jpeg:' . $target);
+            $photo->clear();
+
+            return $target;
+        } catch (\ImagickException) {
+            @unlink($target);
+
+            return null;
+        }
+    }
+
+    /** Whether this server can read HEIC photos: Imagick built with libheif. */
+    public static function readsHeic(): bool
+    {
+        return class_exists(\Imagick::class) && \Imagick::queryFormats('HEIC') !== [];
     }
 
     private function makesCopies(): bool
@@ -527,6 +677,8 @@ final class Media
             if ($top === null) {
                 return;
             }
+            // A WebP saved without loss, as a PNG becomes (webp()), keeps its copies so: a logo's edges stay sharp.
+            $lossless = $item['mime'] === 'image/webp' && str_contains((string) file_get_contents($file, false, null, 0, 64), 'VP8L');
             $made = [];
             foreach ($widths as $copyWidth) {
                 $target = $this->uploadsRoot . '/' . self::copyPath($item['path'], $copyWidth);
@@ -540,7 +692,7 @@ final class Media
                 $saved = match ($item['mime']) {
                     'image/jpeg' => imagejpeg($copy, $target, 82),
                     'image/png' => imagepng($copy, $target),
-                    default => imagewebp($copy, $target, 82),
+                    default => imagewebp($copy, $target, $lossless ? IMG_WEBP_LOSSLESS : self::QUALITY),
                 };
                 if ($saved && filesize($target) < $item['size']) {
                     chmod($target, 0644);
@@ -726,6 +878,12 @@ final class Media
     }
 
     /** Why a file with this extension is not taken: a phone photo in HEIC gets its own way out. */
+    /** Whether the library takes a file by its extension: its types, and HEIC where the server can read it. */
+    public static function takes(string $extension): bool
+    {
+        return isset(self::TYPES[$extension]) || (in_array($extension, ['heic', 'heif'], true) && self::readsHeic());
+    }
+
     public static function refusal(string $extension): string
     {
         return in_array($extension, ['heic', 'heif'], true)

@@ -126,6 +126,29 @@
 
   on('select[data-autosubmit], input[data-autosubmit]', 'change', (event, field) => field.form?.requestSubmit());
 
+  // Forms that take a moment (the installer): the button shows it is working, and a second press sends nothing.
+  on('form[data-busy]', 'submit', (event, form) => {
+    if (form.dataset.sent) { event.preventDefault(); return; }
+    form.dataset.sent = '1';
+    form.querySelector('button[type="submit"]')?.setAttribute('aria-busy', 'true');
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    document.querySelectorAll('form[data-busy][data-sent]').forEach((form) => {
+      delete form.dataset.sent;
+      form.querySelector('button[aria-busy]')?.removeAttribute('aria-busy');
+    });
+  });
+
+  // Show or hide what is typed in a password field.
+  on('[data-reveal]', 'click', (event, button) => {
+    const field = document.getElementById(button.dataset.reveal);
+    if (!field) return;
+    const show = field.type === 'password';
+    field.type = show ? 'text' : 'password';
+    button.setAttribute('aria-pressed', String(show));
+  });
+
   // An image from the media library (partials/image-field.php): chosen in a dialog, kept as its id.
   document.querySelectorAll('[data-image-field]').forEach((root) => {
     const dialog = root.querySelector('[data-image-picker]');
@@ -252,8 +275,32 @@
     const error = form.querySelector('[data-upload-error]');
     form.querySelector('[data-upload-submit]')?.setAttribute('hidden', '');
     input?.removeAttribute('required');
+    // A HEIC photo, which most servers cannot read, goes as a JPEG where this browser can draw it (Safari), no
+    // larger than the server keeps; elsewhere it goes as it is, and the server reads it or says why it cannot.
+    const longest = Number(form.dataset.longest) || 2560;
+    const asJpeg = async (file) => {
+      if (!/\.hei[cf]$/i.test(file.name) && !/^image\/hei[cf]$/i.test(file.type)) return file;
+      const url = URL.createObjectURL(file);
+      try {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const scale = Math.min(1, longest / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.92));
+        return blob ? new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+      } catch {
+        return file;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
     // One file per request: a long list never runs into post_max_size or max_file_uploads.
-    const sendOne = async (file) => {
+    const sendOne = async (sent) => {
+      const file = await asJpeg(sent);
       const data = new FormData();
       data.append('files[]', file);
       try {

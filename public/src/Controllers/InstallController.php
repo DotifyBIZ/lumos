@@ -52,6 +52,7 @@ final class InstallController
         }
 
         return match ($request->input('step')) {
+            'language' => $this->chooseLanguage($request),
             'code' => $this->checkCode($request),
             'database' => $this->checkDatabase($request),
             'site' => $this->install($request),
@@ -59,14 +60,18 @@ final class InstallController
         };
     }
 
+    private function chooseLanguage(Request $request): Response
+    {
+        $locale = $request->input('locale');
+        if (array_key_exists($locale, Translator::available($this->app->languageDirectories()))) {
+            $this->app->session()->set('install.locale', $locale);
+        }
+
+        return $this->app->redirect('/install');
+    }
+
     private function checkCode(Request $request): Response
     {
-        $locales = Translator::available($this->app->languageDirectories());
-        $locale = $request->input('locale');
-        if (array_key_exists($locale, $locales)) {
-            $this->app->session()->set('install.locale', $locale);
-            $this->app->setLocale($locale);
-        }
         $given = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $request->input('code')));
         $expected = str_replace('-', '', $this->setupCode());
         if ($given === '' || !hash_equals($expected, $given)) {
@@ -74,7 +79,7 @@ final class InstallController
 
             $error = $this->t('That is not the setup code. Copy it again from config/setup-code.php.');
 
-            return $this->step('code', ['code' => $error], $request->body, 422);
+            return $this->step('code', ['code' => $error], ['code' => $request->input('code')], 422);
         }
         $this->app->session()->regenerate();
         $this->app->session()->set('install.code_ok', true);
@@ -249,10 +254,15 @@ final class InstallController
         return is_array($session->get('install.db')) ? 'site' : 'database';
     }
 
+    /** The language picked in the installer, else the browser's first language that Lumos has. */
     private function useChosenLanguage(): void
     {
         $this->app->session()->start();
         $locale = $this->app->session()->get('install.locale');
+        if (!is_string($locale)) {
+            $header = (string) $this->app->request()->header('accept-language');
+            $locale = Translator::preferred($header, Translator::available($this->app->languageDirectories()));
+        }
         if (is_string($locale)) {
             $this->app->setLocale($locale);
         }

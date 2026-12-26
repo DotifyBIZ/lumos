@@ -57,7 +57,7 @@ final class ImportMedia
                 if ($this->run->dry()) {
                     // What the library refuses by its name, then whether the site gives the file, without downloading it.
                     $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-                    if (!isset(Media::TYPES[$extension])) {
+                    if (!Media::takes($extension)) {
                         throw new ValidationException(['file' => Media::refusal($extension)]);
                     }
                     $this->client->check($address);
