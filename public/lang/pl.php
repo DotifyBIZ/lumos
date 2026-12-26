@@ -17,6 +17,11 @@ return [
     'Show menu' => 'Pokaż menu',
     'Hello.' => 'Dzień dobry.',
     'Time to let some light in.' => 'Wpuśćmy trochę światła.',
+    'Good.' => 'Dobrze.',
+    'The light is coming in.' => 'Światło już wpada.',
+    'Nearly there.' => 'Prawie gotowe.',
+    'One last step, then full light.' => 'Jeszcze jeden krok i pełne światło.',
+    'Show password' => 'Pokaż hasło',
     'Save' => 'Zapisz',
     'Lumos is not set up yet' => 'Lumos nie jest jeszcze skonfigurowany',
     'Upload is complete. Open the installer to connect the database and create the first account.'
@@ -44,6 +49,8 @@ return [
         => 'Aby potwierdzić, że strona jest twoja, otwórz plik %s na serwerze, na przykład przez FTP, i skopiuj zapisany w nim kod instalacyjny.',
     'Language' => 'Język',
     'Setup code' => 'Kod instalacyjny',
+    'Your site' => 'Twoja strona',
+    'Install' => 'Zainstaluj',
     'Connect the database' => 'Połącz bazę danych',
     'Your host gives you these details when you create a MySQL or MariaDB database. Use an empty one.'
         => 'Te dane podaje dostawca hostingu po utworzeniu bazy MySQL lub MariaDB. Użyj pustej bazy.',

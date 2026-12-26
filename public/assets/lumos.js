@@ -126,6 +126,29 @@
 
   on('select[data-autosubmit], input[data-autosubmit]', 'change', (event, field) => field.form?.requestSubmit());
 
+  // Forms that take a moment (the installer): the button shows it is working, and a second press sends nothing.
+  on('form[data-busy]', 'submit', (event, form) => {
+    if (form.dataset.sent) { event.preventDefault(); return; }
+    form.dataset.sent = '1';
+    form.querySelector('button[type="submit"]')?.setAttribute('aria-busy', 'true');
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    document.querySelectorAll('form[data-busy][data-sent]').forEach((form) => {
+      delete form.dataset.sent;
+      form.querySelector('button[aria-busy]')?.removeAttribute('aria-busy');
+    });
+  });
+
+  // Show or hide what is typed in a password field.
+  on('[data-reveal]', 'click', (event, button) => {
+    const field = document.getElementById(button.dataset.reveal);
+    if (!field) return;
+    const show = field.type === 'password';
+    field.type = show ? 'text' : 'password';
+    button.setAttribute('aria-pressed', String(show));
+  });
+
   // An image from the media library (partials/image-field.php): chosen in a dialog, kept as its id.
   document.querySelectorAll('[data-image-field]').forEach((root) => {
     const dialog = root.querySelector('[data-image-picker]');
