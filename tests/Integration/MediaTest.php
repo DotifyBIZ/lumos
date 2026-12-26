@@ -67,6 +67,18 @@ final class MediaTest extends DatabaseTestCase
         self::assertNull($media->image($png['id'] + 1000));
     }
 
+    public function testAHeicPhotoIsRefusedWithAWayOut(): void
+    {
+        foreach (['IMG_0001.HEIC' => 'HEIC photos do not show', 'clip.mp4' => 'This type of file is not allowed.'] as $name => $message) {
+            try {
+                $this->app->media()->storeFile($this->source('ftypheic', 'in-' . bin2hex(random_bytes(3))), $name, null);
+                self::fail($name . ' was accepted.');
+            } catch (ValidationException $exception) {
+                self::assertStringStartsWith($message, $exception->first());
+            }
+        }
+    }
+
     public function testALottieAnimationIsStoredWithItsSizeAndOrdinaryJsonIsRefused(): void
     {
         $media = $this->app->media();

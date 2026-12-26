@@ -56,9 +56,9 @@ final class ImportMedia
             try {
                 if ($this->run->dry()) {
                     // What the library refuses by its name, then whether the site gives the file, without downloading it.
-                    if (!isset(Media::TYPES[strtolower(pathinfo($name, PATHINFO_EXTENSION))])) {
-                        $refused = 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG, PDF or Lottie JSON.';
-                        throw new ValidationException(['file' => $refused]);
+                    $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+                    if (!isset(Media::TYPES[$extension])) {
+                        throw new ValidationException(['file' => Media::refusal($extension)]);
                     }
                     $this->client->check($address);
                     $stored = ['id' => 0];
