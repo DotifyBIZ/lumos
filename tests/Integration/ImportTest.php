@@ -628,6 +628,23 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame('added', Importer::state($this->app)['scripts'][0]['done'] ?? null);
     }
 
+    public function testAPartThatWasADraftWithWidgetsLumosLacksIsNoNews(): void
+    {
+        $noted = static fn (array $state): array => array_column(array_filter(
+            $state['problems'],
+            static fn (array $problem): bool => $problem['kind'] === 'part' && $problem['id'] === 50,
+        ), 'reason');
+        self::assertSame(['Some of its widgets are not converted yet, so it waits as a draft.'], $noted($this->import()));
+
+        Importer::clear($this->app);
+        $state = $this->import([], [], false, static function (array $site): array {
+            $site['entries:elementor_library']['items'][1]['status'] = 'draft';
+
+            return $site;
+        });
+        self::assertSame([], $noted($state), 'A draft there, a draft here: nothing to say.');
+    }
+
     public function testKnownTrackersAreRecognisedByTheirIds(): void
     {
         $id = static fn (string $code): array => ImportScripts::recognise($code);
