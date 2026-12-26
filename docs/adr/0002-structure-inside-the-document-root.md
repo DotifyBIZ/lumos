@@ -45,4 +45,4 @@ migrations in order.
   is why they are tested and why the deployment guide lists the checks to run
   after every upload.
 - On nginx, which ignores `.htaccess`, the same rules must be written into
-  the server configuration ([Deployment](../deployment.md)).
+  the server configuration ([Installation](../admins/installation.md)).
