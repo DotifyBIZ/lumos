@@ -1149,6 +1149,7 @@ return [
     'Choose an entry of the same kind in that language.' => 'Wybierz wpis tego samego rodzaju w tym języku.',
     'Saved, but a translation could not be linked: choose an entry of the same kind in that language.' => 'Zapisano, ale nie udało się połączyć tłumaczenia: wybierz wpis tego samego rodzaju w tym języku.',
     'Review changes before they go live' => 'Sprawdzaj zmiany przed publikacją',
+    'Send other addresses to %s' => 'Przekierowuj inne adresy na %s',
     'Changes by people who may not publish wait for approval' => 'Zmiany osób bez prawa publikacji czekają na zatwierdzenie',
     'Awaiting review' => 'Czeka na sprawdzenie',
     'Sent by %s' => 'Przesłane przez: %s',

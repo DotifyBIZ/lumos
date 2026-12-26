@@ -270,6 +270,27 @@ final class SettingsTest extends DatabaseTestCase
             self::$db->pdo()->rollBack();
         }
     }
+
+    public function testOtherAddressesCanBeSentToTheSitesOwn(): void
+    {
+        $this->app->settings()->set('site.url', 'https://www.example.com');
+        $at = fn (string $host, bool $secure, string $method = 'GET', array $query = []): Response => $this->app->handle(
+            new Request($method, '/o-nas', '', query: $query, secure: $secure, host: $host),
+        );
+        self::assertNotSame(301, $at('old.example.org', true)->status, 'Off unless the owner chooses it.');
+
+        $this->signIn('admin');
+        self::assertStringContainsString('Przekierowuj inne adresy na https://www.example.com', $this->get('/admin/settings')->body);
+        $this->post(['one_address' => '1'] + $this->valid());
+        self::assertTrue($this->app->settings()->bool(App::ONE_ADDRESS));
+
+        $moved = $at('old.example.org', true, 'GET', ['a' => 'b c']);
+        self::assertSame([301, 'https://www.example.com/o-nas?a=b+c'], [$moved->status, $moved->header('Location')]);
+        self::assertSame('https://www.example.com/o-nas', $at('www.example.com', false)->header('Location'), 'Plain HTTP too.');
+        self::assertNotSame(301, $at('www.example.com', true)->status, 'Its own address stays.');
+        self::assertNotSame(301, $at('old.example.org', true, 'POST')->status, 'A form sent elsewhere is not resent.');
+    }
+
     /** @return array<string, string> a form that saves */
     private function valid(): array
     {

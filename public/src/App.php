@@ -68,6 +68,9 @@ final class App
     /** Seconds after a failed run before a request tries again. */
     public const RETRY_MIGRATION = 300;
 
+    /** Whether a page asked for at another address (a second domain, plain HTTP) moves to the site's own. */
+    public const ONE_ADDRESS = 'site.one_address';
+
     public readonly Events $events;
 
     public readonly Router $router;
@@ -260,6 +263,11 @@ final class App
                 $updating = $this->migrateIfChanged($request, $area);
                 if ($updating !== null) {
                     return $this->finish($updating, $area);
+                }
+                // Pages are kept only at the site's own address, so another one always reaches this.
+                $moved = $area === 'site' ? $this->toOwnAddress($request) : null;
+                if ($moved !== null) {
+                    return $this->finish($moved, $area);
                 }
             }
 
@@ -928,6 +936,24 @@ final class App
     private function visitor(): ?User
     {
         return isset($this->request()->cookies[$this->session()->cookieName()]) ? $this->auth()->user() : null;
+    }
+
+    /**
+     * When the owner chose one address, a page asked for at another (a second domain, plain HTTP) moves there for good.
+     * Only GET and HEAD: a form sent elsewhere is not resent.
+     */
+    private function toOwnAddress(Request $request): ?Response
+    {
+        if (!in_array($request->method, ['GET', 'HEAD'], true) || !$this->settings()->bool(self::ONE_ADDRESS)) {
+            return null;
+        }
+        $url = rtrim($this->settings()->string('site.url'), '/');
+        if ($url === '' || $this->atOwnAddress($request)) {
+            return null;
+        }
+        $query = $request->query === [] ? '' : '?' . http_build_query($request->query);
+
+        return Response::redirect($url . $request->path . $query, 301);
     }
 
     private function atOwnAddress(Request $request): bool
