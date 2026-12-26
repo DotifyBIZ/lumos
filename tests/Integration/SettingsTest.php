@@ -270,7 +270,7 @@ final class SettingsTest extends DatabaseTestCase
             self::$db->pdo()->rollBack();
         }
     }
-    /** @return array<string, string> a form that saves */
+
     public function testOtherAddressesCanBeSentToTheSitesOwn(): void
     {
         $this->app->settings()->set('site.url', 'https://www.example.com');
@@ -291,6 +291,7 @@ final class SettingsTest extends DatabaseTestCase
         self::assertNotSame(301, $at('old.example.org', true, 'POST')->status, 'A form sent elsewhere is not resent.');
     }
 
+    /** @return array<string, string> a form that saves */
     private function valid(): array
     {
         return ['site_name' => 'Dotify', 'languages' => 'pl', 'front_page' => '', 'theme' => 'default', 'timezone' => 'UTC'];
