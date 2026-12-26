@@ -375,9 +375,7 @@ final class Media
         $extension = strtolower(pathinfo($original, PATHINFO_EXTENSION));
         $mime = self::TYPES[$extension] ?? null;
         if ($mime === null) {
-            throw new ValidationException([
-                'file' => 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG, PDF or Lottie JSON.',
-            ]);
+            throw new ValidationException(['file' => self::refusal($extension)]);
         }
         $size = is_file($path) ? filesize($path) : false;
         if ($size === false || $size === 0) {
@@ -725,6 +723,14 @@ final class Media
 
         return $data['fr'] > 0 && $data['op'] > $data['ip'] && $width > 0 && $height > 0 && $width <= 20000 && $height <= 20000
             ? [$width, $height] : null;
+    }
+
+    /** Why a file with this extension is not taken: a phone photo in HEIC gets its own way out. */
+    public static function refusal(string $extension): string
+    {
+        return in_array($extension, ['heic', 'heif'], true)
+            ? 'HEIC photos do not show in most browsers. Save it as JPG and upload it.'
+            : 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG, PDF or Lottie JSON.';
     }
 
     private static function isStoredPath(string $path): bool

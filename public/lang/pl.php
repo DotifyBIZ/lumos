@@ -378,6 +378,8 @@ return [
     'You can only change the files you uploaded.' => 'Możesz zmieniać tylko pliki, które sam przesłałeś.',
     'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG, PDF or Lottie JSON.'
         => 'Ten typ pliku jest niedozwolony. Użyj JPG, PNG, GIF, WebP, AVIF, SVG, PDF lub Lottie JSON.',
+    'HEIC photos do not show in most browsers. Save it as JPG and upload it.'
+        => 'Zdjęcia HEIC nie wyświetlają się w większości przeglądarek. Zapisz je jako JPG i prześlij.',
     'This JSON file is not a Lottie animation.' => 'Ten plik JSON nie jest animacją Lottie.',
     'Lottie animation' => 'Animacja Lottie',
     'The SVG file could not be read or is not safe.' => 'Nie można odczytać pliku SVG lub nie jest on bezpieczny.',
