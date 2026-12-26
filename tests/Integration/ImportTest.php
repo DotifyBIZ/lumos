@@ -813,7 +813,7 @@ final class ImportTest extends DatabaseTestCase
         $state = $this->import([], [], false, null, $clock);
 
         self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 1], $state['counts']['media']);
-        self::assertSame(3, (int) self::$db->value('SELECT COUNT(*) FROM media'), 'The logo, the video poster and the pasted image, once each.');
+        self::assertSame(3, (int) self::$db->value('SELECT COUNT(*) FROM media'), 'Logo, video poster, pasted image: once each.');
         // The links and fonts steps went on in the same way, to the end.
         $about = $this->app->entries()->findByPath('pl', '/o-nas') ?? self::fail('No page.');
         self::assertSame('/witaj', $about->body['sections'][0]['children'][0]['children'][3]['content']['url']);
