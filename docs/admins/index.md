@@ -13,6 +13,8 @@ These pages are for the people who run a Lumos site and its host.
   parts (headers, footers, popups, synced sections).
 - [Content tools](content-tools.md): content types, categories and tags,
   redirects, site search, the link check and searching the admin.
+- [Calculators](calculators.md): the Calculator module, which builds price
+  calculators and places them in pages.
 - [Operations](operations.md): mail, health, the activity log, API tokens and
   modules.
 - [Privacy and cookies](privacy-and-cookies.md): the cookie banner, outside
