@@ -117,17 +117,26 @@ class Client
             throw new ValidationException(['file' => 'The server could not save the file.']);
         }
         $written = 0;
-        try {
-            $status = $this->request($url, [], static function (string $chunk) use ($file, &$written, $maxBytes): bool {
-                $written += strlen($chunk);
+        $sink = static function (string $chunk) use ($file, &$written, $maxBytes): bool {
+            $written += strlen($chunk);
 
-                return $written <= $maxBytes && fwrite($file, $chunk) === strlen($chunk);
-            }, null, self::DOWNLOAD_TIMEOUT);
+            return $written <= $maxBytes && fwrite($file, $chunk) === strlen($chunk);
+        };
+        try {
+            try {
+                $status = $this->request($url, [], $sink, null, self::DOWNLOAD_TIMEOUT);
+            } catch (ValidationException) {
+                // ponytail: one more try for a dropped connection; a site that stays away is a problem in the report.
+                $written = 0;
+                ftruncate($file, 0);
+                rewind($file);
+                $status = $this->request($url, [], $sink, null, self::DOWNLOAD_TIMEOUT);
+            }
         } finally {
             fclose($file);
         }
         if ($written > $maxBytes) {
-            throw new ValidationException(['file' => 'The file is larger than the upload limit.']);
+            throw new ValidationException(['file' => 'The file is larger than the largest file set in Settings.']);
         }
         if ($status !== 200) {
             throw new ValidationException(['file' => 'The site did not give the file.']);
