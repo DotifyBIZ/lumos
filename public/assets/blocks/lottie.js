@@ -26,6 +26,8 @@
     // A looping animation that runs on for more than five seconds can be stopped (WCAG 2.2.2).
     const button = box.querySelector('.l-lottie__pause');
     animation.addEventListener('DOMLoaded', () => {
+      // A play() asked for before the file came is lost.
+      sync();
       if (!button || still || animation.getDuration() <= 5) {
         return;
       }
