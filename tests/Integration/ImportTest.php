@@ -81,7 +81,10 @@ final class ImportTest extends DatabaseTestCase
         $root = $this->app->terms()->find('category', 'pl', 'wszystko')['id'] ?? 0;
         $parent = $this->app->db()->value('SELECT parent_id FROM terms WHERE id = ?', [$child]);
         self::assertSame($root, (int) $parent, 'A category keeps its parent.');
-        self::assertSame('This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.', $state['problems'][0]['reason']);
+        self::assertSame(
+            'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG, PDF or Lottie JSON.',
+            $state['problems'][0]['reason'],
+        );
 
         $entries = $this->app->entries();
         $about = $entries->findByPath('pl', '/o-nas') ?? self::fail('The page did not come in.');
@@ -529,7 +532,7 @@ final class ImportTest extends DatabaseTestCase
         }
         self::assertSame($state['widgets'], $dry['widgets'], 'The widgets it cannot convert yet.');
         self::assertContains(['kind' => 'page', 'id' => 10, 'title' => 'O nas', 'what' => 'created'], $dry['items']);
-        $refused = 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG or PDF.';
+        $refused = 'This type of file is not allowed. Use JPG, PNG, GIF, WebP, AVIF, SVG, PDF or Lottie JSON.';
         self::assertContains(['kind' => 'media', 'id' => 31, 'title' => 'Program', 'reason' => $refused], $dry['problems']);
 
         // After the import, what it brought in is updated.

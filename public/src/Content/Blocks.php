@@ -44,6 +44,8 @@ use Dotify\Lumos\Modules;
  *   carousel images as a gallery's, each with a url and a caption, in a row that slides; arrows, dots: whether
  *            they show; autoplay: whether it slides on its own, every delay milliseconds, 1000-20000; loop: whether it
  *            starts again after the last
+ *   lottie   a Lottie animation (Bodymovin JSON) of the library: media, src, width and height as an image's;
+ *            loop: whether it plays again after the last frame; label: its text alternative, or empty for a decoration
  *   calendar events: at most 200, each a title, start and end (a day, or a day and time, see moment(); the end
  *            may be empty), all: whether it lasts the day, url: a link, and text: a description in plain text
  *   accordion items: at most 50, each a title and its text, rich as a text block's; single: one open at a time;
@@ -106,6 +108,7 @@ final class Blocks
         'gallery' => ['grid', 'item', 'img'],
         'carousel' => ['track', 'slide', 'img', 'arrow', 'dots'],
         'video' => ['frame', 'play'],
+        'lottie' => [],
         'share' => ['list', 'item'],
         'map' => ['frame'],
         'pricing' => ['box', 'title', 'price', 'currency', 'period', 'list', 'item', 'button', 'ribbon'],
@@ -137,7 +140,7 @@ final class Blocks
     public const FACTS = ['author', 'date', 'time', 'terms', 'custom'];
 
     /** Types whose script, public/assets/blocks/<type>.js, a page loads when it has one. */
-    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video', 'share', 'map', 'headline', 'tabs', 'carousel', 'search'];
+    public const SCRIPTS = ['counter', 'menu', 'gallery', 'video', 'share', 'map', 'headline', 'tabs', 'carousel', 'search', 'lottie'];
 
     /** How a headline's words change: typed letter by letter, or faded one into the next. */
     public const EFFECTS = ['typing', 'fade'];
@@ -217,6 +220,10 @@ final class Blocks
             'youtube' => ['string'], 'start' => ['int'], 'media' => ['int', 'null'], 'src' => ['string', 'null'],
             'width' => ['int', 'null'], 'height' => ['int', 'null'], 'alt' => ['string'], 'url' => ['string'],
         ],
+        'lottie' => [
+            'media' => ['int', 'null'], 'src' => ['string', 'null'], 'width' => ['int', 'null'], 'height' => ['int', 'null'],
+            'loop' => ['bool'], 'label' => ['string'],
+        ],
         'calendar' => ['events' => ['array']],
         'accordion' => [
             'items' => ['array'], 'single' => ['bool'], 'open' => ['bool'], 'icon' => ['string'], 'active' => ['string'],
@@ -278,7 +285,7 @@ final class Blocks
     /**
      * @param list<string>|null $keptHtml null when the author may write raw HTML; otherwise
      *                                    the html blocks already on the page, which they may keep, copy or move but not change
-     * @param \Closure(int): (array{src: string, width: int|null, height: int|null}|null) $image finds an uploaded image
+     * @param \Closure(int, bool=): (array{src: string, width: int|null, height: int|null}|null) $image finds an uploaded image
      * @return array<string, mixed>
      */
     public static function content(string $type, mixed $content, ?array $keptHtml, \Closure $image): array
@@ -343,6 +350,7 @@ final class Blocks
                 'zoom' => ($content['zoom'] ?? true) === true,
             ],
             'video' => self::video($content, $image),
+            'lottie' => self::lottie($content, $image),
             'share' => [
                 'networks' => is_array($content['networks'] ?? null)
                     ? array_values(array_intersect(array_unique(array_filter($content['networks'], 'is_string')), self::SHARES))
@@ -462,7 +470,7 @@ final class Blocks
 
     /**
      * @param array<mixed> $content
-     * @param \Closure(int): (array{src: string, width: int|null, height: int|null}|null) $image
+     * @param \Closure(int, bool=): (array{src: string, width: int|null, height: int|null}|null) $image
      * @return array<string, mixed>
      */
     private static function image(array $content, \Closure $image): array
@@ -476,6 +484,28 @@ final class Blocks
         $found = is_int($id) ? $image($id) : null;
         if ($found === null) {
             throw new ValidationException(['body' => 'An image is no longer in the media library. Choose it again.']);
+        }
+
+        return ['media' => $id] + $found + $kept;
+    }
+
+    /**
+     * A Lottie animation of the library, copied as an image is.
+     *
+     * @param array<mixed> $content
+     * @param \Closure(int, bool=): (array{src: string, width: int|null, height: int|null}|null) $image
+     * @return array<string, mixed>
+     */
+    private static function lottie(array $content, \Closure $image): array
+    {
+        $kept = ['loop' => ($content['loop'] ?? true) === true, 'label' => mb_substr(self::text($content['label'] ?? ''), 0, 200)];
+        $id = $content['media'] ?? null;
+        if ($id === null) {
+            return ['media' => null, 'src' => null, 'width' => null, 'height' => null] + $kept;
+        }
+        $found = is_int($id) ? $image($id, true) : null;
+        if ($found === null) {
+            throw new ValidationException(['body' => 'An animation is no longer in the media library. Choose it again.']);
         }
 
         return ['media' => $id] + $found + $kept;

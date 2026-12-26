@@ -10,5 +10,6 @@ accepted; a decision that changes gets a new record that supersedes it.
 | [0002](0002-structure-inside-the-document-root.md) | The code lives inside the document root, with modules, themes and translations beside it |
 | [0003](0003-page-bodies-are-layouts.md) | Page bodies are layouts of sections, columns and blocks, styled per device |
 | [0004](0004-wordpress-sites-move-in-through-an-exporter.md) | WordPress sites move in through an exporter plugin that Lumos pulls from in short steps |
+| [0005](0005-a-bundled-lottie-player.md) | One pinned Lottie player is bundled, as the single exception to no runtime dependencies |
 
 **Status values:** Accepted · Superseded by NNNN · Reversed.
