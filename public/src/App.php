@@ -242,11 +242,6 @@ final class App
             if ($page !== null) {
                 return $page;
             }
-            // Pages are kept only at the site's own address, so another one always reaches this.
-            $moved = $installed ? $this->toOwnAddress($request) : null;
-            if ($moved !== null) {
-                return $this->finish($moved, 'site');
-            }
             if ($installed) {
                 $this->modules()->load($this);
             }
@@ -268,6 +263,11 @@ final class App
                 $updating = $this->migrateIfChanged($request, $area);
                 if ($updating !== null) {
                     return $this->finish($updating, $area);
+                }
+                // Pages are kept only at the site's own address, so another one always reaches this.
+                $moved = $area === 'site' ? $this->toOwnAddress($request) : null;
+                if ($moved !== null) {
+                    return $this->finish($moved, $area);
                 }
             }
 
@@ -948,8 +948,6 @@ final class App
             return null;
         }
         $url = rtrim($this->settings()->string('site.url'), '/');
-        // The scheme a trusted proxy says, or a site behind one would send itself in circles.
-        $request->trustProxies($this->settings()->list('security.trusted_proxies'));
         if ($url === '' || $this->atOwnAddress($request)) {
             return null;
         }
