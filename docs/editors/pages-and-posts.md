@@ -44,7 +44,9 @@ The block types are:
 
 - Text and headings: Heading, Text, Animated headline, Counter, Anchor,
   Table of contents.
-- Images and media: Image, Gallery, Carousel, Video, Map, Icon, Site logo.
+- Images and media: Image, Gallery, Carousel, Video, Animation, Map, Icon, Site
+  logo. Animation plays a Lottie file from the media library while it is on
+  screen; a visitor who asks for less motion sees its first frame.
 - Boxes: Icon box, Image box, Icon list, Call to action, Pricing table,
   Accordion, Tabs, Calendar.
 - Links and actions: Button, Share buttons, Social icons, Contact detail,

@@ -9,14 +9,15 @@ You need:
 
 - A Lumos site that is installed, and an account with the permission "Import a
   WordPress site".
-- The exporter plugin, Lumos export, installed and active on the old site. It
+- The exporter plugin, Lumos Exporter, installed and active on the old site. It
   only reads: it never changes the site.
 - An old site that answers over HTTPS from the Lumos host.
 
 ## Get a token
 
-On the old site, open Tools › Lumos export and make a token. It is shown once,
-and is valid for 24 hours or until you revoke it. Keep it out of anything
+On the old site, open Tools › Lumos export and make a token. Choose how long it
+works: one day for a single import, or a week or a month for a move you run
+again. It is shown once and works until then, or until you revoke it. Keep it out of anything
 public.
 
 ## Run an import

@@ -46,7 +46,9 @@ Rodzaje bloków:
 
 - Tekst i nagłówki: Nagłówek, Tekst, Animowany nagłówek, Licznik, Kotwica,
   Spis treści.
-- Obrazy i media: Obraz, Galeria, Karuzela, Film, Mapa, Ikona, Logo strony.
+- Obrazy i media: Obraz, Galeria, Karuzela, Film, Animacja, Mapa, Ikona, Logo
+  strony. Animacja odtwarza plik Lottie z biblioteki mediów, gdy jest widoczna
+  na ekranie; osoba, która ograniczyła ruch, widzi jej pierwszą klatkę.
 - Pola: Ikona z tekstem, Obraz z tekstem, Lista z ikonami, Wezwanie do
   działania, Tabela cen, Akordeon, Zakładki, Kalendarz.
 - Odnośniki i działania: Przycisk, Przyciski udostępniania, Ikony

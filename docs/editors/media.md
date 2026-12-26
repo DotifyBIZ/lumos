@@ -15,7 +15,8 @@ posts, the logo and menus pick their images from it.
 You can also upload from the place that needs the image, such as the page
 editor's **Choose an image**.
 
-Allowed files are JPG, PNG, GIF, WebP, AVIF, SVG and PDF. The largest file is
+Allowed files are JPG, PNG, GIF, WebP, AVIF, SVG, PDF and Lottie animations
+(JSON); a JSON file that is not a Lottie animation is refused. The largest file is
 set by an administrator in Settings, under "Largest file (MB)"; the screen
 shows the current limit. Lumos checks the content of each file, not only its
 name. An SVG is cleaned before it is kept, and anything that could run as a

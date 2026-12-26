@@ -15,7 +15,8 @@ logo i menu wybierają z niej swoje obrazy.
 Pliki możesz też wysłać z miejsca, które potrzebuje obrazu, na przykład
 przez **Wybierz obraz** w edytorze stron.
 
-Dozwolone pliki to JPG, PNG, GIF, WebP, AVIF, SVG i PDF. Największy plik
+Dozwolone pliki to JPG, PNG, GIF, WebP, AVIF, SVG, PDF i animacje Lottie
+(JSON); plik JSON, który nie jest animacją Lottie, jest odrzucany. Największy plik
 ustawia administrator w Ustawieniach, w polu „Największy plik (MB)”; ekran
 pokazuje bieżący limit. Lumos sprawdza zawartość każdego pliku, a nie tylko
 jego nazwę. Plik SVG jest przed zachowaniem oczyszczany, a wszystko, co mogłoby
