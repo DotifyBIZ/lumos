@@ -7,6 +7,7 @@ namespace Dotify\Lumos\Import;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Exceptions\ValidationException;
+use Dotify\Lumos\Media\Media;
 
 /**
  * The bodies of what an import brings in (Importer): Elementor's layouts converted, else the text. Kept for the run,
@@ -74,9 +75,16 @@ final class ImportLayouts
             $id = preg_match('/\bwp-image-(\d+)\b/', $tag, $class) === 1
                 ? $this->run->mapped($state['site'], 'media', (int) $class[1])
                 : null;
-            if ($id === null && preg_match('/\ssrc\s*=\s*["\']?([^"\'\s>]+)/i', $tag, $src) === 1) {
-                $id = $this->mediaAt($state, html_entity_decode($src[1]));
+            $address = preg_match('/\ssrc\s*=\s*["\']?([^"\'\s>]+)/i', $tag, $src) === 1 ? html_entity_decode($src[1]) : '';
+            if ($id === null && $address === '') {
+                return ''; // an image without a file showed nothing on the old site either
             }
+            $id ??= $this->mediaAt($state, $address);
+            if ($id === null && $this->run->dry()) {
+                // A dry run writes nothing: an image the address gives would come in.
+                return $this->gives($address) ? '' : $this->leave($left);
+            }
+            $id ??= $this->fetched($state, $address);
             if ($id === null) {
                 $left++;
 
@@ -91,6 +99,64 @@ final class ImportLayouts
         }
 
         return $html;
+    }
+
+    /**
+     * An image the text shows from an address that is not in the library, such as one pasted from another site:
+     * copied into the library once, so the page keeps it. Null when it cannot be had or is not an image.
+     *
+     * @param State $state
+     */
+    private function fetched(array $state, string $address): ?int
+    {
+        if (!str_starts_with($address, 'https://')) {
+            return null;
+        }
+        // ponytail: the map's source ids are numbers, so an address's is its CRC32, as YouTube posters are.
+        $source = crc32($address);
+        $id = $this->run->mapped($state['site'], 'image', $source);
+        if ($id !== null && $this->app->media()->image($id) !== null) {
+            return $id;
+        }
+        $path = (string) tempnam(sys_get_temp_dir(), 'lumos-import-');
+        try {
+            $this->client->download($address, $path, $this->app->media()->maxFileBytes());
+            // Its address may have no extension, as a pasted Google image's has not: the content says which it is.
+            $extension = array_search((string) (new \finfo(FILEINFO_MIME_TYPE))->file($path), Media::TYPES, true);
+            if (!is_string($extension) || !str_starts_with(Media::TYPES[$extension], 'image/')) {
+                return null;
+            }
+            $name = pathinfo((string) parse_url($address, PHP_URL_PATH), PATHINFO_FILENAME) ?: 'image';
+            $stored = $this->app->media()->storeFile($path, mb_substr(rawurldecode($name), 0, 60) . '.' . $extension, $this->userId);
+            $this->run->map($state['site'], 'image', ['id' => $source, 'address' => $address], $stored['id']);
+
+            return $stored['id'];
+        } catch (ValidationException) {
+            return null;
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    private function gives(string $address): bool
+    {
+        if (!str_starts_with($address, 'https://')) {
+            return false;
+        }
+        try {
+            $this->client->check($address);
+
+            return true;
+        } catch (ValidationException) {
+            return false;
+        }
+    }
+
+    private function leave(int &$left): string
+    {
+        $left++;
+
+        return '';
     }
 
     /**
