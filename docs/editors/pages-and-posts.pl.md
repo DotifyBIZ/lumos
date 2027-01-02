@@ -53,7 +53,8 @@ Rodzaje bloków:
   działania, Tabela cen, Akordeon, Zakładki, Kalendarz.
 - Odnośniki i działania: Przycisk, Przyciski udostępniania, Ikony
   społecznościowe, Dane kontaktowe, Menu, Przełącznik języka, Konto
-  odwiedzającego, Szukaj.
+  odwiedzającego, Szukaj, Mapa strony. Mapa strony wymienia strony, wpisy,
+  kategorie lub tagi witryny, każdą listę pod własnym tytułem.
 - Formularze: Formularz. Zobacz [Formularze i komentarze](forms-and-comments.pl.md).
 - Układ: Odstęp, Separator, Sekcja, Sekcja wewnętrzna, Kolumna, Kontener.
 - Dla wpisów i szablonów: Wpisy (lista wpisów), Tytuł wpisu, Treść wpisu,

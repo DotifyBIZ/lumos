@@ -214,6 +214,7 @@
     map: () => ({ address: '', zoom: 14 }),
     search: () => ({ placeholder: '', button: '', live: true }),
     toc: () => ({ title: '', levels: [2, 3, 4], numbers: true, scope: '' }),
+    sitemap: () => ({ sections: [{ source: 'page', title: S.sitemapSources.page, order: 'newest', empty: false }], columns: 4, tag: 'h2' }),
     pricing: () => ({
       title: S.newHeading, tag: 'h2', price: '99', sale: '', currency: '$', after: false, period: '/mo', features: [{ text: S.newItem, off: false }],
       button: S.newButton, url: '', ribbon: '',
@@ -276,6 +277,7 @@
     if (node.type === 'pricing' || node.type === 'form') return node.type === 'form' ? content.name : content.title;
     if (node.type === 'search') return content.placeholder;
     if (node.type === 'toc') return content.title;
+    if (node.type === 'sitemap') return (content.sections || []).map((section) => section.title).join(', ');
     if (node.type === 'calendar') return (content.events || []).map((event) => event.title).join(', ');
     if (node.type === 'accordion' || node.type === 'tabs') return (content.items || []).map((item) => item.title).join(', ');
     if (node.type === 'synced') return config.sections.find((item) => item.id === content.entry)?.title ?? '';
@@ -1130,7 +1132,7 @@
   const WIDGETS = [['heading', 'document-text'], ['text', 'bars-3'], ['image', 'photo'], ['button', 'link'], ['spacer', 'arrows-right-left'],
     ['divider', 'ellipsis-horizontal'], ['counter', 'chart-bar'], ['posts', 'newspaper'], ['site-logo', 'sparkles'], ['menu', 'bars-3'], ['languages', 'language'], ['account', 'user-circle'],
     ['icon', 'star'], ['icon-box', 'rectangle-group'], ['image-box', 'identification'], ['icon-list', 'list-bullet'],
-    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['lottie', 'sparkles'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['calendar', 'calendar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'], ['toc', 'queue-list'],
+    ['gallery', 'rectangle-stack'], ['carousel', 'arrow-path'], ['video', 'play-circle'], ['lottie', 'sparkles'], ['accordion', 'chevron-down'], ['tabs', 'folder'], ['share', 'share'], ['map', 'map-pin'], ['pricing', 'currency-dollar'], ['calendar', 'calendar'], ['headline', 'sparkles'], ['form', 'envelope'], ['search', 'magnifying-glass'], ['toc', 'queue-list'], ['sitemap', 'map'],
     ['call-to-action', 'megaphone'],
     ['social', 'users'], ['contact', 'building-office'], ['anchor', 'bars-arrow-down'], ['inner', 'squares-2x2'], ['container', 'rectangle-group'],
     ['html', 'puzzle-piece']];
@@ -1508,6 +1510,49 @@
             [1, 2, 3, 4, 5, 6].filter((each) => (each === level ? on : content.levels.includes(each)))))),
           check(S.numberList, content.numbers, set('numbers')),
           check(S.postContentOnly, content.scope === 'content', (on) => set('scope')(on ? 'content' : '')),
+        ];
+      }
+      case 'sitemap': {
+        const sections = content.sections;
+        const edit = (apply, key = null) => { remember(key); apply(); changed(key === null); };
+        const select = (label, options, value, apply) => {
+          const control = h('select', { class: 'select', 'aria-label': label, onchange: () => edit(() => apply(control.value)) },
+            options.map(([key, text]) => h('option', { value: key, selected: key === value }, text)));
+          return control;
+        };
+        return [
+          field(S.columns, ...(() => {
+            const control = select(S.columns, [1, 2, 3, 4, 5, 6].map((count) => [count, String(count)]), content.columns,
+              (value) => { content.columns = Number(value); });
+            return [control, control];
+          })()),
+          choose('tag', ['h2', 'h3', 'h4', 'h5', 'h6', 'p'].map((tag) => [tag, tag.toUpperCase()]), S.tag),
+          ...sections.map((section, index) => {
+            const title = h('input', {
+              class: 'input', value: section.title, 'aria-label': S.title,
+              oninput: () => edit(() => { section.title = title.value; }, `${node.id}:title:${index}`),
+            });
+            const terms = section.source === 'category' || section.source === 'tag';
+            return h('div', { class: 'ed__social' },
+              h('div', { class: 'ed__row' },
+                select(S.listOf, Object.entries(S.sitemapSources), section.source, (value) => {
+                  // A title left as the list's name follows it, and terms go by name.
+                  if (section.title === S.sitemapSources[section.source]) section.title = S.sitemapSources[value];
+                  if ((value === 'category' || value === 'tag') && !['az', 'za'].includes(section.order)) section.order = 'az';
+                  section.source = value;
+                }),
+                tool('trash', S.remove, () => edit(() => sections.splice(index, 1)))),
+              title,
+              select(S.postOrder, Object.entries(S.sitemapOrders).filter(([key]) => !terms || key === 'az' || key === 'za'),
+                section.order, (value) => { section.order = value; }),
+              terms ? h('label', { class: 'check' }, h('input', {
+                class: 'checkbox', type: 'checkbox', checked: section.empty, onchange: (event) => edit(() => { section.empty = event.target.checked; }),
+              }), S.showEmpty) : null);
+          }),
+          sections.length < 10 ? h('button', {
+            type: 'button', class: 'button button--secondary button--small',
+            onclick: () => edit(() => sections.push({ source: 'page', title: S.sitemapSources.page, order: 'newest', empty: false })),
+          }, icon('plus'), S.addList) : null,
         ];
       }
       case 'search':

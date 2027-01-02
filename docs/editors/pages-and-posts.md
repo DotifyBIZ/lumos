@@ -50,7 +50,8 @@ The block types are:
 - Boxes: Icon box, Image box, Icon list, Call to action, Pricing table,
   Accordion, Tabs, Calendar.
 - Links and actions: Button, Share buttons, Social icons, Contact detail,
-  Menu, Language switcher, Visitor account, Search.
+  Menu, Language switcher, Visitor account, Search, Sitemap. Sitemap lists the
+  site's pages, posts, categories or tags, each list under its own title.
 - Forms: Form. See [Forms and comments](forms-and-comments.md).
 - Layout: Spacer, Divider, Section, Inner section, Column, Container.
 - For posts and templates: Posts (a list of posts), Post title, Post text,

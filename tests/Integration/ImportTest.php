@@ -110,6 +110,7 @@ final class ImportTest extends DatabaseTestCase
         $about = $entries->findByPath('pl', '/o-nas') ?? self::fail('The page did not come in.');
         $team = $entries->findByPath('pl', '/o-nas/zespol') ?? self::fail('The child page is not below its parent.');
         self::assertSame($about->id, $team->parentId);
+        self::assertSame('2024-02-01 09:00:00', $about->publishedAt, 'A page keeps its old date.');
         // Built with Elementor: the whole width.
         self::assertSame(['full', true, 'theme'], [$about->frame, $about->showTitle, $team->frame]);
         self::assertSame('draft', $team->status);
@@ -1241,6 +1242,7 @@ final class ImportTest extends DatabaseTestCase
             'entries:page' => ['items' => [
                 [
                     'id' => 10, 'status' => 'publish', 'slug' => 'o-nas', 'parent' => 0, 'title' => 'O nas', 'image' => 30,
+                    'date' => '2024-02-01 09:00:00',
                     'fields' => ['podtytul' => 'Kim jesteśmy', '_edit_last' => '1'],
                     'seo' => [
                         '_yoast_wpseo_title' => '%%title%% %%sep%% %%sitename%%', '_yoast_wpseo_metadesc' => 'Poznaj nasz zespół.',

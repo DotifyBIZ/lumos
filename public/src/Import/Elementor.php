@@ -525,6 +525,7 @@ final class Elementor
             'google_maps' => $this->map($settings, $style),
             'eael-pricing-table' => $this->pricing($settings, $style),
             'table-of-contents' => $this->contents($settings),
+            'sitemap' => self::sitemap($settings),
             'eael-event-calendar' => $this->calendar($settings),
             'form' => $this->form($settings, $style),
             'search-form', 'eael-advanced-search' => $this->search($settings, $style, $widget === 'eael-advanced-search'),
@@ -2166,6 +2167,49 @@ final class Elementor
             'numbers' => ($settings['marker_view'] ?? 'numbers') === 'numbers',
             // Any container selector: on a post template the article body is the nearest fit.
             'scope' => trim(self::string($settings['container'] ?? '')) !== '' ? 'content' : '',
+        ]];
+    }
+
+    /**
+     * Elementor Pro's sitemap: its lists of pages, posts, categories or tags, with Elementor's defaults where a list sets
+     * nothing. A list of another type is left out; a hierarchy comes in flat.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{string, array<string, mixed>}
+     */
+    private static function sitemap(array $settings): array
+    {
+        $sections = [];
+        // Elementor keeps a new sitemap's two lists only once they are edited.
+        $items = $settings['sitemap_items']
+            ?? [['sitemap_title' => 'Pages'], ['sitemap_type' => 'taxonomy', 'sitemap_title' => 'Categories']];
+        foreach (is_array($items) ? $items : [] as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $terms = ($item['sitemap_type'] ?? 'post_type') === 'taxonomy';
+            $source = self::string($terms ? $item['sitemap_source_taxonomy'] ?? 'category' : $item['sitemap_source_post_type'] ?? 'page');
+            $source = ['post_tag' => 'tag'][$source] ?? $source;
+            if (!in_array($source, $terms ? ['category', 'tag'] : ['page', 'post'], true)) {
+                continue;
+            }
+            $by = self::string($terms ? $item['sitemap_orderby_taxonomy'] ?? 'name' : $item['sitemap_orderby_post_type'] ?? 'post_date');
+            $down = ($item['sitemap_order'] ?? 'desc') !== 'asc';
+            $sections[] = [
+                'source' => $source,
+                'title' => self::string($item['sitemap_title'] ?? ''),
+                'order' => match (true) {
+                    $terms || $by === 'post_title' => $down ? 'za' : 'az',
+                    default => $down ? 'newest' : 'oldest',
+                },
+                'empty' => ($item['sitemap_hide_empty'] ?? 'yes') !== 'yes',
+            ];
+        }
+
+        return ['sitemap', [
+            'sections' => $sections,
+            'columns' => (int) self::string($settings['sitemap_columns'] ?? '4'),
+            'tag' => self::string($settings['sitemap_title_tag'] ?? 'h2'),
         ]];
     }
 
