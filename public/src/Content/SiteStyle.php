@@ -7,11 +7,11 @@ namespace Dotify\Lumos\Content;
 use Dotify\Lumos\Exceptions\ValidationException;
 
 /**
- * The site's own look under its blocks, as an Elementor kit's Theme Style sets it: body text and background, links,
- * headings, buttons, form fields and labels, the content's width and the space between blocks. Kept as Styles keep a
- * node's, a part per element, so every value is checked against their grammar. Printed after the theme's stylesheet
- * at an element's weight, or a class's where a block draws one: it wins over the theme's base values and over a
- * block's defaults, and a block's own style wins over it.
+ * The site's own look under its blocks, as an Elementor kit's Theme Style sets it: body text and background, the space
+ * after paragraphs, links, headings, buttons, form fields and labels, the content's width and the space between blocks.
+ * Kept as Styles keep a node's, a part per element, so every value is checked against their grammar. Printed after the
+ * theme's stylesheet at an element's weight, or a class's where a block draws one: it wins over the theme's base values
+ * and over a block's defaults, and a block's own style wins over it.
  */
 final class SiteStyle
 {
@@ -20,6 +20,8 @@ final class SiteStyle
     /** Part => the elements it styles, each under :where(body); the body is itself. */
     private const ELEMENTS = [
         'body' => ['body'],
+        // The default theme's entry sets its own paragraph margins: its class lets the site's win over them.
+        'paragraph' => ['p', '.entry p'],
         'link' => ['a'],
         'h1' => ['h1'], 'h2' => ['h2'], 'h3' => ['h3'], 'h4' => ['h4'], 'h5' => ['h5'], 'h6' => ['h6'],
         'button' => ['button', 'input:where([type=button],[type=submit])', '.l-form__button'],
@@ -30,7 +32,7 @@ final class SiteStyle
     /** The layout's properties, as the variables layout.css sizes its boxes by. */
     private const LAYOUT = ['max-width' => '--l-width', 'gap' => '--l-space'];
 
-    public const PARTS = ['body', 'link', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'button', 'field', 'label', 'layout'];
+    public const PARTS = ['body', 'paragraph', 'link', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'button', 'field', 'label', 'layout'];
 
     /** The style as CSS, for every page; nothing when it is not one Styles would keep. */
     public static function css(mixed $style): string

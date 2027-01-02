@@ -40,7 +40,7 @@ final class ElementorTest extends TestCase
                 'field.border-color' => '#cccccc', 'field.border-style' => 'solid', 'field.border-width' => '1px 1px 1px 1px',
                 'h2.font-size' => '36px', 'h2.font-weight' => '700',
                 'layout.gap' => '24px', 'layout.max-width' => '1200px',
-                'link.color' => '#0000EE', 'link:hover.color' => 'var(--l-c-accent)',
+                'link.color' => '#0000EE', 'link:hover.color' => 'var(--l-c-accent)', 'paragraph.margin' => '0 0 1.2em',
             ],
             'mobile' => ['h2.font-size' => '28px'],
         ], $style, 'Global colours and fonts resolved; a colour or font Lumos cannot draw, and the custom CSS, left out.');
@@ -56,6 +56,7 @@ final class ElementorTest extends TestCase
             . $any . 'h2{font-size:36px;font-weight:700}'
             . ':root{--l-space:24px;--l-width:1200px}'
             . $any . 'a{color:#0000EE}' . $any . 'a:hover{color:var(--l-c-accent)}'
+            . $any . 'p,' . $any . '.entry p{margin:0 0 1.2em}'
             . '@media(max-width:767px){' . $any . 'h2{font-size:28px}}',
             SiteStyle::css($style),
         );
@@ -181,7 +182,7 @@ final class ElementorTest extends TestCase
             'button_typography_typography' => 'custom', 'button_typography_font_family' => 'Roboto Slab',
             'button_typography_text_transform' => 'uppercase',
             'form_field_border_border' => 'solid', 'form_field_border_width' => $box('1'), 'form_field_border_color' => '#cccccc',
-            'container_width' => ['unit' => 'px', 'size' => 1200],
+            'container_width' => ['unit' => 'px', 'size' => 1200], 'paragraph_spacing' => ['unit' => 'em', 'size' => 1.2],
             'space_between_widgets' => ['column' => '24', 'row' => '24', 'isLinked' => true, 'unit' => 'px'],
             'custom_css' => 'selector { display: none }',
         ];
@@ -1574,10 +1575,20 @@ final class ElementorTest extends TestCase
                     'skin' => 'cover', 'title' => 'Dołącz', 'layout' => 'left', 'title_tag' => 'h3', 'transformation' => 'zoom-out',
                     'overlay_color' => 'rgba(0,0,0,0.3)',
                 ]),
+                $widget('d', [
+                    'skin' => 'cover', 'title' => 'Karta', 'bg_filters_css_filter' => 'custom',
+                    'bg_filters_brightness' => ['unit' => 'px', 'size' => 70],
+                ]),
             ]],
         ]]]);
 
-        [$card, $cover] = $layout['sections'][0]['children'][0]['children'];
+        [$card, $cover, $dimmed] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(
+            ['rgba(0,0,0,0.3)', 'rgba(0,0,0,0.51)'],
+            [$dimmed['style']['desktop']['overlay.background-color'], $dimmed['style']['desktop']['overlay:hover.background-color']],
+            'An image dimmed to 70% is as dark under a 30% shade, and darker again under the pointer.',
+        );
+        self::assertSame('rgba(0,0,0,0.3)', $cover['style']['desktop']['overlay:hover.background-color'], 'Elementor\'s own hover shade.');
         self::assertSame(['media' => 3] + self::HERO + [
             'alt' => 'Biuro', 'url' => 'https://teslagaming.pl', 'title' => 'Tesla Gaming', 'text' => 'Strona<br>i branding', 'tag' => 'h2',
             'position' => 'top', 'button' => '', 'link' => 'box', 'skin' => 'classic', 'ribbon' => 'Teraz OkamiCon', 'zoom' => true,
