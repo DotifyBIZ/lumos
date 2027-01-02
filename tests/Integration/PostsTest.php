@@ -926,6 +926,42 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('>Dodaj tu tekst</h3>', $page, 'A field the post lacks leaves the static text.');
     }
 
+    public function testASitemapListsThePagesAndTheCategoriesWithPosts(): void
+    {
+        $entries = $this->app->entries();
+        $terms = $this->app->terms();
+        $entries->create('page', 'pl', ['title' => 'Bez', 'status' => Entries::PUBLISHED, 'published_at' => '2025-01-01 10:00:00'], null);
+        $entries->create('page', 'pl', ['title' => 'Akcja', 'status' => Entries::PUBLISHED, 'published_at' => '2025-02-01 10:00:00'], null);
+        $entries->create('page', 'pl', ['title' => 'Szkic'], null);
+        $post = $entries->create('post', 'pl', ['title' => 'Kawa', 'status' => Entries::PUBLISHED], null);
+        $terms->file($post->id, 'pl', 'category', $terms->check('category', 'pl', [], ['Porady', 'Aktualności']));
+        $draft = $entries->create('post', 'pl', ['title' => 'Szkic wpisu'], null);
+        $terms->file($draft->id, 'pl', 'category', $terms->check('category', 'pl', [], ['Puste']));
+        $sitemap = ['id' => 'map', 'type' => 'sitemap', 'content' => ['columns' => 2, 'tag' => 'h3', 'sections' => [
+            ['source' => 'page', 'title' => 'Strony', 'order' => 'az'],
+            ['source' => 'category', 'title' => 'Kategorie', 'order' => 'za'],
+            ['source' => 'category', 'title' => 'Wszystkie', 'order' => 'az', 'empty' => true],
+        ]]];
+        $body = Layout::clean(['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
+            ['id' => 'c', 'type' => 'column', 'children' => [$sitemap]],
+        ]]]], null, true, true, static fn (int $id): ?array => null);
+        $entries->create('page', 'pl', [
+            'title' => 'Mapa', 'body' => $body, 'status' => Entries::PUBLISHED, 'published_at' => '2025-03-01 10:00:00',
+        ], null);
+
+        $page = $this->get('/mapa')->body;
+        self::assertStringContainsString('<div class="l-sitemap__wrap l-sitemap--c2">', $page);
+        self::assertStringContainsString('<h3 class="l-sitemap__title">Strony</h3>', $page);
+        self::assertMatchesRegularExpression('#href="/akcja">Akcja</a>.*href="/bez">Bez</a>.*href="/mapa">Mapa</a>#s', $page, 'A to Z.');
+        self::assertStringNotContainsString('Szkic', $page, 'A draft stays out.');
+        self::assertMatchesRegularExpression(
+            '#href="/category/porady">Porady</a>.*href="/category/aktualnosci">Aktualności</a>.*Wszystkie#s',
+            $page,
+            'Z to A, and only categories with a live post.',
+        );
+        self::assertSame(1, substr_count($page, '>Puste</a>'), 'An empty one shows only where the list asks for it.');
+    }
+
     public function testAPostTemplateTellsWhoWroteThePostAndLinksTheNextOne(): void
     {
         $this->signIn('admin');
