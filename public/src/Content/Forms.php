@@ -20,12 +20,13 @@ use Dotify\Lumos\Exceptions\ValidationException;
  *   email    where the message about it goes: addresses, separated by commas; empty: the site's contact address
  *   subject  that message's subject
  *   labels   whether the labels show, or only the placeholders
+ *   mark     whether a shown label marks its field as required with *
  *   redirect an address the visitor goes to once it is sent, instead of reading success
  *
  * @phpstan-type Field array{id: string, type: string, label: string, placeholder: string, required: bool,
- *                           options: list<string>, width: int}
+ *                           options: list<string>, width: int, rows?: int}
  * @phpstan-type Form array{name: string, fields: list<Field>, button: string, success: string, email: string,
- *                          subject: string, labels: bool, redirect: string}
+ *                          subject: string, labels: bool, mark: bool, redirect: string}
  * @phpstan-type Submission array{id: int, content_id: int|null, form: string, page: string, data: list<array{label: string,
  *                                value: string}>, created_at: string}
  */
@@ -76,7 +77,7 @@ final class Forms
                 'required' => ($field['required'] ?? false) === true,
                 'options' => in_array($type, ['select', 'radio', 'checkbox'], true) ? $options : [],
                 'width' => in_array($field['width'] ?? null, self::WIDTHS, true) ? $field['width'] : 100,
-            ];
+            ] + ($type === 'textarea' ? ['rows' => is_int($field['rows'] ?? null) ? max(2, min(20, $field['rows'])) : 5] : []);
         }
         $emails = array_filter(array_map('trim', explode(',', self::text($content['email'] ?? ''))));
         foreach ($emails as $email) {
@@ -98,6 +99,7 @@ final class Forms
             'email' => implode(', ', array_slice($emails, 0, 5)),
             'subject' => mb_substr(self::text($content['subject'] ?? ''), 0, 200),
             'labels' => ($content['labels'] ?? true) !== false,
+            'mark' => ($content['mark'] ?? true) !== false,
             'redirect' => $redirect,
         ];
     }

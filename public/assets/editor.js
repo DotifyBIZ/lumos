@@ -226,7 +226,7 @@
     }),
     tabs: () => ({ items: [1, 2].map(() => ({ title: S.newHeading, text: `<p>${escapeHtml(S.newText)}</p>` })), layout: 'horizontal' }),
     form: () => ({
-      name: S.newForm, button: '', success: '', email: '', subject: '', labels: true, redirect: '',
+      name: S.newForm, button: '', success: '', email: '', subject: '', labels: true, mark: true, redirect: '',
       fields: [
         { id: 'name', type: 'text', label: S.formFields.name, placeholder: '', required: true, options: [], width: 50 },
         { id: 'email', type: 'email', label: S.formFields.email, placeholder: '', required: true, options: [], width: 50 },
@@ -1842,6 +1842,9 @@
           h('label', { class: 'check' }, h('input', {
             class: 'checkbox', type: 'checkbox', checked: content.labels, onchange: (event) => set('labels')(event.target.checked),
           }), S.showLabels),
+          content.labels ? h('label', { class: 'check' }, h('input', {
+            class: 'checkbox', type: 'checkbox', checked: content.mark !== false, onchange: (event) => set('mark')(event.target.checked),
+          }), S.markRequired) : null,
           textInput(S.redirectAfter, content.redirect, set('redirect'), S.linkHint),
         ];
       }

@@ -53,11 +53,11 @@ final class ElementorTest extends TestCase
             . 'padding:10px 20px 10px 20px;text-transform:uppercase}'
             . $any . 'input:where(:not([type=button],[type=submit],[type=checkbox],[type=radio])),' . $any . 'textarea,' . $any . 'select,'
             . $any . '.l-form__input{border-color:#cccccc;border-style:solid;border-width:1px 1px 1px 1px}'
-            . $any . 'h2{font-size:36px;font-weight:700}'
+            . $any . 'h2,' . $any . '.entry h2{font-size:36px;font-weight:700}'
             . ':root{--l-space:24px;--l-width:1200px}'
             . $any . 'a{color:#0000EE}' . $any . 'a:hover{color:var(--l-c-accent)}'
             . $any . 'p,' . $any . '.entry p{margin:0 0 1.2em}'
-            . '@media(max-width:767px){' . $any . 'h2{font-size:28px}}',
+            . '@media(max-width:767px){' . $any . 'h2,' . $any . '.entry h2{font-size:28px}}',
             SiteStyle::css($style),
         );
         self::assertSame('', SiteStyle::css(['desktop' => ['h1.color' => 'red;}body{']]), 'A stored value it would not keep: nothing.');
@@ -1608,6 +1608,47 @@ final class ElementorTest extends TestCase
                 $cover['style']['desktop']['overlay.background-color']],
             'A cover has no side; only zoom-in grows the image.',
         );
+    }
+
+    public function testAFormLooksAsElementorDrewItWhereItSetsNothing(): void
+    {
+        $form = static fn (array $settings): array => self::converter()->layout([['id' => 's', 'elType' => 'section', 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'f', 'elType' => 'widget', 'widgetType' => 'form', 'settings' => $settings + [
+                    'form_fields' => [['custom_id' => 'email', 'field_type' => 'email', 'field_label' => 'Email']],
+                ]],
+            ]],
+        ]]])['sections'][0]['children'][0]['children'][0]['style']['desktop'];
+
+        $plain = $form([]);
+        self::assertSame(
+            ['var(--l-c-accent)', '#ffffff', '100%', '40px', '3px', '0px'],
+            [$plain['button.background-color'], $plain['button.color'], $plain['button.width'], $plain['button.min-height'],
+                $plain['button.border-radius'], $plain['button.border-width']],
+            'A full-width button in the kit\'s accent.',
+        );
+        self::assertSame(
+            ['#69727d', '1px', '3px', '40px', '15px'],
+            [$plain['input.border-color'], $plain['input.border-width'], $plain['input.border-radius'], $plain['input.min-height'],
+                $plain['input.font-size']],
+            'Elementor\'s small fields.',
+        );
+
+        $own = $form([
+            'button_width' => '50', 'button_background_color' => '#BE0000',
+            'field_border_radius' => ['unit' => 'px', 'top' => '0', 'right' => '0', 'bottom' => '0', 'left' => '0'],
+        ]);
+        self::assertSame(['50%', '#BE0000', '0px 0px 0px 0px'], [$own['button.width'], $own['button.background-color'],
+            $own['input.border-radius']], 'What the form sets wins.');
+
+        $content = self::converter()->layout([['id' => 's', 'elType' => 'section', 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'f', 'elType' => 'widget', 'widgetType' => 'form', 'settings' => [
+                    'form_fields' => [['custom_id' => 'm', 'field_type' => 'textarea', 'field_label' => 'Wiadomość', 'required' => 'true']],
+                ]],
+            ]],
+        ]]])['sections'][0]['children'][0]['children'][0]['content'];
+        self::assertSame([false, 4], [$content['mark'], $content['fields'][0]['rows']], 'Unmarked, with four rows, unless it says so.');
     }
 
     public function testASectionTakesThePostsImageAsItsBackgroundKeepingItsLook(): void

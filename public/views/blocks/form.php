@@ -36,7 +36,7 @@ $label = $block['labels'] ? 'l-form__label' : 'l-form__label l-form__label--hidd
         $name = 'f[' . $field['id'] . ']';
         $for = 'form-' . $id . '-' . $field['id'];
         $required = $field['required'] ? ' required' : '';
-        $text = $this->e($field['label']) . ($field['required'] && $block['labels'] ? ' *' : '');
+        $text = $this->e($field['label']) . ($field['required'] && $block['labels'] && ($block['mark'] ?? true) ? ' *' : '');
         $placeholder = $field['placeholder'] === '' ? '' : ' placeholder="' . $this->e($field['placeholder']) . '"';
         ?>
     <div class="l-form__field l-form__field--<?= $field['width'] ?>">
@@ -53,7 +53,7 @@ $label = $block['labels'] ? 'l-form__label' : 'l-form__label l-form__label--hidd
         <?php else : ?>
         <label class="<?= $label ?>" for="<?= $for ?>"><?= $text ?></label>
             <?php if ($field['type'] === 'textarea') : ?>
-        <textarea class="l-form__input" id="<?= $for ?>" name="<?= $name ?>" rows="5" maxlength="5000"<?= $required . $placeholder ?>></textarea>
+        <textarea class="l-form__input" id="<?= $for ?>" name="<?= $name ?>" rows="<?= (int) ($field['rows'] ?? 5) ?>" maxlength="5000"<?= $required . $placeholder ?>></textarea>
             <?php elseif ($field['type'] === 'select') : ?>
         <select class="l-form__input" id="<?= $for ?>" name="<?= $name ?>"<?= $required ?>>
             <option value=""><?= $this->e($field['placeholder']) ?></option>

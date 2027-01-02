@@ -1817,7 +1817,7 @@ final class Elementor
                 'required' => in_array($field['required'] ?? '', ['true', 'yes', true], true),
                 'options' => array_values(array_filter($options, static fn (string $option): bool => $option !== '')),
                 'width' => $width === 0 || $width >= 75 ? 100 : ($width >= 45 ? 50 : 33),
-            ];
+            ] + ($kind === 'textarea' ? ['rows' => (int) self::string($field['rows'] ?? '4') ?: 4] : []);
         }
         $actions = is_array($settings['submit_actions'] ?? null) ? $settings['submit_actions'] : ['email'];
         $emails = array_filter(
@@ -1825,16 +1825,33 @@ final class Elementor
             static fn (string $email): bool => filter_var($email, FILTER_VALIDATE_EMAIL) !== false,
         );
         $redirect = in_array('redirect', $actions, true) ? (Html::url(self::string($settings['redirect_to'] ?? '')) ?? '') : '';
+        // What Elementor draws when the form sets nothing: the kit's text and accent, small fields and a full-width button.
         $parts = [
-            'label_color' => 'label.color', 'field_text_color' => 'input.color', 'field_background_color' => 'input.background-color',
-            'button_background_color' => 'button.background-color', 'button_text_color' => 'button.color',
+            'label.color' => ['label_color', 'text'], 'input.color' => ['field_text_color', 'text'],
+            'input.background-color' => ['field_background_color', null], 'input.border-color' => ['field_border_color', null],
+            'button.background-color' => ['button_background_color', 'accent'], 'button.color' => ['button_text_color', null],
         ];
-        foreach ($parts as $name => $property) {
-            $this->put($style, 'desktop', $property, $this->color($settings, $name), $type);
+        $drawn = [
+            'input.background-color' => '#ffffff', 'input.border-color' => '#69727d', 'input.border-width' => '1px',
+            'input.border-radius' => '3px', 'input.font-size' => '15px', 'input.min-height' => '40px', 'input.padding' => '5px 14px',
+            'button.color' => '#ffffff', 'button.border-width' => '0px', 'button.border-radius' => '3px', 'button.font-size' => '15px',
+            'button.min-height' => '40px', 'button.padding' => '0px 24px',
+        ];
+        foreach ($parts as $property => [$name, $global]) {
+            $this->put($style, 'desktop', $property, $this->color($settings, $name, $global) ?? $drawn[$property] ?? null, $type);
         }
+        foreach (array_diff_key($drawn, $parts) as $property => $value) {
+            $this->put($style, 'desktop', $property, $value, $type);
+        }
+        $width = self::string($settings['button_width'] ?? '100');
+        $this->put($style, 'desktop', 'button.width', is_numeric($width) ? min(100, (int) $width) . '%' : null, $type);
         $sides = fn (mixed $value): ?string => self::dimensions($value);
+        $this->each($settings, 'field_border_width', $style, 'input.border-width', $type, $sides);
         $this->each($settings, 'field_border_radius', $style, 'input.border-radius', $type, $sides);
         $this->each($settings, 'button_border_radius', $style, 'button.border-radius', $type, $sides);
+        $this->typography($settings, 'label_typography', 'label.', $style, $type);
+        $this->typography($settings, 'field_typography', 'input.', $style, $type);
+        $this->typography($settings, 'button_typography', 'button.', $style, $type, 'accent');
 
         return [$type, [
             'name' => self::string($settings['form_name'] ?? 'New Form'),
@@ -1844,6 +1861,7 @@ final class Elementor
             'email' => implode(', ', array_slice($emails, 0, 5)),
             'subject' => self::string($settings['email_subject'] ?? ''),
             'labels' => ($settings['show_labels'] ?? 'yes') === 'yes',
+            'mark' => ($settings['mark_required'] ?? '') === 'yes',
             'redirect' => $redirect,
         ]];
     }

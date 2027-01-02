@@ -322,6 +322,7 @@ $strings = [
     'sendToHint' => $t->t('Addresses separated by commas; empty: the site’s contact address'),
     'emailSubject' => $t->t('Email subject'),
     'showLabels' => $t->t('Show labels'),
+    'markRequired' => $t->t('Mark required fields'),
     'redirectAfter' => $t->t('Go to once sent'),
     'newText' => $t->t('Write your text here.'),
     'noHistory' => $t->t('No saved versions yet.'),
