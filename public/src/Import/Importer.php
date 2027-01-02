@@ -39,7 +39,7 @@ use Dotify\Lumos\Translator;
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
  *                           front: array{shows: string, page: int}, logo?: int, kit?: int, kit_read?: bool, types?: list<string>,
- *                           identity?: array{name: string, favicon: int, timezone: string},
+ *                           identity?: array{name: string, favicon: int, timezone: string}, dates?: string,
  *                           discussion?: array{open: bool, registered: bool},
  *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>, language?: string,
  *                           fonts?: list<string>, roster?: list<Person>, picks?: array<int, string>, entra?: bool, scripts?: list<Script>,
@@ -145,6 +145,8 @@ final class Importer
             'problems' => [],
             'front' => ['shows' => (string) ($front['shows'] ?? ''), 'page' => (int) ($front['page'] ?? 0)],
             'logo' => (int) ($site['logo'] ?? 0),
+            // WordPress's date format, as lists of posts showed their dates.
+            'dates' => is_string($site['formats']['date'] ?? null) ? mb_substr($site['formats']['date'], 0, 40) : '',
             'kit' => (int) ($manifest['kit'] ?? 0),
             'identity' => [
                 'name' => is_string($site['name'] ?? null) ? trim($site['name']) : '',
