@@ -9,6 +9,7 @@ use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
 use Dotify\Lumos\Content\Entries;
 use Dotify\Lumos\Content\Entry;
+use Dotify\Lumos\Content\Forms;
 use Dotify\Lumos\Content\Layout;
 use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Http\Request;
@@ -56,6 +57,8 @@ final class FormsTest extends DatabaseTestCase
         self::assertStringContainsString('name="f[email]" type="email"', $html);
         self::assertStringContainsString('<option>Rezerwacja</option>', $html);
         self::assertMatchesRegularExpression('/name="token" value="[^"]+"/', $html);
+        self::assertStringContainsString('for="form-f1-imie">Imię *</label>', $html, 'Required fields are marked unless turned off.');
+        self::assertStringContainsString('name="f[wiadomosc]" rows="5"', $html);
 
         $answers = [
             'imie' => 'Anna', 'email' => 'anna@example.com', 'temat' => 'Rezerwacja', 'wiadomosc' => "Stolik\r\nna 4", 'zgoda' => '1',
@@ -140,6 +143,19 @@ final class FormsTest extends DatabaseTestCase
 
         $this->signIn('author');
         self::assertSame(403, $this->get('/admin/submissions')->status);
+    }
+
+    public function testAFormMayLeaveRequiredFieldsUnmarkedAndSizeItsTextArea(): void
+    {
+        $content = Forms::clean(['mark' => false, 'fields' => [
+            ['id' => 'a', 'type' => 'textarea', 'label' => 'Wiadomość', 'required' => true, 'rows' => 4],
+            ['id' => 'b', 'type' => 'textarea', 'label' => 'Długa', 'rows' => 99],
+            ['id' => 'c', 'type' => 'text', 'label' => 'Imię', 'rows' => 4],
+        ]]);
+        self::assertFalse($content['mark']);
+        self::assertSame([4, 20], [$content['fields'][0]['rows'] ?? null, $content['fields'][1]['rows'] ?? null], 'Within bounds.');
+        self::assertArrayNotHasKey('rows', $content['fields'][2], 'Only a text area has rows.');
+        self::assertTrue(Forms::clean([])['mark'], 'Marked by default.');
     }
 
     /** A published contact page with one form, as an editor would build it. */

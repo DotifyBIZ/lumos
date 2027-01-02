@@ -1817,7 +1817,7 @@ final class Elementor
                 'required' => in_array($field['required'] ?? '', ['true', 'yes', true], true),
                 'options' => array_values(array_filter($options, static fn (string $option): bool => $option !== '')),
                 'width' => $width === 0 || $width >= 75 ? 100 : ($width >= 45 ? 50 : 33),
-            ];
+            ] + ($kind === 'textarea' ? ['rows' => (int) self::string($field['rows'] ?? '4') ?: 4] : []);
         }
         $actions = is_array($settings['submit_actions'] ?? null) ? $settings['submit_actions'] : ['email'];
         $emails = array_filter(
@@ -1861,6 +1861,7 @@ final class Elementor
             'email' => implode(', ', array_slice($emails, 0, 5)),
             'subject' => self::string($settings['email_subject'] ?? ''),
             'labels' => ($settings['show_labels'] ?? 'yes') === 'yes',
+            'mark' => ($settings['mark_required'] ?? '') === 'yes',
             'redirect' => $redirect,
         ]];
     }

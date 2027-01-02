@@ -14,6 +14,8 @@ In the page editor, add a **Form** block. Its settings, under **Contents**:
   web address, number, date, message, list, one of the options, any of the
   options, or consent), the **Label**, a **Placeholder**, and whether it is
   **Required**. For a list or options, write **Options, one per line**.
+- **Show labels** above the fields, or only the placeholders. With labels on,
+  **Mark required fields** adds * after a required field's label.
 - **Button label**, **Message once sent**, and **Go to once sent** to send the
   visitor to another page.
 - **Send to**: the addresses that get an email for each message, separated by

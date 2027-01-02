@@ -233,7 +233,7 @@ final class Blocks
         'tabs' => ['items' => ['array'], 'layout' => ['string']],
         'form' => [
             'name' => ['string'], 'fields' => ['array'], 'button' => ['string'], 'success' => ['string'], 'email' => ['string'],
-            'subject' => ['string'], 'labels' => ['bool'], 'redirect' => ['string'],
+            'subject' => ['string'], 'labels' => ['bool'], 'mark' => ['bool'], 'redirect' => ['string'],
         ],
         'search' => ['placeholder' => ['string'], 'button' => ['string'], 'live' => ['bool']],
         'toc' => ['title' => ['string'], 'levels' => ['array'], 'numbers' => ['bool'], 'scope' => ['string']],
