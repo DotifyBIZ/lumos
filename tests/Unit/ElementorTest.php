@@ -542,7 +542,8 @@ final class ElementorTest extends TestCase
 
     public function testPostCardsKeepTheirLookColumnsAndCategory(): void
     {
-        $converter = new Elementor(static fn (int $id): ?array => null, category: static fn (int $id): ?int => $id === 8 ? 31 : null);
+        $category = static fn (int $id): ?int => [8 => 31, 5 => 32][$id] ?? null;
+        $converter = new Elementor(static fn (int $id): ?array => null, category: $category);
         $posts = static fn (string $id, array $settings): array
             => ['id' => $id, 'elType' => 'widget', 'widgetType' => 'posts', 'settings' => $settings];
         $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
@@ -552,6 +553,8 @@ final class ElementorTest extends TestCase
                     '_skin' => 'cards', 'cards_columns' => '4', 'cards_posts_per_page' => 4, 'cards_show_excerpt' => '',
                     'cards_meta_data' => [], 'cards_read_more_text' => 'Sprawdź »', 'posts_include' => ['terms'],
                     'posts_include_term_ids' => ['8'], 'cards_alignment' => 'center',
+                    // A site's articles without its reviews; a category that did not come in is dropped.
+                    'posts_exclude' => ['terms'], 'posts_exclude_term_ids' => ['5', '77'],
                     'cards_card_border_radius' => ['unit' => 'px', 'size' => 5, 'sizes' => []],
                     // dotify.biz's badge.
                     'cards_badge_bg_color' => '#B41618', 'cards_badge_radius' => ['unit' => 'px', 'size' => 15, 'sizes' => []],
@@ -567,6 +570,7 @@ final class ElementorTest extends TestCase
         self::assertSame([
             'count' => 4, 'category' => 31, 'look' => 'card', 'image' => true, 'date' => false, 'excerpt' => false, 'badge' => true,
             'author' => false, 'format' => 'long', 'more' => 'Sprawdź »', 'tag' => 'h3', 'type' => 'post', 'order' => 'newest',
+            'leave' => [32],
         ], $cards['content']);
         $badge = [$cards['style']['desktop']['badge.background-color'] ?? null, $cards['style']['desktop']['badge.border-radius'] ?? null];
         self::assertSame(['#B41618', '15px'], $badge, 'Elementor shows the category badge on cards unless turned off.');

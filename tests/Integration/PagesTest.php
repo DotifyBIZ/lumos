@@ -292,6 +292,19 @@ final class PagesTest extends DatabaseTestCase
         self::assertSame('/?editor=1', $this->json($this->save($front, ['title' => 'Witaj']))['preview']);
     }
 
+    public function testTheFrontPageIsTitledWithTheSitesName(): void
+    {
+        $this->app->settings()->set('site.name', 'Kawiarnia');
+        $front = $this->page('Home v2.0', ['status' => 'published']);
+        $this->app->settings()->set('site.front_page', $front->id);
+
+        $home = $this->get('/')->body;
+        self::assertStringContainsString('<title>Kawiarnia</title>', $home, 'Not the page\'s own name.');
+        self::assertStringContainsString('<meta property="og:title" content="Kawiarnia">', $home);
+        $this->app->entries()->update($this->reload($front), ['seo' => ['title' => 'Kawiarnia przy rynku']]);
+        self::assertStringContainsString('<title>Kawiarnia przy rynku</title>', $this->get('/')->body, 'A search title of its own wins.');
+    }
+
     public function testThePagesAreListedInTreeOrder(): void
     {
         $a = $this->page('A');

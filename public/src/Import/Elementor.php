@@ -1981,8 +1981,14 @@ final class Elementor
         $this->typography($settings, 'cards_badge_typography', 'badge.', $style, $type);
         $terms = ($settings['posts_include'] ?? []) === ['terms'] && is_array($settings['posts_include_term_ids'] ?? null)
             ? $settings['posts_include_term_ids'] : [];
-        // ponytail: one category, the first; Lumos's list takes one.
+        // ponytail: one category, the first, with the ones below it; Lumos's list takes one. The ones it leaves out come across.
         $term = $terms !== [] && is_numeric(reset($terms)) && $this->category !== null ? ($this->category)((int) reset($terms)) : null;
+        $left = in_array('terms', is_array($settings['posts_exclude'] ?? null) ? $settings['posts_exclude'] : [], true)
+            && is_array($settings['posts_exclude_term_ids'] ?? null) ? $settings['posts_exclude_term_ids'] : [];
+        $leave = $this->category === null ? [] : array_values(array_filter(array_map(
+            fn (mixed $id): ?int => is_numeric($id) ? ($this->category)((int) $id) : null,
+            $left,
+        ), 'is_int'));
         $meta = $settings[$key('meta_data')] ?? ['date', 'comments'];
 
         return [$type, [
@@ -2001,6 +2007,7 @@ final class Elementor
             'tag' => self::tag($settings[$key('title_tag')] ?? 'h3'),
             'type' => $kind,
             'order' => self::order($settings['posts_orderby'] ?? null, $settings['posts_order'] ?? null),
+            'leave' => $kind === 'post' ? $leave : [],
         ]];
     }
 

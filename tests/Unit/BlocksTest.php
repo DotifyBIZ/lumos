@@ -42,9 +42,11 @@ final class BlocksTest extends TestCase
         );
         $posts = [
             'count' => 3, 'category' => null, 'look' => 'plain', 'image' => true, 'date' => true, 'excerpt' => true, 'badge' => false,
-            'author' => false, 'format' => 'short', 'layout' => 'grid', 'order' => 'newest', 'more' => '', 'tag' => 'h3', 'type' => 'post',
+            'author' => false, 'format' => 'short', 'layout' => 'grid', 'order' => 'newest', 'leave' => [], 'more' => '', 'tag' => 'h3',
+            'type' => 'post',
         ];
         self::assertSame($posts, $this->content('posts', []));
+        self::assertSame([3, 5], $this->content('posts', ['leave' => [3, 3, 'x', -1, 5]])['leave'], 'Categories by id, each once.');
         self::assertSame(['count' => 12, 'category' => 4] + $posts, $this->content('posts', ['count' => 50, 'category' => 4]));
         self::assertSame(['count' => 1] + $posts, $this->content('posts', ['count' => 0, 'category' => -2]));
         $events = array_replace($posts, ['type' => 'wydarzenie']);
