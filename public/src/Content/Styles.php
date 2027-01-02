@@ -111,7 +111,7 @@ final class Styles
         'display' => ['none', 'block', 'flex'],
         'object-fit' => ['fill', 'contain', 'cover', 'none', 'scale-down'],
         'grid-template-columns' => 'columns',
-        'aspect-ratio' => ['auto', '1 / 1', '3 / 2', '4 / 3', '9 / 16', '16 / 9', '21 / 9'],
+        'aspect-ratio' => ['auto', '1 / 1', '3 / 2', '4 / 3', '2 / 3', '3 / 4', '9 / 16', '16 / 9', '21 / 9'],
         // An entrance animation (motion.css), how long it plays and how long it waits once in view.
         'animation-name' => ['none', ...self::ANIMATIONS],
         'animation-duration' => ['0.75s', '1.25s', '2s'],

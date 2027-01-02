@@ -549,6 +549,7 @@
   };
 
   const ALIGN = [['left', 'left'], ['center', 'center'], ['right', 'right'], ['justify', 'justify']];
+  const SHAPES = [['auto', 'auto'], ...['1 / 1', '3 / 2', '4 / 3', '16 / 9', '2 / 3', '3 / 4', '9 / 16', '21 / 9'].map((ratio) => [ratio, ratio.replace(' / ', ':')])];
   const VERTICAL = [['flex-start', 'top'], ['center', 'middle'], ['flex-end', 'bottom']];
   const WEIGHTS = ['300', '400', '500', '600', '700', '800'].map((weight) => [weight, weight]);
   const CASE = ['none', 'uppercase', 'lowercase', 'capitalize'].map((value) => [value, value]);
@@ -646,6 +647,7 @@
     posts: [
       ['columns', 'grid.grid-template-columns', 'select', [1, 2, 3, 4, 5, 6].map((count) => [`repeat(${count},minmax(0,1fr))`, String(count)])],
       ['align', 'text-align', 'select', ALIGN],
+      ['imageShape', 'image.aspect-ratio', 'select', SHAPES],
       ['titleColor', 'title.color', 'color'],
       ['titleSize', 'title.font-size', 'length'],
       ['backgroundColor', 'card.background-color', 'color'],
@@ -840,12 +842,12 @@
     gallery: [
       ['columns', 'grid.grid-template-columns', 'select', [1, 2, 3, 4, 5, 6].map((count) => [`repeat(${count},minmax(0,1fr))`, String(count)])],
       ['itemGap', 'grid.gap', 'length'],
-      ['imageShape', 'img.aspect-ratio', 'select', [['auto', 'auto'], ...['1 / 1', '3 / 2', '4 / 3', '16 / 9', '9 / 16', '21 / 9'].map((ratio) => [ratio, ratio.replace(' / ', ':')])]],
+      ['imageShape', 'img.aspect-ratio', 'select', SHAPES],
       ['radius', 'img.border-radius', 'box'],
     ],
     carousel: [
       ['slidesShown', 'slide.width', 'select', [1, 2, 3, 4, 5, 6].map((count) => [`${Number((100 / count).toFixed(4))}%`, String(count)])],
-      ['imageShape', 'img.aspect-ratio', 'select', [['auto', 'auto'], ...['1 / 1', '3 / 2', '4 / 3', '16 / 9', '9 / 16', '21 / 9'].map((ratio) => [ratio, ratio.replace(' / ', ':')])]],
+      ['imageShape', 'img.aspect-ratio', 'select', SHAPES],
       ['radius', 'img.border-radius', 'box'],
       ['arrowColor', 'arrow.color', 'color'],
       ['arrowSize', 'arrow.font-size', 'length'],
