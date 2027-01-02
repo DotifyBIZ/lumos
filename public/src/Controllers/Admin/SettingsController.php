@@ -35,6 +35,7 @@ final class SettingsController extends Controller
         $name = trim($request->input('site_name'));
         $tagline = trim($request->input('tagline'));
         $beside = $request->input('header_name') === '1';
+        $search = $request->input('header_search') === '1';
         $timezone = $request->input('timezone');
         $theme = $request->input('theme');
         $frontId = (int) $request->input('front_page');
@@ -88,6 +89,7 @@ final class SettingsController extends Controller
             $name,
             $tagline,
             $beside,
+            $search,
             $timezone,
             $theme,
             $frontId,
@@ -139,6 +141,7 @@ final class SettingsController extends Controller
             $settings->set('site.tagline', $tagline);
             $settings->set('site.logo', $logo > 0 ? $logo : null);
             $settings->set('site.header_name', $beside);
+            $settings->set('site.header_search', $search);
             $settings->set('content.locales', $locales);
             $settings->set('site.front_page', $front?->id);
             $settings->set('site.theme', $theme);
@@ -187,6 +190,7 @@ final class SettingsController extends Controller
                 'site_name' => $settings->string('site.name'),
                 'tagline' => $settings->string('site.tagline'),
                 'header_name' => $settings->bool('site.header_name') ? '1' : '',
+                'header_search' => $settings->bool('site.header_search') ? '1' : '',
                 'languages' => implode(', ', $locales),
                 'front_page' => (string) $this->frontInMainLanguage($locales[0]),
                 'theme' => $this->app->theme(),

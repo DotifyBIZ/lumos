@@ -10,8 +10,8 @@ use Dotify\Lumos\Exceptions\ValidationException;
 
 /**
  * A WordPress site's look where its theme, GeneratePress, draws it rather than Elementor: the body's type, colour and
- * background, links, headings, and whether the header shows the site's name and tagline beside the logo. Read from
- * the theme's settings as the exporter sends them (1.4.1 and later), with the theme's defaults filled in.
+ * background, links, headings, whether the header shows the site's name and tagline beside the logo, and its search
+ * button. Read from the theme's settings as the exporter sends them (1.4.1 and later), with its defaults filled in.
  */
 final class GeneratePress
 {
@@ -30,7 +30,7 @@ final class GeneratePress
     /**
      * The site's style as SiteStyle keeps it, and the header's name and tagline; null for anything but settings.
      *
-     * @return array{style: array<string, array<string, string>>, name: bool, tagline: bool}|null
+     * @return array{style: array<string, array<string, string>>, name: bool, tagline: bool, search: bool}|null
      */
     public static function read(mixed $settings): ?array
     {
@@ -73,6 +73,7 @@ final class GeneratePress
             'style' => $kept === [] ? [] : ['desktop' => $kept],
             'name' => !self::on($settings['hide_title'] ?? false),
             'tagline' => !self::on($settings['hide_tagline'] ?? false),
+            'search' => ($settings['nav_search'] ?? '') === 'enable',
         ];
     }
 

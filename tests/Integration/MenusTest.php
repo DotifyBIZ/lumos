@@ -38,10 +38,9 @@ final class MenusTest extends DatabaseTestCase
         $this->menu([['label' => '', 'entry' => $offer->id, 'url' => null, 'depth' => 0]]);
 
         $html = $this->get('/oferta')->body;
-        self::assertStringContainsString(
-            '<button class="site-header__toggle" type="button" aria-expanded="false" aria-controls="site-menu" hidden>Pokaż menu</button>',
-            $html,
-        );
+        $button = '#<button class="site-header__toggle" type="button" aria-expanded="false" aria-controls="site-menu" hidden>'
+            . '<svg[^>]+aria-hidden="true".*</svg><span class="site-header__label">Pokaż menu</span></button>#';
+        self::assertMatchesRegularExpression($button, $html, 'An icon, and the words for screen readers.');
         self::assertMatchesRegularExpression('#<div class="site-header__menu" id="site-menu"><nav class="menu menu--primary"#', $html);
         self::assertStringContainsString('/themes/default/assets/menu.js', $html);
     }

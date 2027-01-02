@@ -68,8 +68,13 @@ $parts = (array) $this->get('parts', []);
             <?php endif; ?>
         </a>
         <?php $menu = $this->menu('primary'); ?>
+        <?php if ($app->settings()->bool('site.header_search')) : ?>
+        <a class="site-header__search" href="<?= $this->url((string) $this->get('home')) ?>?s=" aria-label="<?= $this->t('Search the site') ?>"><?=
+            \Dotify\Lumos\Content\Icons::svg('magnifying-glass') ?></a>
+        <?php endif; ?>
         <?php if ($menu !== '') : ?>
-        <button class="site-header__toggle" type="button" aria-expanded="false" aria-controls="site-menu" hidden><?= $this->t('Show menu') ?></button>
+        <button class="site-header__toggle" type="button" aria-expanded="false" aria-controls="site-menu" hidden><?=
+            \Dotify\Lumos\Content\Icons::svg('bars-3') . \Dotify\Lumos\Content\Icons::svg('x-mark') ?><span class="site-header__label"><?= $this->t('Show menu') ?></span></button>
         <div class="site-header__menu" id="site-menu"><?= $menu ?></div>
         <?php endif; ?>
     </header>

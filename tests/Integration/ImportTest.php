@@ -901,6 +901,7 @@ final class ImportTest extends DatabaseTestCase
         $this->import(change: static function (array $site): array {
             $site['manifest']['options']['theme']['generate_settings'] = [
                 'font_body' => 'Merriweather', 'background_color' => 'var(--base-2)', 'hide_title' => '', 'hide_tagline' => '1',
+                'nav_search' => 'enable',
             ];
 
             return $site;
@@ -912,6 +913,7 @@ final class ImportTest extends DatabaseTestCase
         $theme = [$style['desktop']['body.background-color'] ?? null, $style['desktop']['h2.font-size'] ?? null];
         self::assertSame(['#f7f8f9', '35px'], $theme, 'The theme\'s, where the kit sets nothing.');
         self::assertTrue($this->app->settings()->bool('site.header_name'));
+        self::assertTrue($this->app->settings()->bool('site.header_search'));
         self::assertSame('', $this->app->settings()->string('site.tagline'), 'The theme hid it.');
     }
 
