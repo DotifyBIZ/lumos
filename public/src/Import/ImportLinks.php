@@ -101,7 +101,14 @@ final class ImportLinks
             }
             $this->run->count($state, 'setting', 'updated');
         }
-        $tagline = mb_substr($identity['tagline'] ?? '', 0, 190);
+        // A theme that showed the name beside the logo shows it here too; one that hid its tagline keeps it hidden.
+        if (isset($state['theme'])) {
+            if (!$this->run->dry()) {
+                $settings->set('site.header_name', $state['theme']['name']);
+            }
+            $this->run->count($state, 'setting', 'updated');
+        }
+        $tagline = ($state['theme']['tagline'] ?? true) ? mb_substr($identity['tagline'] ?? '', 0, 190) : '';
         if ($tagline !== '' && !in_array($tagline, self::STOCK_TAGLINES, true)) {
             if (!$this->run->dry()) {
                 $settings->set('site.tagline', $tagline);
