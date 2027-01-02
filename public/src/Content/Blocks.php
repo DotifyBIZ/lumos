@@ -184,7 +184,7 @@ final class Blocks
             'count' => ['int'], 'category' => ['int', 'null'], 'look' => ['string', 'null'], 'image' => ['bool', 'null'],
             'date' => ['bool', 'null'], 'excerpt' => ['bool', 'null'], 'more' => ['string', 'null'], 'tag' => ['string', 'null'],
             'type' => ['string', 'null'], 'badge' => ['bool', 'null'], 'author' => ['bool', 'null'], 'format' => ['string', 'null'],
-            'layout' => ['string', 'null'], 'order' => ['string', 'null'],
+            'layout' => ['string', 'null'], 'order' => ['string', 'null'], 'leave' => ['array', 'null'],
         ],
         'menu' => ['menu' => ['string'], 'layout' => ['string'], 'toggle' => ['string']],
         'site-logo' => [],
@@ -559,7 +559,7 @@ final class Blocks
     /**
      * @param array<mixed> $content
      * @return array{count: int, category: int|null, look: string, image: bool, date: bool, excerpt: bool, more: string, tag: string,
-     *   layout: string, order: string}
+     *   layout: string, order: string, leave: list<int>}
      */
     private static function posts(array $content): array
     {
@@ -569,6 +569,11 @@ final class Blocks
         }
 
         $category = $content['category'] ?? null;
+        // The categories whose posts stay out of the list, as their own ids.
+        $leave = array_values(array_unique(array_filter(
+            is_array($content['leave'] ?? null) ? $content['leave'] : [],
+            static fn (mixed $id): bool => is_int($id) && $id > 0,
+        )));
 
         return [
             'count' => max(1, min(12, $count)),
@@ -583,6 +588,7 @@ final class Blocks
             'format' => ($content['format'] ?? 'short') === 'long' ? 'long' : 'short',
             'layout' => ($content['layout'] ?? 'grid') === 'featured' ? 'featured' : 'grid',
             'order' => in_array($content['order'] ?? null, Entries::ORDERS, true) ? $content['order'] : 'newest',
+            'leave' => array_slice($leave, 0, 50),
             'more' => mb_substr(self::text($content['more'] ?? ''), 0, 100),
             'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h3',
             // A type that is gone, or not made yet while a site comes in, lists nothing.

@@ -187,7 +187,7 @@
     counter: () => ({ start: 0, end: 100, prefix: '', suffix: '', duration: 2000, separator: '', title: S.newCounter }),
     html: () => ({ html: '' }),
     posts: () => ({
-      count: 3, category: null, look: 'card', image: true, date: true, excerpt: true, more: '', tag: 'h3', badge: false, author: false, format: 'short', order: 'newest',
+      count: 3, category: null, look: 'card', image: true, date: true, excerpt: true, more: '', tag: 'h3', badge: false, author: false, format: 'short', order: 'newest', leave: [],
     }),
     menu: () => ({ menu: Object.keys(config.menus)[0] || '', layout: 'horizontal', toggle: 'tablet' }),
     'site-logo': () => ({}),
@@ -1590,6 +1590,10 @@
         const category = h('select', { class: 'select', onchange: () => set('category')(category.value === '' ? null : Number(category.value)) },
           h('option', { value: '' }, S.allCategories),
           config.categories.map(([id, name]) => h('option', { value: String(id), selected: id === content.category }, name)));
+        const leave = h('select', {
+          class: 'select', multiple: true, size: Math.min(6, config.categories.length),
+          onchange: () => set('leave')([...leave.selectedOptions].map((option) => Number(option.value))),
+        }, config.categories.map(([id, name]) => h('option', { value: String(id), selected: (content.leave ?? []).includes(id) }, name)));
         const type = content.type ?? 'post';
         const kind = h('select', { class: 'select', onchange: () => { remember(); content.type = kind.value; changed(true); } },
           [['post', S.postsKind], ...config.contentTypes].map(([value, text]) => h('option', { value, selected: value === type }, text)));
@@ -1597,6 +1601,7 @@
           config.contentTypes.length > 0 ? field(S.listOf, kind, kind) : null,
           numberInput(S.postCount, content.count, (count) => set('count')(Math.min(12, Math.max(1, count))), true),
           type === 'post' ? field(S.postCategory, category, category) : null,
+          type === 'post' && config.categories.length > 0 ? field(S.leaveOut, leave, leave) : null,
           choose('look', Object.entries(S.looks), S.look),
           choose('layout', Object.entries(S.postLayouts), S.layout),
           choose('order', Object.entries(S.postOrders), S.postOrder),

@@ -344,6 +344,10 @@ final class PostsTest extends DatabaseTestCase
         self::assertEqualsCanonicalizing(['Nowy', 'Głęboki'], $titles('kuba'));
         self::assertSame(['Głęboki'], $titles('hawana'));
         self::assertSame(['Inny'], $titles('porady'));
+        $leaving = fn (?int $in, int ...$out): array
+            => array_column($entries->latest('post', 'pl', 10, $in, 0, 'newest', array_values($out)), 'title');
+        self::assertSame(['Stary'], $leaving($id('recenzje'), $id('kuba')), 'A category left out takes the ones below it along.');
+        self::assertEqualsCanonicalizing(['Stary', 'Nowy', 'Inny'], $leaving(null, $id('hawana')));
     }
 
     public function testPostCardsCanListOneCategoryAndLeaveOutTheirDateAndSummary(): void

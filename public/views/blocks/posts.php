@@ -13,10 +13,13 @@ declare(strict_types=1);
  * @var bool $lazy
  */
 $block += ['category' => null, 'look' => 'plain', 'image' => true, 'date' => true, 'excerpt' => true, 'more' => '', 'tag' => 'h3', 'type' => 'post',
-    'badge' => false, 'author' => false, 'format' => 'short', 'layout' => 'grid', 'order' => 'newest'];
+    'badge' => false, 'author' => false, 'format' => 'short', 'layout' => 'grid', 'order' => 'newest', 'leave' => []];
 /** @var \Dotify\Lumos\App $app */
 $app = $this->get('app');
-$posts = $app->entries()->latest($block['type'], (string) $this->get('locale', ''), $block['count'], $block['type'] === 'post' ? $block['category'] : null, 0, $block['order']);
+// Categories are posts' own: a list of another type takes none.
+$posts = $block['type'] === 'post'
+    ? $app->entries()->latest('post', (string) $this->get('locale', ''), $block['count'], $block['category'], 0, $block['order'], $block['leave'])
+    : $app->entries()->latest($block['type'], (string) $this->get('locale', ''), $block['count'], null, 0, $block['order']);
 ?>
 <?php if ($posts === []) : ?>
 <p class="l-posts__empty"><?= $this->t('No posts yet') ?></p>

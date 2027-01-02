@@ -348,6 +348,7 @@ $strings = [
     'path' => $t->t('Where the selected part is'),
     'postCount' => $t->t('Number of posts'),
     'postCategory' => $t->t('Category'),
+    'leaveOut' => $t->t('Leave out'),
     'listOf' => $t->t('List'),
     'postsKind' => $t->t('Posts'),
     'postOrder' => $t->t('Order'),

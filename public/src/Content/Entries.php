@@ -232,24 +232,32 @@ final class Entries
 
     /**
      * The newest live entries of a type in one language, with their main image, for a list on the site;
-     * with a term, only the entries filed under it.
+     * with a term, only the entries filed under it; none filed under a term of $leave.
      *
+     * @param list<int> $leave
      * @return list<array{title: string, path: string, published_at: string, excerpt: string, author: string, category: string,
      *                    image: array{src: string, media: int, width: int|null, height: int|null}|null}>
      */
-    public function latest(string $type, string $locale, int $count, ?int $termId = null, int $offset = 0, string $order = 'newest'): array
-    {
+    public function latest(
+        string $type,
+        string $locale,
+        int $count,
+        ?int $termId = null,
+        int $offset = 0,
+        string $order = 'newest',
+        array $leave = [],
+    ): array {
         $params = ['type' => $type, 'locale' => $locale, 'status' => self::PUBLISHED, 'now' => Database::now()];
         $in = '';
+        // A list of a category has its subcategories' posts too; one that leaves a category out, theirs as well.
         if ($termId !== null) {
-            $ids = [$termId];
-            // The categories below it, as far down as they go: a list of a category has its subcategories' posts too.
-            for ($level = [$termId], $hops = 0; $level !== [] && $hops < 20; $hops++) {
-                $rows = $this->db->all('SELECT id FROM terms WHERE parent_id IN (' . implode(', ', $level) . ')');
-                $level = array_values(array_diff(array_map(static fn (array $row): int => (int) $row['id'], $rows), $ids));
-                $ids = [...$ids, ...$level];
-            }
-            $in = ' AND c.id IN (SELECT content_id FROM content_terms WHERE term_id IN (' . implode(', ', $ids) . '))';
+            $in = ' AND c.id IN (SELECT content_id FROM content_terms WHERE term_id IN ('
+                . implode(', ', $this->withBelow([$termId])) . '))';
+        }
+        $leave = array_values(array_filter($leave, static fn (int $id): bool => $id > 0));
+        if ($leave !== []) {
+            $in .= ' AND c.id NOT IN (SELECT content_id FROM content_terms WHERE term_id IN ('
+                . implode(', ', $this->withBelow($leave)) . '))';
         }
         $rows = $this->db->all(
             'SELECT c.title, c.path, c.published_at, c.excerpt, m.path AS image, m.id AS media, m.width, m.height, ' . self::CARD . '
@@ -266,6 +274,23 @@ final class Entries
         );
 
         return array_map(self::card(...), $rows);
+    }
+
+    /**
+     * Terms and the terms below them, as far down as they go.
+     *
+     * @param list<int> $ids
+     * @return list<int>
+     */
+    private function withBelow(array $ids): array
+    {
+        for ($level = $ids, $hops = 0; $level !== [] && $hops < 20; $hops++) {
+            $rows = $this->db->all('SELECT id FROM terms WHERE parent_id IN (' . implode(', ', $level) . ')');
+            $level = array_values(array_diff(array_map(static fn (array $row): int => (int) $row['id'], $rows), $ids));
+            $ids = [...$ids, ...$level];
+        }
+
+        return $ids;
     }
 
     /**
