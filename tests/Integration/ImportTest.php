@@ -462,22 +462,39 @@ final class ImportTest extends DatabaseTestCase
     public function testEntriesWithoutALanguageTakeTheOldSitesAndAddItToTheSite(): void
     {
         $this->app->settings()->set('content.locales', ['en']);
-        $state = $this->import(change: static function (array $site): array {
-            $site['manifest']['site']['language'] = 'pl_PL';
-            foreach (['entries:page', 'entries:post'] as $key) {
-                foreach ($site[$key]['items'] as &$item) {
-                    unset($item['language']);
-                }
-                unset($item);
-            }
+        $state = $this->import(change: self::polishWithoutLanguages(...));
 
-            return $site;
-        });
-
-        self::assertSame(['en', 'pl'], $this->app->contentLocales());
+        self::assertSame(['pl', 'en'], $this->app->contentLocales(), 'A site with nothing yet takes it as its main language.');
         self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0], $state['counts']['language']);
         self::assertNotNull($this->app->entries()->findByPath('pl', '/o-nas'), 'Polish, as the old site is.');
         self::assertNull($this->app->entries()->findByPath('en', '/o-nas'));
+    }
+
+    public function testASiteWithPagesOfItsOwnKeepsItsMainLanguage(): void
+    {
+        $this->app->settings()->set('content.locales', ['en']);
+        $this->app->entries()->create('page', 'en', ['title' => 'About', 'status' => Entries::PUBLISHED], null);
+
+        $this->import(change: self::polishWithoutLanguages(...));
+
+        self::assertSame(['en', 'pl'], $this->app->contentLocales());
+    }
+
+    /**
+     * @param array<string, mixed> $site
+     * @return array<string, mixed>
+     */
+    private static function polishWithoutLanguages(array $site): array
+    {
+        $site['manifest']['site']['language'] = 'pl_PL';
+        foreach (['entries:page', 'entries:post'] as $key) {
+            foreach ($site[$key]['items'] as &$item) {
+                unset($item['language']);
+            }
+            unset($item);
+        }
+
+        return $site;
     }
 
     public function testItsOwnPostTypeComesInAsAContentType(): void

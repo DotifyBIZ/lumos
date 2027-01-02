@@ -276,7 +276,8 @@ final class Importer
 
     /**
      * The language of an item: one of the old site's that this site does not have yet becomes one of its languages,
-     * so a site in two languages comes in in two. Without one, the old site's own language.
+     * so a site in two languages comes in in two; the old site's own language becomes the main one of a site that has
+     * no pages or posts yet. Without one, the old site's own language.
      *
      * @param State $state
      */
@@ -285,10 +286,14 @@ final class Importer
         $locales = [...$this->app->contentLocales(), ...($state['locales'] ?? [])];
         $code = is_string($code) && $code !== '' ? strtolower(substr($code, 0, 2)) : ($state['language'] ?? '');
         if ($code !== '' && !in_array($code, $locales, true) && Translator::isLocaleCode($code)) {
+            // A site with no pages or posts of its own yet takes the old site's language as its main one, so the old
+            // home page is the home page at / and not under /<code>.
+            $main = $code === ($state['language'] ?? '')
+                && $this->app->db()->one("SELECT id FROM content WHERE type IN ('page', 'post') LIMIT 1") === null;
             if ($this->dry) {
                 $state['locales'][] = $code;
             } else {
-                $this->app->settings()->set('content.locales', [...$locales, $code]);
+                $this->app->settings()->set('content.locales', $main ? [$code, ...$locales] : [...$locales, $code]);
             }
             $this->count($state, 'language', 'created', ['title' => $code]);
 

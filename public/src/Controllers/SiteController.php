@@ -866,6 +866,20 @@ final class SiteController
      * What search engines and link previews read of an entry: its own search settings, or else its title, excerpt and
      * featured image; its address (null: not public, as in a preview) and whether it may be indexed.
      */
+    /**
+     * The title search engines and shared links show, where it differs from the entry's: its search title, or on the
+     * front page the site's name, as WordPress titles it, not the page's name such as "Home".
+     */
+    private function searchTitle(Entry $entry): ?string
+    {
+        $title = $entry->seo['title'] ?? null;
+        if ($title === null && $entry->id === $this->frontPage($entry->locale)?->id) {
+            return $this->app->settings()->string('site.name', 'Lumos');
+        }
+
+        return $title;
+    }
+
     private function meta(View $view, Entry $entry, ?string $url, string $site): string
     {
         $seo = $entry->seo;
@@ -874,7 +888,7 @@ final class SiteController
         $image = $imageId === null ? null : $this->app->media()->image($imageId);
         $tags = [
             'og:type' => $entry->type === 'post' ? 'article' : 'website',
-            'og:title' => $seo['title'] ?? $entry->title,
+            'og:title' => $this->searchTitle($entry) ?? $entry->title,
             'og:site_name' => $this->app->settings()->string('site.name', 'Lumos'),
             'og:url' => $url,
             'og:description' => $description,
@@ -923,7 +937,7 @@ final class SiteController
             }
             $page = [
                 'url' => $url,
-                'title' => $entry->seo['title'] ?? $entry->title,
+                'title' => $this->searchTitle($entry) ?? $entry->title,
                 'description' => $entry->seo['description'] ?? $entry->excerpt,
                 'image' => $absolute($entry->seo['image'] ?? $entry->imageId),
                 'post' => $entry->type === 'post',
@@ -1001,7 +1015,7 @@ final class SiteController
             $url = $here === [] ? null : $site . $here[0]['url'];
             $head .= $this->meta($view, $entry, $url, $site);
             // The theme shows the search title as the page's whole title.
-            $view->share('documentTitle', $entry->seo['title'] ?? null);
+            $view->share('documentTitle', $this->searchTitle($entry));
         }
         $head .= $this->schema($url === null ? null : $entry, $url, $site, $locale, $home);
         // The brand's colours, its own fonts, which the browser downloads only where a page uses them, and its style.
