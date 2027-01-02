@@ -1,2 +1,4 @@
 .l-image{text-align:center}
 .l-image__img{display:inline-block;vertical-align:middle;max-width:100%;height:auto}
+/* As in Elementor, a link wraps its image tightly, so a width in percent is of the image itself, not the column. */
+.l-image>a{display:inline-block;vertical-align:middle}
