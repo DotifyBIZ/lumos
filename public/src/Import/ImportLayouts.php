@@ -166,15 +166,28 @@ final class ImportLayouts
      */
     private function mediaAt(array $state, string $address): ?int
     {
-        $plain = static fn (string $url): string => (string) preg_replace('/-\d+x\d+(\.[a-z0-9]+)$/i', '$1', strtok($url, '?#') ?: '');
         if ($this->addresses === null) {
             $this->addresses = [];
             foreach ($this->run->maps($state['site'], 'media') as $row) {
-                $this->addresses[$plain((string) ($row['item']['address'] ?? ''))] = $row['target'];
+                $this->addresses[self::original((string) ($row['item']['address'] ?? ''))] = $row['target'];
             }
         }
 
-        return $this->addresses[$plain($address)] ?? null;
+        return $this->addresses[self::original($address)] ?? null;
+    }
+
+    /**
+     * The address of the file an image address stands for, so that every form of one image is the same: a resized
+     * copy (photo-1024x451.jpg), the copy Jetpack's image CDN serves (i0.wp.com/<site>/…), and the WebP that a
+     * converter plugin added to the library in its place (photo-jpg-1.webp), are all photo.jpg.
+     */
+    public static function original(string $address): string
+    {
+        $address = strtok($address, '?#') ?: '';
+        $address = (string) preg_replace('#^https?://i[0-3]\.wp\.com/#i', 'https://', $address);
+        $address = (string) preg_replace('/-\d+x\d+(\.[a-z0-9]+)$/i', '$1', $address);
+
+        return (string) preg_replace('/-(jpe?g|png|gif)(?:-\d+)?\.webp$/i', '.$1', $address);
     }
 
     /**
