@@ -592,6 +592,19 @@ final class ElementorTest extends TestCase
         self::assertSame([], $converter->missing);
     }
 
+    public function testACardsBadgeTakesTheKitsAccentUnlessItSetsItsOwn(): void
+    {
+        $converter = new Elementor(static fn (int $id): ?array => null, ['accent' => '#093B70']);
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'p', 'elType' => 'widget', 'widgetType' => 'posts', 'settings' => ['_skin' => 'cards']],
+            ]],
+        ]]]);
+
+        $cards = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame('var(--l-c-accent)', $cards['style']['desktop']['badge.background-color'] ?? null);
+    }
+
     public function testANavMenuShowsTheOldSitesMenuAndSectionsForSignedInVisitorsStayOut(): void
     {
         $nav = static fn (string $id, string $menu): array => [

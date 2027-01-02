@@ -1977,10 +1977,11 @@ final class Elementor
         $this->typography($settings, $key('read_more_typography'), 'more.', $style, $type, 'accent');
         $this->put($style, 'desktop', 'date.color', $this->color($settings, $key('meta_color')), $type);
         $this->typography($settings, $key('meta_typography'), 'date.', $style, $type);
-        $this->put($style, 'desktop', 'badge.background-color', $this->color($settings, 'cards_badge_bg_color'), $type);
+        // Elementor's badge takes the kit's accent colour and type unless the widget sets its own.
+        $this->put($style, 'desktop', 'badge.background-color', $this->color($settings, 'cards_badge_bg_color', 'accent'), $type);
         $this->put($style, 'desktop', 'badge.color', $this->color($settings, 'cards_badge_color'), $type);
         $this->put($style, 'desktop', 'badge.border-radius', self::slider($settings['cards_badge_radius'] ?? null), $type);
-        $this->typography($settings, 'cards_badge_typography', 'badge.', $style, $type);
+        $this->typography($settings, 'cards_badge_typography', 'badge.', $style, $type, 'accent');
         $terms = ($settings['posts_include'] ?? []) === ['terms'] && is_array($settings['posts_include_term_ids'] ?? null)
             ? $settings['posts_include_term_ids'] : [];
         // ponytail: one category, the first, with the ones below it; Lumos's list takes one. The ones it leaves out come across.
