@@ -83,9 +83,10 @@ final class ImportEntries
             };
             $input['show_title'] = !in_array($template, ['elementor_canvas', 'elementor_header_footer'], true)
                 && (($elementor['settings']['hide_title'] ?? '') !== 'yes');
+            // A page keeps its date too: a list of pages, newest first, comes in the old site's order.
+            $input['published_at'] = is_string($item['date'] ?? null) ? $item['date'] : null;
             if ($type !== 'page') {
                 $input['excerpt'] = mb_substr(trim(strip_tags((string) ($item['excerpt'] ?? ''))), 0, 1000);
-                $input['published_at'] = is_string($item['date'] ?? null) ? $item['date'] : null;
                 $input['author_name'] = is_string($item['author'] ?? null) ? $item['author'] : '';
                 if (is_bool($item['comments'] ?? null)) {
                     $input['comments'] = $item['comments'];

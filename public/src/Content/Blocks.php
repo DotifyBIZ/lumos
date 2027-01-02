@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Content;
 
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Modules;
+use Dotify\Lumos\Settings;
 
 /**
  * The blocks a layout's columns hold (docs/adr/0003) and the content each
@@ -57,6 +58,9 @@ use Dotify\Lumos\Modules;
  *   toc      a table of contents: the page's headings of the levels in levels (1-6, at most six, each once), as links
  *            to them (Toc), numbered or bulleted; title: its title, or the default when empty;
  *            scope: content to list only the headings in the post content, empty for the whole page
+ *   sitemap  sections: at most ten lists of the site's live pages, posts, categories or tags, each with its
+ *            source (page, post, category or tag), title, order (newest, oldest, az or za; terms go by name)
+ *            and empty: whether terms with no live post show too; columns: 1-6; tag: the titles' tag
  *   form     a form, its fields and what happens once it is sent: see Forms
  *   search   a box that searches the site; placeholder and button: their texts; live: whether the first
  *            results show as the visitor types
@@ -118,6 +122,7 @@ final class Blocks
         // The titles are title, the chosen one current instead, so either's colour holds whatever order styles come in.
         'tabs' => ['box', 'bar', 'title', 'current', 'panel'],
         'toc' => ['title', 'list', 'item', 'link'],
+        'sitemap' => ['section', 'title', 'list', 'item', 'link'],
         'form' => ['form', 'field', 'label', 'input', 'button', 'message'],
         'search' => ['form', 'input', 'button', 'results'],
         'post-title' => ['title'],
@@ -237,6 +242,7 @@ final class Blocks
         ],
         'search' => ['placeholder' => ['string'], 'button' => ['string'], 'live' => ['bool']],
         'toc' => ['title' => ['string'], 'levels' => ['array'], 'numbers' => ['bool'], 'scope' => ['string']],
+        'sitemap' => ['sections' => ['array'], 'columns' => ['int'], 'tag' => ['string']],
         'post-title' => ['tag' => ['string']],
         'post-content' => [],
         'post-image' => [],
@@ -414,6 +420,11 @@ final class Blocks
                 'numbers' => ($content['numbers'] ?? true) === true,
                 'scope' => ($content['scope'] ?? '') === 'content' ? 'content' : '',
             ],
+            'sitemap' => [
+                'sections' => self::sitemap($content['sections'] ?? []),
+                'columns' => max(1, min(6, (int) ($content['columns'] ?? 4))),
+                'tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h2',
+            ],
             'post-title' => ['tag' => in_array($content['tag'] ?? null, self::TAGS, true) ? $content['tag'] : 'h1'],
             'post-info' => [
                 'items' => self::facts($content['items'] ?? [], $image),
@@ -439,8 +450,9 @@ final class Blocks
     }
 
     /**
-     * Where a heading or text takes its words from, in the entry that is drawn: its title, its excerpt or one of its
-     * fields ("field:name"). The block's own text stays for where there is no entry or the source is empty.
+     * Where a heading or text takes its words from: in the entry that is drawn, its title, its excerpt or one of its
+     * fields ("field:name"); or on any page, the site's name or tagline ("site:name", "site:tagline"). The block's own
+     * text stays for where there is no entry or the source is empty.
      *
      * @param array<string, mixed> $content
      * @return array{source?: string}
@@ -449,15 +461,19 @@ final class Blocks
     {
         $source = $content['source'] ?? null;
 
-        $valid = is_string($source) && preg_match('/^(?:title|excerpt|field:[a-z][a-z0-9_]{0,39})$/D', $source) === 1;
+        $valid = is_string($source)
+            && preg_match('/^(?:title|excerpt|site:name|site:tagline|field:[a-z][a-z0-9_]{0,39})$/D', $source) === 1;
 
         return $valid ? ['source' => $source] : [];
     }
 
-    /** The text a block's source names in the entry, or '' when it has none or there is no entry. */
-    public static function sourceText(mixed $block, mixed $entry): string
+    /** The text a block's source names in the entry or the site's settings, or '' when it has none or there is no entry. */
+    public static function sourceText(mixed $block, mixed $entry, ?Settings $settings = null): string
     {
         $source = is_array($block) && is_string($block['source'] ?? null) ? $block['source'] : '';
+        if (str_starts_with($source, 'site:')) {
+            return $settings === null ? '' : trim($settings->string('site.' . substr($source, 5)));
+        }
         if (!$entry instanceof Entry || $source === '') {
             return '';
         }
@@ -596,6 +612,29 @@ final class Blocks
             'type' => is_string($content['type'] ?? null) && preg_match('/^[a-z][a-z0-9_-]{0,39}$/D', $content['type']) === 1
                 && !in_array($content['type'], ['page', 'template'], true) ? $content['type'] : 'post',
         ];
+    }
+
+    /**
+     * A sitemap's sections: what each lists, its title and order, at most ten.
+     *
+     * @return list<array{source: string, title: string, order: string, empty: bool}>
+     */
+    private static function sitemap(mixed $sections): array
+    {
+        $kept = [];
+        foreach (is_array($sections) ? array_slice(array_values($sections), 0, 10) : [] as $section) {
+            if (!is_array($section)) {
+                continue;
+            }
+            $kept[] = [
+                'source' => in_array($section['source'] ?? null, ['page', 'post', 'category', 'tag'], true) ? $section['source'] : 'page',
+                'title' => mb_substr(self::text($section['title'] ?? ''), 0, 200),
+                'order' => in_array($section['order'] ?? null, ['newest', 'oldest', 'az', 'za'], true) ? $section['order'] : 'newest',
+                'empty' => ($section['empty'] ?? false) === true,
+            ];
+        }
+
+        return $kept;
     }
 
     /** @return list<int> the heading levels, 1-6, each once, highest first */

@@ -1,0 +1,10 @@
+/* Elementor's sitemap: the lists side by side, as many a row as the columns, fewer on smaller screens. */
+.l-sitemap__wrap{display:flex;flex-wrap:wrap}
+.l-sitemap__section{flex:0 0 100%;min-width:0}
+.l-sitemap__title{margin:0 0 20px}
+@media(min-width:768px){.l-sitemap--c2>.l-sitemap__section,.l-sitemap--c3>.l-sitemap__section,.l-sitemap--c4>.l-sitemap__section,
+.l-sitemap--c5>.l-sitemap__section,.l-sitemap--c6>.l-sitemap__section{flex-basis:50%}}
+@media(min-width:1025px){.l-sitemap--c3>.l-sitemap__section{flex-basis:calc(100%/3)}
+.l-sitemap--c4>.l-sitemap__section{flex-basis:25%}
+.l-sitemap--c5>.l-sitemap__section{flex-basis:20%}
+.l-sitemap--c6>.l-sitemap__section{flex-basis:calc(100%/6)}}

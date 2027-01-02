@@ -1054,6 +1054,46 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testASitemapKeepsItsListsTheirOrderAndColumns(): void
+    {
+        $widget = static fn (string $id, array $settings): array
+            => ['id' => $id, 'elType' => 'widget', 'widgetType' => 'sitemap', 'settings' => $settings];
+        $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                $widget('a', ['sitemap_columns' => '2', 'sitemap_title_tag' => 'h3', 'sitemap_items' => [
+                    [
+                        'sitemap_title' => 'Wpisy', 'sitemap_source_post_type' => 'post', 'sitemap_orderby_post_type' => 'post_title',
+                        'sitemap_order' => 'asc',
+                    ],
+                    [
+                        'sitemap_type' => 'taxonomy', 'sitemap_source_taxonomy' => 'post_tag', 'sitemap_hide_empty' => '',
+                        'sitemap_order' => 'asc',
+                    ],
+                    ['sitemap_source_post_type' => 'product', 'sitemap_title' => 'Sklep'],
+                ]]),
+                $widget('b', []),
+            ]],
+        ]]]);
+
+        [$first, $second] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(['sitemap', [
+            'sections' => [
+                ['source' => 'post', 'title' => 'Wpisy', 'order' => 'az', 'empty' => false],
+                ['source' => 'tag', 'title' => '', 'order' => 'az', 'empty' => true],
+            ],
+            'columns' => 2,
+            'tag' => 'h3',
+        ]], [$first['type'], $first['content']], 'A list of a type Lumos lacks is left out.');
+        self::assertSame([
+            'sections' => [
+                ['source' => 'page', 'title' => 'Pages', 'order' => 'newest', 'empty' => false],
+                ['source' => 'category', 'title' => 'Categories', 'order' => 'za', 'empty' => false],
+            ],
+            'columns' => 4,
+            'tag' => 'h2',
+        ], $second['content'], 'Elementor\'s two lists, newest pages and categories Z to A, in four columns.');
+    }
+
     public function testPostCommentsAndTheAuthorBoxComeAcrossAsLumossOwn(): void
     {
         $widget = static fn (string $id, string $type): array
@@ -1706,6 +1746,8 @@ final class ElementorTest extends TestCase
         self::assertSame('field:subtitle', $source($widget('heading', 'title', $tag('acf-text', ['key' => 'subtitle'])))['source']);
         self::assertSame('title', $source($widget('heading', 'title', $tag('post-title')))['source']);
         self::assertSame('excerpt', $source($widget('text-editor', 'editor', $tag('post-excerpt')))['source']);
+        self::assertSame('site:name', $source($widget('heading', 'title', $tag('site-title')))['source']);
+        self::assertSame('site:tagline', $source($widget('heading', 'title', $tag('site-tagline')))['source']);
 
         $converter->layout([['id' => 's', 'elType' => 'section', 'elements' => [['id' => 'c', 'elType' => 'column', 'elements' => [
             $widget('heading', 'title', $tag('post-custom-field', ['key' => 'x'])),
@@ -1740,6 +1782,7 @@ final class ElementorTest extends TestCase
         self::assertSame('Podtytuł', $read('field:subtitle', $entry));
         self::assertSame('', $read('field:other', $entry), 'A field the entry lacks leaves the static text.');
         self::assertSame('', $read('title', null), 'And so does no entry.');
+        self::assertSame('', $read('site:tagline', $entry), 'A site source with no settings leaves the static text.');
         $kept = static function (string $source): array {
             $heading = ['id' => 'h', 'type' => 'heading', 'content' => ['html' => 'x', 'source' => $source]];
             $layout = ['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [

@@ -1951,4 +1951,9 @@ return [
         'Wpisz każdy adres jako https://example.com lub https://*.example.com.',
     'A piece of code can use at most %d addresses.' => 'Fragment kodu może używać najwyżej %d adresów.',
     'Images' => 'Obrazy',
+    'Sitemap' => 'Mapa strony',
+    'Add a list' => 'Dodaj listę',
+    'Show empty ones too' => 'Pokazuj też puste',
+    'A to Z' => 'Od A do Z',
+    'Z to A' => 'Od Z do A',
 ];
