@@ -20,10 +20,11 @@ final class SiteStyle
     /** Part => the elements it styles, each under :where(body); the body is itself. */
     private const ELEMENTS = [
         'body' => ['body'],
-        // The default theme's entry sets its own paragraph margins: its class lets the site's win over them.
+        // The default theme's entry sets its own paragraph margins and heading sizes: its class lets the site's win.
         'paragraph' => ['p', '.entry p'],
         'link' => ['a'],
-        'h1' => ['h1'], 'h2' => ['h2'], 'h3' => ['h3'], 'h4' => ['h4'], 'h5' => ['h5'], 'h6' => ['h6'],
+        'h1' => ['h1', '.entry h1'], 'h2' => ['h2', '.entry h2'], 'h3' => ['h3', '.entry h3'], 'h4' => ['h4', '.entry h4'],
+        'h5' => ['h5', '.entry h5'], 'h6' => ['h6', '.entry h6'],
         'button' => ['button', 'input:where([type=button],[type=submit])', '.l-form__button'],
         'field' => ['input:where(:not([type=button],[type=submit],[type=checkbox],[type=radio]))', 'textarea', 'select', '.l-form__input'],
         'label' => ['label', '.l-form__label'],

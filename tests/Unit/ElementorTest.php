@@ -53,11 +53,11 @@ final class ElementorTest extends TestCase
             . 'padding:10px 20px 10px 20px;text-transform:uppercase}'
             . $any . 'input:where(:not([type=button],[type=submit],[type=checkbox],[type=radio])),' . $any . 'textarea,' . $any . 'select,'
             . $any . '.l-form__input{border-color:#cccccc;border-style:solid;border-width:1px 1px 1px 1px}'
-            . $any . 'h2{font-size:36px;font-weight:700}'
+            . $any . 'h2,' . $any . '.entry h2{font-size:36px;font-weight:700}'
             . ':root{--l-space:24px;--l-width:1200px}'
             . $any . 'a{color:#0000EE}' . $any . 'a:hover{color:var(--l-c-accent)}'
             . $any . 'p,' . $any . '.entry p{margin:0 0 1.2em}'
-            . '@media(max-width:767px){' . $any . 'h2{font-size:28px}}',
+            . '@media(max-width:767px){' . $any . 'h2,' . $any . '.entry h2{font-size:28px}}',
             SiteStyle::css($style),
         );
         self::assertSame('', SiteStyle::css(['desktop' => ['h1.color' => 'red;}body{']]), 'A stored value it would not keep: nothing.');

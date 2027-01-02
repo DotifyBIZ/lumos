@@ -117,14 +117,16 @@ final class Importer
     }
 
     /**
-     * The look the old site's WordPress theme drew, where the exporter sends its settings (1.4.1 and later).
+     * The look the old site's WordPress theme drew: GeneratePress's from the settings the exporter sends (1.4.1 and
+     * later), Hello Elementor's from its name alone.
      *
      * @param array<mixed> $manifest
      * @return array{theme?: array{style: array<string, array<string, string>>, name: bool, tagline: bool, search: bool}}
      */
     private static function theme(array $manifest): array
     {
-        $theme = GeneratePress::read($manifest['options']['theme']['generate_settings'] ?? null);
+        $theme = GeneratePress::read($manifest['options']['theme']['generate_settings'] ?? null)
+            ?? HelloElementor::read($manifest['site']['theme'] ?? null);
 
         return $theme === null ? [] : ['theme' => $theme];
     }
