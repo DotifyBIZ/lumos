@@ -895,22 +895,32 @@ final class ImportTest extends DatabaseTestCase
         self::assertGreaterThan(10, $reads, 'Many short steps.');
     }
 
-    public function testItTakesTheSitesNameIconAndTimeZone(): void
+    public function testItTakesTheSitesNameTaglineIconAndTimeZone(): void
     {
         $settings = $this->app->settings();
         $own = static fn (): array => [
             $settings->string('site.name'), $settings->int('site.favicon'), $settings->string('site.timezone'),
+            $settings->string('site.tagline'),
         ];
         $settings->set('site.name', 'Proinwest trial');
         $dry = $this->import([], [], true);
-        self::assertSame(['Proinwest trial', 0, ''], $own());
+        self::assertSame(['Proinwest trial', 0, '', ''], $own());
         Importer::clear($this->app);
 
         $state = $this->import();
         $icon = (int) self::$db->value("SELECT target_id FROM import_map WHERE kind = 'media' AND source_id = 30");
-        self::assertSame(['Stara strona', $icon, 'Europe/Warsaw'], $own());
+        self::assertSame(['Stara strona', $icon, 'Europe/Warsaw', 'Established 2021'], $own());
         self::assertSame($state['counts']['setting'], $dry['counts']['setting'], 'The dry run counts the same.');
-        self::assertSame(4, $state['counts']['setting']['updated']);
+        self::assertSame(5, $state['counts']['setting']['updated']);
+
+        Importer::clear($this->app);
+        $settings->set('site.tagline', '');
+        $this->import(change: static function (array $site): array {
+            $site['manifest']['site']['description'] = 'Kolejna witryna oparta na WordPressie';
+
+            return $site;
+        });
+        self::assertSame('', $settings->string('site.tagline'), 'WordPress\'s own tagline for a new site stays behind.');
     }
 
     public function testCommentsAreTurnedOnWhenTheOldSiteTookThem(): void
@@ -1116,7 +1126,7 @@ final class ImportTest extends DatabaseTestCase
         return [
             'manifest' => [
                 'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30,
-                    'icon' => 30, 'timezone' => 'Europe/Warsaw',
+                    'icon' => 30, 'timezone' => 'Europe/Warsaw', 'description' => 'Established 2021',
                 ],
                 // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
                 'counts' => [

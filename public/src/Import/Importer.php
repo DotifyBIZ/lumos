@@ -39,7 +39,7 @@ use Dotify\Lumos\Translator;
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
  *                           front: array{shows: string, page: int}, logo?: int, kit?: int, kit_read?: bool, types?: list<string>,
- *                           identity?: array{name: string, favicon: int, timezone: string}, dates?: string,
+ *                           identity?: array{name: string, favicon: int, timezone: string, tagline?: string}, dates?: string,
  *                           discussion?: array{open: bool, registered: bool},
  *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>, language?: string,
  *                           fonts?: list<string>, roster?: list<Person>, picks?: array<int, string>, entra?: bool, scripts?: list<Script>,
@@ -150,6 +150,8 @@ final class Importer
             'kit' => (int) ($manifest['kit'] ?? 0),
             'identity' => [
                 'name' => is_string($site['name'] ?? null) ? trim($site['name']) : '',
+                // WordPress's tagline, which it calls the description.
+                'tagline' => is_string($site['description'] ?? null) ? trim($site['description']) : '',
                 // The exporter calls WordPress's site icon "icon".
                 'favicon' => (int) ($site['icon'] ?? 0),
                 'timezone' => is_string($site['timezone'] ?? null) ? trim($site['timezone']) : '',

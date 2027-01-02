@@ -140,6 +140,33 @@ final class SettingsTest extends DatabaseTestCase
         self::assertSame(0, $this->app->settings()->int('site.logo'), 'Removed.');
     }
 
+    public function testTheNameAndTaglineCanStandBesideTheLogo(): void
+    {
+        $logo = self::$db->insert('media', [
+            'path' => '2026/12/logo.png', 'filename' => 'logo.png', 'mime' => 'image/png', 'size' => 100,
+            'width' => 240, 'height' => 80, 'created_at' => Database::now(),
+        ]);
+        $this->app->entries()->create('page', 'pl', ['title' => 'Start', 'status' => Entries::PUBLISHED], null);
+        $this->signIn('admin');
+        $long = $this->post(['tagline' => str_repeat('x', 191)] + $this->valid());
+        self::assertSame(422, $long->status);
+        self::assertStringContainsString('id="tagline-error"', $long->body);
+
+        self::assertSame(302, $this->post(['tagline' => ' Established 2021 ', 'logo' => (string) $logo] + $this->valid())->status);
+        self::assertSame('Established 2021', $this->app->settings()->string('site.tagline'));
+        $alone = $this->get('/start')->body;
+        self::assertStringContainsString('alt="Dotify"', $alone);
+        self::assertStringNotContainsString('site-header__tagline', $alone, 'The logo alone until the settings say otherwise.');
+
+        $both = ['tagline' => 'Established 2021', 'logo' => (string) $logo, 'header_name' => '1'];
+        self::assertSame(302, $this->post($both + $this->valid())->status);
+        $beside = $this->get('/start')->body;
+        $img = '<img class="site-header__logo" src="/uploads/2026/12/logo.png" alt=""';
+        self::assertStringContainsString($img, $beside, 'The name beside it says it.');
+        $text = '<span class="site-header__title">Dotify</span><span class="site-header__tagline">Established 2021</span>';
+        self::assertStringContainsString($text, $beside);
+    }
+
     public function testContactDetailsChangedOnceChangeEverywhere(): void
     {
         $column = ['id' => 'c', 'type' => 'column', 'children' => [

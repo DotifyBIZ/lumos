@@ -62,6 +62,9 @@ return [
     'Name your site and yourself' => 'Nazwij stronę i siebie',
     'You will be the owner: the one account that can do everything.' => 'Twoje konto będzie kontem właściciela, które może wszystko.',
     'Site name' => 'Nazwa strony',
+    'Tagline' => 'Slogan',
+    'Keep the tagline to at most 190 characters.' => 'Slogan może mieć najwyżej 190 znaków.',
+    'Show the name and tagline beside the logo' => 'Pokaż nazwę i slogan obok logo',
     'Your name' => 'Twoje imię i nazwisko',
     'That is not the setup code. Copy it again from config/setup-code.php.'
         => 'To nie jest kod instalacyjny. Skopiuj go ponownie z config/setup-code.php.',
