@@ -163,10 +163,17 @@ final class View
     /**
      * The srcset and sizes attributes of a library image that has smaller copies (Media::srcset), with a space before
      * them; empty without copies, or in a view without the site. $sizes is how wide the image shows; by default the
-     * width of a section's content.
+     * width of a section's content, or the share of it that the column the image stands in takes (Layout).
      */
-    public function srcset(?int $media, string $sizes = '(min-width: 1140px) 1140px, 100vw'): string
+    public function srcset(?int $media, ?string $sizes = null): string
     {
+        if ($sizes === null) {
+            $share = (float) $this->get('imageShare', 1.0);
+            // Columns stack on phones, so there the image is as wide as the screen.
+            $sizes = $share < 1
+                ? sprintf('(min-width: 1140px) %dpx, (min-width: 768px) %svw, 100vw', (int) ceil(1140 * $share), round(100 * $share, 2))
+                : '(min-width: 1140px) 1140px, 100vw';
+        }
         $app = $this->shared['app'] ?? null;
         $set = $media !== null && $app instanceof App ? $app->media()->srcset($media) : [];
         if ($set === []) {

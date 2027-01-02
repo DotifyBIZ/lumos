@@ -205,6 +205,30 @@ final class MediaTest extends DatabaseTestCase
         self::assertSame([960, 480, $type], array_slice(getimagesize($this->dir . $base . '-960w.' . $jpg) ?: [], 0, 3));
     }
 
+    public function testAnImageInANarrowColumnAsksForACopyAsWideAsTheColumn(): void
+    {
+        self::requireGd();
+        $item = $this->app->media()->storeFile($this->picture(2000, 1000, 'jpg'), 'Wide.jpg', null);
+        $sizes = static fn (string $html): array => preg_match_all('/sizes="([^"]*)"/', $html, $found) > 0 ? $found[1] : [];
+
+        self::assertSame(['(min-width: 1140px) 1140px, 100vw'], $sizes($this->drawImage($item['id'])), 'The whole width.');
+        self::assertSame(
+            ['(min-width: 1140px) 513px, (min-width: 768px) 45vw, 100vw'],
+            $sizes($this->drawImage($item['id'], ['desktop' => ['width' => '45%']])),
+        );
+        // An inner section's half column in that column, and an image after it that is the column's again.
+        $inner = ['id' => 's2', 'type' => 'section', 'style' => [], 'children' => [
+            ['id' => 'c2', 'type' => 'column', 'style' => ['desktop' => ['width' => '50%']], 'children' => [
+                ['id' => 'i2', 'type' => 'image', 'content' => ['media' => $item['id']]],
+            ]],
+        ]];
+        $again = ['id' => 'i3', 'type' => 'image', 'content' => ['media' => $item['id']]];
+        self::assertSame([
+            '(min-width: 1140px) 513px, (min-width: 768px) 45vw, 100vw',
+            '(min-width: 1140px) 257px, (min-width: 768px) 22.5vw, 100vw',
+            '(min-width: 1140px) 513px, (min-width: 768px) 45vw, 100vw',
+        ], $sizes($this->drawImage($item['id'], ['desktop' => ['width' => '45%']], [$inner, $again])));
+    }
     public function testANarrowImageGetsOnlyTheCopiesBelowItsWidth(): void
     {
         self::requireGd();
@@ -1016,11 +1040,15 @@ final class MediaTest extends DatabaseTestCase
     }
 
     /** An image block of the library image, drawn as the site draws it. */
-    private function drawImage(int $id): string
+    /**
+     * @param array<string, mixed> $column the column's style
+     * @param list<array<string, mixed>> $after what the column holds after the image
+     */
+    private function drawImage(int $id, array $column = [], array $after = []): string
     {
         $image = ['id' => 'i1', 'type' => 'image', 'content' => ['media' => $id]];
         $document = ['v' => 1, 'sections' => [['id' => 's1', 'type' => 'section', 'style' => [], 'children' => [
-            ['id' => 'c1', 'type' => 'column', 'style' => [], 'children' => [$image]],
+            ['id' => 'c1', 'type' => 'column', 'style' => $column, 'children' => [$image, ...$after]],
         ]]]];
         $media = $this->app->media();
         $clean = Layout::clean($document, null, true, true, static fn (int $image): ?array => $media->image($image));
