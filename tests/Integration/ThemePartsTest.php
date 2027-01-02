@@ -131,6 +131,19 @@ final class ThemePartsTest extends DatabaseTestCase
         self::assertStringContainsString('#popup-' . $popup->id . '{width:100%}', $html);
         self::assertStringContainsString('assets/blocks/popup.js', $html);
         self::assertStringNotContainsString('l-popup', $this->get('/kontakt')->body, 'Excluded.');
+        self::assertSame(302, $this->post('/admin/theme-parts/' . $popup->id, [
+            'mode' => ['include'], 'target' => ['general'], 'trigger' => 'load', 'width' => '640', 'place' => 'middle',
+        ])->status);
+        $id = '#popup-' . $popup->id;
+        self::assertStringContainsString(
+            $id . '{width:min(640px,100%)}@media(max-width:640px){' . $id . '{max-height:100%;border-radius:0}}',
+            $this->get('/o-nas')->body,
+            'On a screen narrower than the popup it fills the width, square.',
+        );
+        $this->post('/admin/theme-parts/' . $popup->id, [
+            'mode' => ['include', 'exclude'], 'target' => ['general', 'singular/page/' . $contact->id],
+            'trigger' => 'load', 'delay' => '3', 'times' => '1', 'width' => '1600', 'place' => 'bottom', 'full' => '1', 'backdrop' => '1',
+        ]);
 
         $frame = $this->get('/o-nas', ['editor' => '1', 'template' => (string) $popup->id])->body;
         $editing = '#<dialog class="l-popup l-popup--bottom l-popup--full l-popup--editing" open[^>]*>.*<div data-l-body>.*Witaj#s';

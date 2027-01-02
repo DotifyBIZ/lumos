@@ -842,8 +842,11 @@ final class SiteController
                 . $view->e($view->t('Close')) . '">'
                 . '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'
                 . '<path d="M6 18 18 6M6 6l12 12"/></svg></button>' : '') . $body . '</dialog>';
-            $width = $popup['settings']['full'] ? '100%' : 'min(' . $popup['settings']['width'] . 'px,calc(100% - 32px))';
-            $css .= ($marked ? '' : $page['css']) . '#popup-' . $entry->id . '{width:' . $width . '}';
+            // A popup wider than the screen fills it edge to edge, square, as Elementor's did.
+            $id = '#popup-' . $entry->id;
+            $css .= ($marked ? '' : $page['css']) . ($settings['full'] ? $id . '{width:100%}'
+                : $id . '{width:min(' . $settings['width'] . 'px,100%)}@media(max-width:' . $settings['width'] . 'px){'
+                . $id . '{max-height:100%;border-radius:0}}');
             if ($marked) {
                 $head .= '<style data-l-css>' . $page['css'] . '</style>';
                 $csp['style-src'][] = "'sha256-" . base64_encode(hash('sha256', $page['css'], true)) . "'";
