@@ -188,6 +188,8 @@ final class Elementor
         $type = self::KIT;
         $this->put($style, 'desktop', 'body.color', $this->color($settings, 'body_color'), $type);
         $this->typography($settings, 'body_typography', 'body.', $style, $type);
+        $this->each($settings, 'paragraph_spacing', $style, 'paragraph.margin', $type, static fn (mixed $value): ?string
+            => ($space = self::slider($value)) === null ? null : '0 0 ' . $space);
         $background = $settings['body_background_background'] ?? '';
         if ($background === 'classic' || $background === 'gradient') {
             $this->put($style, 'desktop', 'body.background-color', $this->color($settings, 'body_background_color'), $type);

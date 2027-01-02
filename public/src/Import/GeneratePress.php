@@ -15,10 +15,10 @@ use Dotify\Lumos\Exceptions\ValidationException;
  */
 final class GeneratePress
 {
-    /** What GeneratePress's stylesheet gives the body and headings when its settings name nothing. */
+    /** What GeneratePress's stylesheet gives the body, paragraphs and headings when its settings name nothing. */
     private const BASE = [
-        'body.font-size' => '17px', 'body.line-height' => '1.5', 'h1.font-size' => '42px', 'h2.font-size' => '35px',
-        'h3.font-size' => '29px', 'h4.font-size' => '24px', 'h5.font-size' => '20px',
+        'body.font-size' => '17px', 'body.line-height' => '1.5', 'paragraph.margin' => '0 0 1.5em', 'h1.font-size' => '42px',
+        'h2.font-size' => '35px', 'h3.font-size' => '29px', 'h4.font-size' => '24px', 'h5.font-size' => '20px',
     ];
 
     /** Its global colours before a site changes them. */
@@ -112,6 +112,11 @@ final class GeneratePress
                 foreach ($values as $property => $value) {
                     $style[$part . '.' . $property] = $value;
                 }
+            }
+            // The body's bottom margin is the space GeneratePress leaves after each paragraph.
+            $after = is_numeric($rule['marginBottom'] ?? null) ? (string) max(0, (float) $rule['marginBottom']) : null;
+            if ($selector === 'body' && $after !== null) {
+                $style['paragraph.margin'] = '0 0 ' . $after . $unit('marginBottomUnit', 'em');
             }
         }
 
