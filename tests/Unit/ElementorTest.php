@@ -40,7 +40,7 @@ final class ElementorTest extends TestCase
                 'field.border-color' => '#cccccc', 'field.border-style' => 'solid', 'field.border-width' => '1px 1px 1px 1px',
                 'h2.font-size' => '36px', 'h2.font-weight' => '700',
                 'layout.gap' => '24px', 'layout.max-width' => '1200px',
-                'link.color' => '#0000EE', 'link:hover.color' => 'var(--l-c-accent)',
+                'link.color' => '#0000EE', 'link:hover.color' => 'var(--l-c-accent)', 'paragraph.margin' => '0 0 1.2em',
             ],
             'mobile' => ['h2.font-size' => '28px'],
         ], $style, 'Global colours and fonts resolved; a colour or font Lumos cannot draw, and the custom CSS, left out.');
@@ -56,6 +56,7 @@ final class ElementorTest extends TestCase
             . $any . 'h2{font-size:36px;font-weight:700}'
             . ':root{--l-space:24px;--l-width:1200px}'
             . $any . 'a{color:#0000EE}' . $any . 'a:hover{color:var(--l-c-accent)}'
+            . $any . 'p,' . $any . '.entry p{margin:0 0 1.2em}'
             . '@media(max-width:767px){' . $any . 'h2{font-size:28px}}',
             SiteStyle::css($style),
         );
@@ -181,7 +182,7 @@ final class ElementorTest extends TestCase
             'button_typography_typography' => 'custom', 'button_typography_font_family' => 'Roboto Slab',
             'button_typography_text_transform' => 'uppercase',
             'form_field_border_border' => 'solid', 'form_field_border_width' => $box('1'), 'form_field_border_color' => '#cccccc',
-            'container_width' => ['unit' => 'px', 'size' => 1200],
+            'container_width' => ['unit' => 'px', 'size' => 1200], 'paragraph_spacing' => ['unit' => 'em', 'size' => 1.2],
             'space_between_widgets' => ['column' => '24', 'row' => '24', 'isLinked' => true, 'unit' => 'px'],
             'custom_css' => 'selector { display: none }',
         ];
