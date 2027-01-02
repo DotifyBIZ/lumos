@@ -14,6 +14,7 @@ use Dotify\Lumos\Database\Migrator;
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Http\Request;
 use Dotify\Lumos\Import\Client;
+use Dotify\Lumos\Import\ImportLayouts;
 use Dotify\Lumos\Import\Importer;
 use Dotify\Lumos\Import\ImportScripts;
 use Dotify\Lumos\Import\ImportSubmissions;
@@ -71,6 +72,24 @@ final class ImportTest extends DatabaseTestCase
         rmdir($this->dir);
     }
 
+    public function testEveryFormOfAnImageAddressIsItsOriginal(): void
+    {
+        $photo = 'https://old.example.com/wp-content/uploads/2023/06/photo.jpg';
+        $forms = [
+            $photo,
+            'https://old.example.com/wp-content/uploads/2023/06/photo-1024x769.jpg',
+            'https://i1.wp.com/old.example.com/wp-content/uploads/2023/06/photo-769x1024.jpg?ssl=1',
+            'https://old.example.com/wp-content/uploads/2023/06/photo-jpg-1.webp',
+            'https://old.example.com/wp-content/uploads/2023/06/photo-jpg.webp',
+            'https://old.example.com/wp-content/uploads/2023/06/photo-jpg-1-300x200.webp',
+        ];
+        foreach ($forms as $address) {
+            self::assertSame($photo, ImportLayouts::original($address), $address);
+        }
+        $webp = 'https://old.example.com/wp-content/uploads/2023/06/photo.webp';
+        self::assertSame($webp, ImportLayouts::original($webp), 'A WebP of its own stays one.');
+        self::assertSame('https://cdn.example.org/a.png', ImportLayouts::original('https://cdn.example.org/a.png'));
+    }
     public function testASiteComesInWithItsLinksRewritten(): void
     {
         $state = $this->import();
@@ -104,6 +123,8 @@ final class ImportTest extends DatabaseTestCase
         self::assertStringContainsString('alt=\\"Logo\\"', $text, 'An image in its text, found by the address of its resized copy.');
         self::assertStringContainsString('data-media=\\"' . $logo . '\\"', $text);
         self::assertStringNotContainsString('gone.gif', $text);
+        self::assertStringContainsString('alt=\\"Przez CDN\\"', $text, 'Jetpack\'s copy of an image is the library\'s.');
+        self::assertStringNotContainsString('wp.com', $text);
         $pasted = (int) self::$db->value("SELECT id FROM media WHERE filename = 'Kw9xT.png'");
         self::assertStringContainsString('alt=\\"Wklejony\\"', $text, 'An image from elsewhere is copied in.');
         self::assertStringContainsString('data-media=\\"' . $pasted . '\\"', $text);
@@ -1078,7 +1099,7 @@ final class ImportTest extends DatabaseTestCase
         return [
             'manifest' => [
                 'site' => ['name' => 'Stara strona', 'front' => ['shows' => 'page', 'page' => 10, 'posts' => 0], 'logo' => 30,
-                    'favicon' => 30, 'timezone' => 'Europe/Warsaw',
+                    'icon' => 30, 'timezone' => 'Europe/Warsaw',
                 ],
                 // Its events, of a post type of its own, and a plugin's type, left out: the exporter is never asked for it.
                 'counts' => [
@@ -1263,6 +1284,8 @@ final class ImportTest extends DatabaseTestCase
                     'address' => $old . '/o-nas/zespol/',
                     'content' => '<p><img src="' . $old . '/wp-content/uploads/2025/03/logo-300x120.png" alt="Logo" class="wp-image-99">'
                         . '<img src="' . $old . '/wp-content/uploads/2025/03/gone.gif">'
+                        // Through Jetpack's image CDN, with no wp-image class.
+                        . '<img src="https://i2.wp.com/old.example.com/wp-content/uploads/2025/03/logo-150x60.png?ssl=1" alt="Przez CDN">'
                         // Pasted from another site, and an image without a file.
                         . '<img src="https://images.example.org/pasted/Kw9xT?w=336" alt="Wklejony"><img alt=""></p>'
                         // A file beside a page is not the page; a page with a fragment is.
