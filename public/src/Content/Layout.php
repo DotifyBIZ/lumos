@@ -117,12 +117,20 @@ final class Layout
         // Printed into url() in CSS, where an encoded path is always safe.
         $base = implode('/', array_map('rawurlencode', explode('/', $view->basePath())));
         $html = '';
+        // Documents drawn on one page (the page, its header and footer, its pop-ups) can share node ids, as a template
+        // copied in Elementor keeps them: each gets a number, so one document's rules never style another's (name()).
+        $outer = $view->get('layoutCurrent');
+        $count = (int) $view->get('layoutCount', 0) + 1;
+        $view->share('layoutCount', $count);
+        $view->share('layoutCurrent', $count);
         foreach (array_values($sections) as $index => $section) {
             // The first section is in view when the page opens: its images load at once.
             $html .= is_array($section) && ($section['type'] ?? null) === 'synced'
                 ? self::synced($section, $view, $used, $rules, $index > 0, $base, $editor)
                 : self::draw($section, $view, $used, $rules, $index > 0, $base, $editor);
         }
+
+        $view->share('layoutCurrent', $outer);
 
         // A table of contents lists the headings of the whole page, which only it knows once drawn.
         if (isset($used['toc'])) {
@@ -390,8 +398,9 @@ final class Layout
         }
         $class = '';
         $style = $node['style'] ?? null;
-        if (is_array($style) && $style !== [] && self::css($type, $node['id'], $style, $rules, $base, $view)) {
-            $class = ' l-n-' . $node['id'];
+        if (is_array($style) && $style !== []) {
+            $name = self::name($node['id'], $view);
+            $class = self::css($type, $name, $style, $rules, $base, $view) ? ' l-n-' . $name : '';
         }
         // The id is checked above, so it is safe in an attribute.
         $mark = $editor ? ' data-l-id="' . $node['id'] . '"' : '';
@@ -532,6 +541,20 @@ final class Layout
         }
 
         return true;
+    }
+
+    /** The class a node's rules use: its id, and the document's number when an earlier document on the page took it. */
+    private static function name(string $id, View $view): string
+    {
+        $current = (int) $view->get('layoutCurrent', 0);
+        $ids = $view->get('layoutIds', []);
+        $ids = is_array($ids) ? $ids : [];
+        if (!isset($ids[$id])) {
+            $ids[$id] = $current;
+            $view->share('layoutIds', $ids);
+        }
+
+        return $ids[$id] === $current ? $id : $id . '-' . $current;
     }
 
     /** A library image's largest smaller copy (Media::srcset), encoded for url(); null when it has none. */

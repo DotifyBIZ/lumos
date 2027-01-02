@@ -1657,9 +1657,10 @@ final class Elementor
             $this->overlay($settings, $style, $type);
         }
         $this->put($style, 'desktop', 'border-style', self::border($settings[$prefix . 'border_border'] ?? null), $type);
-        $this->put($style, 'desktop', 'border-width', self::dimensions($settings[$prefix . 'border_width'] ?? null), $type);
+        // Width and corners may differ on tablets and phones, as a divider between columns that goes once they stack.
+        $this->each($settings, $prefix . 'border_width', $style, 'border-width', $type, self::dimensions(...));
         $this->put($style, 'desktop', 'border-color', $this->color($settings, $prefix . 'border_color'), $type);
-        $this->put($style, 'desktop', 'border-radius', self::dimensions($settings[$prefix . 'border_radius'] ?? null), $type);
+        $this->each($settings, $prefix . 'border_radius', $style, 'border-radius', $type, self::dimensions(...));
         $this->put($style, 'desktop', 'box-shadow', self::shadow($settings, $prefix . 'box_shadow'), $type);
         $z = $settings[$prefix . 'z_index'] ?? null;
         $this->put($style, 'desktop', 'z-index', is_numeric($z) ? (string) (int) $z : null, $type);
@@ -1741,7 +1742,8 @@ final class Elementor
         $this->put($style, 'desktop', 'words.color', $this->color($settings, 'words_color', 'secondary'), 'headline');
         $this->typography($settings, 'title_typography', 'title.', $style, 'headline', 'primary');
         $this->typography($settings, 'words_typography', 'words.', $style, 'headline', 'primary');
-        $this->align($settings, 'alignment', $style, 'headline');
+        // Elementor Pro centres an animated headline that sets no alignment of its own.
+        $this->align($settings + ['alignment' => 'center'], 'alignment', $style, 'headline');
 
         return ['headline', [
             'before' => self::string($settings['before_text'] ?? 'This page is'),
