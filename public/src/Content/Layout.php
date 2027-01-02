@@ -395,10 +395,19 @@ final class Layout
         }
         // The id is checked above, so it is safe in an attribute.
         $mark = $editor ? ' data-l-id="' . $node['id'] . '"' : '';
+        // A column of a set width shows its images at that share of the content (View::srcset), so a phone or a
+        // laptop downloads a copy the size it shows; a column in a column, at a share of that.
+        $share = (float) $view->get('imageShare', 1.0);
+        $desktop = is_array($style) ? ($style['desktop'] ?? null) : null;
+        $width = is_array($desktop) && is_string($desktop['width'] ?? null) ? $desktop['width'] : '';
+        if ($type === 'column' && preg_match('/^(\d{1,3}(?:\.\d+)?)%$/', $width, $percent) === 1) {
+            $view->share('imageShare', $share * min(100.0, (float) $percent[1]) / 100);
+        }
         $inside = '';
         foreach (is_array($node['children'] ?? null) ? $node['children'] : [] as $child) {
             $inside .= self::draw($child, $view, $used, $rules, $lazy, $base, $editor);
         }
+        $view->share('imageShare', $share);
 
         if ($type === 'section') {
             $video = self::video($node['video'] ?? null);

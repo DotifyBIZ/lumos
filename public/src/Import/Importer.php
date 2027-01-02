@@ -148,7 +148,8 @@ final class Importer
             'kit' => (int) ($manifest['kit'] ?? 0),
             'identity' => [
                 'name' => is_string($site['name'] ?? null) ? trim($site['name']) : '',
-                'favicon' => (int) ($site['favicon'] ?? 0),
+                // The exporter calls WordPress's site icon "icon".
+                'favicon' => (int) ($site['icon'] ?? 0),
                 'timezone' => is_string($site['timezone'] ?? null) ? trim($site['timezone']) : '',
             ],
             'types' => array_map(strval(...), array_keys($counts)),
