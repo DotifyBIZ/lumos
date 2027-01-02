@@ -1610,6 +1610,38 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testAFormLooksAsElementorDrewItWhereItSetsNothing(): void
+    {
+        $form = static fn (array $settings): array => self::converter()->layout([['id' => 's', 'elType' => 'section', 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'f', 'elType' => 'widget', 'widgetType' => 'form', 'settings' => $settings + [
+                    'form_fields' => [['custom_id' => 'email', 'field_type' => 'email', 'field_label' => 'Email']],
+                ]],
+            ]],
+        ]]])['sections'][0]['children'][0]['children'][0]['style']['desktop'];
+
+        $plain = $form([]);
+        self::assertSame(
+            ['var(--l-c-accent)', '#ffffff', '100%', '40px', '3px', '0px'],
+            [$plain['button.background-color'], $plain['button.color'], $plain['button.width'], $plain['button.min-height'],
+                $plain['button.border-radius'], $plain['button.border-width']],
+            'A full-width button in the kit\'s accent.',
+        );
+        self::assertSame(
+            ['#69727d', '1px', '3px', '40px', '15px'],
+            [$plain['input.border-color'], $plain['input.border-width'], $plain['input.border-radius'], $plain['input.min-height'],
+                $plain['input.font-size']],
+            'Elementor\'s small fields.',
+        );
+
+        $own = $form([
+            'button_width' => '50', 'button_background_color' => '#BE0000',
+            'field_border_radius' => ['unit' => 'px', 'top' => '0', 'right' => '0', 'bottom' => '0', 'left' => '0'],
+        ]);
+        self::assertSame(['50%', '#BE0000', '0px 0px 0px 0px'], [$own['button.width'], $own['button.background-color'],
+            $own['input.border-radius']], 'What the form sets wins.');
+    }
+
     public function testASectionTakesThePostsImageAsItsBackgroundKeepingItsLook(): void
     {
         $tag = '[elementor-tag id="a1" name="post-featured-image" settings="%7B%7D"]';
