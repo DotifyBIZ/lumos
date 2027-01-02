@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 /**
  * Posts as cards: main image, title, date, summary and a read-more label, each of which a posts block may leave
- * out. The whole card links to the post. Used by the posts block and a theme's archive.
+ * out. The whole card links to the post. Used by the posts block and a theme's archive. On a card, as in Elementor's
+ * cards, the author and date sit at its foot, under the read-more label, unless it is in a featured layout.
  *
  * @var \Dotify\Lumos\View $this
  * @var list<array{title: string, path: string, published_at: string, excerpt: string, author: string, category: string,
@@ -17,9 +18,12 @@ declare(strict_types=1);
 $show ??= ['look' => 'plain', 'image' => true, 'date' => true, 'excerpt' => true, 'more' => '', 'tag' => 'h2'];
 $show += ['badge' => false, 'author' => false, 'format' => 'short', 'layout' => 'grid'];
 $featured = $show['layout'] === 'featured';
+$card = $show['look'] === 'card';
+// Not in a featured layout, whose side cards run in a row.
+$foot = $card && !$featured;
 $tag = in_array($show['tag'], \Dotify\Lumos\Content\Blocks::TAGS, true) ? $show['tag'] : 'h3';
 ?>
-<div class="l-posts__grid<?= $show['look'] === 'card' ? ' l-posts__grid--card' : '' ?><?= $featured ? ' l-posts__grid--featured' : '' ?>">
+<div class="l-posts__grid<?= $card ? ' l-posts__grid--card' : '' ?><?= $featured ? ' l-posts__grid--featured' : '' ?>">
     <?php foreach ($posts as $index => $post) : ?>
     <?php if ($featured && $index === 1) : ?>
     <div class="l-posts__side">
@@ -37,12 +41,14 @@ $tag = in_array($show['tag'], \Dotify\Lumos\Content\Blocks::TAGS, true) ? $show[
         <?php endif; ?>
         <div class="l-posts__text">
             <<?= $tag ?> class="l-posts__title"><a href="<?= $this->url(rtrim($home, '/') . $post['path']) ?>"><?= $this->e($post['title']) ?></a></<?= $tag ?>>
-            <?php $author = $show['author'] ? $post['author'] : ''; ?>
-            <?php if ($show['date'] || $author !== '') : ?>
-            <p class="l-posts__date"><?= $author !== '' ? $this->e($author) . ($show['date'] ? ' • ' : '') : '' ?><?php if ($show['date']) :
-                ?><time datetime="<?= $this->e(str_replace(' ', 'T', $post['published_at'])) ?>Z"><?=
-                $this->date($post['published_at'], $show['format'] === 'long' ? 'j F Y' : 'j.m.Y') ?></time><?php endif; ?></p>
-            <?php endif; ?>
+            <?php
+            $author = $show['author'] ? $post['author'] : '';
+            $date = $show['date'] ? '<time datetime="' . $this->e(str_replace(' ', 'T', $post['published_at'])) . 'Z">'
+                . $this->date($post['published_at'], $show['format'] === 'long' ? 'j F Y' : 'j.m.Y') . '</time>' : '';
+            $by = $author !== '' ? $this->e($author) . ($date !== '' ? ' • ' : '') : '';
+            $meta = $by . $date !== '' ? '<p class="l-posts__date">' . $by . $date . '</p>' : '';
+            ?>
+            <?= $foot ? '' : $meta ?>
             <?php if ($show['excerpt'] && $post['excerpt'] !== '') : ?>
             <p class="l-posts__excerpt"><?= $this->e($post['excerpt']) ?></p>
             <?php endif; ?>
@@ -50,6 +56,7 @@ $tag = in_array($show['tag'], \Dotify\Lumos\Content\Blocks::TAGS, true) ? $show[
             <span class="l-posts__more" aria-hidden="true"><?= $this->e($show['more']) ?></span>
             <?php endif; ?>
         </div>
+        <?= $foot ? $meta : '' ?>
     </article>
     <?php endforeach; ?>
     <?php if ($featured && count($posts) > 1) : ?>

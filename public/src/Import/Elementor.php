@@ -1967,6 +1967,8 @@ final class Elementor
         $this->each($settings, $key('card_border_radius'), $style, 'card.border-radius', $type, fn (mixed $value): ?string
             => self::slider($value));
         $this->align($settings, $key('alignment'), $style, $type);
+        // Elementor gives an image's height as a share of its width; Lumos has a few shapes, and takes the nearest.
+        $this->each($settings, $key('item_ratio'), $style, 'image.aspect-ratio', $type, self::shape(...));
         $this->put($style, 'desktop', 'title.color', $this->color($settings, $key('title_color'), 'secondary'), $type);
         $this->typography($settings, $key('title_typography'), 'title.', $style, $type, 'primary');
         $this->put($style, 'desktop', 'excerpt.color', $this->color($settings, $key('excerpt_color')), $type);
@@ -1975,10 +1977,11 @@ final class Elementor
         $this->typography($settings, $key('read_more_typography'), 'more.', $style, $type, 'accent');
         $this->put($style, 'desktop', 'date.color', $this->color($settings, $key('meta_color')), $type);
         $this->typography($settings, $key('meta_typography'), 'date.', $style, $type);
-        $this->put($style, 'desktop', 'badge.background-color', $this->color($settings, 'cards_badge_bg_color'), $type);
+        // Elementor's badge takes the kit's accent colour and type unless the widget sets its own.
+        $this->put($style, 'desktop', 'badge.background-color', $this->color($settings, 'cards_badge_bg_color', 'accent'), $type);
         $this->put($style, 'desktop', 'badge.color', $this->color($settings, 'cards_badge_color'), $type);
         $this->put($style, 'desktop', 'badge.border-radius', self::slider($settings['cards_badge_radius'] ?? null), $type);
-        $this->typography($settings, 'cards_badge_typography', 'badge.', $style, $type);
+        $this->typography($settings, 'cards_badge_typography', 'badge.', $style, $type, 'accent');
         $terms = ($settings['posts_include'] ?? []) === ['terms'] && is_array($settings['posts_include_term_ids'] ?? null)
             ? $settings['posts_include_term_ids'] : [];
         // ponytail: one category, the first, with the ones below it; Lumos's list takes one. The ones it leaves out come across.
@@ -2009,6 +2012,20 @@ final class Elementor
             'order' => self::order($settings['posts_orderby'] ?? null, $settings['posts_order'] ?? null),
             'leave' => $kind === 'post' ? $leave : [],
         ]];
+    }
+
+    /** Lumos's shape nearest to an Elementor item ratio, a height over a width: 2 / 3 for 1.45. */
+    private static function shape(mixed $value): ?string
+    {
+        if (!is_array($value) || !is_numeric($value['size'] ?? null) || (float) $value['size'] <= 0) {
+            return null;
+        }
+        $ratio = 1 / (float) $value['size'];
+        $shapes = ['1 / 1' => 1.0, '3 / 2' => 1.5, '4 / 3' => 4 / 3, '2 / 3' => 2 / 3, '3 / 4' => 0.75, '9 / 16' => 0.5625,
+            '16 / 9' => 16 / 9, '21 / 9' => 21 / 9];
+        uasort($shapes, static fn (float $a, float $b): int => abs(log($a / $ratio)) <=> abs(log($b / $ratio)));
+
+        return (string) array_key_first($shapes);
     }
 
     /** The order of a list of posts as WordPress names it, as the posts block has it: newest, oldest, title or random. */

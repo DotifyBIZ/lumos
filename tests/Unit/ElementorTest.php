@@ -558,6 +558,9 @@ final class ElementorTest extends TestCase
                     'cards_card_border_radius' => ['unit' => 'px', 'size' => 5, 'sizes' => []],
                     // dotify.biz's badge.
                     'cards_badge_bg_color' => '#B41618', 'cards_badge_radius' => ['unit' => 'px', 'size' => 15, 'sizes' => []],
+                    // Tall cards, square on phones.
+                    'cards_item_ratio' => ['unit' => 'px', 'size' => 1.45, 'sizes' => []],
+                    'cards_item_ratio_mobile' => ['unit' => 'px', 'size' => 1, 'sizes' => []],
                 ]),
                 $posts('b', [
                     'classic_show_read_more' => '', 'classic_thumbnail' => 'none', 'posts_include' => ['terms'],
@@ -578,6 +581,8 @@ final class ElementorTest extends TestCase
         self::assertSame('repeat(2,minmax(0,1fr))', $cards['style']['tablet']['grid.grid-template-columns']);
         self::assertSame('repeat(1,minmax(0,1fr))', $cards['style']['mobile']['grid.grid-template-columns']);
         self::assertSame(['5px', 'center'], [$cards['style']['desktop']['card.border-radius'], $cards['style']['desktop']['text-align']]);
+        $shape = [$cards['style']['desktop']['image.aspect-ratio'] ?? null, $cards['style']['mobile']['image.aspect-ratio'] ?? null];
+        self::assertSame(['2 / 3', '1 / 1'], $shape, 'An image 1.45 times as tall as it is wide is nearest to 2:3.');
         self::assertSame([null, 'plain', false, true, true, '', false], [
             $classic['content']['category'], $classic['content']['look'], $classic['content']['image'], $classic['content']['date'],
             $classic['content']['excerpt'], $classic['content']['more'], $classic['content']['badge'],
@@ -585,6 +590,19 @@ final class ElementorTest extends TestCase
         self::assertSame('wydarzenie', $classic['content']['type'], 'Events, as their content type.');
         self::assertSame('random', $classic['content']['order']);
         self::assertSame([], $converter->missing);
+    }
+
+    public function testACardsBadgeTakesTheKitsAccentUnlessItSetsItsOwn(): void
+    {
+        $converter = new Elementor(static fn (int $id): ?array => null, ['accent' => '#093B70']);
+        $layout = $converter->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'p', 'elType' => 'widget', 'widgetType' => 'posts', 'settings' => ['_skin' => 'cards']],
+            ]],
+        ]]]);
+
+        $cards = $layout['sections'][0]['children'][0]['children'][0];
+        self::assertSame('var(--l-c-accent)', $cards['style']['desktop']['badge.background-color'] ?? null);
     }
 
     public function testANavMenuShowsTheOldSitesMenuAndSectionsForSignedInVisitorsStayOut(): void
