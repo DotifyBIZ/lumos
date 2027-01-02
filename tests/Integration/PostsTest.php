@@ -419,6 +419,8 @@ final class PostsTest extends DatabaseTestCase
         self::assertStringContainsString('<span class="l-posts__badge">Aktualności</span>', $page, 'The first category by name.');
         $meta = '#<p class="l-posts__date">Anna Kowalska • <time [^>]+>6 października 2025</time></p>#';
         self::assertMatchesRegularExpression($meta, $page);
+        $foot = '#<div class="l-posts__text">(?:(?!</div>).)*</div>\s*<p class="l-posts__date">#s';
+        self::assertMatchesRegularExpression($foot, $page, 'On a card, as in Elementor\'s, the author and date sit at its foot.');
     }
 
     public function testEachLanguageHasAFeedOfItsNewestPosts(): void
