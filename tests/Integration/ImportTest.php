@@ -7,6 +7,7 @@ namespace Dotify\Lumos\Tests\Integration;
 use Dotify\Lumos\App;
 use Dotify\Lumos\Calculator\Calculators;
 use Dotify\Lumos\Content\Entries;
+use Dotify\Lumos\Content\SiteStyle;
 use Dotify\Lumos\Content\Types;
 use Dotify\Lumos\Auth\Permissions;
 use Dotify\Lumos\Auth\Roles;
@@ -893,6 +894,25 @@ final class ImportTest extends DatabaseTestCase
         self::assertSame(['created' => 1, 'updated' => 0, 'skipped' => 2], $state['counts']['font']);
         self::assertSame(['Montserrat'], array_column($this->app->fonts()->all(), 'family'));
         self::assertGreaterThan(10, $reads, 'Many short steps.');
+    }
+
+    public function testASiteOnGeneratePressKeepsTheThemesLookUnderTheKitsAndItsNameBesideTheLogo(): void
+    {
+        $this->import(change: static function (array $site): array {
+            $site['manifest']['options']['theme']['generate_settings'] = [
+                'font_body' => 'Merriweather', 'background_color' => 'var(--base-2)', 'hide_title' => '', 'hide_tagline' => '1',
+            ];
+
+            return $site;
+        });
+
+        $style = $this->app->settings()->get(SiteStyle::SETTING);
+        self::assertSame('var(--l-c-primary)', $style['desktop']['body.color'] ?? null, 'The kit\'s Theme Style wins.');
+        self::assertSame('"Lato"', $style['desktop']['body.font-family'] ?? null);
+        $theme = [$style['desktop']['body.background-color'] ?? null, $style['desktop']['h2.font-size'] ?? null];
+        self::assertSame(['#f7f8f9', '35px'], $theme, 'The theme\'s, where the kit sets nothing.');
+        self::assertTrue($this->app->settings()->bool('site.header_name'));
+        self::assertSame('', $this->app->settings()->string('site.tagline'), 'The theme hid it.');
     }
 
     public function testItTakesTheSitesNameTaglineIconAndTimeZone(): void
