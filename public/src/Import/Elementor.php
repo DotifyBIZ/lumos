@@ -1351,8 +1351,16 @@ final class Elementor
             => is_string($value) ? ($vertical[$value] ?? null) : null);
         $this->each($settings, 'padding', $style, 'content.padding', $type, fn (mixed $value): ?string => self::dimensions($value));
         $this->put($style, 'desktop', 'content.background-color', $this->color($settings, 'content_bg_color'), $type);
-        $this->put($style, 'desktop', 'overlay.background-color', $this->color($settings, 'overlay_color'), $type);
-        $this->put($style, 'desktop', 'overlay:hover.background-color', $this->color($settings, 'overlay_color_hover'), $type);
+        if ($cover) {
+            // Elementor shades a cover only under the pointer, by 30%, and may dim its image with a filter: a black shade
+            // of 1 - brightness darkens it the same. ponytail: a set shade colour wins over the filter, not mixed with it.
+            $normal = self::brightness($settings, 'bg_filters') ?? 1.0;
+            $hover = self::brightness($settings, 'bg_filters_hover') ?? $normal;
+            $shade = static fn (float $light): string => 'rgba(0,0,0,' . round(1 - $light, 2) . ')';
+            $this->put($style, 'desktop', 'overlay.background-color', $this->color($settings, 'overlay_color') ?? $shade($normal), $type);
+            $this->put($style, 'desktop', 'overlay:hover.background-color', $this->color($settings, 'overlay_color_hover')
+                ?? $shade($hover * 0.7), $type);
+        }
         $this->put($style, 'desktop', 'title.color', $this->color($settings, 'title_color'), $type);
         $this->typography($settings, 'title_typography', 'title.', $style, $type, 'primary');
         $this->each($settings, 'title_spacing', $style, 'title.margin', $type, $below);
@@ -1392,6 +1400,17 @@ final class Elementor
         ]];
     }
 
+    /**
+     * The brightness an Elementor CSS filter group sets, as a fraction, or null when it sets none.
+     *
+     * @param array<string, mixed> $settings
+     */
+    private static function brightness(array $settings, string $group): ?float
+    {
+        $size = $settings[$group . '_brightness']['size'] ?? null;
+
+        return ($settings[$group . '_css_filter'] ?? '') === 'custom' && is_numeric($size) ? max(0, min(1, $size / 100)) : null;
+    }
     /**
      * The icon a widget shows: an SVG it uploaded, or the icon of the set its Font Awesome one is most like. One the
      * set has nothing like is reported with the widgets, and shows the fallback.

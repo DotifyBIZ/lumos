@@ -18,7 +18,7 @@ font-size:15px;line-height:1;text-decoration:none}
 .l-call-to-action__box--left .l-call-to-action__media,.l-call-to-action__box--right .l-call-to-action__media{width:50%;flex:none}
 .l-call-to-action__box--left .l-call-to-action__content,.l-call-to-action__box--right .l-call-to-action__content{flex:1 1 auto;width:auto}
 .l-call-to-action__box--cover .l-call-to-action__media{position:absolute;top:0;left:0;height:100%;min-height:0}
-.l-call-to-action__overlay{position:absolute;top:0;left:0;width:100%;height:100%;background-color:rgba(0,0,0,.5)}
+.l-call-to-action__overlay{position:absolute;top:0;left:0;width:100%;height:100%;background-color:rgba(0,0,0,.5);transition:background-color .4s}
 .l-call-to-action__box--cover .l-call-to-action__content{min-height:280px;background-color:transparent;color:#fff}
 /* Elementor moves its ribbon in with translateX() and margin-top; a margin on both sides does the same, and is a style. */
 .l-call-to-action__corner{position:absolute;z-index:1;top:0;right:0;width:150px;height:150px;overflow:hidden;transform:rotate(90deg);

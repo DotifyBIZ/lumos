@@ -1574,10 +1574,20 @@ final class ElementorTest extends TestCase
                     'skin' => 'cover', 'title' => 'Dołącz', 'layout' => 'left', 'title_tag' => 'h3', 'transformation' => 'zoom-out',
                     'overlay_color' => 'rgba(0,0,0,0.3)',
                 ]),
+                $widget('d', [
+                    'skin' => 'cover', 'title' => 'Karta', 'bg_filters_css_filter' => 'custom',
+                    'bg_filters_brightness' => ['unit' => 'px', 'size' => 70],
+                ]),
             ]],
         ]]]);
 
-        [$card, $cover] = $layout['sections'][0]['children'][0]['children'];
+        [$card, $cover, $dimmed] = $layout['sections'][0]['children'][0]['children'];
+        self::assertSame(
+            ['rgba(0,0,0,0.3)', 'rgba(0,0,0,0.51)'],
+            [$dimmed['style']['desktop']['overlay.background-color'], $dimmed['style']['desktop']['overlay:hover.background-color']],
+            'An image dimmed to 70% is as dark under a 30% shade, and darker again under the pointer.',
+        );
+        self::assertSame('rgba(0,0,0,0.3)', $cover['style']['desktop']['overlay:hover.background-color'], 'Elementor\'s own hover shade.');
         self::assertSame(['media' => 3] + self::HERO + [
             'alt' => 'Biuro', 'url' => 'https://teslagaming.pl', 'title' => 'Tesla Gaming', 'text' => 'Strona<br>i branding', 'tag' => 'h2',
             'position' => 'top', 'button' => '', 'link' => 'box', 'skin' => 'classic', 'ribbon' => 'Teraz OkamiCon', 'zoom' => true,
