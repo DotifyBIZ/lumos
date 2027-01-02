@@ -140,7 +140,7 @@ final class SettingsTest extends DatabaseTestCase
         self::assertSame(0, $this->app->settings()->int('site.logo'), 'Removed.');
     }
 
-    public function testTheNameAndTaglineCanStandBesideTheLogo(): void
+    public function testTheNameAndTaglineCanStandBesideTheLogoAndASearchButtonAfterTheMenu(): void
     {
         $logo = self::$db->insert('media', [
             'path' => '2026/12/logo.png', 'filename' => 'logo.png', 'mime' => 'image/png', 'size' => 100,
@@ -165,6 +165,11 @@ final class SettingsTest extends DatabaseTestCase
         self::assertStringContainsString($img, $beside, 'The name beside it says it.');
         $text = '<span class="site-header__title">Dotify</span><span class="site-header__tagline">Established 2021</span>';
         self::assertStringContainsString($text, $beside);
+        self::assertStringNotContainsString('site-header__search', $beside);
+
+        self::assertSame(302, $this->post(['header_search' => '1'] + $this->valid())->status);
+        $search = '<a class="site-header__search" href="/?s=" aria-label="Szukaj na stronie">';
+        self::assertStringContainsString($search, $this->get('/start')->body);
     }
 
     public function testContactDetailsChangedOnceChangeEverywhere(): void

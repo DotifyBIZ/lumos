@@ -41,7 +41,7 @@ use Dotify\Lumos\Translator;
  *                           front: array{shows: string, page: int}, logo?: int, kit?: int, kit_read?: bool, types?: list<string>,
  *                           identity?: array{name: string, favicon: int, timezone: string, tagline?: string}, dates?: string,
  *                           discussion?: array{open: bool, registered: bool},
- *                           theme?: array{style: array<string, array<string, string>>, name: bool, tagline: bool},
+ *                           theme?: array{style: array<string, array<string, string>>, name: bool, tagline: bool, search: bool},
  *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>, language?: string,
  *                           fonts?: list<string>, roster?: list<Person>, picks?: array<int, string>, entra?: bool, scripts?: list<Script>,
  *                           items?: list<array{kind: string, id: int, title: string, what: string}>,
@@ -120,7 +120,7 @@ final class Importer
      * The look the old site's WordPress theme drew, where the exporter sends its settings (1.4.1 and later).
      *
      * @param array<mixed> $manifest
-     * @return array{theme?: array{style: array<string, array<string, string>>, name: bool, tagline: bool}}
+     * @return array{theme?: array{style: array<string, array<string, string>>, name: bool, tagline: bool, search: bool}}
      */
     private static function theme(array $manifest): array
     {
