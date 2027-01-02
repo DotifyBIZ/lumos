@@ -33,6 +33,8 @@ final class SettingsController extends Controller
     public function update(Request $request): Response
     {
         $name = trim($request->input('site_name'));
+        $tagline = trim($request->input('tagline'));
+        $beside = $request->input('header_name') === '1';
         $timezone = $request->input('timezone');
         $theme = $request->input('theme');
         $frontId = (int) $request->input('front_page');
@@ -55,6 +57,9 @@ final class SettingsController extends Controller
         $errors = [];
         if ($name === '' || mb_strlen($name) > 190) {
             $errors['site_name'] = $this->t('Enter the site name, at most 190 characters.');
+        }
+        if (mb_strlen($tagline) > 190) {
+            $errors['tagline'] = $this->t('Keep the tagline to at most 190 characters.');
         }
         if (!in_array($timezone, \DateTimeZone::listIdentifiers(), true)) {
             $errors['timezone'] = $this->t('Choose a time zone from the list.');
@@ -81,6 +86,8 @@ final class SettingsController extends Controller
         $save = function (Database $db) use (
             $request,
             $name,
+            $tagline,
+            $beside,
             $timezone,
             $theme,
             $frontId,
@@ -129,7 +136,9 @@ final class SettingsController extends Controller
 
             $settings = $this->app->settings();
             $settings->set('site.name', $name);
+            $settings->set('site.tagline', $tagline);
             $settings->set('site.logo', $logo > 0 ? $logo : null);
+            $settings->set('site.header_name', $beside);
             $settings->set('content.locales', $locales);
             $settings->set('site.front_page', $front?->id);
             $settings->set('site.theme', $theme);
@@ -176,6 +185,8 @@ final class SettingsController extends Controller
             'available' => Translator::available($this->app->languageDirectories()),
             'values' => [
                 'site_name' => $settings->string('site.name'),
+                'tagline' => $settings->string('site.tagline'),
+                'header_name' => $settings->bool('site.header_name') ? '1' : '',
                 'languages' => implode(', ', $locales),
                 'front_page' => (string) $this->frontInMainLanguage($locales[0]),
                 'theme' => $this->app->theme(),

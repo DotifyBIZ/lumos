@@ -44,7 +44,7 @@ $tag = in_array($show['tag'], \Dotify\Lumos\Content\Blocks::TAGS, true) ? $show[
             <?php
             $author = $show['author'] ? $post['author'] : '';
             $date = $show['date'] ? '<time datetime="' . $this->e(str_replace(' ', 'T', $post['published_at'])) . 'Z">'
-                . $this->date($post['published_at'], $show['format'] === 'long' ? 'j F Y' : 'j.m.Y') . '</time>' : '';
+                . $this->date($post['published_at'], ['long' => 'j F Y', 'iso' => 'Y-m-d'][$show['format']] ?? 'j.m.Y') . '</time>' : '';
             $by = $author !== '' ? $this->e($author) . ($date !== '' ? ' • ' : '') : '';
             $meta = $by . $date !== '' ? '<p class="l-posts__date">' . $by . $date . '</p>' : '';
             ?>

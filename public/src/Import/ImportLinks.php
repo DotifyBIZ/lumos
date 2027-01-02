@@ -16,6 +16,11 @@ use Dotify\Lumos\Media\Media;
  */
 final class ImportLinks
 {
+    /** The tagline WordPress gives a new site, in English and Polish: not the site's own. */
+    private const STOCK_TAGLINES = [
+        'Just another WordPress site', 'Just another WordPress weblog', 'Kolejna witryna oparta na WordPressie',
+    ];
+
     public function __construct(
         private readonly Importer $run,
         private readonly App $app,
@@ -79,9 +84,9 @@ final class ImportLinks
     }
 
     /**
-     * The site's name, icon and time zone, which WordPress keeps and Elementor's site identity writes. Lumos keeps no
-     * tagline, so that stays behind. Comments are turned on when the old site took them. A dry run counts them and
-     * writes nothing.
+     * The site's name, tagline, icon and time zone, which WordPress keeps and Elementor's site identity writes; the
+     * tagline WordPress gives every new site stays behind. Comments are turned on when the old site took them. A dry
+     * run counts them and writes nothing.
      *
      * @param State $state
      */
@@ -93,6 +98,20 @@ final class ImportLinks
         if ($name !== '') {
             if (!$this->run->dry()) {
                 $settings->set('site.name', $name);
+            }
+            $this->run->count($state, 'setting', 'updated');
+        }
+        // A theme that showed the name beside the logo shows it here too; one that hid its tagline keeps it hidden.
+        if (isset($state['theme'])) {
+            if (!$this->run->dry()) {
+                $settings->set('site.header_name', $state['theme']['name']);
+            }
+            $this->run->count($state, 'setting', 'updated');
+        }
+        $tagline = ($state['theme']['tagline'] ?? true) ? mb_substr($identity['tagline'] ?? '', 0, 190) : '';
+        if ($tagline !== '' && !in_array($tagline, self::STOCK_TAGLINES, true)) {
+            if (!$this->run->dry()) {
+                $settings->set('site.tagline', $tagline);
             }
             $this->run->count($state, 'setting', 'updated');
         }

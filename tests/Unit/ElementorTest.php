@@ -592,6 +592,21 @@ final class ElementorTest extends TestCase
         self::assertSame([], $converter->missing);
     }
 
+    public function testAListOfPostsWritesItsDatesAsTheOldSiteDid(): void
+    {
+        $format = static function (string $dates): string {
+            $layout = (new Elementor(static fn (int $id): ?array => null, dates: $dates))->layout([['id' => 's', 'elType' => 'section',
+                'settings' => [], 'elements' => [['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                    ['id' => 'p', 'elType' => 'widget', 'widgetType' => 'posts', 'settings' => []],
+                ]]]]]);
+
+            return $layout['sections'][0]['children'][0]['children'][0]['content']['format'];
+        };
+
+        self::assertSame(['iso', 'short', 'long', 'long', 'short'], [$format('Y-m-d'), $format('d.m.Y'), $format('j F Y'),
+            $format(''), $format('\\F\\r\\o\\m d/m/Y')], 'An escaped letter is written as it is, not as a month.');
+    }
+
     public function testACardsBadgeTakesTheKitsAccentUnlessItSetsItsOwn(): void
     {
         $converter = new Elementor(static fn (int $id): ?array => null, ['accent' => '#093B70']);

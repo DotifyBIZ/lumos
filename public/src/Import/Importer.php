@@ -39,8 +39,9 @@ use Dotify\Lumos\Translator;
  *                           totals: array<string, int>, counts: array<string, array{created: int, updated: int, skipped: int}>,
  *                           problems: list<array{kind: string, id: int, title: string, reason: string}>,
  *                           front: array{shows: string, page: int}, logo?: int, kit?: int, kit_read?: bool, types?: list<string>,
- *                           identity?: array{name: string, favicon: int, timezone: string},
+ *                           identity?: array{name: string, favicon: int, timezone: string, tagline?: string}, dates?: string,
  *                           discussion?: array{open: bool, registered: bool},
+ *                           theme?: array{style: array<string, array<string, string>>, name: bool, tagline: bool},
  *                           widgets?: array<string, int>, custom?: list<string>, dry?: bool, locales?: list<string>, language?: string,
  *                           fonts?: list<string>, roster?: list<Person>, picks?: array<int, string>, entra?: bool, scripts?: list<Script>,
  *                           items?: list<array{kind: string, id: int, title: string, what: string}>,
@@ -116,6 +117,19 @@ final class Importer
     }
 
     /**
+     * The look the old site's WordPress theme drew, where the exporter sends its settings (1.4.1 and later).
+     *
+     * @param array<mixed> $manifest
+     * @return array{theme?: array{style: array<string, array<string, string>>, name: bool, tagline: bool}}
+     */
+    private static function theme(array $manifest): array
+    {
+        $theme = GeneratePress::read($manifest['options']['theme']['generate_settings'] ?? null);
+
+        return $theme === null ? [] : ['theme' => $theme];
+    }
+
+    /**
      * Reads the site's manifest and starts the import, or a dry run of it.
      *
      * @return State
@@ -145,9 +159,15 @@ final class Importer
             'problems' => [],
             'front' => ['shows' => (string) ($front['shows'] ?? ''), 'page' => (int) ($front['page'] ?? 0)],
             'logo' => (int) ($site['logo'] ?? 0),
+            // The look GeneratePress draws, from its settings (exporter 1.4.1 and later).
+            ...self::theme($manifest),
+            // WordPress's date format, as lists of posts showed their dates.
+            'dates' => is_string($site['formats']['date'] ?? null) ? mb_substr($site['formats']['date'], 0, 40) : '',
             'kit' => (int) ($manifest['kit'] ?? 0),
             'identity' => [
                 'name' => is_string($site['name'] ?? null) ? trim($site['name']) : '',
+                // WordPress's tagline, which it calls the description.
+                'tagline' => is_string($site['description'] ?? null) ? trim($site['description']) : '',
                 // The exporter calls WordPress's site icon "icon".
                 'favicon' => (int) ($site['icon'] ?? 0),
                 'timezone' => is_string($site['timezone'] ?? null) ? trim($site['timezone']) : '',

@@ -27,13 +27,19 @@ final class ImportTemplates
 
     /**
      * Elementor's templates and kit, kept as the site sent them: the kit's colours and fonts for the pages that
-     * follow, the templates for the Theme Builder to place. The kit's Theme Style becomes the site's (SiteStyle).
+     * follow, the templates for the Theme Builder to place. The kit's Theme Style becomes the site's (SiteStyle), over
+     * what the WordPress theme drew where the exporter sent it (GeneratePress).
      *
      * @param State $state
      */
     public function templates(array &$state): bool
     {
         if (!in_array('elementor_library', $state['types'] ?? [], true)) {
+            // No kit: the theme's look is the site's.
+            if (isset($state['theme']) && !$this->run->dry()) {
+                $this->app->settings()->set(SiteStyle::SETTING, $state['theme']['style']);
+            }
+
             return false;
         }
         $list = $this->client->get('entries', ['type' => 'elementor_library', 'page' => $state['page']]);
@@ -49,7 +55,11 @@ final class ImportTemplates
                     $colors[$color['key']] = $color;
                 }
                 try {
+                    // The kit's Theme Style wins over the theme's, as Elementor's stylesheet comes after it.
                     $style = Elementor::theme($settings);
+                    foreach ($state['theme']['style'] ?? [] as $device => $values) {
+                        $style[$device] = ($style[$device] ?? []) + $values;
+                    }
                     if (!$this->run->dry()) {
                         $palette->save(array_values($colors));
                         $this->app->settings()->set(SiteStyle::SETTING, $style);
