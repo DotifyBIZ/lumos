@@ -246,7 +246,9 @@ final class ImportLayouts
         }
         $template = static fn (int $id): ?array => is_array($templates[$id] ?? null) ? $templates[$id] : null;
 
-        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster, $category, $theme, $template);
+        $dates = $state['dates'] ?? '';
+
+        return new Elementor($media, $kit['colors'], $kit['fonts'], $state['address'], $poster, $category, $theme, $template, $dates);
     }
 
     /**

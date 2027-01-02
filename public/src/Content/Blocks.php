@@ -22,7 +22,8 @@ use Dotify\Lumos\Modules;
  *   posts    count: how many of the newest posts it lists, 1 to 12; type: post, or the key of a content type (Types)
  *            whose entries it lists instead;
  *            layout: grid, or featured: the first large beside the others in a column;
- *            order: newest, oldest, title or random
+ *            order: newest, oldest, title or random; format: the date's, short (6.10.2025), long (6 October 2025) or
+ *            iso (2025-10-06)
  *   site-logo  nothing: it shows the logo of the site's settings, or its name
  *   menu     menu: the key of a menu (Menus), the theme's or the site's own; layout: horizontal or
  *            vertical; toggle: the width below which it folds behind a button, tablet, mobile or none
@@ -585,7 +586,7 @@ final class Blocks
             // The first category over the image, the author before the date, and the date as 6.10.2025 or 6 October 2025.
             'badge' => ($content['badge'] ?? false) === true,
             'author' => ($content['author'] ?? false) === true,
-            'format' => ($content['format'] ?? 'short') === 'long' ? 'long' : 'short',
+            'format' => in_array($content['format'] ?? null, ['long', 'iso'], true) ? $content['format'] : 'short',
             'layout' => ($content['layout'] ?? 'grid') === 'featured' ? 'featured' : 'grid',
             'order' => in_array($content['order'] ?? null, Entries::ORDERS, true) ? $content['order'] : 'newest',
             'leave' => array_slice($leave, 0, 50),

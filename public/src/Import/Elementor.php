@@ -98,6 +98,7 @@ final class Elementor
      * @param string                              $address the old site's address, for links to its entries by id
      * @param array<string, mixed>                $theme   the kit's settings: a button that sets no style takes its buttons'
      * @param \Closure(int): (array<mixed>|null)|null $template the elements of an old template, by its id there
+     * @param string                              $dates   WordPress's date format on the old site, which lists of posts use
      */
     public function __construct(
         private readonly \Closure $media,
@@ -108,6 +109,7 @@ final class Elementor
         private readonly ?\Closure $category = null,
         private readonly array $theme = [],
         private readonly ?\Closure $template = null,
+        private readonly string $dates = '',
     ) {
     }
 
@@ -2004,7 +2006,7 @@ final class Elementor
             'excerpt' => ($settings[$key('show_excerpt')] ?? 'yes') === 'yes',
             'badge' => $skin === 'cards' && ($settings['cards_show_badge'] ?? 'yes') === 'yes' && $kind === 'post',
             'author' => is_array($meta) && in_array('author', $meta, true),
-            'format' => 'long',
+            'format' => self::dates($this->dates),
             'more' => ($settings[$key('show_read_more')] ?? 'yes') === 'yes'
                 ? mb_substr(self::string($settings[$key('read_more_text')] ?? 'Read More »'), 0, 100) : '',
             'tag' => self::tag($settings[$key('title_tag')] ?? 'h3'),
@@ -2026,6 +2028,19 @@ final class Elementor
         uasort($shapes, static fn (float $a, float $b): int => abs(log($a / $ratio)) <=> abs(log($b / $ratio)));
 
         return (string) array_key_first($shapes);
+    }
+
+    /**
+     * The posts block's date format nearest to WordPress's: long when it names the month, iso when the year comes
+     * first, short when the day does. Long when the old site did not say, as its sites mostly write them.
+     */
+    private static function dates(string $format): string
+    {
+        return match (true) {
+            $format === '' || preg_match('/(?<!\\\\)[FM]/', $format) === 1 => 'long',
+            $format[0] === 'Y' => 'iso',
+            default => 'short',
+        };
     }
 
     /** The order of a list of posts as WordPress names it, as the posts block has it: newest, oldest, title or random. */
@@ -2075,7 +2090,7 @@ final class Elementor
             'excerpt' => $shown('eael_show_excerpt'),
             'badge' => false,
             'author' => $meta,
-            'format' => 'long',
+            'format' => self::dates($this->dates),
             'more' => $shown('eael_show_read_more_button')
                 ? mb_substr(self::string($settings['read_more_button_text'] ?? 'Read More'), 0, 100) : '',
             'tag' => self::tag($settings['title_tag'] ?? 'h2'),

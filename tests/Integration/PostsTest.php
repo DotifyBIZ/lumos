@@ -421,6 +421,12 @@ final class PostsTest extends DatabaseTestCase
         self::assertMatchesRegularExpression($meta, $page);
         $foot = '#<div class="l-posts__text">(?:(?!</div>).)*</div>\s*<p class="l-posts__date">#s';
         self::assertMatchesRegularExpression($foot, $page, 'On a card, as in Elementor\'s, the author and date sit at its foot.');
+
+        $block['content']['format'] = 'iso';
+        $body['sections'][0]['children'][0]['children'] = [$block];
+        $entries->create('page', 'pl', ['title' => 'Iso', 'body' => $body, 'status' => Entries::PUBLISHED], null);
+        $iso = 'Anna Kowalska • <time datetime="2025-10-06T10:00:00Z">2025-10-06</time>';
+        self::assertStringContainsString($iso, $this->get('/iso')->body);
     }
 
     public function testEachLanguageHasAFeedOfItsNewestPosts(): void

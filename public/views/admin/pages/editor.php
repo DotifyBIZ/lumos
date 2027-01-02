@@ -361,7 +361,7 @@ $strings = [
     'showImage' => $t->t('Show the image'),
     'showDate' => $t->t('Show the date'),
     'dateFormat' => $t->t('Date'),
-    'dateFormats' => ['short' => '6.10.2025', 'long' => $t->t('6 October 2025')],
+    'dateFormats' => ['short' => '6.10.2025', 'long' => $t->t('6 October 2025'), 'iso' => '2025-10-06'],
     'showAuthor' => $t->t('Show the author'),
     'showBadge' => $t->t('Show the category on the image'),
     'showExcerpt' => $t->t('Show the summary'),
