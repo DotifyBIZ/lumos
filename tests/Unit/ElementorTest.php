@@ -1749,10 +1749,14 @@ final class ElementorTest extends TestCase
         self::assertSame('site:name', $source($widget('heading', 'title', $tag('site-title')))['source']);
         self::assertSame('site:tagline', $source($widget('heading', 'title', $tag('site-tagline')))['source']);
 
+        self::assertSame('field:cena', $source($widget('heading', 'title', $tag('post-custom-field', ['key' => 'Cena'])))['source']);
+        $typed = $tag('post-custom-field', ['custom_key' => 'autor-zdjecia']);
+        self::assertSame('field:autor_zdjecia', $source($widget('heading', 'title', $typed))['source'], 'A key typed in by hand.');
+
         $converter->layout([['id' => 's', 'elType' => 'section', 'elements' => [['id' => 'c', 'elType' => 'column', 'elements' => [
-            $widget('heading', 'title', $tag('post-custom-field', ['key' => 'x'])),
+            $widget('heading', 'title', $tag('post-custom-field', ['key' => '_edit_lock'])),
         ]]]]]);
-        self::assertArrayHasKey('heading: post-custom-field', $converter->missing, 'A source Lumos cannot read is reported.');
+        self::assertArrayHasKey('heading: post-custom-field', $converter->missing, 'A field WordPress keeps for itself is reported.');
     }
 
     public function testATextTakesItsWordsFromTheEntryWhenItHasThem(): void

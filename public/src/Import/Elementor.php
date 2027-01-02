@@ -911,7 +911,7 @@ final class Elementor
     }
 
     /**
-     * Where a text comes from when Elementor fills it from the entry (title, excerpt or an ACF text field) or the site
+     * Where a text comes from when Elementor fills it from the entry (title, excerpt, an ACF text field or a custom field) or the site
      * (its title or tagline): the block's source; any other tag is reported as missing, and the static text stays.
      *
      * @param array<string, mixed> $settings
@@ -926,12 +926,16 @@ final class Elementor
         $options = json_decode(rawurldecode($match[2]), true);
         $key = is_array($options) && is_string($options['key'] ?? null) ? $options['key'] : '';
         $field = self::fieldKey(substr((string) strrchr(':' . $key, ':'), 1));
+        // A custom field comes in as a field of the same name, unless WordPress or a plugin keeps it for itself.
+        $meta = $key !== '' ? $key : (is_array($options) && is_string($options['custom_key'] ?? null) ? $options['custom_key'] : '');
+        $meta = preg_match('/^(_|ppma_|rank_math_|yoast|footnotes$|eael_|elementor_)/i', $meta) === 1 ? '' : self::fieldKey($meta);
         $source = match ($match[1]) {
             'post-title' => 'title',
             'post-excerpt' => 'excerpt',
             'site-title' => 'site:name',
             'site-tagline' => 'site:tagline',
             'acf-text', 'acf-textarea', 'acf-number' => $field === '' ? '' : 'field:' . $field,
+            'post-custom-field' => $meta === '' ? '' : 'field:' . $meta,
             default => '',
         };
         if ($source === '') {
