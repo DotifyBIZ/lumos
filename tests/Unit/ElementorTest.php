@@ -1412,7 +1412,11 @@ final class ElementorTest extends TestCase
                 ['id' => $id . 'c', 'elType' => 'column', 'settings' => [], 'elements' => []],
             ],
         ];
-        $converter = self::converter();
+        $converter = new Elementor(
+            static fn (int $id): ?array => $id === 7 ? ['id' => 3, 'alt' => 'Biuro'] + self::HERO : null,
+            poster: static fn (string $video): array
+                => ['id' => 5, 'alt' => '', 'src' => '/uploads/2026/12/' . $video . '.jpg', 'width' => 1280, 'height' => 720],
+        );
         $layout = $converter->layout([
             $section('a', [
                 'background_video_link' => 'https://www.youtube.com/watch?v=Pbzn79TSRO0', 'background_video_start' => 20,
@@ -1427,6 +1431,11 @@ final class ElementorTest extends TestCase
             'background-image' => 'url(/uploads/2025/03/hero.jpg)', 'background-position' => 'center center', 'background-size' => 'cover',
         ], $layout['sections'][0]['style']['desktop'], 'The fallback image is the poster.');
         self::assertSame(['youtube' => 'UBLicRS6uoY', 'start' => 0], $layout['sections'][1]['video']);
+        self::assertSame(
+            'url(/uploads/2026/12/UBLicRS6uoY.jpg)',
+            $layout['sections'][1]['style']['desktop']['background-image'] ?? null,
+            'With no image of its own, YouTube\'s picture.'
+        );
         self::assertArrayNotHasKey('video', $layout['sections'][2]);
         self::assertSame(1, $converter->missing['background video']);
     }

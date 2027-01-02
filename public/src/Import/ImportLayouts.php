@@ -224,18 +224,24 @@ final class ImportLayouts
             if ($this->run->dry()) {
                 return null;
             }
-            $path = (string) tempnam(sys_get_temp_dir(), 'lumos-import-');
-            try {
-                $this->client->download('https://i.ytimg.com/vi/' . $video . '/hqdefault.jpg', $path, $this->app->media()->maxFileBytes());
-                $stored = $this->app->media()->storeFile($path, $video . '.jpg', $this->userId);
-                $this->run->map($state['site'], 'youtube', ['id' => $source, 'video' => $video], $stored['id']);
+            // The widest picture first: the smaller one is 4:3, with black bars above and below a wide video.
+            foreach (['maxresdefault', 'hqdefault'] as $size) {
+                $path = (string) tempnam(sys_get_temp_dir(), 'lumos-import-');
+                try {
+                    $address = 'https://i.ytimg.com/vi/' . $video . '/' . $size . '.jpg';
+                    $this->client->download($address, $path, $this->app->media()->maxFileBytes());
+                    $stored = $this->app->media()->storeFile($path, $video . '.jpg', $this->userId);
+                    $this->run->map($state['site'], 'youtube', ['id' => $source, 'video' => $video], $stored['id']);
 
-                return $library($stored['id']);
-            } catch (ValidationException) {
-                return null;
-            } finally {
-                @unlink($path);
+                    return $library($stored['id']);
+                } catch (ValidationException) {
+                    // YouTube has no picture that wide for every video: the next size.
+                } finally {
+                    @unlink($path);
+                }
             }
+
+            return null;
         };
 
         $category = fn (int $sourceId): ?int => $this->run->mapped($state['site'], 'category', $sourceId);
