@@ -911,15 +911,18 @@ final class PostsTest extends DatabaseTestCase
         $body = Layout::clean(['v' => 1, 'sections' => [['id' => 's', 'type' => 'section', 'children' => [
             ['id' => 'c', 'type' => 'column', 'children' => [
                 $heading('first', 'title'), $heading('second', 'excerpt'), $heading('third', 'field:subtitle'),
+                $heading('fourth', 'site:tagline'),
             ]],
         ]]]], null, true, true, static fn (int $id): ?array => null);
         $this->app->entries()->update($template, ['body' => $body, 'status' => Entries::PUBLISHED]);
         $post = $this->app->entries()->create('post', 'pl', ['title' => 'Kawa & ciasto', 'status' => Entries::PUBLISHED], null);
         $this->app->entries()->update($post, ['excerpt' => 'Krótko']);
+        $this->app->settings()->set('site.tagline', 'Dobra kawa');
 
         $page = $this->get('/kawa-ciasto')->body;
         self::assertStringContainsString('>Kawa &amp; ciasto</h3>', $page);
         self::assertStringContainsString('>Krótko</h3>', $page);
+        self::assertStringContainsString('>Dobra kawa</h3>', $page, 'A site source reads the setting.');
         self::assertStringContainsString('>Dodaj tu tekst</h3>', $page, 'A field the post lacks leaves the static text.');
     }
 
