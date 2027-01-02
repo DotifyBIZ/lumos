@@ -463,6 +463,7 @@ final class Layout
                     continue;
                 }
                 $property = $rule['property'];
+                $src = null;
                 if ($property === 'background-image' && $value === 'post-image') {
                     // The shown post's featured image; without one the rule is left out and the colour shows.
                     $post = $view->get('post');
@@ -472,8 +473,10 @@ final class Layout
                     if ($image === null) {
                         continue;
                     }
-                    $value = 'url(' . $base . implode('/', array_map('rawurlencode', explode('/', $image['src']))) . ')';
+                    $src = $image['src'];
+                    $value = 'url(' . $base . implode('/', array_map('rawurlencode', explode('/', $src))) . ')';
                 } elseif ($property === 'background-image' && str_starts_with($value, 'url(/')) {
+                    $src = substr($value, 4, -1);
                     $value = 'url(' . $base . substr($value, 4);
                 }
                 $hover = $rule['hover'] ? ':hover' : '';
@@ -510,6 +513,15 @@ final class Layout
                         $media = $device === 'desktop' ? '(min-width:768px)' : '(min-width:768px) and (max-width:1024px)';
                     }
                 }
+                // Phones get a library background's largest smaller copy, where no phone or tablet value of their own
+                // takes its place. ponytail: one copy for every phone; media queries per copy if tablets need it too.
+                $copy = $src === null ? null : self::phoneCopy($src, $view);
+                $phone = Styles::DEVICES['mobile'];
+                if ($copy !== null && $device === 'mobile') {
+                    $declaration = 'background-image:url(' . $base . $copy . ')';
+                } elseif ($copy !== null && !isset($style['mobile'][$key]) && ($device === 'tablet' || !isset($style['tablet'][$key]))) {
+                    $sets[$phone][$selector][] = 'background-image:url(' . $base . $copy . ')';
+                }
                 $sets[$media][$selector][] = $declaration;
             }
             foreach ($sets as $media => $selectors) {
@@ -520,6 +532,16 @@ final class Layout
         }
 
         return true;
+    }
+
+    /** A library image's largest smaller copy (Media::srcset), encoded for url(); null when it has none. */
+    private static function phoneCopy(string $src, View $view): ?string
+    {
+        $app = $view->get('app');
+        $set = $app instanceof App ? $app->media()->srcset($src) : [];
+        $copy = $set[count($set) - 2] ?? null;
+
+        return $copy === null ? null : implode('/', array_map('rawurlencode', explode('/', $copy['src'])));
     }
 
     /** The base CSS of a type, from public/assets/blocks/<type>.css, without comments or line breaks. */

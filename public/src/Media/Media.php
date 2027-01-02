@@ -162,13 +162,17 @@ final class Media
     }
 
     /**
-     * An image's smaller copies and then the image itself, for a srcset; empty when it has no copies.
+     * An image's smaller copies and then the image itself, for a srcset; empty when it has no copies. The image is its
+     * id, or its address below the site (/uploads/...), as a background keeps it.
      *
      * @return list<array{src: string, width: int}>
      */
-    public function srcset(int $id): array
+    public function srcset(int|string $image): array
     {
-        $row = $this->db->one('SELECT path, width, sizes FROM media WHERE id = ?', [$id]);
+        $row = is_int($image)
+            ? $this->db->one('SELECT path, width, sizes FROM media WHERE id = ?', [$image])
+            : (str_starts_with($image, '/uploads/')
+                ? $this->db->one('SELECT path, width, sizes FROM media WHERE path = ?', [substr($image, 9)]) : null);
         $widths = $row === null ? [] : self::widths($row['sizes']);
         if ($row === null || $widths === [] || $row['width'] === null) {
             return [];
