@@ -55,6 +55,11 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                 <input class="switch" type="checkbox" name="header_name" value="1"<?= $value('header_name') === '1' ? ' checked' : '' ?>>
                 <span><?= $this->t('Show the name and tagline beside the logo') ?></span>
             </label>
+            <input type="hidden" name="header_search" value="">
+            <label class="check">
+                <input class="switch" type="checkbox" name="header_search" value="1"<?= $value('header_search') === '1' ? ' checked' : '' ?>>
+                <span><?= $this->t('Show a search button in the header') ?></span>
+            </label>
             <?php
             $rows = array_values(array_filter(
                 is_array($old['languages'] ?? null) ? $old['languages'] : explode(', ', $values['languages']),

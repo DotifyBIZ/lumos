@@ -105,6 +105,7 @@ final class ImportLinks
         if (isset($state['theme'])) {
             if (!$this->run->dry()) {
                 $settings->set('site.header_name', $state['theme']['name']);
+                $settings->set('site.header_search', $state['theme']['search']);
             }
             $this->run->count($state, 'setting', 'updated');
         }
