@@ -40,10 +40,21 @@ $invalid = static fn (string $key): string => isset($errors[$key]) ? ' aria-inva
                     value="<?= $this->e($value('site_name')) ?>"<?= $invalid('site_name') ?>>
                 <?= $this->insert('partials/error', ['message' => $errors['site_name'] ?? null, 'id' => 'site_name-error']) ?>
             </div>
+            <div class="field">
+                <label class="field__label" for="tagline"><?= $this->t('Tagline') ?></label>
+                <input class="input" id="tagline" name="tagline" maxlength="190" autocomplete="off"
+                    value="<?= $this->e($value('tagline')) ?>"<?= $invalid('tagline') ?>>
+                <?= $this->insert('partials/error', ['message' => $errors['tagline'] ?? null, 'id' => 'tagline-error']) ?>
+            </div>
             <?= $this->insert('partials/image-field', [
                 'name' => 'logo', 'label' => $this->translator()->t('Logo'), 'image' => $logo,
                 'error' => $this->insert('partials/error', ['message' => $errors['logo'] ?? null, 'id' => 'logo-error']),
             ]) ?>
+            <input type="hidden" name="header_name" value="">
+            <label class="check">
+                <input class="switch" type="checkbox" name="header_name" value="1"<?= $value('header_name') === '1' ? ' checked' : '' ?>>
+                <span><?= $this->t('Show the name and tagline beside the logo') ?></span>
+            </label>
             <?php
             $rows = array_values(array_filter(
                 is_array($old['languages'] ?? null) ? $old['languages'] : explode(', ', $values['languages']),

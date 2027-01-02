@@ -50,14 +50,21 @@ $parts = (array) $this->get('parts', []);
     $app = $this->get('app');
     $logo = $app->settings()->int('site.logo');
     $logo = $logo > 0 ? $app->media()->image($logo) : null;
+    // The name shows without a logo, or beside one when the settings say so; the tagline goes with it.
+    $named = $logo === null || $app->settings()->bool('site.header_name');
+    $tagline = $named ? $app->settings()->string('site.tagline') : '';
     ?>
     <header class="site-header">
         <a class="site-header__name" href="<?= $this->url((string) $this->get('home')) ?>" rel="home">
-            <?php if ($logo === null) : ?>
-            <?= $this->e($siteName) ?>
-            <?php else : ?>
-            <img class="site-header__logo" src="<?= $this->url($logo['src']) ?>"<?= $this->srcset($app->settings()->int('site.logo'), '12rem') ?> alt="<?= $this->e($siteName) ?>"<?= isset($logo['width'], $logo['height'])
+            <?php if ($logo !== null) : ?>
+            <img class="site-header__logo" src="<?= $this->url($logo['src']) ?>"<?= $this->srcset($app->settings()->int('site.logo'), '12rem') ?> alt="<?= $named ? '' : $this->e($siteName) ?>"<?= isset($logo['width'], $logo['height'])
                 ? ' width="' . $logo['width'] . '" height="' . $logo['height'] . '"' : '' ?>>
+            <?php endif; ?>
+            <?php if ($logo === null && $tagline === '') : ?>
+            <?= $this->e($siteName) ?>
+            <?php elseif ($named) : ?>
+            <span class="site-header__text"><span class="site-header__title"><?= $this->e($siteName) ?></span><?php if ($tagline !== '') :
+                ?><span class="site-header__tagline"><?= $this->e($tagline) ?></span><?php endif; ?></span>
             <?php endif; ?>
         </a>
         <?php $menu = $this->menu('primary'); ?>

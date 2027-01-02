@@ -33,7 +33,9 @@ a:hover{color:var(--accent)}
 .site-header__toggle{display:none}
 @media (max-width:40rem){.site-header--fold .site-header__menu{display:none;flex-basis:100%}.site-header--fold.is-open .site-header__menu{display:block}.site-header--fold .menu__list{flex-direction:column}.site-header--fold .site-header__toggle{display:inline-block;padding:.4rem .9rem;border:1px solid var(--line);border-radius:8px;background:none;color:var(--text);font:inherit;font-weight:500;cursor:pointer}}
 @media (max-width:40rem){.menu--primary .menu__list .menu__list{display:flex;position:static;min-width:0;padding:0 0 0 1rem;border:0;box-shadow:none;background:none}}
-.site-header__name{font-family:var(--font-display);font-size:1.375rem;font-weight:560;color:var(--text);text-decoration:none}
+.site-header__name{display:flex;align-items:center;gap:.75rem;font-family:var(--font-display);font-size:1.375rem;font-weight:560;color:var(--text);text-decoration:none}
+.site-header__text{display:flex;flex-direction:column;line-height:1.2}
+.site-header__tagline{font-family:var(--font);font-size:.8125rem;font-weight:400;color:var(--muted)}
 .site-header__logo{display:block;width:auto;max-width:12rem;height:2.5rem;object-fit:contain}
 .site-main{flex:1;width:100%;max-width:calc(var(--measure) + 2 * clamp(1rem,4vw,2.5rem));margin:0 auto;padding:clamp(2rem,6vw,4rem) clamp(1rem,4vw,2.5rem)}
 .site-main--full{max-width:none;padding:0}
