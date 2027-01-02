@@ -2257,21 +2257,26 @@ final class Elementor
         if (($settings['background_background'] ?? '') !== 'video') {
             return [];
         }
+        $youtube = preg_match(self::YOUTUBE, self::string($settings['background_video_link'] ?? ''), $match) === 1 ? $match[1] : null;
         $fallback = $settings['background_video_fallback'] ?? null;
         $poster = is_array($fallback) && is_numeric($fallback['id'] ?? null) ? ($this->media)((int) $fallback['id']) : null;
+        // With no image of its own, YouTube's picture of the video, so a site that does not allow YouTube still shows it.
+        if ($poster === null && $youtube !== null && $this->poster !== null) {
+            $poster = ($this->poster)($youtube);
+        }
         if ($poster !== null) {
             $this->put($style, 'desktop', 'background-image', 'url(' . $poster['src'] . ')', 'section');
             $this->put($style, 'desktop', 'background-position', 'center center', 'section');
             $this->put($style, 'desktop', 'background-size', 'cover', 'section');
         }
-        if (preg_match(self::YOUTUBE, self::string($settings['background_video_link'] ?? ''), $match) !== 1) {
+        if ($youtube === null) {
             $this->missing['background video'] = ($this->missing['background video'] ?? 0) + 1;
 
             return [];
         }
         $start = $settings['background_video_start'] ?? 0;
 
-        return ['video' => ['youtube' => $match[1], 'start' => is_numeric($start) ? max(0, min(86400, (int) $start)) : 0]];
+        return ['video' => ['youtube' => $youtube, 'start' => is_numeric($start) ? max(0, min(86400, (int) $start)) : 0]];
     }
 
     /**
