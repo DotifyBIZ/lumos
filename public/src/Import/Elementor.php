@@ -910,8 +910,8 @@ final class Elementor
     }
 
     /**
-     * Where a text comes from when Elementor fills it from the entry (title, excerpt or an ACF text field): the block's
-     * source; any other tag is reported as missing, and the static text stays.
+     * Where a text comes from when Elementor fills it from the entry (title, excerpt or an ACF text field) or the site
+     * (its title or tagline): the block's source; any other tag is reported as missing, and the static text stays.
      *
      * @param array<string, mixed> $settings
      * @return array{source?: string}
@@ -928,6 +928,8 @@ final class Elementor
         $source = match ($match[1]) {
             'post-title' => 'title',
             'post-excerpt' => 'excerpt',
+            'site-title' => 'site:name',
+            'site-tagline' => 'site:tagline',
             'acf-text', 'acf-textarea', 'acf-number' => $field === '' ? '' : 'field:' . $field,
             default => '',
         };

@@ -6,6 +6,7 @@ namespace Dotify\Lumos\Content;
 
 use Dotify\Lumos\Exceptions\ValidationException;
 use Dotify\Lumos\Modules;
+use Dotify\Lumos\Settings;
 
 /**
  * The blocks a layout's columns hold (docs/adr/0003) and the content each
@@ -439,8 +440,9 @@ final class Blocks
     }
 
     /**
-     * Where a heading or text takes its words from, in the entry that is drawn: its title, its excerpt or one of its
-     * fields ("field:name"). The block's own text stays for where there is no entry or the source is empty.
+     * Where a heading or text takes its words from: in the entry that is drawn, its title, its excerpt or one of its
+     * fields ("field:name"); or on any page, the site's name or tagline ("site:name", "site:tagline"). The block's own
+     * text stays for where there is no entry or the source is empty.
      *
      * @param array<string, mixed> $content
      * @return array{source?: string}
@@ -449,15 +451,19 @@ final class Blocks
     {
         $source = $content['source'] ?? null;
 
-        $valid = is_string($source) && preg_match('/^(?:title|excerpt|field:[a-z][a-z0-9_]{0,39})$/D', $source) === 1;
+        $valid = is_string($source)
+            && preg_match('/^(?:title|excerpt|site:name|site:tagline|field:[a-z][a-z0-9_]{0,39})$/D', $source) === 1;
 
         return $valid ? ['source' => $source] : [];
     }
 
-    /** The text a block's source names in the entry, or '' when it has none or there is no entry. */
-    public static function sourceText(mixed $block, mixed $entry): string
+    /** The text a block's source names in the entry or the site's settings, or '' when it has none or there is no entry. */
+    public static function sourceText(mixed $block, mixed $entry, ?Settings $settings = null): string
     {
         $source = is_array($block) && is_string($block['source'] ?? null) ? $block['source'] : '';
+        if (str_starts_with($source, 'site:')) {
+            return $settings === null ? '' : trim($settings->string('site.' . substr($source, 5)));
+        }
         if (!$entry instanceof Entry || $source === '') {
             return '';
         }
