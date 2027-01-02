@@ -229,6 +229,37 @@ final class MediaTest extends DatabaseTestCase
             '(min-width: 1140px) 513px, (min-width: 768px) 45vw, 100vw',
         ], $sizes($this->drawImage($item['id'], ['desktop' => ['width' => '45%']], [$inner, $again])));
     }
+
+    public function testPhonesGetABackgroundsLargestSmallerCopy(): void
+    {
+        self::requireGd();
+        $path = $this->app->media()->storeFile($this->picture(2000, 1000, 'jpg'), 'Wide.jpg', null)['path'];
+        $other = $this->app->media()->storeFile($this->picture(2000, 1000, 'jpg'), 'Tall.jpg', null)['path'];
+        $small = $this->app->media()->storeFile($this->source(base64_decode(self::PNG), 's.png'), 's.png', null)['path'];
+        $copy = static fn (string $path): string => preg_replace('/(\.[a-z0-9]+)$/', '-1600w$1', $path) ?? '';
+        $url = static fn (string $path): string => 'background-image:url(/uploads/' . $path . ')';
+        $section = static fn (string $id, array $style): array => ['id' => $id, 'type' => 'section', 'style' => $style, 'children' => [
+            ['id' => 'c' . $id, 'type' => 'column', 'children' => []],
+        ]];
+        $document = Layout::clean(['v' => 1, 'sections' => [
+            $section('a', ['desktop' => ['background-image' => 'url(/uploads/' . $path . ')']]),
+            $section('b', [
+                'desktop' => ['background-image' => 'url(/uploads/' . $path . ')'],
+                'mobile' => ['background-image' => 'url(/uploads/' . $other . ')'],
+            ]),
+            $section('c', ['desktop' => ['background-image' => 'url(/uploads/' . $small . ')']]),
+        ]], null, true, true, static fn (int $id): ?array => null);
+
+        $css = Layout::render($document, new View([LUMOS_ROOT . '/views'], new Translator('en', []), '', ['app' => $this->app]))['css'];
+
+        $phone = substr($css, (int) strrpos($css, '@media(max-width:767px){'));
+        self::assertStringContainsString('.l-n-a{' . $url($path) . '}', $css, 'Larger screens, the image.');
+        self::assertStringContainsString('.l-n-a{' . $url($copy($path)) . '}', $phone);
+        self::assertStringContainsString('.l-n-b{' . $url($copy($other)) . '}', $phone, 'The phone image, as a copy.');
+        self::assertStringNotContainsString('.l-n-b{' . $url($copy($path)), $phone, 'Not the larger screens\' image.');
+        self::assertStringNotContainsString('.l-n-c', $phone, 'An image without copies stays as it is.');
+    }
+
     public function testANarrowImageGetsOnlyTheCopiesBelowItsWidth(): void
     {
         self::requireGd();

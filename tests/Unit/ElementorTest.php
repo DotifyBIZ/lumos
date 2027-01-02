@@ -425,6 +425,23 @@ final class ElementorTest extends TestCase
         );
     }
 
+    public function testAColumnsDividerCanGoOnPhones(): void
+    {
+        $box = static fn (string $right): array => ['unit' => 'px', 'top' => '0', 'right' => $right, 'bottom' => '0', 'left' => '0'];
+        $layout = self::converter()->layout([['id' => 'a', 'elType' => 'section', 'settings' => [], 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [
+                'border_border' => 'solid', 'border_width' => $box('3'), 'border_width_mobile' => $box('0'),
+                'border_radius_tablet' => $box('8'),
+            ], 'elements' => []],
+        ]]]);
+
+        $style = $layout['sections'][0]['children'][0]['style'];
+        self::assertSame(
+            ['0px 3px 0px 0px', '0px 0px 0px 0px', '0px 8px 0px 0px'],
+            [$style['desktop']['border-width'] ?? null, $style['mobile']['border-width'] ?? null, $style['tablet']['border-radius'] ?? ''],
+        );
+    }
+
     public function testAJustifiedButtonFillsItsColumnOnThatDevice(): void
     {
         $layout = self::converter()->layout([['id' => 's', 'elType' => 'section', 'settings' => [], 'elements' => [
@@ -1182,7 +1199,9 @@ final class ElementorTest extends TestCase
                     'rotating_text' => "kompetentni.\nzaangażowani.\notwarci.", 'rotate_iteration_delay' => 1250, 'tag' => 'h2',
                     '__globals__' => ['words_color' => 'globals/colors?id=primary', 'title_color' => 'globals/colors?id=primary'],
                 ]),
-                $widget('b', ['before_text' => 'Strona jest', 'highlighted_text' => 'świetna', 'animation_type' => 'flip']),
+                $widget('b', [
+                    'before_text' => 'Strona jest', 'highlighted_text' => 'świetna', 'animation_type' => 'flip', 'alignment' => 'left',
+                ]),
             ]],
         ]]]);
 
@@ -1195,6 +1214,11 @@ final class ElementorTest extends TestCase
         self::assertSame('var(--l-c-primary)', $rotate['style']['desktop']['title.color']);
         self::assertSame(['świetna'], $highlight['content']['words']);
         self::assertSame(['h3', 'fade'], [$highlight['content']['tag'], $highlight['content']['effect']]);
+        self::assertSame(
+            ['center', 'left'],
+            [$rotate['style']['desktop']['text-align'], $highlight['style']['desktop']['text-align']],
+            'Centred unless set.',
+        );
         self::assertSame([], $converter->missing);
     }
 

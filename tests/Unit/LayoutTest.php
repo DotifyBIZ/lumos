@@ -708,6 +708,25 @@ final class LayoutTest extends TestCase
         );
     }
 
+    public function testTwoDocumentsOnOnePageWithTheSameNodeIdsKeepTheirOwnStyles(): void
+    {
+        // A pop-up copied in Elementor keeps the ids of the one it was copied from.
+        $popup = static fn (string $align): array => Layout::clean(['v' => 1, 'sections' => [
+            self::section('s1', [self::column('c1', [])], ['desktop' => ['text-align' => $align], 'mobile' => ['text-align' => 'center']]),
+        ]], null, true, true, self::images());
+        $view = self::view();
+
+        $first = Layout::render($popup('left'), $view);
+        $copy = Layout::render($popup('right'), $view);
+
+        self::assertStringContainsString('class="l-section l-n-s1"', $first['html']);
+        self::assertStringContainsString('.l-n-s1{text-align:left}', $first['css']);
+        self::assertStringContainsString('class="l-section l-n-s1-2"', $copy['html']);
+        self::assertStringContainsString('.l-n-s1-2{text-align:right}', $copy['css']);
+        self::assertStringNotContainsString('.l-n-s1{', $copy['css'], 'The copy does not undo the first one\'s phone style.');
+        self::assertStringContainsString('.l-n-s1{', Layout::render($popup('left'), self::view())['css'], 'Another page starts again.');
+    }
+
     public function testAColumnsOverlayLiesOverItsBackgroundAndUnderItsBlocks(): void
     {
         $document = Layout::clean(['v' => 1, 'sections' => [
@@ -840,13 +859,17 @@ final class LayoutTest extends TestCase
         $template['sections'][0]['style'] = ['desktop' => ['padding' => '8px']];
         // Its own synced sections are left out: one could hold it again.
         $template['sections'][] = ['id' => 'p3', 'type' => 'synced', 'content' => ['entry' => 9]];
-        $view->share('sections', static fn (int $id): ?array => $id === 9 ? $template : null);
+        $sections = static fn (int $id): ?array => $id === 9 ? $template : null;
+        $view->share('sections', $sections);
 
         $site = Layout::render($document, $view);
         self::assertSame(1, substr_count($site['html'], 'Newsletter'));
         self::assertStringNotContainsString('l-synced', $site['html']);
         self::assertStringContainsString('.l-n-s1{padding:8px}', $site['css']);
 
+        // A page is drawn once, for the editor or for visitors.
+        $view = self::view();
+        $view->share('sections', $sections);
         $editor = Layout::render($document, $view, true)['html'];
         $start = '<div class="l-synced" data-l-id="p1"><section class="l-section l-n-s1">';
         self::assertStringStartsWith($start, $editor, 'One part, unmarked inside.');
