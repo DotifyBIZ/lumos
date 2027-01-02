@@ -1535,7 +1535,12 @@
             const terms = section.source === 'category' || section.source === 'tag';
             return h('div', { class: 'ed__social' },
               h('div', { class: 'ed__row' },
-                select(S.listOf, Object.entries(S.sitemapSources), section.source, (value) => { section.source = value; }),
+                select(S.listOf, Object.entries(S.sitemapSources), section.source, (value) => {
+                  // A title left as the list's name follows it, and terms go by name.
+                  if (section.title === S.sitemapSources[section.source]) section.title = S.sitemapSources[value];
+                  if ((value === 'category' || value === 'tag') && !['az', 'za'].includes(section.order)) section.order = 'az';
+                  section.source = value;
+                }),
                 tool('trash', S.remove, () => edit(() => sections.splice(index, 1)))),
               title,
               select(S.postOrder, Object.entries(S.sitemapOrders).filter(([key]) => !terms || key === 'az' || key === 'za'),
