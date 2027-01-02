@@ -1640,6 +1640,15 @@ final class ElementorTest extends TestCase
         ]);
         self::assertSame(['50%', '#BE0000', '0px 0px 0px 0px'], [$own['button.width'], $own['button.background-color'],
             $own['input.border-radius']], 'What the form sets wins.');
+
+        $content = self::converter()->layout([['id' => 's', 'elType' => 'section', 'elements' => [
+            ['id' => 'c', 'elType' => 'column', 'settings' => [], 'elements' => [
+                ['id' => 'f', 'elType' => 'widget', 'widgetType' => 'form', 'settings' => [
+                    'form_fields' => [['custom_id' => 'm', 'field_type' => 'textarea', 'field_label' => 'Wiadomość', 'required' => 'true']],
+                ]],
+            ]],
+        ]]])['sections'][0]['children'][0]['children'][0]['content'];
+        self::assertSame([false, 4], [$content['mark'], $content['fields'][0]['rows']], 'Unmarked, with four rows, unless it says so.');
     }
 
     public function testASectionTakesThePostsImageAsItsBackgroundKeepingItsLook(): void

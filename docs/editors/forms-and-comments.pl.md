@@ -16,6 +16,8 @@ W edytorze stron dodaj blok **Formularz**. Jego ustawienia, w zakładce
   adres strony, liczba, data, wiadomość, lista, jedna z opcji, dowolne z
   opcji lub zgoda), **Etykieta**, **Tekst zastępczy** i czy pole jest
   **Wymagane**. Przy liście lub opcjach wpisz **Opcje, po jednej w wierszu**.
+- **Pokazuj etykiety** nad polami albo tylko teksty zastępcze. Gdy etykiety
+  są widoczne, **Oznaczaj pola wymagane** dodaje * po etykiecie wymaganego pola.
 - **Etykieta przycisku**, **Komunikat po wysłaniu** oraz **Po wysłaniu
   przejdź do**, aby skierować odwiedzającego na inną stronę.
 - **Wysyłaj na**: adresy, które dostają e-mail o każdej wiadomości,
